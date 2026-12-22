@@ -18,6 +18,7 @@ import dev.gyro.feature.player.component.sheet.PlayerPlaylistSheet
 import dev.gyro.feature.player.component.sheet.PlayerSettingsSheet
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
+import dev.gyro.feature.player.component.sheet.common.formatEditionDisplay
 import dev.gyro.feature.player.component.sheet.rememberSheetNavState
 
 /**
@@ -149,6 +150,11 @@ internal fun PlayerSheetsHost(
                     resources.getString(dev.gyro.core.designsystem.R.string.shader_auto_switched_hw_plus),
                 )
             },
+            onQualitySwitching = { label ->
+                playerState.showNotice(
+                    resources.getString(dev.gyro.core.designsystem.R.string.player_quality_switching_fmt, label),
+                )
+            },
             onAddExternalSubtitle = onAddExternalSubtitle,
             onImportSubtitleFonts = onImportSubtitleFonts,
             onGrantSubtitleFolder = onGrantSubtitleFolder,
@@ -234,6 +240,7 @@ internal fun createPlayerSheetCallbacks(
     onOpenOnlineSubtitleSearch: () -> Unit = {},
     onImportCustomShader: () -> Unit = {},
     onAutoSwitchedToHwPlus: () -> Unit = {},
+    onQualitySwitching: (String) -> Unit = {},
     onAddExternalSubtitle: () -> Unit = {},
     onImportSubtitleFonts: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
@@ -290,7 +297,15 @@ internal fun createPlayerSheetCallbacks(
         onSetSubPos = viewModel::setSubtitlePosition,
         onPreviewSubPos = viewModel::previewSubtitlePosition,
         onSetHwdec = { mode -> viewModel.setHwdec(mode) },
-        onSelectEdition = { id -> viewModel.selectEdition(id) },
+        onSelectEdition = { id ->
+            val target = viewModel.playbackUiState.value.snapshot.editions.firstOrNull { it.id == id }
+            if (target?.isSelected != true) {
+                viewModel.selectEdition(id)
+                if (target != null) {
+                    onQualitySwitching(formatEditionDisplay(target).primaryLabel)
+                }
+            }
+        },
         onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
         onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
         onToggleScreenshotIncludeSubtitles = { enabled -> viewModel.setScreenshotIncludeSubtitles(enabled) },

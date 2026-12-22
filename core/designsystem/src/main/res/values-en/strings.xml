@@ -162,6 +162,7 @@
     <string name="player_editions_title">Editions / Programs</string>
     <string name="player_quality_title">Quality</string>
     <string name="player_quality_default">Default</string>
+    <string name="player_quality_switching_fmt">Switching to %1$s…</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next failed to create the render context (error %1$d).</string>
     <string name="player_render_backend_failed_switch">Switch to gpu</string>
     <string name="player_render_backend_failed_generic_message_fmt">Failed to create the render context (error %1$d); video output is unavailable.</string>
