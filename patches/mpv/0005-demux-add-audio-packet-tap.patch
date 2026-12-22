@@ -1,5 +1,5 @@
 diff --git a/demux/demux.c b/demux/demux.c
-index 296993b..21b488b 100644
+index 296993b63f..79ea3401f6 100644
 --- a/demux/demux.c
 +++ b/demux/demux.c
 @@ -42,6 +42,8 @@
@@ -22,7 +22,17 @@ index 296993b..21b488b 100644
  };
  
  struct timed_metadata {
-@@ -1132,6 +1138,12 @@ static void demux_shutdown(struct demux_internal *in)
+@@ -474,6 +480,9 @@ static void demuxer_sort_chapters(demuxer_t *demuxer);
+ static MP_THREAD_VOID demux_thread(void *pctx);
+ static void update_cache(struct demux_internal *in);
+ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp);
++static void emit_audio_tap_event_locked(struct demux_internal *in, int event,
++                                        struct sh_stream *sh,
++                                        struct demux_packet *dp);
+ static struct demux_packet *advance_reader_head(struct demux_stream *ds);
+ static bool queue_seek(struct demux_internal *in, double seek_pts, int flags,
+                        bool clear_back_state);
+@@ -1132,6 +1141,12 @@ static void demux_shutdown(struct demux_internal *in)
      demuxer->priv = NULL;
      in->d_thread->priv = NULL;
  
@@ -35,7 +45,7 @@ index 296993b..21b488b 100644
      demux_flush(demuxer);
      mp_assert(in->total_bytes == 0);
  
-@@ -2149,6 +2161,89 @@ static void record_packet(struct demux_internal *in, struct demux_packet *dp)
+@@ -2149,6 +2164,89 @@ static void record_packet(struct demux_internal *in, struct demux_packet *dp)
          write_dump_packet(in, dp);
  }
  
@@ -125,7 +135,7 @@ index 296993b..21b488b 100644
  static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
  {
      struct demux_stream *ds = stream ? stream->ds : NULL;
-@@ -2208,6 +2303,9 @@ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
+@@ -2208,6 +2306,9 @@ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
  
      record_packet(in, dp);
  
@@ -135,7 +145,7 @@ index 296993b..21b488b 100644
      if (in->cache && in->d_user->opts->disk_cache && !dp->is_wrapped_avframe) {
          int64_t pos = demux_cache_write(in->cache, dp);
          if (pos >= 0) {
-@@ -2302,6 +2400,8 @@ static void mark_stream_eof(struct demux_stream *ds)
+@@ -2302,6 +2403,8 @@ static void mark_stream_eof(struct demux_stream *ds)
  {
      if (!ds->eof) {
          ds->eof = true;
@@ -144,7 +154,7 @@ index 296993b..21b488b 100644
          adjust_seek_range_on_packet(ds, NULL);
          back_demux_see_packets(ds);
          wakeup_ds(ds);
-@@ -3813,6 +3913,7 @@ void demux_flush(demuxer_t *demuxer)
+@@ -3813,6 +3916,7 @@ void demux_flush(demuxer_t *demuxer)
      }
      in->eof = false;
      in->seeking = false;
@@ -152,7 +162,7 @@ index 296993b..21b488b 100644
      mp_mutex_unlock(&in->lock);
  }
  
-@@ -4130,8 +4231,11 @@ static bool queue_seek(struct demux_internal *in, double seek_pts, int flags,
+@@ -4130,8 +4234,11 @@ static bool queue_seek(struct demux_internal *in, double seek_pts, int flags,
  
      in->blocked = block;
  
@@ -164,7 +174,7 @@ index 296993b..21b488b 100644
      } else {
          switch_to_fresh_cache_range(in);
  
-@@ -4327,6 +4431,11 @@ void demuxer_select_track(struct demuxer *demuxer, struct sh_stream *stream,
+@@ -4327,6 +4434,11 @@ void demuxer_select_track(struct demuxer *demuxer, struct sh_stream *stream,
      mp_mutex_lock(&in->lock);
      bool changed = select_track(in, stream, ref_pts, selected);
      changed |= select_dependent_tracks(in, stream, ref_pts, selected);
@@ -177,7 +187,7 @@ index 296993b..21b488b 100644
          if (in->threading) {
              mp_cond_signal(&in->wakeup);
 diff --git a/demux/demux.h b/demux/demux.h
-index 00e3f5a..98d1f4e 100644
+index 00e3f5ad15..98d1f4e8bd 100644
 --- a/demux/demux.h
 +++ b/demux/demux.h
 @@ -27,6 +27,7 @@
@@ -199,7 +209,7 @@ index 00e3f5a..98d1f4e 100644
                             double ref_pts);
  
 diff --git a/include/mpv/client.h b/include/mpv/client.h
-index 37dde63..9908e77 100644
+index 37dde63678..9908e77465 100644
 --- a/include/mpv/client.h
 +++ b/include/mpv/client.h
 @@ -1772,6 +1772,52 @@ MPV_EXPORT void mpv_wakeup(mpv_handle *ctx);
@@ -265,7 +275,7 @@ index 37dde63..9908e77 100644
  #define mpv_wait_async_requests pfn_mpv_wait_async_requests
  MPV_DEFINE_SYM_PTR(mpv_hook_add)
 diff --git a/player/client.c b/player/client.c
-index 0632333..793bdfc 100644
+index 06323330b1..b8e3a9a9ac 100644
 --- a/player/client.c
 +++ b/player/client.c
 @@ -42,6 +42,7 @@
@@ -276,8 +286,8 @@ index 0632333..793bdfc 100644
  
  #include "command.h"
  #include "core.h"
-@@ -384,6 +385,19 @@ void mpv_set_wakeup_callback(mpv_handle *ctx, void (*cb)(void *d), void *d)
-     mp_mutex_unlock(&ctx->wakeup_lock);
+@@ -394,6 +395,19 @@ static void unlock_core(mpv_handle *ctx)
+     mp_dispatch_unlock(ctx->mpctx->dispatch);
  }
  
 +int mpv_set_audio_packet_tap(mpv_handle *ctx, mpv_audio_packet_tap_fn cb, void *userdata)
@@ -293,9 +303,9 @@ index 0632333..793bdfc 100644
 +    return 0;
 +}
 +
- static void lock_core(mpv_handle *ctx)
+ void mpv_wait_async_requests(mpv_handle *ctx)
  {
-     mp_dispatch_lock(ctx->mpctx->dispatch);
+     mp_mutex_lock(&ctx->lock);
 diff --git a/player/core.h b/player/core.h
 index 5b9b7a1..7010913 100644
 --- a/player/core.h
@@ -319,7 +329,7 @@ index 5b9b7a1..7010913 100644
  
  // Contains information about an asynchronous work item, how it can be aborted,
 diff --git a/player/loadfile.c b/player/loadfile.c
-index 8e18ac6..7026172 100644
+index 8e18ac6faa..7026172247 100644
 --- a/player/loadfile.c
 +++ b/player/loadfile.c
 @@ -205,8 +205,10 @@ static void uninit_demuxer(struct MPContext *mpctx)
