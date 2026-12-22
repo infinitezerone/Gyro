@@ -33,13 +33,13 @@ flowchart LR
 ## Kotlin ↔ Rust JNI Contract
 
 <!-- GENERATED:JNI_CONTRACT:START -->
-> Verified 1:1 JNI parity: **40** downcalls (`GyroNative` -> `jni.rs`) and **8** upcalls (`events.rs` -> `GyroNative`).
+> Verified 1:1 JNI parity: **45** downcalls (`GyroNative` -> `jni.rs`) and **8** upcalls (`events.rs` -> `GyroNative`).
 
 ```mermaid
 flowchart LR
   KT["GyroNative (Kotlin)"]
   RS["libgyro_engine.so (Rust JNI)"]
-  jni_g0["MPV Commands, Properties & Epoch (23)\nnativeNextEpoch\nnativeCurrentEpoch\ncommand\nsetOptionString\ngetPropertyLong\ngetPropertyDouble\ngetPropertyBoolean\ngetPropertyString\nsetPropertyLong\nsetPropertyDouble\nsetPropertyBoolean\nsetPropertyString\nobserveProperty\nextractAudioPcmToFile\ncancelAudioExtraction\nopenFfmpegAudioStream\nreadFfmpegAudioStream\nseekFfmpegAudioStream\ncancelFfmpegAudioStream\ncloseFfmpegAudioStream\ngetNativeLogs\nclearNativeLogs\nsetNativeLogLevel"]
+  jni_g0["MPV Commands, Properties & Epoch (28)\nnativeNextEpoch\nnativeCurrentEpoch\ncommand\nsetOptionString\ngetPropertyLong\ngetPropertyDouble\ngetPropertyBoolean\ngetPropertyString\nsetPropertyLong\nsetPropertyDouble\nsetPropertyBoolean\nsetPropertyString\nobserveProperty\nextractAudioPcmToFile\ncancelAudioExtraction\nopenFfmpegAudioStream\nreadFfmpegAudioStream\nseekFfmpegAudioStream\ncancelFfmpegAudioStream\ncloseFfmpegAudioStream\nisMpvAudioTapAvailable\nopenMpvAudioTap\nreadMpvAudioTap\ncancelMpvAudioTap\ncloseMpvAudioTap\ngetNativeLogs\nclearNativeLogs\nsetNativeLogLevel"]
   KT --> jni_g0 --> RS
   jni_g1["Lifecycle & Surface (7)\ncreate\ninit\ndestroy\nattachSurface\ndetachSurface\nredraw\nrebuildSurface"]
   KT --> jni_g1 --> RS
