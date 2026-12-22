@@ -9,7 +9,7 @@
 <h1 align="center">Gyro</h1>
 
 <p align="center">
-  A clean, modern Android video player powered by <strong>mpv</strong> and <strong>Jetpack Compose</strong> — with <code>libplacebo</code> rendering, SMB / WebDAV / OpenList streaming, and refined gesture controls.
+  An Android video player built on <strong>mpv</strong>, <strong>libplacebo</strong>, and <strong>Jetpack Compose</strong>, supporting local and network streaming, dual subtitles, danmaku, casting, and live AI subtitles.
 </p>
 
 <p align="center">
@@ -38,6 +38,17 @@
 
 ---
 
+## Features
+
+| Area | Details |
+| :--- | :--- |
+| **Rendering & Decoding** | Switchable `gpu-next` (`libplacebo`) and `gpu` backends; zero-copy hardware, copy-back, and software decoding; HDR10 / HLG tone mapping (`Spline`, `BT.2390`, `BT.2446a`) and inverse tone mapping; frame interpolation, 4-level debanding, deinterlacing, ordered `.glsl` shader stacking with live hot-switching, and a built-in `mpv.conf` editor that highlights overridden UI options; Android 11+ content refresh-rate matching, horizontal flip, and multi-edition switching. |
+| **Network & Library** | SMB2/3 (with LAN auto-discovery), WebDAV (HTTPS, self-signed TLS, custom headers), OpenList / Alist v3, and direct URLs; remote video thumbnails, live buffering speed, and Android Keystore credential encryption; offline download manager, DLNA / wireless casting, local folder grants and hiding, favorites & collections, M3U import, search, and playback history. |
+| **Playback & Gestures** | Two-finger zoom/pan with 90°-snap rotation, brightness/volume and vertical video-switch gestures, customizable double-tap seek, hold-to-speed, and edge exclusion; swipe up on the scrub bar for a full-screen thumbnail gallery with in-gallery preview and range calibration; per-folder Skip Intro/Outro, A-B loop (prioritized over intro/outro skip), PiP, background playback, sleep timer, chapters, stats overlay, and screenshots (with or without subtitles). |
+| **Subtitles & Danmaku** | Primary/secondary dual subtitles (independent position and delay), ASS/SSA style overrides and presets, custom `.ttf`/`.otf` fonts, and encoding selection; automatic local subtitle matching plus Thunder, OpenSubtitles, ASSRT, and custom JSON online search; danmaku loading and display controls. |
+| **Live AI Subtitles** | Real-time bilingual subtitle generation via on-device offline (`sherpa-onnx` + local translation model), hybrid, or cloud API modes, with no Google Play Services (GMS) dependency. |
+| **Audio** | External audio tracks, 10-band graphical equalizer (31 Hz – 16 kHz), Night Mode loudness leveling, stereo downmix and normalization, audio passthrough, A/V delay calibration, and up to 200% software volume boost. |
+
 ## Download
 
 <p>
@@ -46,38 +57,10 @@
   </a>
 </p>
 
-- **Requirements**: Android 10 (API 29) or higher
-- **Which APK to pick**: **`arm64-v8a`** — for virtually all modern Android phones
-
-## Features
-
-- **Rendering & HDR**: Powered by `mpv` and `libplacebo` (`gpu-next`), with HDR10 / HLG tone mapping and live-switchable custom GLSL shaders.
-- **Network Streaming & Library**: Stream directly from SMB, WebDAV, and OpenList / Alist with LAN discovery, remote thumbnails, and Keystore-encrypted credentials.
-- **Gestures & Viewing Tools**: Two-finger zoom/pan/rotation, swipe-up full-screen thumbnail Gallery Mode, A-B loop, and per-folder intro/outro skipping.
-- **Dual Subtitles & Audio**: Primary/secondary subtitles, custom font import, online subtitle search, plus a 10-band equalizer and Night Mode.
-
-<details>
-<summary>Full feature list</summary>
-
-- **Rendering & Picture Quality**
-  - **Dual Render Backends**: Explicitly switchable `gpu-next` (`libplacebo`) and classic `gpu`, with zero-copy hardware, copy-back, and software decoding.
-  - **HDR & Color Pipeline**: HDR10 / HLG playback, selectable tone-mapping curves (`Spline`, `BT.2390`, `BT.2446a`), inverse tone mapping (`gpu-next`), interpolation, 4-level debanding, deinterlacing, and brightness/contrast/saturation calibration.
-  - **Custom Shaders & `mpv.conf`**: Import and stack custom `.glsl` shaders in order with live hot-switching (and automatic copy-back handling), plus a built-in `mpv.conf` editor that highlights UI keys overridden by your config.
-  - **Display & Geometry**: Seamless content refresh-rate matching (Android 11+), horizontal mirror flip, 5 aspect modes (`Fit`, `Crop`, `Stretch`, `16:9`, `4:3`), and multi-edition / program switching.
-- **Network Streaming & Media Library**
-  - **SMB, WebDAV & OpenList**: Browse and stream over SMB2/3 (with LAN auto-discovery), WebDAV (HTTPS, self-signed TLS, custom headers), OpenList / Alist v3, and direct URLs — with remote video thumbnails, live buffering speed, and Keystore-encrypted credentials.
-  - **Local Library & Collections**: Folder browsing, custom folder grants, folder hiding, favorites & collections, M3U playlist import, local search, playback history, and one-tap cache cleanup.
-- **Playback Controls & Viewing Tools**
-  - **Customizable Gestures**: Two-finger zoom, pan, and 90°-snap rotation; switchable vertical swipe mode (brightness/volume or swipe up/down to switch videos); configurable double-tap seek, hold-to-speed, sensitivity, and edge exclusion.
-  - **Dedicated Gallery Mode & A-B Loop**: Swipe up on the scrub bar for a full-screen thumbnail filmstrip with coarse timeline scrubbing, smooth in-gallery playback preview, A-B loop marking with a one-tap clear pill, and automatic A-B priority over intro/outro skipping.
-  - **Skip Intro & Outro**: Scoped per folder or collection, supporting cold-open intros and post-credits outros with gallery-based start/end calibration.
-  - **Everyday Utilities**: Sleep timer (presets + wheel picker), chapters, PiP, background audio with lock-screen & headset controls, real-time stats overlay & media info, screenshots (with or without subtitles), and English / Simplified Chinese UI.
-- **Subtitles & Audio**
-  - **Dual Subtitles & Deep Styling**: Primary and secondary subtitles (with independent position & delay), ASS/SSA override modes, style presets, custom `.ttf`/`.otf` font import, and character encoding selection.
-  - **Subtitle Discovery**: Automatic local subtitle matching, external subtitle loading, and online search via Thunder, OpenSubtitles, ASSRT, or custom JSON sources.
-  - **Audio Enhancement**: External audio tracks, 10-band graphical equalizer (31 Hz – 16 kHz), Night Mode loudness leveling, stereo downmix with normalization, audio passthrough, delay calibration, and up to 200% software volume boost.
-
-</details>
+- **Requirements**: Android 10 (API 29) or higher. Pick **`arm64-v8a`** for most modern Android phones.
+- **Notes**:
+  - Gyro is a player for local and personal media sources; no built-in media content is included.
+  - If `gpu-next` has compatibility issues on a specific device, switch to `gpu` in **Settings → Rendering & Decoding**.
 
 ## Building from Source
 
@@ -108,8 +91,9 @@ When reporting playback issues, please include your Android version, selected re
 
 ## Acknowledgments
 
-- [mpv](https://mpv.io/) & [FFmpeg](https://ffmpeg.org/)
+- [mpv](https://mpv.io/), [FFmpeg](https://ffmpeg.org/), and [libplacebo](https://code.videolan.org/videolan/libplacebo)
 - [mpv-android](https://github.com/mpv-android/mpv-android) buildscripts
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [llama.cpp](https://github.com/ggml-org/llama.cpp)
 
 ## License
 

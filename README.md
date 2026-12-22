@@ -9,7 +9,7 @@
 <h1 align="center">Gyro</h1>
 
 <p align="center">
-  一款界面简洁、基于 <strong>mpv</strong> 与 <strong>Jetpack Compose</strong> 打造的现代 Android 视频播放器，支持 <code>libplacebo</code> 渲染、SMB / WebDAV / OpenList 串流与精细化手势操控。
+  基于 <strong>mpv</strong>、<strong>libplacebo</strong> 与 <strong>Jetpack Compose</strong> 的 Android 视频播放器，支持本地与网络串流、双字幕与弹幕、投屏以及 AI 实时字幕。
 </p>
 
 <p align="center">
@@ -38,6 +38,17 @@
 
 ---
 
+## 功能特性
+
+| 模块 | 说明 |
+| :--- | :--- |
+| **渲染与解码** | 支持 `gpu-next`（`libplacebo`）与 `gpu` 渲染后端切换；提供零拷贝硬解、Copy-back 与软解；支持 HDR10 / HLG 色调映射（`Spline`、`BT.2390`、`BT.2446a`）与逆向色调映射；支持动态插帧、四档去色带、去隔行、自定义 `.glsl` 着色器叠加与热切换，以及内置 `mpv.conf` 编辑器（高亮被覆盖的 UI 选项）；支持 Android 11+ 内容帧率匹配、水平镜像与多版本节目流切换。 |
+| **网络与媒体库** | 支持 SMB2/3（含局域网自动发现）、WebDAV（HTTPS、自签名证书、自定义请求头）、OpenList / Alist v3 与直链播放；支持远端视频缩略图、实时缓冲速率提示与 Android Keystore 凭据加密；支持远端媒体离线下载、DLNA / 无线投屏、本地目录授权与隐藏、收藏夹与合集、M3U 导入、搜索及播放历史。 |
+| **播放与手势** | 支持双指缩放平移与 90° 吸附旋转、亮度/音量与上下滑切集手势、自定义双击快进、长按倍速与边缘防误触；进度条上滑进入全屏缩略图画廊，支持画廊内试听与区间标定；支持按目录/合集记忆跳过片头尾、A-B 循环（优先于跳过片头尾）、画中画、后台播放、定时关闭、章节跳转、实时性能浮层与带/不带字幕截屏。 |
+| **字幕与弹幕** | 支持主/副双字幕（独立位置与延迟）、ASS/SSA 样式覆盖与预设、自定义 `.ttf`/`.otf` 字体与编码选择；支持同目录外挂字幕自动匹配与迅雷、OpenSubtitles、ASSRT、自定义 JSON 在线搜索；支持弹幕加载与显示参数调节。 |
+| **AI 实时字幕** | 支持端侧离线（`sherpa-onnx` + 本地翻译模型）、混合与云端 API 三种模式实时生成双语字幕，不依赖 Google Play Services（GMS）。 |
+| **音频** | 支持外挂音轨加载、10 段图形均衡器（31 Hz – 16 kHz）、夜间响度均衡、立体声混缩与标准化、音频直通、音画延迟校准及最高 200% 软件音量增强。 |
+
 ## 下载安装
 
 <p>
@@ -46,38 +57,10 @@
   </a>
 </p>
 
-- **系统要求**：Android 10（API 29）及以上
-- **安装包怎么选**：**`arm64-v8a`**，绝大多数主流 Android 手机都是这个架构
-
-## 主要特性
-
-- **画质与渲染引擎**：基于 `mpv` 与 `libplacebo`（`gpu-next`），支持 HDR10 / HLG 色调映射与自定义 GLSL 着色器热切换。
-- **网络串流与媒体库**：原生支持 SMB、WebDAV 与 OpenList / Alist，提供局域网自动发现、远端缩略图与 Keystore 凭据加密。
-- **精细操控与观影工具**：双指缩放旋转、上滑进度条进入全屏缩略图画廊、A-B 循环与按目录自动跳过片头尾。
-- **双字幕与音频增强**：主副双字幕与自定义字体导入、多源在线字幕搜索，内置 10 段图形均衡器与夜间音量均衡。
-
-<details>
-<summary>展开完整功能列表</summary>
-
-- **画质与渲染引擎**
-  - **双渲染后端**：支持 `gpu-next`（`libplacebo`）与经典 `gpu`，可显式切换，搭配零拷贝硬解、Copy-back 硬解与纯软解。
-  - **HDR 与色彩管线**：支持 HDR10 / HLG 播放、色调映射曲线（`Spline`、`BT.2390`、`BT.2446a`）、逆向色调映射（`gpu-next`）、动态插帧、四档去色带、去隔行与亮度/对比度/饱和度校准。
-  - **自定义着色器与 `mpv.conf`**：支持导入多个 `.glsl` 着色器按序叠加并实时热切换（自动处理 Copy-back），内置 `mpv.conf` 编辑器并高亮被配置覆盖的选项。
-  - **显示与几何变换**：支持内容帧率无缝匹配（Android 11+）、画面水平镜像、5 种比例模式（适应 / 裁剪 / 拉伸 / 16:9 / 4:3）与多版本节目流切换。
-- **网络串流与媒体库**
-  - **SMB / WebDAV / OpenList**：支持 SMB2/3（含局域网自动发现）、WebDAV（HTTPS、自签名证书、自定义请求头）、OpenList / Alist v3 与直链播放，支持远端视频缩略图、实时缓冲速率提示与 Keystore 凭据加密存储。
-  - **本地媒体库与合集**：支持文件夹浏览、自定义目录授权、隐藏目录、收藏夹与合集、M3U 播放列表导入、本地搜索、播放历史记录与一键缓存清理。
-- **操控与播放效率**
-  - **高度可定制手势**：双指缩放、拖动与 90° 吸附旋转；垂直滑动模式可切换调节亮度/音量或上下滑切换视频；支持自定义双击快进、长按倍速、灵敏度与边缘防误触。
-  - **专属画廊模式与 A-B 循环**：进度条上滑进入全屏缩略图胶片画廊，支持时间轴粗调 + 胶卷精调、画廊内流畅播放试听、A-B 循环标记与一键关闭胶囊（循环生效时自动优先于跳过片头尾）。
-  - **跳过片头尾**：按文件夹/合集独立记忆，支持冷开场片头与片尾彩蛋前后区间，可在画廊模式内直接标定起止点。
-  - **实用工具集**：定时关闭（预设 + 滚轮选择器）、章节跳转、画中画、后台播放与锁屏/耳机线控、实时性能浮层与媒体信息、截屏（可选是否含字幕），原生支持简体中文与英文。
-- **字幕与音频**
-  - **双语字幕与深度样式**：主/次双字幕（独立位置与延迟调节）、ASS/SSA 样式覆盖模式、样式预设保存、自定义 `.ttf`/`.otf` 字体导入与字符编码选择。
-  - **多源字幕获取**：同目录外挂字幕自动匹配、手动加载本地字幕，支持迅雷、OpenSubtitles、ASSRT 与自定义 JSON 在线搜索源。
-  - **音频增强**：外挂音轨加载、10 段图形均衡器（31 Hz – 16 kHz）、夜间响度均衡、立体声混缩与标准化、音频直通、音画延迟校准及最高 200% 软件音量增强。
-
-</details>
+- **系统要求**：Android 10（API 29）及以上，常规 Android 手机选择 **`arm64-v8a`** 安装包。
+- **说明**：
+  - 本应用仅用于播放本地或个人媒体源，不内置任何影视资源。
+  - 若部分机型开启 `gpu-next` 存在兼容性问题，可在「设置 → 渲染与解码」中切换为 `gpu`。
 
 ## 自行编译
 
@@ -96,7 +79,7 @@
    ./gradlew assembleDebug
    ```
 4. **Release 签名配置**（[app/build.gradle.kts](app/build.gradle.kts) 与 [.github/workflows/release.yml](.github/workflows/release.yml)）：
-   - 本地打 Release 包可通过环境变量提供 `GYRO_KEYSTORE_PATH`、`GYRO_KEYSTORE_PASSWORD`、`GYRO_KEY_ALIAS`、`GYRO_KEY_PASSWORD`（未配置时自动回退调试签名）。
+   - 本地打 Release 包可通过环境变量提供 `GYRO_KEYSTORE_PATH`、`GYRO_KEYSTORE_PASSWORD`、`GYRO_KEYSTORE_ALIAS` / `GYRO_KEY_ALIAS`、`GYRO_KEY_PASSWORD`（未配置时自动回退调试签名）。
    - GitHub Actions 推送 `v*` 标签自动发布时，从仓库 Secrets 读取 `GYRO_KEYSTORE_BASE64`、`GYRO_KEYSTORE_PASSWORD`、`GYRO_KEY_ALIAS`、`GYRO_KEY_PASSWORD`。
 
 </details>
@@ -108,8 +91,9 @@
 
 ## 致谢
 
-- [mpv](https://mpv.io/) 与 [FFmpeg](https://ffmpeg.org/)
+- [mpv](https://mpv.io/)、[FFmpeg](https://ffmpeg.org/) 与 [libplacebo](https://code.videolan.org/videolan/libplacebo)
 - [mpv-android](https://github.com/mpv-android/mpv-android) 构建脚本
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 与 [llama.cpp](https://github.com/ggml-org/llama.cpp)
 
 ## 开源协议
 
