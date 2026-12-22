@@ -338,9 +338,18 @@ class AiSubtitleSessionController internal constructor(
         )
     }
 
+    fun setScrubbing(active: Boolean) {
+        if (activeKey == null) return
+        if (active) {
+            seekDebounceJob?.cancel()
+            orchestrator.pauseWorker()
+        }
+    }
+
     fun onSeek(positionMs: Long) {
         if (activeKey == null) return
         seekDebounceJob?.cancel()
+        orchestrator.pauseWorker()
         seekDebounceJob = scope.launch(workerDispatcher) {
             delay(SEEK_DEBOUNCE_MS)
             if (activeKey != null) {

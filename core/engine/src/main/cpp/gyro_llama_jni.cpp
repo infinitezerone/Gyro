@@ -166,11 +166,13 @@ bool ensure_model_locked(const std::string& path) {
         return false;
     }
     const int32_t hw_threads = static_cast<int32_t>(std::thread::hardware_concurrency());
+    const int32_t decode_threads = std::clamp(hw_threads >= 8 ? 3 : (hw_threads / 2), 2, 3);
+    const int32_t batch_threads = std::clamp(hw_threads > 0 ? (hw_threads / 2) : 4, 2, 4);
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = kContextSize;
     ctx_params.n_batch = kBatchSize;
-    ctx_params.n_threads = 4;
-    ctx_params.n_threads_batch = std::clamp(hw_threads > 0 ? hw_threads : 4, 4, 8);
+    ctx_params.n_threads = decode_threads;
+    ctx_params.n_threads_batch = batch_threads;
     ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     ctx_params.type_k = GGML_TYPE_Q8_0;
     ctx_params.type_v = GGML_TYPE_Q8_0;

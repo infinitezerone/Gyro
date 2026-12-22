@@ -61,26 +61,28 @@ class SherpaOnnxSpeechRuntime(
             return@withContext emptyList()
         }
         vadMutex.withLock {
-            val activeVad = ensureVadLocked(vadModelPath, segment.sampleRateHz, vadConfig)
-            activeVad.reset()
-            val floatSamples = pcm16LeToFloatArray(segment.pcm16)
-            val result = mutableListOf<AudioPcmSegment>()
-            val windowSize = SILERO_VAD_WINDOW_SIZE
+            runWithBackgroundPriority {
+                val activeVad = ensureVadLocked(vadModelPath, segment.sampleRateHz, vadConfig)
+                activeVad.reset()
+                val floatSamples = pcm16LeToFloatArray(segment.pcm16)
+                val result = mutableListOf<AudioPcmSegment>()
+                val windowSize = SILERO_VAD_WINDOW_SIZE
 
-            var offset = 0
-            val window = FloatArray(windowSize)
-            while (offset < floatSamples.size) {
-                val count = minOf(windowSize, floatSamples.size - offset)
-                if (count < windowSize) java.util.Arrays.fill(window, 0f)
-                System.arraycopy(floatSamples, offset, window, 0, count)
-                activeVad.acceptWaveform(window)
+                var offset = 0
+                val window = FloatArray(windowSize)
+                while (offset < floatSamples.size) {
+                    val count = minOf(windowSize, floatSamples.size - offset)
+                    if (count < windowSize) java.util.Arrays.fill(window, 0f)
+                    System.arraycopy(floatSamples, offset, window, 0, count)
+                    activeVad.acceptWaveform(window)
+                    drainVadSegments(activeVad, segment, floatSamples, vadConfig.minEmittedSpeechMs, result)
+                    offset += windowSize
+                }
+                activeVad.flush()
                 drainVadSegments(activeVad, segment, floatSamples, vadConfig.minEmittedSpeechMs, result)
-                offset += windowSize
+                activeVad.reset()
+                result
             }
-            activeVad.flush()
-            drainVadSegments(activeVad, segment, floatSamples, vadConfig.minEmittedSpeechMs, result)
-            activeVad.reset()
-            result
         }
     }
 
@@ -102,19 +104,21 @@ class SherpaOnnxSpeechRuntime(
         }
         val normalizedLang = normalizeLanguageHint(languageHint)
         asrMutex.withLock {
-            val activeRecognizer = ensureRecognizerLocked(modelId, modelDir, normalizedLang)
-            val stream = activeRecognizer.createStream()
-            try {
-                stream.acceptWaveform(pcm16LeToFloatArray(segment.pcm16), segment.sampleRateHz)
-                activeRecognizer.decode(stream)
-                val result = activeRecognizer.getResult(stream)
-                OnDeviceTranscriptionResult(
-                    text = sanitizeSherpaText(result.text),
-                    tokens = result.tokens.toList(),
-                    timestampsSec = result.timestamps.toList(),
-                )
-            } finally {
-                stream.release()
+            runWithBackgroundPriority {
+                val activeRecognizer = ensureRecognizerLocked(modelId, modelDir, normalizedLang)
+                val stream = activeRecognizer.createStream()
+                try {
+                    stream.acceptWaveform(pcm16LeToFloatArray(segment.pcm16), segment.sampleRateHz)
+                    activeRecognizer.decode(stream)
+                    val result = activeRecognizer.getResult(stream)
+                    OnDeviceTranscriptionResult(
+                        text = sanitizeSherpaText(result.text),
+                        tokens = result.tokens.toList(),
+                        timestampsSec = result.timestamps.toList(),
+                    )
+                } finally {
+                    stream.release()
+                }
             }
         }
     }
@@ -380,7 +384,7 @@ class SherpaOnnxSpeechRuntime(
         rootDir: File,
         languageHint: String,
     ): OfflineRecognizerConfig {
-        val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val numThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 3)
         val modelConfig = when (modelId) {
             OnDeviceAsrModelId.SENSE_VOICE_INT8 -> buildSenseVoiceConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 -> buildParakeetConfig(rootDir, numThreads)
@@ -541,6 +545,22 @@ class SherpaOnnxSpeechRuntime(
             .filter { it.isFile && !it.name.startsWith("._") }
             .sortedBy { it.name.length }
             .firstOrNull { predicate(it.name) }
+    }
+
+    private inline fun <T> runWithBackgroundPriority(block: () -> T): T {
+        val previous = runCatching {
+            val tid = android.os.Process.myTid()
+            val prev = android.os.Process.getThreadPriority(tid)
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            prev
+        }.getOrNull()
+        return try {
+            block()
+        } finally {
+            if (previous != null) {
+                runCatching { android.os.Process.setThreadPriority(previous) }
+            }
+        }
     }
 }
 

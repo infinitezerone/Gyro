@@ -707,12 +707,22 @@ class PlayerViewModel @Inject constructor(
     fun play() = session.play()
     fun pause() = session.pause()
 
+    fun setScrubbing(active: Boolean) {
+        aiSubtitleController?.setScrubbing(active)
+    }
+
     fun seekTo(positionMs: Long) {
         session.seekTo(positionMs)
         aiSubtitleController?.onSeek(positionMs)
     }
 
-    fun seekRelative(deltaMs: Long) = session.seekRelative(deltaMs)
+    fun seekRelative(deltaMs: Long) {
+        session.seekRelative(deltaMs)
+        aiSubtitleController?.let { controller ->
+            val targetMs = (session.timePosMs.value + deltaMs).coerceAtLeast(0L)
+            controller.onSeek(targetMs)
+        }
+    }
     fun frameStep(forward: Boolean) = session.frameStep(forward)
     fun setSpeed(speed: Float) = session.setSpeed(speed)
 
@@ -723,7 +733,17 @@ class PlayerViewModel @Inject constructor(
     fun selectTrack(type: TrackType, id: Int) = session.selectTrack(type, id)
     fun selectSecondarySubtitle(id: Int) = session.selectSecondarySubtitle(id)
     fun selectEdition(id: Int) = session.selectEdition(id)
-    fun seekToChapter(index: Int) = session.seekToChapter(index)
+    fun seekToChapter(index: Int) {
+        session.seekToChapter(index)
+        aiSubtitleController?.let { controller ->
+            val chapterTimeMs = playbackUiState.value.snapshot.chapters.getOrNull(index)?.timeMs
+            if (chapterTimeMs != null) {
+                controller.onSeek(chapterTimeMs)
+            } else {
+                controller.setScrubbing(true)
+            }
+        }
+    }
 
     fun clearShaders() = session.clearShaders()
     fun setBrightness(value: Int) = session.video.setBrightness(value)

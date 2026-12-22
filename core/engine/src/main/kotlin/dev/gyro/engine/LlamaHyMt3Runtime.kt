@@ -62,15 +62,17 @@ class LlamaHyMt3Runtime : OnDeviceTranslationRuntime {
         repeatPenalty: Float,
     ): String {
         check(GyroLlamaNative.isLoaded()) { "gyro_llama native library is unavailable" }
-        return GyroLlamaNative.nativeGenerate(
-            modelPath = modelPath,
-            prompt = prompt,
-            maxTokens = maxTokens,
-            temperature = temperature,
-            topP = topP,
-            topK = topK,
-            repeatPenalty = repeatPenalty,
-        )
+        return runWithBackgroundPriority {
+            GyroLlamaNative.nativeGenerate(
+                modelPath = modelPath,
+                prompt = prompt,
+                maxTokens = maxTokens,
+                temperature = temperature,
+                topP = topP,
+                topK = topK,
+                repeatPenalty = repeatPenalty,
+            )
+        }
     }
 
     override fun supportsRollingSession(): Boolean = isAvailable()
@@ -83,13 +85,15 @@ class LlamaHyMt3Runtime : OnDeviceTranslationRuntime {
         repeatPenalty: Float,
     ): String {
         check(GyroLlamaNative.isLoaded()) { "gyro_llama native library is unavailable" }
-        return GyroLlamaNative.nativeGenerateTurn(
-            modelPath = modelPath,
-            systemPrompt = systemPrompt,
-            userTurn = userTurn,
-            maxTokens = maxTokens,
-            repeatPenalty = repeatPenalty,
-        )
+        return runWithBackgroundPriority {
+            GyroLlamaNative.nativeGenerateTurn(
+                modelPath = modelPath,
+                systemPrompt = systemPrompt,
+                userTurn = userTurn,
+                maxTokens = maxTokens,
+                repeatPenalty = repeatPenalty,
+            )
+        }
     }
 
     override fun resetSession() {
@@ -107,6 +111,22 @@ class LlamaHyMt3Runtime : OnDeviceTranslationRuntime {
     override fun release() {
         if (GyroLlamaNative.isLoaded()) {
             runCatching { GyroLlamaNative.nativeRelease() }
+        }
+    }
+
+    private inline fun <T> runWithBackgroundPriority(block: () -> T): T {
+        val previous = runCatching {
+            val tid = android.os.Process.myTid()
+            val prev = android.os.Process.getThreadPriority(tid)
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            prev
+        }.getOrNull()
+        return try {
+            block()
+        } finally {
+            if (previous != null) {
+                runCatching { android.os.Process.setThreadPriority(previous) }
+            }
         }
     }
 }
