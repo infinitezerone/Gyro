@@ -364,6 +364,10 @@ fun PlayerScreen(
     val castDevices = uiState.castDevices
     val isCastScanning = uiState.isCastScanning
     var showCastSheet by remember { mutableStateOf(false) }
+    var castSheetMounted by remember { mutableStateOf(false) }
+    LaunchedEffect(showCastSheet) {
+        if (showCastSheet) castSheetMounted = true
+    }
     val isCasting = castSessionState !is CastSessionState.Disconnected
 
     LaunchedEffect(isPipLayout) {
@@ -816,7 +820,7 @@ fun PlayerScreen(
         PlayerNoticeStage(
             message = playerState.noticeMessage,
             showControls = playerState.showControls,
-            sheetOpen = playerState.activeSheetTab != null,
+            sheetOpen = playerState.activeSheetTab != null || showCastSheet,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             isLandscape = isLandscape,
@@ -835,11 +839,13 @@ fun PlayerScreen(
         )
 
         // 10. DLNA 投屏设备选择抽屉
-        if (showCastSheet && !isPipLayout && !hideChrome) {
+        if (castSheetMounted && !isPipLayout && !hideChrome) {
             CastDevicePickerSheet(
                 devices = castDevices,
                 isScanning = isCastScanning,
                 sessionState = castSessionState,
+                isLandscape = isLandscape,
+                visible = showCastSheet,
                 onSelectDevice = { device ->
                     if (activeUri == null) {
                         playerState.showNotice(
@@ -853,6 +859,10 @@ fun PlayerScreen(
                 onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
                 onOpenSystemCastSettings = openSystemCastSettings,
                 onDismiss = { showCastSheet = false },
+                onBindSheetMetricsProvider = playerState::bindSheetMetrics,
+                onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
+                onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
+                onHidden = { castSheetMounted = false },
             )
         }
     }

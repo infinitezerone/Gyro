@@ -125,6 +125,7 @@ class CastPlayerUiTest {
                     devices = listOf(tvDevice),
                     isScanning = false,
                     sessionState = CastSessionState.Disconnected,
+                    isLandscape = false,
                     onSelectDevice = { selected = it },
                     onRefresh = {},
                     onDisconnect = {},

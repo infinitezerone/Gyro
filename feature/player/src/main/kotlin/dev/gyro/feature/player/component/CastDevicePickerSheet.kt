@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,48 +8,58 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastSessionState
+import dev.gyro.feature.player.PortraitSheetMetrics
+import dev.gyro.feature.player.component.sheet.AnchoredSheetScaffold
+import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 
 /**
- * Bottom sheet for picking a LAN DLNA/UPnP cast receiver, refreshing discovery,
- * disconnecting an active cast session, or falling back to system screen mirroring.
+ * 播中 DLNA / UPnP 投屏设备选择抽屉：复用 [AnchoredSheetScaffold] 与 [SheetToolHeader]，
+ * 在竖屏下贴底半屏展开、横屏下右侧锚定抽屉展开，保持播中纯黑白灰光学中性主题。
  */
 @Composable
 internal fun CastDevicePickerSheet(
     devices: List<CastDevice>,
     isScanning: Boolean,
     sessionState: CastSessionState,
+    isLandscape: Boolean,
     onSelectDevice: (CastDevice) -> Unit,
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenSystemCastSettings: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onSheetMotionActiveChanged: (Boolean) -> Unit = {},
+    onHidden: () -> Unit = {},
 ) {
     val activeDeviceId = when (sessionState) {
         is CastSessionState.Connected -> sessionState.device.id
@@ -56,74 +67,108 @@ internal fun CastDevicePickerSheet(
         is CastSessionState.Error -> sessionState.device?.id
         CastSessionState.Disconnected -> null
     }
+    val connectingDeviceId = (sessionState as? CastSessionState.Connecting)?.device?.id
+    val connectedDeviceId = (sessionState as? CastSessionState.Connected)?.device?.id
 
-    GyroBottomSheet(
-        title = stringResource(R.string.cast_sheet_title),
-        subtitle = if (isScanning) stringResource(R.string.cast_scanning_hint) else null,
-        onDismissRequest = onDismiss,
+    AnchoredSheetScaffold(
+        visible = visible,
+        isLandscape = isLandscape,
+        heightFraction = 0.56f,
+        onBindSheetMetricsProvider = onBindSheetMetricsProvider,
+        onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
+        onSheetMotionActiveChanged = onSheetMotionActiveChanged,
+        onDismiss = onDismiss,
+        onHidden = onHidden,
+        modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
         ) {
-            CastScanHeaderRow(
-                isScanning = isScanning,
-                onRefresh = onRefresh,
-                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
+            SheetToolHeader(
+                title = stringResource(R.string.cast_sheet_title),
+                actionLabel = if (!isScanning) stringResource(R.string.cast_action_refresh) else null,
+                onActionClick = if (!isScanning) onRefresh else null,
             )
 
-            if (devices.isEmpty()) {
-                CastEmptyDevicesCard(isScanning = isScanning)
-            } else {
-                GyroSettingsGroup {
-                    devices.forEachIndexed { index, device ->
-                        if (index > 0) GyroGroupDivider()
-                        CastDeviceRow(
-                            device = device,
-                            isSelected = device.id == activeDeviceId,
-                            onClick = {
-                                onSelectDevice(device)
-                                onDismiss()
-                            },
-                        )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
+            ) {
+                if (devices.isEmpty()) {
+                    CastEmptyDevicesCard(isScanning = isScanning)
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (isScanning) {
+                            CastScanningRow(
+                                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset + 4.dp),
+                            )
+                        }
+                        GyroSettingsGroup {
+                            devices.forEachIndexed { index, device ->
+                                if (index > 0) {
+                                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                                }
+                                CastDeviceRow(
+                                    device = device,
+                                    isSelected = device.id == activeDeviceId,
+                                    isConnecting = device.id == connectingDeviceId,
+                                    isConnected = device.id == connectedDeviceId,
+                                    onClick = {
+                                        onSelectDevice(device)
+                                        onDismiss()
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            GyroSettingsGroup {
-                GyroNavigationRow(
-                    title = stringResource(R.string.cast_system_mirror_title),
-                    subtitle = stringResource(R.string.cast_system_mirror_subtitle),
-                    icon = GyroIcons.Cast,
-                    onClick = {
-                        onDismiss()
-                        onOpenSystemCastSettings()
-                    },
-                )
-                if (sessionState !is CastSessionState.Disconnected) {
-                    GyroGroupDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onDisconnect()
-                                onDismiss()
-                            }
-                            .padding(horizontal = GyroDimens.ContentInset, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.Close,
-                            contentDescription = null,
-                            tint = GyroColors.Error,
-                            modifier = Modifier.size(GyroDimens.IconLeading),
-                        )
-                        Spacer(modifier = Modifier.width(GyroDimens.IconGap))
-                        Text(
-                            text = stringResource(R.string.cast_action_disconnect),
-                            style = GyroTypography.RowTitle,
-                            color = GyroColors.Error,
-                        )
+                GyroSettingsGroup {
+                    GyroNavigationRow(
+                        title = stringResource(R.string.cast_system_mirror_title),
+                        subtitle = stringResource(R.string.cast_system_mirror_subtitle),
+                        icon = GyroIcons.Cast,
+                        onClick = {
+                            onDismiss()
+                            onOpenSystemCastSettings()
+                        },
+                    )
+                    if (sessionState !is CastSessionState.Disconnected) {
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = GyroDimens.RowMinHeight)
+                                .clickable {
+                                    onDisconnect()
+                                    onDismiss()
+                                }
+                                .padding(horizontal = GyroDimens.ContentInset),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = GyroIcons.Close,
+                                contentDescription = null,
+                                tint = GyroColors.Error,
+                                modifier = Modifier.size(GyroDimens.IconLeading),
+                            )
+                            Spacer(modifier = Modifier.width(GyroDimens.IconGap))
+                            Text(
+                                text = stringResource(R.string.cast_action_disconnect),
+                                style = GyroTypography.RowTitle,
+                                color = GyroColors.Error,
+                            )
+                        }
                     }
                 }
             }
@@ -132,86 +177,48 @@ internal fun CastDevicePickerSheet(
 }
 
 @Composable
-private fun CastScanHeaderRow(
-    isScanning: Boolean,
-    onRefresh: () -> Unit,
+private fun CastScanningRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (isScanning) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = GyroColors.PrimaryLight,
-                )
-            }
-            Text(
-                text = if (isScanning) {
-                    stringResource(R.string.cast_scanning_hint)
-                } else {
-                    stringResource(R.string.cast_sheet_title)
-                },
-                style = GyroTypography.Subtitle,
-                color = GyroColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Surface(
-            onClick = onRefresh,
-            shape = RoundedCornerShape(999.dp),
-            color = GyroColors.PanelCard,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Refresh,
-                    contentDescription = null,
-                    tint = GyroColors.PrimaryLight,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = stringResource(R.string.cast_action_refresh),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.PrimaryLight,
-                )
-            }
-        }
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            strokeWidth = 2.dp,
+            color = GyroColors.TextSecondary,
+        )
+        Text(
+            text = stringResource(R.string.cast_scanning_hint),
+            style = GyroTypography.Subtitle,
+            color = GyroColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun CastEmptyDevicesCard(isScanning: Boolean) {
     GyroSettingsGroup {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = GyroDimens.ContentInset, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = if (isScanning) {
-                    stringResource(R.string.cast_scanning_hint)
-                } else {
-                    stringResource(R.string.cast_empty_title)
-                },
-                style = GyroTypography.RowTitle,
-                color = GyroColors.TextPrimary,
+        if (isScanning) {
+            CastScanningRow(
+                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset, vertical = 18.dp),
             )
-            if (!isScanning) {
-                Spacer(modifier = Modifier.height(2.dp))
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = GyroDimens.ContentInset, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.cast_empty_title),
+                    style = GyroTypography.RowTitle,
+                    color = GyroColors.TextPrimary,
+                )
                 Text(
                     text = stringResource(R.string.cast_empty_subtitle),
                     style = GyroTypography.Subtitle,
@@ -226,6 +233,8 @@ private fun CastEmptyDevicesCard(isScanning: Boolean) {
 private fun CastDeviceRow(
     device: CastDevice,
     isSelected: Boolean,
+    isConnecting: Boolean,
+    isConnected: Boolean,
     onClick: () -> Unit,
 ) {
     val detail = listOfNotNull(
@@ -235,8 +244,9 @@ private fun CastDeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = GyroDimens.RowMinHeight)
             .clickable(onClick = onClick)
-            .padding(horizontal = GyroDimens.ContentInset, vertical = 12.dp),
+            .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -246,12 +256,13 @@ private fun CastDeviceRow(
             modifier = Modifier.size(GyroDimens.IconLeading),
         )
         Spacer(modifier = Modifier.width(GyroDimens.IconGap))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = device.name,
-                style = GyroTypography.RowTitle.copy(
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
+                style = GyroTypography.RowTitle,
                 color = if (isSelected) GyroColors.PrimaryLight else GyroColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -266,20 +277,28 @@ private fun CastDeviceRow(
                 )
             }
         }
-        if (isSelected) {
+        if (isConnecting) {
             Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = GyroColors.Primary.copy(alpha = 0.22f),
-            ) {
-                Text(
-                    text = stringResource(R.string.cast_device_connected_badge),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = GyroColors.PrimaryLight,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = GyroColors.PrimaryLight,
+            )
+        } else if (isConnected) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.cast_device_connected_badge),
+                style = GyroTypography.Badge,
+                color = GyroColors.PrimaryLight,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(GyroShapes.Badge)
+                    .background(GyroColors.Primary.copy(alpha = 0.16f))
+                    .padding(
+                        horizontal = GyroDimens.BadgePaddingHorizontal,
+                        vertical = GyroDimens.BadgePaddingVertical,
+                    ),
+            )
         }
     }
 }
