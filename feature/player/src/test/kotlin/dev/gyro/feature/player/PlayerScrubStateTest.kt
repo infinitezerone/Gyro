@@ -1,5 +1,11 @@
 package dev.gyro.feature.player
 
+import android.net.Uri
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,4 +71,42 @@ class PlayerScrubStateTest {
 
         assertEquals(null, state.rangeMode)
     }
+
+    @Test
+    fun dispatchPreciseSeek_usesFallbackWhenNoCoordinatorIsAttached() {
+        val state = PlayerScrubState()
+        val issued = mutableListOf<Long>()
+
+        state.dispatchPreciseSeek(12_345L, isScrubbing = false, fallbackSeek = issued::add)
+
+        assertEquals(listOf(12_345L), issued)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun dispatchPreciseSeek_delegatesToCoordinatorAndResetClearsThrottle() =
+        runTest(StandardTestDispatcher()) {
+            var nowMs = 1_000L
+            val uri: Uri = mockk { every { this@mockk.toString() } returns "file:///ep1.mp4" }
+            val issued = mutableListOf<Long>()
+            val state = PlayerScrubState(
+                seekCoordinator = ScrubSeekCoordinator(
+                    scope = backgroundScope,
+                    activeUriProvider = { uri },
+                    issueSeek = issued::add,
+                    nowMs = { nowMs },
+                ),
+            )
+
+            state.dispatchPreciseSeek(10_000L, isScrubbing = true)
+            nowMs += 100L
+            // Within 25ms same-frame jitter: suppressed.
+            state.dispatchPreciseSeek(10_015L, isScrubbing = false)
+            assertEquals(listOf(10_000L), issued)
+
+            // After reset, the same position is dispatched again.
+            state.resetSeekThrottle()
+            state.dispatchPreciseSeek(10_015L, isScrubbing = false)
+            assertEquals(listOf(10_000L, 10_015L), issued)
+        }
 }

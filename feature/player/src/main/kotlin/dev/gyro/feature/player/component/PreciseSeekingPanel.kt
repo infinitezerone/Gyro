@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
  *
  * 纯声明式 Compose UI 组件：
  * - 绝不在此处执行 I/O、解码、节流计时或句柄创建，纯粹只响应状态并派发用户事件；
- * - 拖动进度条或滑动缩略图胶卷时，派发 [onPreciseSeek] 事件给业务层（ViewModel）调度；
+ * - 拖动进度条或滑动缩略图胶卷时，派发 [onPreciseSeek] 事件给 `PlayerScrubState` 节流调度；
  * - 缩略图由业务层通过 [loadThumbnail] 提供。
  */
 @Composable

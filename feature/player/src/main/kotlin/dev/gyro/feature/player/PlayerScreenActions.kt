@@ -173,7 +173,11 @@ fun createPlayerOverlayActions(
         },
         onPreciseSeek = { targetMs, isScrubbing ->
             onResetControlsTimeout()
-            viewModel.onPreciseSeek(targetMs, isScrubbing)
+            playerState.scrubState.dispatchPreciseSeek(
+                positionMs = targetMs,
+                isScrubbing = isScrubbing,
+                fallbackSeek = viewModel::seekTo,
+            )
         },
         onFrameStep = { forward ->
             onResetControlsTimeout()

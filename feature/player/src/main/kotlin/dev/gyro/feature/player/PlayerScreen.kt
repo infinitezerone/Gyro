@@ -104,7 +104,17 @@ fun PlayerScreen(
     val activity: Activity? = componentActivity
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
-    val playerState = rememberPlayerState(activity = activity)
+    // 1. Session & Playback States
+    val uiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
+    val activeUri = uiState.snapshot.currentUri ?: currentUri
+    val scrubState = rememberPlayerScrubState(
+        activeUriProvider = { activeUri },
+        onSeek = viewModel::seekTo,
+    )
+    val playerState = rememberPlayerState(
+        activity = activity,
+        scrubState = scrubState,
+    )
     var isExiting by remember { mutableStateOf(false) }
 
     // Back committed (predictive gesture accepted or HUD back press): disable auto-PiP
@@ -116,6 +126,7 @@ fun PlayerScreen(
                 isExiting = true
                 disableAutoEnterPip(componentActivity)
                 playerState.releaseSystemUi()
+                playerState.scrubState.resetSeekThrottle()
                 viewModel.resetTransientControlsOnExit()
             }
             onBack()
@@ -126,12 +137,11 @@ fun PlayerScreen(
             isExiting = true
             disableAutoEnterPip(componentActivity)
             playerState.releaseSystemUi()
+            playerState.scrubState.resetSeekThrottle()
             viewModel.resetTransientControlsOnExit()
         }
     }
 
-    // 1. Session & Playback States
-    val uiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
     val playbackState = uiState.snapshot.playbackState
     val isPlaying = uiState.snapshot.isPlaying
     val durationMs = uiState.snapshot.durationMs
@@ -211,8 +221,6 @@ fun PlayerScreen(
         onShowNotice = playerState::showNotice,
     )
 
-    val activeUri = uiState.snapshot.currentUri ?: currentUri
-
     // Network sources cannot produce filmstrip frames (the retriever needs a local file), so the
     // precise seeking panel degrades to a time ruler for them.
     val framePreviewAvailable = remember(viewModel, activeUri) { viewModel.canPreviewFrames(activeUri) }
@@ -221,6 +229,7 @@ fun PlayerScreen(
     val currentPlaylistIndex = uiState.playlist.currentIndex
     LaunchedEffect(activeUri) {
         pendingAutoSkipUndo = null
+        playerState.scrubState.resetSeekThrottle()
         if (liveSettings.playbackOrientationMode == dev.gyro.core.model.PlaybackOrientation.BY_VIDEO) {
             playerState.hasManualOrientationOverride = false
         }
@@ -405,7 +414,6 @@ fun PlayerScreen(
         onCast = handleCast,
     )
 
-    val scrubState = playerState.scrubState
     val zoomState = playerState.zoomState
     val filePickers = rememberPlayerFilePickers(
         viewModel = viewModel,

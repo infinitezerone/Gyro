@@ -1,8 +1,13 @@
 ﻿package dev.gyro.feature.player
 
+import android.net.Uri
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 
 /**
@@ -41,7 +46,11 @@ enum class GalleryRangeMode {
  *   holding the filmstrip visible until user confirms (Resume) or cancels.
  */
 @Stable
-class PlayerScrubState {
+class PlayerScrubState internal constructor(
+    private val seekCoordinator: ScrubSeekCoordinator? = null,
+) {
+    constructor() : this(seekCoordinator = null)
+
     var state by mutableStateOf(PlayerScrubSnapshot())
         private set
 
@@ -113,5 +122,49 @@ class PlayerScrubState {
 
     fun cancel() {
         state = PlayerScrubSnapshot(active = false, fraction = 0f, isPreciseSeeking = false)
+    }
+
+    /**
+     * Dispatches a scrub/filmstrip seek through the UI-owned [ScrubSeekCoordinator] so
+     * drag velocity, fling debounce, and same-frame jitter stay inside the Compose state holder.
+     */
+    fun dispatchPreciseSeek(
+        positionMs: Long,
+        isScrubbing: Boolean,
+        fallbackSeek: (Long) -> Unit = {},
+    ) {
+        val coordinator = seekCoordinator
+        if (coordinator != null) {
+            coordinator.onPreciseSeek(positionMs, isScrubbing)
+        } else {
+            fallbackSeek(positionMs)
+        }
+    }
+
+    fun resetSeekThrottle() {
+        seekCoordinator?.reset()
+    }
+}
+
+/**
+ * Remembers a [PlayerScrubState] wired with a Compose-scoped [ScrubSeekCoordinator],
+ * keeping high-frequency gesture shaping out of `PlayerViewModel`.
+ */
+@Composable
+fun rememberPlayerScrubState(
+    activeUriProvider: () -> Uri?,
+    onSeek: (Long) -> Unit,
+): PlayerScrubState {
+    val scope = rememberCoroutineScope()
+    val currentUriProvider by rememberUpdatedState(activeUriProvider)
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    return remember(scope) {
+        PlayerScrubState(
+            seekCoordinator = ScrubSeekCoordinator(
+                scope = scope,
+                activeUriProvider = { currentUriProvider() },
+                issueSeek = { targetMs -> currentOnSeek(targetMs) },
+            ),
+        )
     }
 }

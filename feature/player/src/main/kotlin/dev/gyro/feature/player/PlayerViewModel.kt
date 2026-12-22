@@ -368,12 +368,6 @@ class PlayerViewModel @Inject constructor(
 
     val sheetStates: PlayerSheetPanelStates get() = sheetStateHolder.states
 
-    private val scrubSeekCoordinator = ScrubSeekCoordinator(
-        scope = viewModelScope,
-        activeUriProvider = { session.currentUri.value },
-        issueSeek = ::seekTo,
-    )
-
     private var initializedUri: Uri? = null
     private var mediaInfoJob: Job? = null
 
@@ -621,7 +615,6 @@ class PlayerViewModel @Inject constructor(
 
     fun onUserExit() {
         initializedUri = null
-        scrubSeekCoordinator.reset()
         onlineSubtitleCoordinator.reset()
         session.endSession(SessionEndReason.USER_EXIT)
     }
@@ -885,9 +878,6 @@ class PlayerViewModel @Inject constructor(
             setSpeed(1.0f)
         }
     }
-
-    fun onPreciseSeek(positionMs: Long, isScrubbing: Boolean) =
-        scrubSeekCoordinator.onPreciseSeek(positionMs, isScrubbing)
 
     suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
         captureDelegate.getFilmstripThumbnail(session.currentUri.value, timeMs)
