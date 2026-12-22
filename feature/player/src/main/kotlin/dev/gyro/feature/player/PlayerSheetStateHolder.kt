@@ -29,6 +29,8 @@ class PlayerSheetPanelStates(
     val onlineSubtitles: StateFlow<PlayerOnlineSubtitlePanelUiState?> =
         MutableStateFlow<PlayerOnlineSubtitlePanelUiState?>(null),
     val danmaku: StateFlow<PlayerDanmakuPanelUiState?> = MutableStateFlow<PlayerDanmakuPanelUiState?>(null),
+    val quality: StateFlow<PlayerQualitySettingsPanelUiState?> =
+        MutableStateFlow<PlayerQualitySettingsPanelUiState?>(null),
     val speed: StateFlow<PlayerSpeedSettingsPanelUiState?> =
         MutableStateFlow<PlayerSpeedSettingsPanelUiState?>(null),
     val sleepTimer: StateFlow<PlayerSleepTimerUiState?> = MutableStateFlow<PlayerSleepTimerUiState?>(null),
@@ -94,6 +96,7 @@ internal class PlayerSheetStateHolder(
         subtitleSettings = subtitlePanels.subtitleSettings,
         onlineSubtitles = subtitlePanels.onlineSubtitles,
         danmaku = subtitlePanels.danmaku,
+        quality = settingsPanels.quality,
         speed = settingsPanels.speed,
         sleepTimer = settingsPanels.sleepTimer,
         statsInfo = settingsPanels.statsInfo,

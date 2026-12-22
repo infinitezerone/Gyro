@@ -22,12 +22,14 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.feature.player.PlayerSheetPanelStates
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
+import dev.gyro.feature.player.component.sheet.common.currentEditionShortLabel
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 import dev.gyro.feature.player.component.sheet.panels.DanmakuPanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
+import dev.gyro.feature.player.component.sheet.panels.QualitySettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SleepTimerPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
@@ -130,6 +132,10 @@ fun PlayerSettingsSheetContent(
                     val state by panelStates.videoSettings.collectAsStateWithLifecycle()
                     state?.let { VideoSettingsPanelContent(it, callbacks) }
                 }
+                PlayerSheetRoute.QUALITY -> {
+                    val state by panelStates.quality.collectAsStateWithLifecycle()
+                    state?.let { QualitySettingsPanelContent(it, callbacks, onDismiss = onDismiss) }
+                }
                 PlayerSheetRoute.AUDIO -> {
                     val state by panelStates.audioSettings.collectAsStateWithLifecycle()
                     state?.let { AudioSettingsPanelContent(it, callbacks) }
@@ -185,6 +191,10 @@ private fun SheetRouteToolHeader(
     var statusText: String? = null
 
     when (route) {
+        PlayerSheetRoute.QUALITY -> {
+            val state by panelStates.quality.collectAsStateWithLifecycle()
+            statusText = currentEditionShortLabel(state?.editions.orEmpty())
+        }
         PlayerSheetRoute.SPEED -> {
             val state by panelStates.speed.collectAsStateWithLifecycle()
             val modified = abs((state?.currentSpeed ?: 1.0f) - 1.0f) >= 0.01f

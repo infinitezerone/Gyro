@@ -763,6 +763,7 @@ fun PlayerScreen(
                 skipCalibrationAvailable = skipCalibrationAvailable,
                 windowLayout = windowLayout,
                 isCasting = isCasting,
+                editions = uiState.snapshot.editions,
             )
         }
 

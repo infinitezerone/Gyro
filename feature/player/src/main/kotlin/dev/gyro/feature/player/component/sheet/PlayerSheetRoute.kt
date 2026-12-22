@@ -16,6 +16,7 @@ sealed class PlayerSheetRoute(
 ) {
     data object SETTINGS_HUB : PlayerSheetRoute(R.string.settings_title, null, "settings_hub")
     data object VIDEO : PlayerSheetRoute(R.string.hub_group_video, SETTINGS_HUB, "video")
+    data object QUALITY : PlayerSheetRoute(R.string.player_quality_title, SETTINGS_HUB, "quality")
     data object AUDIO : PlayerSheetRoute(R.string.hub_group_audio, SETTINGS_HUB, "audio")
     data object SUBTITLES : PlayerSheetRoute(R.string.hub_group_subtitles, SETTINGS_HUB, "subtitles")
     data object ONLINE_SUBTITLES : PlayerSheetRoute(R.string.sub_online_search_title, SUBTITLES, "online_subtitles")

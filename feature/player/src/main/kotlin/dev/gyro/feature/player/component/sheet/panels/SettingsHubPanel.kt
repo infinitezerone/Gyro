@@ -52,6 +52,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.PlayerSettingsHubUiState
 import dev.gyro.feature.player.component.sheet.common.SheetInlineSelectRow
+import dev.gyro.feature.player.component.sheet.common.currentEditionShortLabel
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
@@ -355,7 +356,18 @@ private fun CoreDomainsCard(
         state.subtitleFontFamily.isNotBlank()
     val subSummary = listOfNotNull(subBase, subDelayTag).joinToString(" · ")
 
+    val qualityLabel = currentEditionShortLabel(state.editions)
     GyroSettingsGroup {
+        if (qualityLabel != null) {
+            GyroNavigationRow(
+                title = stringResource(R.string.player_quality_title),
+                icon = GyroIcons.Tune,
+                value = qualityLabel,
+                valueHighlighted = true,
+                onClick = { onNavigate(PlayerSheetRoute.QUALITY) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        }
         GyroNavigationRow(
             title = stringResource(R.string.hub_group_video),
             icon = GyroIcons.FitScreen,

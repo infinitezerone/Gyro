@@ -56,6 +56,7 @@ data class PlayerSettingsHubUiState(
     val skipProfile: SkipProfile? = null,
     val durationMs: Long = 0L,
     val currentResizeMode: ResizeMode = ResizeMode.FIT,
+    val editions: List<EditionInfo> = emptyList(),
     val shaderState: GlslShaderState = GlslShaderState(),
     val brightness: Int = 0,
     val contrast: Int = 0,
@@ -171,6 +172,11 @@ data class PlayerOnlineSubtitlePanelUiState(
 )
 
 @Immutable
+data class PlayerQualitySettingsPanelUiState(
+    val editions: List<EditionInfo> = emptyList(),
+)
+
+@Immutable
 data class PlayerSpeedSettingsPanelUiState(
     val currentSpeed: Float = 1.0f,
 )
@@ -241,6 +247,7 @@ internal fun toPlayerSettingsHubUiState(
     skipProfile = playback.skipProfile,
     durationMs = playback.snapshot.durationMs,
     currentResizeMode = playback.snapshot.resizeMode,
+    editions = playback.snapshot.editions,
     shaderState = playback.snapshot.shaderState,
     brightness = playback.snapshot.brightness,
     contrast = playback.snapshot.contrast,
@@ -370,6 +377,12 @@ internal fun toPlayerOnlineSubtitlePanelUiState(
 ): PlayerOnlineSubtitlePanelUiState = PlayerOnlineSubtitlePanelUiState(
     onlineSubtitleState = onlineSubtitleState,
     mediaTitle = mediaInfo?.title ?: playback.snapshot.mediaTitle,
+)
+
+internal fun toPlayerQualitySettingsPanelUiState(
+    playback: PlayerPlaybackUiState,
+): PlayerQualitySettingsPanelUiState = PlayerQualitySettingsPanelUiState(
+    editions = playback.snapshot.editions,
 )
 
 internal fun toPlayerSpeedSettingsPanelUiState(

@@ -52,6 +52,7 @@ import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import dev.gyro.feature.player.component.sheet.common.displayLabel
+import dev.gyro.feature.player.component.sheet.common.sortEditionsForDisplay
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -309,15 +310,19 @@ private fun EditionSelectorCard(
     state: PlayerVideoSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
+    val displayEditions = remember(state.editions) {
+        sortEditionsForDisplay(state.editions)
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(title = stringResource(R.string.player_editions_title))
         GyroSettingsGroup {
-            state.editions.forEachIndexed { index, edition ->
+            displayEditions.forEachIndexed { index, item ->
                 if (index > 0) GyroGroupDivider()
                 GyroRadioRow(
-                    title = edition.title,
-                    selected = edition.isSelected,
-                    onClick = { callbacks.onSelectEdition(edition.id) },
+                    title = item.primaryLabel,
+                    subtitle = item.subtitle,
+                    selected = item.edition.isSelected,
+                    onClick = { callbacks.onSelectEdition(item.edition.id) },
                 )
             }
         }

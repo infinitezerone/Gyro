@@ -33,6 +33,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipRange
+import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -119,6 +120,7 @@ fun BoxScope.PlayerControlsOverlay(
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {},
     isCasting: Boolean = false,
+    editions: List<EditionInfo> = emptyList(),
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
@@ -331,6 +333,7 @@ fun BoxScope.PlayerControlsOverlay(
                     isScreenTransformed = isScreenTransformed,
                     onResetScreenTransform = onResetScreenTransform,
                     showOrientationToggle = showOrientationToggle,
+                    editions = editions,
                     onEnterPreciseSeeking = { originMs ->
                         scrubState.enterPreciseSeeking(originMs, isPlaying)
                         onPausePlayback()

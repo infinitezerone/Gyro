@@ -62,9 +62,11 @@ import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.time.formatDuration
+import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
+import dev.gyro.feature.player.component.sheet.common.currentEditionShortLabel
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -117,6 +119,7 @@ fun PlayerBottomBar(
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {},
     showOrientationToggle: Boolean = true,
+    editions: List<EditionInfo> = emptyList(),
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
     val barBottomPadding = if (isLandscape) LandscapeBottomBarBottomPadding else PortraitBarBottomPadding
@@ -423,6 +426,16 @@ fun PlayerBottomBar(
                     hasDiffuseShadow = false
                 )
                 Spacer(modifier = Modifier.width(2.dp))
+
+                // 清晰度（多码率/多版本流时在竖屏与横屏均显示）
+                val qualityLabel = remember(editions) { currentEditionShortLabel(editions) }
+                if (qualityLabel != null) {
+                    PlayerTextActionButton(
+                        text = qualityLabel,
+                        onClick = { onOpenSheetTab(PlayerSheetRoute.QUALITY) }
+                    )
+                    Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
+                }
 
                 // 倍速
                 val speedLabel = if (speed == 1.0f) "1.0x" else "${speed}x"

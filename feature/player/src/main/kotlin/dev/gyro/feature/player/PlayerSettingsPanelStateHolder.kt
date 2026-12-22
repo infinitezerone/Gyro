@@ -44,6 +44,10 @@ internal class PlayerSettingsPanelStateHolder(
         .map { toPlayerAudioSettingsPanelUiState(it) }
         .stateIn<PlayerAudioSettingsPanelUiState?>(scope, started, null)
 
+    val quality: StateFlow<PlayerQualitySettingsPanelUiState?> = playback
+        .map { toPlayerQualitySettingsPanelUiState(it) }
+        .stateIn<PlayerQualitySettingsPanelUiState?>(scope, started, null)
+
     val speed: StateFlow<PlayerSpeedSettingsPanelUiState?> = playback
         .map { toPlayerSpeedSettingsPanelUiState(it) }
         .stateIn<PlayerSpeedSettingsPanelUiState?>(scope, started, null)

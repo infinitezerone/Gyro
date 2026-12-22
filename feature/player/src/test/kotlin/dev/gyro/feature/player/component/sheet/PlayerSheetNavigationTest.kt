@@ -14,6 +14,7 @@ class PlayerSheetNavigationTest {
         assertNull(PlayerSheetRoute.SETTINGS_HUB.parent)
         val subRoutes = listOf(
             PlayerSheetRoute.VIDEO,
+            PlayerSheetRoute.QUALITY,
             PlayerSheetRoute.AUDIO,
             PlayerSheetRoute.SUBTITLES,
             PlayerSheetRoute.SPEED,

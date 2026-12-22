@@ -46,6 +46,7 @@ import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackInfo
@@ -245,6 +246,7 @@ internal fun BoxScope.PlayerControlsHost(
     skipCalibrationAvailable: Boolean,
     windowLayout: PlayerWindowLayout,
     isCasting: Boolean = false,
+    editions: List<EditionInfo> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -296,6 +298,7 @@ internal fun BoxScope.PlayerControlsHost(
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
         isCasting = isCasting,
+        editions = editions,
         windowLayout = windowLayout,
     )
 }
