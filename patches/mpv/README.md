@@ -27,6 +27,11 @@
    - **解决的问题**: 离屏 FBO 截屏需要支持「不含字幕」开关，而通过 `mpv` 核心属性临时切换 `sub-visibility` 会在播放画面上导致字幕闪灭并产生并发竞态。
    - **修复原理**: 新增 `MPV_RENDER_PARAM_SKIP_SUBTITLES`（`102`），在 `libmpv_gpu.c` 中当该参数为非 0 时从 `RENDER_FRAME_DEF` 中清除 `RENDER_FRAME_SUBS | RENDER_FRAME_OSD`，并在 `video.c` 中对 `!(flags & RENDER_FRAME_SUBS) && p->opts.blend_subs` 的场景绕过 `output_tex_valid` 纹理缓存读写，实现单帧无副作用、零闪烁的无字幕离屏截屏。
 
+5. **`0005-demux-add-audio-packet-tap.patch`**
+   - **修改文件**: `include/mpv/client.h`、`demux/demux.h`、`demux/demux.c`、`player/core.h`、`player/client.c`、`player/loadfile.c`
+   - **解决的问题**: AI 实时字幕旁路抽取（Sidecar）会对在线网盘/HTTP 流发起第二次连接并双倍消耗带宽，且容易触发单连接限速、Header/TLS 证书不一致等问题；而从 AO 输出分流又会丢失超前预读缓冲。
+   - **修复原理**: 暴露只读的 `mpv_set_audio_packet_tap()` 回调接口，在主 `mpv` `demux` 将音频压缩包写入队列（`add_packet_locked`）时同步发出 `MPV_AUDIO_TAP_EVENT_PACKET` 快照，在 `demux_flush` / `queue_seek` / 音轨切换 / `demux_shutdown` 时发出 `MPV_AUDIO_TAP_EVENT_RESET`（命中缓存 Seek、挂载及切音轨后自动重放已预读的压缩包），在 `mark_stream_eof` 时发出 `MPV_AUDIO_TAP_EVENT_EOF`。单连接复用主播放器预读缓存，避免二次网络拉流。
+
 ## 应用与重新编译流程
 
 在 `mpv-android/buildscripts` 环境下（确保 `deps/mpv` 为干净基准树）执行：

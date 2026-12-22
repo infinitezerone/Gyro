@@ -1,0 +1,348 @@
+diff --git a/demux/demux.c b/demux/demux.c
+index 296993b..21b488b 100644
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -42,6 +42,8 @@
+ #include "osdep/timer.h"
+ #include "osdep/threads.h"
+ 
++#include <libavcodec/codec_par.h>
++
+ #include "stream/stream.h"
+ #include "demux.h"
+ #include "packet_pool.h"
+@@ -306,6 +308,10 @@ struct demux_internal {
+     int64_t hack_unbuffered_read_bytes;  // for demux_get_bytes_read_hack()
+     int64_t cache_unbuffered_read_bytes; // for demux_reader_state.bytes_per_second
+     int64_t byte_level_seeks;            // for demux_reader_state.byte_level_seeks
++
++    // Optional read-only audio packet tap (protected by in->lock).
++    mpv_audio_packet_tap_fn audio_tap_cb;
++    void *audio_tap_ctx;
+ };
+ 
+ struct timed_metadata {
+@@ -1132,6 +1138,12 @@ static void demux_shutdown(struct demux_internal *in)
+     demuxer->priv = NULL;
+     in->d_thread->priv = NULL;
+ 
++    mp_mutex_lock(&in->lock);
++    emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_RESET, NULL, NULL);
++    in->audio_tap_cb = NULL;
++    in->audio_tap_ctx = NULL;
++    mp_mutex_unlock(&in->lock);
++
+     demux_flush(demuxer);
+     mp_assert(in->total_bytes == 0);
+ 
+@@ -2149,6 +2161,89 @@ static void record_packet(struct demux_internal *in, struct demux_packet *dp)
+         write_dump_packet(in, dp);
+ }
+ 
++static void emit_audio_tap_event_locked(struct demux_internal *in, int event,
++                                        struct sh_stream *sh,
++                                        struct demux_packet *dp)
++{
++    if (!in->audio_tap_cb)
++        return;
++
++    mpv_audio_tap_packet pkt = {0};
++    pkt.event = event;
++    pkt.stream_index = sh ? sh->index : -1;
++    pkt.pts = NAN;
++    pkt.dts = NAN;
++    pkt.duration = NAN;
++
++    if (event == MPV_AUDIO_TAP_EVENT_PACKET) {
++        if (!sh || sh->type != STREAM_AUDIO || !dp || dp->is_cached ||
++            dp->is_wrapped_avframe || !dp->buffer || !dp->len)
++            return;
++
++        if (sh->codec) {
++            pkt.codec_name = atomic_load(&sh->codec->codec);
++            pkt.lav_codecpar = sh->codec->lav_codecpar;
++            if (sh->codec->lav_codecpar) {
++                pkt.codec_id = sh->codec->lav_codecpar->codec_id;
++            }
++            pkt.extradata = sh->codec->extradata;
++            pkt.extradata_size = sh->codec->extradata_size;
++            pkt.sample_rate = sh->codec->samplerate;
++            pkt.channels = sh->codec->channels.num;
++            pkt.block_align = sh->codec->block_align;
++        }
++        pkt.pts = dp->pts == MP_NOPTS_VALUE ? NAN : MP_ADD_PTS(dp->pts, in->ts_offset);
++        pkt.dts = dp->dts == MP_NOPTS_VALUE ? NAN : MP_ADD_PTS(dp->dts, in->ts_offset);
++        pkt.duration = dp->duration == MP_NOPTS_VALUE ? NAN : dp->duration;
++        pkt.data = dp->buffer;
++        pkt.size = dp->len;
++    }
++
++    in->audio_tap_cb(in->audio_tap_ctx, &pkt);
++}
++
++static void replay_audio_tap_locked(struct demux_internal *in)
++{
++    if (!in->audio_tap_cb)
++        return;
++
++    for (int n = 0; n < in->num_streams; n++) {
++        struct demux_stream *ds = in->streams[n]->ds;
++        if (!ds || ds->type != STREAM_AUDIO || !ds->selected ||
++            (ds->sh && ds->sh->attached_picture))
++            continue;
++
++        struct demux_packet *dp = ds->reader_head
++            ? ds->reader_head
++            : (ds->queue ? ds->queue->head : NULL);
++        for (; dp; dp = dp->next) {
++            emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_PACKET, ds->sh, dp);
++        }
++        if (ds->eof) {
++            emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_EOF, ds->sh, NULL);
++        }
++        break;
++    }
++}
++
++void demux_set_audio_packet_tap(struct demuxer *demuxer,
++                                mpv_audio_packet_tap_fn cb,
++                                void *userdata)
++{
++    if (!demuxer || !demuxer->in)
++        return;
++
++    struct demux_internal *in = demuxer->in;
++    mp_mutex_lock(&in->lock);
++    in->audio_tap_cb = cb;
++    in->audio_tap_ctx = userdata;
++    if (cb) {
++        emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_RESET, NULL, NULL);
++        replay_audio_tap_locked(in);
++    }
++    mp_mutex_unlock(&in->lock);
++}
++
+ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
+ {
+     struct demux_stream *ds = stream ? stream->ds : NULL;
+@@ -2208,6 +2303,9 @@ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
+ 
+     record_packet(in, dp);
+ 
++    if (stream->type == STREAM_AUDIO)
++        emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_PACKET, stream, dp);
++
+     if (in->cache && in->d_user->opts->disk_cache && !dp->is_wrapped_avframe) {
+         int64_t pos = demux_cache_write(in->cache, dp);
+         if (pos >= 0) {
+@@ -2302,6 +2400,8 @@ static void mark_stream_eof(struct demux_stream *ds)
+ {
+     if (!ds->eof) {
+         ds->eof = true;
++        if (ds->type == STREAM_AUDIO && ds->selected)
++            emit_audio_tap_event_locked(ds->in, MPV_AUDIO_TAP_EVENT_EOF, ds->sh, NULL);
+         adjust_seek_range_on_packet(ds, NULL);
+         back_demux_see_packets(ds);
+         wakeup_ds(ds);
+@@ -3813,6 +3913,7 @@ void demux_flush(demuxer_t *demuxer)
+     }
+     in->eof = false;
+     in->seeking = false;
++    emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_RESET, NULL, NULL);
+     mp_mutex_unlock(&in->lock);
+ }
+ 
+@@ -4130,8 +4231,11 @@ static bool queue_seek(struct demux_internal *in, double seek_pts, int flags,
+ 
+     in->blocked = block;
+ 
++    emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_RESET, NULL, NULL);
++
+     if (cache_target) {
+         execute_cache_seek(in, cache_target, seek_pts, flags);
++        replay_audio_tap_locked(in);
+     } else {
+         switch_to_fresh_cache_range(in);
+ 
+@@ -4327,6 +4431,11 @@ void demuxer_select_track(struct demuxer *demuxer, struct sh_stream *stream,
+     mp_mutex_lock(&in->lock);
+     bool changed = select_track(in, stream, ref_pts, selected);
+     changed |= select_dependent_tracks(in, stream, ref_pts, selected);
++    if (changed && stream && stream->type == STREAM_AUDIO) {
++        emit_audio_tap_event_locked(in, MPV_AUDIO_TAP_EVENT_RESET, stream, NULL);
++        if (selected)
++            replay_audio_tap_locked(in);
++    }
+     if (changed) {
+         if (in->threading) {
+             mp_cond_signal(&in->wakeup);
+diff --git a/demux/demux.h b/demux/demux.h
+index 00e3f5a..98d1f4e 100644
+--- a/demux/demux.h
++++ b/demux/demux.h
+@@ -27,6 +27,7 @@
+ #include "misc/bstr.h"
+ #include "common/common.h"
+ #include "common/tags.h"
++#include "mpv/client.h"
+ #include "packet.h"
+ #include "stheader.h"
+ 
+@@ -355,6 +356,9 @@ void demux_block_reading(struct demuxer *demuxer, bool block);
+ 
+ void demuxer_select_track(struct demuxer *demuxer, struct sh_stream *stream,
+                           double ref_pts, bool selected);
++void demux_set_audio_packet_tap(struct demuxer *demuxer,
++                                mpv_audio_packet_tap_fn cb,
++                                void *userdata);
+ void demuxer_refresh_track(struct demuxer *demuxer, struct sh_stream *stream,
+                            double ref_pts);
+ 
+diff --git a/include/mpv/client.h b/include/mpv/client.h
+index 37dde63..9908e77 100644
+--- a/include/mpv/client.h
++++ b/include/mpv/client.h
+@@ -1772,6 +1772,52 @@ MPV_EXPORT void mpv_wakeup(mpv_handle *ctx);
+  */
+ MPV_EXPORT void mpv_set_wakeup_callback(mpv_handle *ctx, void (*cb)(void *d), void *d);
+ 
++/**
++ * Event types delivered to mpv_audio_packet_tap_fn.
++ */
++typedef enum mpv_audio_packet_tap_event {
++    MPV_AUDIO_TAP_EVENT_PACKET = 0,
++    MPV_AUDIO_TAP_EVENT_RESET = 1,
++    MPV_AUDIO_TAP_EVENT_EOF = 2,
++} mpv_audio_packet_tap_event;
++
++/**
++ * Read-only snapshot of a demuxed compressed audio packet (or control event)
++ * delivered synchronously while the demuxer lock is held. Pointers are only
++ * valid for the duration of the callback; consumers must copy any bytes they
++ * need to retain and must never block or call back into libmpv.
++ */
++typedef struct mpv_audio_tap_packet {
++    int event;
++    int stream_index;
++    int codec_id;
++    const char *codec_name;
++    const void *lav_codecpar;
++    const uint8_t *extradata;
++    int extradata_size;
++    int sample_rate;
++    int channels;
++    int block_align;
++    double pts;
++    double dts;
++    double duration;
++    const uint8_t *data;
++    size_t size;
++} mpv_audio_tap_packet;
++
++typedef void (*mpv_audio_packet_tap_fn)(void *userdata, const mpv_audio_tap_packet *pkt);
++
++/**
++ * Register or clear a read-only demuxer audio packet tap callback.
++ *
++ * Passing NULL for cb detaches the callback. When attaching a non-NULL cb while
++ * a demuxer is active, a RESET event is emitted followed by any currently
++ * buffered audio packets starting from the reader head.
++ */
++MPV_EXPORT int mpv_set_audio_packet_tap(mpv_handle *ctx,
++                                        mpv_audio_packet_tap_fn cb,
++                                        void *userdata);
++
+ /**
+  * Block until all asynchronous requests are done. This affects functions like
+  * mpv_command_async(), which return immediately and return their result as
+@@ -2015,6 +2061,8 @@ MPV_DEFINE_SYM_PTR(mpv_wakeup)
+ #define mpv_wakeup pfn_mpv_wakeup
+ MPV_DEFINE_SYM_PTR(mpv_set_wakeup_callback)
+ #define mpv_set_wakeup_callback pfn_mpv_set_wakeup_callback
++MPV_DEFINE_SYM_PTR(mpv_set_audio_packet_tap)
++#define mpv_set_audio_packet_tap pfn_mpv_set_audio_packet_tap
+ MPV_DEFINE_SYM_PTR(mpv_wait_async_requests)
+ #define mpv_wait_async_requests pfn_mpv_wait_async_requests
+ MPV_DEFINE_SYM_PTR(mpv_hook_add)
+diff --git a/player/client.c b/player/client.c
+index 0632333..793bdfc 100644
+--- a/player/client.c
++++ b/player/client.c
+@@ -42,6 +42,7 @@
+ #include "osdep/timer.h"
+ #include "osdep/io.h"
+ #include "stream/stream.h"
++#include "demux/demux.h"
+ 
+ #include "command.h"
+ #include "core.h"
+@@ -384,6 +385,19 @@ void mpv_set_wakeup_callback(mpv_handle *ctx, void (*cb)(void *d), void *d)
+     mp_mutex_unlock(&ctx->wakeup_lock);
+ }
+ 
++int mpv_set_audio_packet_tap(mpv_handle *ctx, mpv_audio_packet_tap_fn cb, void *userdata)
++{
++    if (!ctx)
++        return MPV_ERROR_INVALID_PARAMETER;
++    lock_core(ctx);
++    ctx->mpctx->audio_tap_cb = cb;
++    ctx->mpctx->audio_tap_ctx = userdata;
++    if (ctx->mpctx->demuxer)
++        demux_set_audio_packet_tap(ctx->mpctx->demuxer, cb, userdata);
++    unlock_core(ctx);
++    return 0;
++}
++
+ static void lock_core(mpv_handle *ctx)
+ {
+     mp_dispatch_lock(ctx->mpctx->dispatch);
+diff --git a/player/core.h b/player/core.h
+index 5b9b7a1..7010913 100644
+--- a/player/core.h
++++ b/player/core.h
+@@ -33,6 +33,7 @@
+ #include "video/out/vo.h"
+ #include "osdep/als.h"
+ #include "demux/stheader.h"
++#include "mpv/client.h"
+ 
+ // definitions used internally by the core player code
+ 
+@@ -499,6 +500,9 @@ typedef struct MPContext {
+     int open_res_error;
+ 
+     struct mp_als *als_state; // lazily initialized on first use
++
++    mpv_audio_packet_tap_fn audio_tap_cb;
++    void *audio_tap_ctx;
+ } MPContext;
+ 
+ // Contains information about an asynchronous work item, how it can be aborted,
+diff --git a/player/loadfile.c b/player/loadfile.c
+index 8e18ac6..7026172 100644
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -205,8 +205,10 @@ static void uninit_demuxer(struct MPContext *mpctx)
+     struct demuxer **demuxers = NULL;
+     int num_demuxers = 0;
+ 
+-    if (mpctx->demuxer)
++    if (mpctx->demuxer) {
++        demux_set_audio_packet_tap(mpctx->demuxer, NULL, NULL);
+         MP_TARRAY_APPEND(NULL, demuxers, num_demuxers, mpctx->demuxer);
++    }
+     mpctx->demuxer = NULL;
+ 
+     for (int i = 0; i < mpctx->num_tracks; i++) {
+@@ -1428,6 +1430,11 @@ static void open_demux_reentrant(struct MPContext *mpctx)
+         mpctx->demuxer = mpctx->open_res_demuxer;
+         mpctx->open_res_demuxer = NULL;
+         mp_cancel_set_parent(mpctx->demuxer->cancel, mpctx->playback_abort);
++        if (mpctx->audio_tap_cb) {
++            demux_set_audio_packet_tap(mpctx->demuxer,
++                                       mpctx->audio_tap_cb,
++                                       mpctx->audio_tap_ctx);
++        }
+     } else {
+         mpctx->error_playing = mpctx->open_res_error;
+     }

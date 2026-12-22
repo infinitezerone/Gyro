@@ -73,6 +73,7 @@ jobs:
           grep -q "MPV_RENDER_PARAM_OUTPUT_TRANSFORM" include/mpv/render.h
           grep -q "MPV_RENDER_PARAM_SKIP_USER_SHADERS" include/mpv/render.h
           grep -q "MPV_RENDER_PARAM_SKIP_SUBTITLES" include/mpv/render.h
+          grep -q "mpv_set_audio_packet_tap" include/mpv/client.h
 
       - name: Build libmpv for arm64 and x86_64
         run: |
