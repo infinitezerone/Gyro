@@ -308,6 +308,7 @@ sealed interface AiSubtitleSessionState {
         val processedCuesCount: Int,
         val backendKind: AiSubtitleBackendKind,
         val isNativeTrackMounted: Boolean = false,
+        val recentCue: LiveSubtitleCue? = null,
     ) : AiSubtitleSessionState
 
     data class Error(

@@ -78,4 +78,27 @@ class LiveSubtitleTimelineCacheTest {
         assertEquals("译文", cache.snapshotCommittedCues().single().translatedText)
         assertEquals(0, cache.applyTranslations(listOf(cue.copy(originalText = "other", translatedText = "错误"))))
     }
+
+    @Test
+    fun recentCueWithin_lingersOnlyAfterCueEndsAndBeforeNextCueActivates() {
+        val cache = LiveSubtitleTimelineCache()
+        cache.upsertCues(
+            listOf(
+                LiveSubtitleCue(1_000L, 2_000L, "First"),
+                LiveSubtitleCue(4_500L, 5_500L, "Second"),
+            ),
+        )
+
+        // While First is active, recentCueWithin returns null.
+        assertNull(cache.recentCueWithin(1_500L, lingerMs = 1_800L))
+        // Immediately after First ends, First lingers.
+        assertEquals("First", cache.recentCueWithin(2_000L, lingerMs = 1_800L)?.originalText)
+        assertEquals("First", cache.recentCueWithin(3_800L, lingerMs = 1_800L)?.originalText)
+        // Past linger window, returns null.
+        assertNull(cache.recentCueWithin(3_801L, lingerMs = 1_800L))
+        // When Second becomes active, returns null.
+        assertNull(cache.recentCueWithin(4_600L, lingerMs = 1_800L))
+        // After Second ends, Second lingers.
+        assertEquals("Second", cache.recentCueWithin(6_000L, lingerMs = 1_800L)?.originalText)
+    }
 }

@@ -717,12 +717,14 @@ class LiveSubtitleOrchestrator(
 
     private fun publishRunningState(engine: SpeechTranscriptionEngine) {
         val pos = playheadMs
+        val activeCue = cache.activeCueAt(pos)
         _state.value = AiSubtitleSessionState.Running(
-            activeCue = cache.activeCueAt(pos),
+            activeCue = activeCue,
             bufferedUntilMs = cache.bufferedUntil(pos),
             processedCuesCount = cache.committedCount(),
             backendKind = engine.backendKind,
             isNativeTrackMounted = isNativeTrackMountedProvider(),
+            recentCue = if (activeCue == null) cache.recentCueWithin(pos) else null,
         )
     }
 }

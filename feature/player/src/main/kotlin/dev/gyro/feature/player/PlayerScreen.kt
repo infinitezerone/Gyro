@@ -64,6 +64,7 @@ import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.AiLiveSubtitleOverlay
+import dev.gyro.feature.player.component.AiSubtitleVisualStyle
 import dev.gyro.feature.player.component.CastControlOverlay
 import dev.gyro.feature.player.component.CastDevicePickerSheet
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
@@ -582,9 +583,17 @@ fun PlayerScreen(
             AiLiveSubtitleOverlay(
                 state = aiSubtitleState,
                 showBilingual = liveSettings.aiSubtitle.showBilingual,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 64.dp),
+                translationEnabled = liveSettings.aiSubtitle.translationEnabled,
+                showControls = playerState.showControls,
+                isLandscape = isLandscape,
+                visualStyle = AiSubtitleVisualStyle(
+                    scale = liveSettings.subtitleScale,
+                    textColorHex = liveSettings.subtitleColor,
+                    backColorHex = liveSettings.subtitleBackColor,
+                    borderSize = liveSettings.subtitleBorderSize,
+                    positionPercent = liveSettings.subtitlePositionPercent,
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
 

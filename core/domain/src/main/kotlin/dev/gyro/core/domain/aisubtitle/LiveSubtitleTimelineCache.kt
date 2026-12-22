@@ -127,6 +127,7 @@ class LiveSubtitleTimelineCache {
     private companion object {
         const val SAME_CUE_START_TOLERANCE_MS = 200L
         const val OVERLAP_GAP_MS = 50L
+        const val DEFAULT_LINGER_MS = 1_800L
 
         fun sameSourceCue(first: LiveSubtitleCue, second: LiveSubtitleCue): Boolean =
             first.originalText == second.originalText &&
@@ -181,6 +182,29 @@ class LiveSubtitleTimelineCache {
                 }
             }
             return cues.getOrNull(candidate)?.takeIf { positionMs < it.endMs }
+        }
+    }
+
+    /**
+     * 当 [positionMs] 处没有正在生效的字幕时，返回刚结束且仍在 [lingerMs] 停留窗口内的最近一条非空字幕。
+     * 用于在零超前或译文晚到场景下避免字幕一闪而过。
+     */
+    fun recentCueWithin(positionMs: Long, lingerMs: Long = DEFAULT_LINGER_MS): LiveSubtitleCue? {
+        if (lingerMs <= 0L) return null
+        synchronized(lock) {
+            if (activeCueAt(positionMs) != null) return null
+            var candidate = -1
+            for (i in cues.indices) {
+                val cue = cues[i]
+                if (cue.startMs > positionMs) break
+                val hasText = cue.originalText.isNotBlank() || !cue.translatedText.isNullOrBlank()
+                if (!hasText) continue
+                val ageMs = positionMs - cue.endMs
+                if (ageMs in 0L..lingerMs) {
+                    candidate = i
+                }
+            }
+            return cues.getOrNull(candidate)
         }
     }
 
