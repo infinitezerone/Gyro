@@ -123,7 +123,7 @@ adb logcat -s 'Gyro/AiSubtitle:I'
    - **暂不上 Vendor NPU**：自定义 `Q2_0C` 量化算子缺少 NPU 原生支持、ASR 输入为变长序列、且 Android NPU 生态碎片化严重；后续若下沉 GPU 优先评估 Vulkan/OpenCL。
 5. **旁路音频抽取（PikPak HTTPS）故障排查与流式演进方向**
    - **PikPak HTTPS 抽取失败根因**：实测 `https://dl-z01a-0027.mypikpak.com/...` 连续 3/3 次失败（`extractToFile returned false` -> `worker_error`），原因是 `ffmpeg_audio_stream.c` 与 `audio_extract.rs` 均未向 FFmpeg 透传 `files/cacert.pem` TLS CA 证书路径。
-   - **后续架构决策**：本地文件继续保留 FFmpeg 旁路超前抽取以维持提前翻译优势；在线网盘/直播流短期可补透传 `cacert.pem` 兜底，中长期演进方向为对接主播放器 **Audio Tap**（零超前缓冲 + 两行实时流式字幕 UI）。
+   - **Demuxer Packet Tap 已落地（待重建 `libmpv.so` 激活）**：新增 `patches/mpv/0005-demux-add-audio-packet-tap.patch`（`mpv_set_audio_packet_tap` 只读压缩音频包回调，复用主播放器单一网络连接与 `demuxer-readahead` 预读缓冲）、Rust/C 独立解码队列（`crates/gyro-engine/src/audio_tap.rs` + `ffmpeg_audio_stream.c`）、JNI 桥接以及 `CompositeAudioPcmStreamFactory`（`MpvAudioTapPcmStreamFactory` 优先，旧 `libmpv.so` 未导出符号时自动回退至 FFmpeg 旁路流）。通过 `.github/workflows/build-mpv-libs.yml` 重新编译并更新 `libmpv.so` 后即可在真机启用。
 
 ### P0 · 旁路音频抽取实机/模拟器验证
 - [ ] 在模拟器与真机上验证打包的 `libmpv.so` 支持 `ao=pcm` 无头Headerless PCM 输出

@@ -8,6 +8,7 @@
 //! - `jni`: 对外导出的 JNI 原生方法 (`GyroNative`)
 
 pub mod audio_extract;
+pub mod audio_tap;
 pub mod events;
 pub mod ffmpeg_audio;
 pub mod jni;
@@ -319,6 +320,7 @@ pub unsafe fn safe_terminate_engine(api: &mpv::MpvApi, handle: *mut std::ffi::c_
 
     // 1. 停止并等待事件泵退出
     mpv::HANDLE_VALID.store(false, Ordering::Release);
+    crate::audio_tap::detach_all_for_mpv(handle);
     unsafe { events::stop_event_thread(api, handle) };
     work::stop();
 

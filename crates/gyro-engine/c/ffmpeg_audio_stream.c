@@ -53,6 +53,10 @@ typedef struct {
     void (*avio_context_free)(AVIOContext **s);
 
     const AVCodec *(*avcodec_find_decoder)(enum AVCodecID id);
+    const AVCodec *(*avcodec_find_decoder_by_name)(const char *name);
+    AVCodecParameters *(*avcodec_parameters_alloc)(void);
+    int (*avcodec_parameters_copy)(AVCodecParameters *dst, const AVCodecParameters *src);
+    void (*avcodec_parameters_free)(AVCodecParameters **par);
     AVCodecContext *(*avcodec_alloc_context3)(const AVCodec *codec);
     int (*avcodec_parameters_to_context)(AVCodecContext *codec, const AVCodecParameters *par);
     int (*avcodec_open2)(AVCodecContext *avctx, const AVCodec *codec, AVDictionary **options);
@@ -206,6 +210,10 @@ static void init_ffmpeg_api(void) {
 
     g_ff.av_channel_layout_index_from_channel = dlsym(avutil, "av_channel_layout_index_from_channel");
     g_ff.swr_set_matrix = dlsym(swr, "swr_set_matrix");
+    g_ff.avcodec_find_decoder_by_name = dlsym(avcodec, "avcodec_find_decoder_by_name");
+    g_ff.avcodec_parameters_alloc = dlsym(avcodec, "avcodec_parameters_alloc");
+    g_ff.avcodec_parameters_copy = dlsym(avcodec, "avcodec_parameters_copy");
+    g_ff.avcodec_parameters_free = dlsym(avcodec, "avcodec_parameters_free");
 
     g_ff.loaded = 1;
 }
@@ -705,4 +713,376 @@ void gyro_ff_audio_cancel(GyroFfmpegAudioStream *s) {
     if (s) {
         atomic_store_explicit(&s->cancelled, 1, memory_order_release);
     }
+}
+
+/* ---------- Demuxer Audio Packet Tap Codec Helpers ---------- */
+
+void *gyro_tap_clone_codecpar(const void *src_ptr) {
+    pthread_once(&g_ff_once, init_ffmpeg_api);
+    if (!g_ff.loaded || !src_ptr || !g_ff.avcodec_parameters_alloc ||
+        !g_ff.avcodec_parameters_copy || !g_ff.avcodec_parameters_free) {
+        return NULL;
+    }
+    const AVCodecParameters *src = (const AVCodecParameters *)src_ptr;
+    AVCodecParameters *dst = g_ff.avcodec_parameters_alloc();
+    if (!dst) {
+        return NULL;
+    }
+    if (g_ff.avcodec_parameters_copy(dst, src) < 0) {
+        g_ff.avcodec_parameters_free(&dst);
+        return NULL;
+    }
+    return dst;
+}
+
+void gyro_tap_free_codecpar(void *par_ptr) {
+    if (!par_ptr || !g_ff.avcodec_parameters_free) {
+        return;
+    }
+    AVCodecParameters *par = (AVCodecParameters *)par_ptr;
+    g_ff.avcodec_parameters_free(&par);
+}
+
+typedef struct GyroTapDecoder {
+    AVCodecContext *dec_ctx;
+    struct SwrContext *swr_ctx;
+    AVPacket *pkt;
+    AVFrame *frame;
+
+    enum AVSampleFormat swr_in_fmt;
+    int swr_in_rate;
+    int swr_in_channels;
+
+    int16_t *pcm_buf;
+    int pcm_cap;
+    int pcm_len;
+    int pcm_head;
+    int64_t pcm_start_ms;
+    int64_t next_expected_ms;
+} GyroTapDecoder;
+
+static int tap_ensure_pcm_capacity(GyroTapDecoder *d, int needed_samples) {
+    if (d->pcm_head > 0) {
+        int remaining = d->pcm_len - d->pcm_head;
+        if (remaining > 0) {
+            memmove(d->pcm_buf, d->pcm_buf + d->pcm_head, (size_t)remaining * sizeof(int16_t));
+        }
+        d->pcm_len = remaining;
+        d->pcm_head = 0;
+    }
+    if (d->pcm_len + needed_samples <= d->pcm_cap) return 0;
+    int new_cap = d->pcm_cap > 0 ? d->pcm_cap : 16384;
+    while (new_cap < d->pcm_len + needed_samples) {
+        new_cap *= 2;
+    }
+    int16_t *next = (int16_t *)realloc(d->pcm_buf, (size_t)new_cap * sizeof(int16_t));
+    if (!next) return AVERROR(ENOMEM);
+    d->pcm_buf = next;
+    d->pcm_cap = new_cap;
+    return 0;
+}
+
+static int tap_ensure_swr(GyroTapDecoder *d, const AVFrame *frame, char *err_buf, size_t err_cap) {
+    enum AVSampleFormat fmt = (enum AVSampleFormat)frame->format;
+    int rate = frame->sample_rate > 0 ? frame->sample_rate : GYRO_TARGET_SAMPLE_RATE;
+    int ch = frame->ch_layout.nb_channels > 0 ? frame->ch_layout.nb_channels : 2;
+    if (d->swr_ctx && d->swr_in_fmt == fmt && d->swr_in_rate == rate && d->swr_in_channels == ch) {
+        return 0;
+    }
+    if (d->swr_ctx) {
+        g_ff.swr_free(&d->swr_ctx);
+    }
+    AVChannelLayout in_layout = {0};
+    if (frame->ch_layout.nb_channels > 0) {
+        g_ff.av_channel_layout_copy(&in_layout, &frame->ch_layout);
+    } else {
+        g_ff.av_channel_layout_default(&in_layout, ch);
+    }
+    AVChannelLayout out_layout = AV_CHANNEL_LAYOUT_MONO;
+    int rc = g_ff.swr_alloc_set_opts2(
+        &d->swr_ctx,
+        &out_layout,
+        AV_SAMPLE_FMT_S16,
+        GYRO_TARGET_SAMPLE_RATE,
+        &in_layout,
+        fmt,
+        rate,
+        0,
+        NULL);
+    if (rc < 0 || !d->swr_ctx) {
+        g_ff.av_channel_layout_uninit(&in_layout);
+        set_av_err(err_buf, err_cap, "tap swr_alloc_set_opts2", rc);
+        return -1;
+    }
+    apply_dialogue_downmix_matrix(d->swr_ctx, &in_layout);
+    g_ff.av_channel_layout_uninit(&in_layout);
+    rc = g_ff.swr_init(d->swr_ctx);
+    if (rc < 0) {
+        g_ff.swr_free(&d->swr_ctx);
+        set_av_err(err_buf, err_cap, "tap swr_init", rc);
+        return -1;
+    }
+    d->swr_in_fmt = fmt;
+    d->swr_in_rate = rate;
+    d->swr_in_channels = ch;
+    return 0;
+}
+
+static void tap_append_resampled(
+    GyroTapDecoder *d,
+    const uint8_t * const *in_data,
+    int in_samples,
+    int64_t frame_pts_ms
+) {
+    if (!d->swr_ctx) return;
+    int max_out = g_ff.swr_get_out_samples(d->swr_ctx, in_samples);
+    if (max_out <= 0) return;
+    if (tap_ensure_pcm_capacity(d, max_out) < 0) return;
+    uint8_t *out_ptr = (uint8_t *)(d->pcm_buf + d->pcm_len);
+    int converted = g_ff.swr_convert(d->swr_ctx, &out_ptr, max_out, in_data, in_samples);
+    if (converted <= 0) return;
+    if (d->pcm_len == d->pcm_head) {
+        d->pcm_start_ms = frame_pts_ms;
+    }
+    d->pcm_len += converted;
+    d->next_expected_ms = d->pcm_start_ms +
+        ((int64_t)(d->pcm_len - d->pcm_head) * 1000LL) / GYRO_TARGET_SAMPLE_RATE;
+}
+
+static int tap_drain_pcm_internal(
+    GyroTapDecoder *d,
+    int16_t *out_buf,
+    int max_samples,
+    int64_t *out_start_ms,
+    int64_t *out_end_ms
+) {
+    int avail = d->pcm_len - d->pcm_head;
+    if (avail <= 0) return 0;
+    int to_copy = avail < max_samples ? avail : max_samples;
+    memcpy(out_buf, d->pcm_buf + d->pcm_head, (size_t)to_copy * sizeof(int16_t));
+    int64_t start_ms = d->pcm_start_ms;
+    int64_t dur_ms = ((int64_t)to_copy * 1000LL) / GYRO_TARGET_SAMPLE_RATE;
+    if (out_start_ms) *out_start_ms = start_ms;
+    if (out_end_ms) *out_end_ms = start_ms + (dur_ms > 0 ? dur_ms : 1);
+    d->pcm_head += to_copy;
+    d->pcm_start_ms += dur_ms;
+    if (d->pcm_head >= d->pcm_len) {
+        d->pcm_head = 0;
+        d->pcm_len = 0;
+    }
+    return to_copy;
+}
+
+void gyro_tap_dec_destroy(void *dec_ptr) {
+    GyroTapDecoder *d = (GyroTapDecoder *)dec_ptr;
+    if (!d) return;
+    if (d->pkt) g_ff.av_packet_free(&d->pkt);
+    if (d->frame) g_ff.av_frame_free(&d->frame);
+    if (d->swr_ctx) g_ff.swr_free(&d->swr_ctx);
+    if (d->dec_ctx) g_ff.avcodec_free_context(&d->dec_ctx);
+    free(d->pcm_buf);
+    free(d);
+}
+
+void *gyro_tap_dec_create(
+    int codec_id,
+    const char *codec_name,
+    const void *lav_codecpar_ptr,
+    const uint8_t *extradata,
+    int extradata_size,
+    int sample_rate,
+    int channels,
+    int block_align,
+    char *err_buf,
+    size_t err_cap
+) {
+    pthread_once(&g_ff_once, init_ffmpeg_api);
+    if (!g_ff.loaded) {
+        set_err(err_buf, err_cap, g_ff.init_err);
+        return NULL;
+    }
+
+    const AVCodecParameters *par = (const AVCodecParameters *)lav_codecpar_ptr;
+    enum AVCodecID resolved_id = (codec_id > 0)
+        ? (enum AVCodecID)codec_id
+        : (par ? par->codec_id : AV_CODEC_ID_NONE);
+
+    const AVCodec *codec = NULL;
+    if (resolved_id != AV_CODEC_ID_NONE) {
+        codec = g_ff.avcodec_find_decoder(resolved_id);
+    }
+    if (!codec && codec_name && codec_name[0] != '\0' && g_ff.avcodec_find_decoder_by_name) {
+        codec = g_ff.avcodec_find_decoder_by_name(codec_name);
+    }
+    if (!codec) {
+        set_err(err_buf, err_cap, "tap audio decoder not found");
+        return NULL;
+    }
+
+    GyroTapDecoder *d = (GyroTapDecoder *)calloc(1, sizeof(GyroTapDecoder));
+    if (!d) {
+        set_err(err_buf, err_cap, "oom allocating tap decoder");
+        return NULL;
+    }
+    d->swr_in_fmt = AV_SAMPLE_FMT_NONE;
+    d->dec_ctx = g_ff.avcodec_alloc_context3(codec);
+    d->pkt = g_ff.av_packet_alloc();
+    d->frame = g_ff.av_frame_alloc();
+    if (!d->dec_ctx || !d->pkt || !d->frame) {
+        set_err(err_buf, err_cap, "failed to allocate tap decoder contexts");
+        gyro_tap_dec_destroy(d);
+        return NULL;
+    }
+
+    if (par) {
+        int rc = g_ff.avcodec_parameters_to_context(d->dec_ctx, par);
+        if (rc < 0) {
+            set_av_err(err_buf, err_cap, "tap avcodec_parameters_to_context", rc);
+            gyro_tap_dec_destroy(d);
+            return NULL;
+        }
+    } else {
+        if (sample_rate > 0) {
+            d->dec_ctx->sample_rate = sample_rate;
+        }
+        if (channels > 0) {
+            g_ff.av_channel_layout_default(&d->dec_ctx->ch_layout, channels);
+        }
+        if (block_align > 0) {
+            d->dec_ctx->block_align = block_align;
+        }
+        if (extradata && extradata_size > 0) {
+            uint8_t *copy = (uint8_t *)g_ff.av_malloc(
+                (size_t)extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+            if (!copy) {
+                set_err(err_buf, err_cap, "oom allocating tap extradata");
+                gyro_tap_dec_destroy(d);
+                return NULL;
+            }
+            memcpy(copy, extradata, (size_t)extradata_size);
+            memset(copy + extradata_size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+            d->dec_ctx->extradata = copy;
+            d->dec_ctx->extradata_size = extradata_size;
+        }
+    }
+
+    d->dec_ctx->pkt_timebase = (AVRational){1, 1000000};
+    int rc = g_ff.avcodec_open2(d->dec_ctx, codec, NULL);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "tap avcodec_open2", rc);
+        gyro_tap_dec_destroy(d);
+        return NULL;
+    }
+    return d;
+}
+
+int gyro_tap_dec_drain_pcm(
+    void *dec_ptr,
+    int16_t *out_buf,
+    int max_samples,
+    int64_t *out_start_ms,
+    int64_t *out_end_ms
+) {
+    GyroTapDecoder *d = (GyroTapDecoder *)dec_ptr;
+    if (!d || !out_buf || max_samples <= 0) return 0;
+    return tap_drain_pcm_internal(d, out_buf, max_samples, out_start_ms, out_end_ms);
+}
+
+int gyro_tap_dec_decode(
+    void *dec_ptr,
+    const uint8_t *data,
+    size_t size,
+    double pts_sec,
+    double duration_sec,
+    int16_t *out_buf,
+    int max_samples,
+    int64_t *out_start_ms,
+    int64_t *out_end_ms,
+    char *err_buf,
+    size_t err_cap
+) {
+    GyroTapDecoder *d = (GyroTapDecoder *)dec_ptr;
+    if (!d || !out_buf || max_samples <= 0) {
+        set_err(err_buf, err_cap, "invalid tap decode args");
+        return -1;
+    }
+
+    if (data && size > 0) {
+        uint8_t *pkt_buf = (uint8_t *)g_ff.av_malloc(size + AV_INPUT_BUFFER_PADDING_SIZE);
+        if (!pkt_buf) {
+            set_err(err_buf, err_cap, "oom allocating tap packet");
+            return -1;
+        }
+        memcpy(pkt_buf, data, size);
+        memset(pkt_buf + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        g_ff.av_packet_unref(d->pkt);
+        d->pkt->data = pkt_buf;
+        d->pkt->size = (int)size;
+        d->pkt->pts = (pts_sec == pts_sec && pts_sec >= 0.0)
+            ? (int64_t)(pts_sec * 1000000.0)
+            : AV_NOPTS_VALUE;
+        d->pkt->dts = d->pkt->pts;
+        d->pkt->duration = (duration_sec == duration_sec && duration_sec > 0.0)
+            ? (int64_t)(duration_sec * 1000000.0)
+            : 0;
+
+        int send_rc = g_ff.avcodec_send_packet(d->dec_ctx, d->pkt);
+        /* av_packet_unref would not free raw data without buf, free explicitly */
+        d->pkt->data = NULL;
+        d->pkt->size = 0;
+        g_ff.av_free(pkt_buf);
+        if (send_rc < 0 && send_rc != AVERROR(EAGAIN)) {
+            set_av_err(err_buf, err_cap, "tap avcodec_send_packet", send_rc);
+            return -1;
+        }
+    } else {
+        (void)g_ff.avcodec_send_packet(d->dec_ctx, NULL);
+    }
+
+    AVRational us_tb = {1, 1000000};
+    AVRational ms_tb = {1, 1000};
+    for (;;) {
+        int recv_rc = g_ff.avcodec_receive_frame(d->dec_ctx, d->frame);
+        if (recv_rc == 0) {
+            if (tap_ensure_swr(d, d->frame, err_buf, err_cap) < 0) {
+                g_ff.av_frame_unref(d->frame);
+                return -1;
+            }
+            int64_t pts = d->frame->best_effort_timestamp;
+            int64_t pts_ms = (pts != AV_NOPTS_VALUE)
+                ? g_ff.av_rescale_q(pts, us_tb, ms_tb)
+                : d->next_expected_ms;
+            if (pts_ms < 0) pts_ms = 0;
+            tap_append_resampled(
+                d, (const uint8_t * const *)d->frame->extended_data, d->frame->nb_samples, pts_ms);
+            g_ff.av_frame_unref(d->frame);
+            continue;
+        }
+        if (recv_rc == AVERROR_EOF) {
+            tap_append_resampled(d, NULL, 0, d->next_expected_ms);
+            break;
+        }
+        if (recv_rc == AVERROR(EAGAIN)) {
+            break;
+        }
+        set_av_err(err_buf, err_cap, "tap avcodec_receive_frame", recv_rc);
+        return -1;
+    }
+
+    return tap_drain_pcm_internal(d, out_buf, max_samples, out_start_ms, out_end_ms);
+}
+
+void gyro_tap_dec_flush(void *dec_ptr) {
+    GyroTapDecoder *d = (GyroTapDecoder *)dec_ptr;
+    if (!d) return;
+    if (d->dec_ctx) {
+        g_ff.avcodec_flush_buffers(d->dec_ctx);
+    }
+    if (d->swr_ctx) {
+        g_ff.swr_init(d->swr_ctx);
+    }
+    d->pcm_head = 0;
+    d->pcm_len = 0;
+    d->pcm_start_ms = 0;
+    d->next_expected_ms = 0;
 }

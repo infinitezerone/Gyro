@@ -31,6 +31,31 @@ pub const MPV_END_FILE_REASON_REDIRECT: c_int = 5;
 pub const MPV_EVENT_PLAYBACK_RESTART: c_int = 21;
 pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
 
+pub const MPV_AUDIO_TAP_EVENT_PACKET: c_int = 0;
+pub const MPV_AUDIO_TAP_EVENT_RESET: c_int = 1;
+pub const MPV_AUDIO_TAP_EVENT_EOF: c_int = 2;
+
+#[repr(C)]
+pub struct MpvAudioTapPacket {
+    pub event: c_int,
+    pub stream_index: c_int,
+    pub codec_id: c_int,
+    pub codec_name: *const c_char,
+    pub lav_codecpar: *const c_void,
+    pub extradata: *const u8,
+    pub extradata_size: c_int,
+    pub sample_rate: c_int,
+    pub channels: c_int,
+    pub block_align: c_int,
+    pub pts: c_double,
+    pub dts: c_double,
+    pub duration: c_double,
+    pub data: *const u8,
+    pub size: usize,
+}
+
+pub type MpvAudioPacketTapFn = unsafe extern "C" fn(*mut c_void, *const MpvAudioTapPacket);
+
 /// Java-side event id for "the first frame of the current file is on screen".
 ///
 /// mpv's own ids stop well below 1000, so the app-defined range is free above it; the Kotlin side
@@ -143,6 +168,8 @@ pub struct MpvApi {
         unsafe extern "C" fn(*mut c_void, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void),
     pub mpv_render_context_free: unsafe extern "C" fn(*mut c_void),
     pub mpv_free: unsafe extern "C" fn(*mut c_void),
+    pub mpv_set_audio_packet_tap:
+        Option<unsafe extern "C" fn(*mut c_void, Option<MpvAudioPacketTapFn>, *mut c_void) -> c_int>,
 }
 
 unsafe impl Send for MpvApi {}
@@ -286,6 +313,15 @@ pub fn cached_api() -> Result<&'static MpvApi, String> {
             unsafe extern "C" fn(*mut c_void)
         ),
         mpv_free: sym!(lib, mpv_free, unsafe extern "C" fn(*mut c_void)),
+        mpv_set_audio_packet_tap: unsafe {
+            lib.get::<unsafe extern "C" fn(
+                *mut c_void,
+                Option<MpvAudioPacketTapFn>,
+                *mut c_void,
+            ) -> c_int>(b"mpv_set_audio_packet_tap")
+                .ok()
+                .map(|s| *s)
+        },
     };
     let _ = API.set(api);
     API.get().ok_or_else(|| "api cache init failed".to_string())

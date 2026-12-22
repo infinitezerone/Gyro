@@ -134,7 +134,12 @@ class GyroPlayerEngine(
     }
 
     override val audioPcmStreamFactory: dev.gyro.engine.api.AudioPcmStreamFactory? by lazy {
-        context?.let { FfmpegAudioPcmStreamFactory(it) }
+        context?.let {
+            CompositeAudioPcmStreamFactory(
+                primary = MpvAudioTapPcmStreamFactory(),
+                fallback = FfmpegAudioPcmStreamFactory(it),
+            )
+        }
     }
 
     override val onDeviceSpeechRuntime: dev.gyro.engine.api.OnDeviceSpeechRuntime? by lazy {

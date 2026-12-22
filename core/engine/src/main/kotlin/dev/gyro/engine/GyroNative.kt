@@ -139,6 +139,13 @@ internal object GyroNative {
     external fun cancelFfmpegAudioStream(handle: Long)
     external fun closeFfmpegAudioStream(handle: Long)
 
+    // ---------- Demuxer Audio Packet Tap (AI Subtitles) ----------
+    external fun isMpvAudioTapAvailable(): Boolean
+    external fun openMpvAudioTap(startMs: Long): Long
+    external fun readMpvAudioTap(handle: Long, maxSamples: Int): ByteArray?
+    external fun cancelMpvAudioTap(handle: Long)
+    external fun closeMpvAudioTap(handle: Long)
+
     // ---------- Diagnostic Log Ring Buffer ----------
     external fun getNativeLogs(): String
     external fun clearNativeLogs()

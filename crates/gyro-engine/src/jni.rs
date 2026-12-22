@@ -374,6 +374,31 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_close_ffmpeg_audio_stream as *mut c_void,
         },
         jni::NativeMethod {
+            name: "isMpvAudioTapAvailable".into(),
+            sig: "()Z".into(),
+            fn_ptr: native_is_mpv_audio_tap_available as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "openMpvAudioTap".into(),
+            sig: "(J)J".into(),
+            fn_ptr: native_open_mpv_audio_tap as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "readMpvAudioTap".into(),
+            sig: "(JI)[B".into(),
+            fn_ptr: native_read_mpv_audio_tap as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "cancelMpvAudioTap".into(),
+            sig: "(J)V".into(),
+            fn_ptr: native_cancel_mpv_audio_tap as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "closeMpvAudioTap".into(),
+            sig: "(J)V".into(),
+            fn_ptr: native_close_mpv_audio_tap as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "getNativeLogs".into(),
             sig: "()Ljava/lang/String;".into(),
             fn_ptr: native_get_native_logs as *mut c_void,
@@ -1333,6 +1358,87 @@ jni_fn! {
         handle: jlong
     ) {
         crate::ffmpeg_audio::close_stream(handle);
+    }
+}
+
+jni_fn! {
+    fn native_is_mpv_audio_tap_available(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jboolean, default = 0; {
+        if crate::audio_tap::is_available() { 1 } else { 0 }
+    }
+}
+
+jni_fn! {
+    fn native_open_mpv_audio_tap(
+        _env: JNIEnv,
+        _class: JClass,
+        start_ms: jlong
+    ) -> jlong, default = 0; {
+        match crate::audio_tap::open_tap(start_ms) {
+            Ok(handle) => handle,
+            Err(err) => {
+                nlog(&format!("audio_tap open: {err}"));
+                0
+            }
+        }
+    }
+}
+
+jni_fn! {
+    fn native_read_mpv_audio_tap(
+        env: JNIEnv,
+        _class: JClass,
+        handle: jlong,
+        max_samples: jint
+    ) -> jni::sys::jbyteArray, default = std::ptr::null_mut(); {
+        match crate::audio_tap::read_tap(handle, max_samples) {
+            Ok(crate::ffmpeg_audio::ReadChunk::Samples {
+                pcm_le,
+                start_ms,
+                end_ms,
+            }) => {
+                let mut framed = Vec::with_capacity(16 + pcm_le.len());
+                framed.extend_from_slice(&start_ms.to_le_bytes());
+                framed.extend_from_slice(&end_ms.to_le_bytes());
+                framed.extend_from_slice(&pcm_le);
+                match env.byte_array_from_slice(&framed) {
+                    Ok(arr) => arr.into_raw(),
+                    Err(_) => std::ptr::null_mut(),
+                }
+            }
+            Ok(crate::ffmpeg_audio::ReadChunk::Eof) => {
+                match env.new_byte_array(0) {
+                    Ok(arr) => arr.into_raw(),
+                    Err(_) => std::ptr::null_mut(),
+                }
+            }
+            Err(err) => {
+                nlog(&format!("audio_tap read: {err}"));
+                std::ptr::null_mut()
+            }
+        }
+    }
+}
+
+jni_fn! {
+    fn native_cancel_mpv_audio_tap(
+        _env: JNIEnv,
+        _class: JClass,
+        handle: jlong
+    ) {
+        crate::audio_tap::cancel_tap(handle);
+    }
+}
+
+jni_fn! {
+    fn native_close_mpv_audio_tap(
+        _env: JNIEnv,
+        _class: JClass,
+        handle: jlong
+    ) {
+        crate::audio_tap::close_tap(handle);
     }
 }
 
