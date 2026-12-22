@@ -39,6 +39,8 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/mpv-android/mpv-android.git mpv-android-src
           sed -i 's/v_ci_archs="armv7l arm64"/v_ci_archs="arm64 x86_64"/' mpv-android-src/buildscripts/include/ci.sh
+          sed -i 's/^make "${opts\[@\]}" -j\$cores no_test/CFLAGS="${CFLAGS:-"-O2"} -fPIC" make "${opts[@]}" -j$cores no_test/' mpv-android-src/buildscripts/scripts/mbedtls.sh
+          grep -q -- '-fPIC' mpv-android-src/buildscripts/scripts/mbedtls.sh
 
       - name: Export cache identifier
         run: |
@@ -48,7 +50,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: mpv-android-src/buildscripts/gh-cache
-          key: mpv-prefix-arm64-x86_64-${{ env.CACHE_IDENTIFIER }}
+          key: mpv-prefix-fpic-arm64-x86_64-${{ env.CACHE_IDENTIFIER }}
 
       - name: Download SDK/NDK, mpv master, and build/restore deps
         env:
