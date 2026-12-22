@@ -343,6 +343,8 @@ class AiSubtitleSessionController internal constructor(
         if (active) {
             seekDebounceJob?.cancel()
             orchestrator.pauseWorker()
+        } else if (seekDebounceJob?.isActive != true) {
+            orchestrator.resumeIfPaused()
         }
     }
 

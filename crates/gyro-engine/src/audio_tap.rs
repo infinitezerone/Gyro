@@ -121,6 +121,7 @@ impl TapPacket {
 pub enum TapPop {
     Reset { generation: u64 },
     Packet(TapPacket),
+    NeedReplay,
     Eof,
     Cancelled,
     Empty,
@@ -134,6 +135,9 @@ pub struct TapQueue {
     max_packets: usize,
     generation: u64,
     needs_flush: bool,
+    ignore_next_reset: bool,
+    tail_dropped: bool,
+    min_pts_sec: f64,
     eof: bool,
     cancelled: bool,
     closed: bool,
@@ -152,6 +156,9 @@ impl TapQueue {
             max_packets: max_packets.max(1),
             generation: 0,
             needs_flush: false,
+            ignore_next_reset: false,
+            tail_dropped: false,
+            min_pts_sec: 0.0,
             eof: false,
             cancelled: false,
             closed: false,
@@ -160,6 +167,16 @@ impl TapQueue {
             cached_raw_codecpar: 0,
             cached_codecpar: None,
         }
+    }
+
+    pub fn prepare_attach(&mut self, start_ms: i64) {
+        self.packets.clear();
+        self.queued_bytes = 0;
+        self.eof = false;
+        self.tail_dropped = false;
+        self.needs_flush = false;
+        self.min_pts_sec = ((start_ms - 1000).max(0) as f64) / 1000.0;
+        self.ignore_next_reset = true;
     }
 
     /// Reuses a single cloned `AVCodecParameters` per `(key, raw_ptr)` instead of allocating
@@ -186,9 +203,14 @@ impl TapQueue {
     }
 
     /// Enqueues a compressed packet without blocking. When the queue exceeds capacity,
-    /// the oldest packet(s) are dropped to keep `mpv`'s demuxer thread lock-free from backpressure.
+    /// the tail is dropped and `NeedReplay` is requested after draining so `mpv`'s
+    /// demuxer cache replay never discards the audio right at the playhead.
     pub fn push_packet(&mut self, pkt: TapPacket) {
         if self.closed || self.cancelled {
+            return;
+        }
+        if self.min_pts_sec > 0.0 && pkt.pts_sec.is_finite() && pkt.pts_sec + 1.0 < self.min_pts_sec
+        {
             return;
         }
         let pkt_len = pkt.data.len();
@@ -196,35 +218,43 @@ impl TapQueue {
             self.dropped_packets = self.dropped_packets.saturating_add(1);
             return;
         }
-        while self.packets.len() >= self.max_packets
+        if self.tail_dropped
+            || self.packets.len() >= self.max_packets
             || self.queued_bytes.saturating_add(pkt_len) > self.max_bytes
         {
-            if let Some(old) = self.packets.pop_front() {
-                self.queued_bytes = self.queued_bytes.saturating_sub(old.data.len());
-                self.dropped_packets = self.dropped_packets.saturating_add(1);
-            } else {
-                break;
-            }
+            self.tail_dropped = true;
+            self.dropped_packets = self.dropped_packets.saturating_add(1);
+            return;
         }
         self.queued_bytes = self.queued_bytes.saturating_add(pkt_len);
         self.eof = false;
         self.packets.push_back(pkt);
     }
 
-    /// Clears pending packets, bumps the generation counter, and schedules a decoder flush.
+    /// Clears pending packets, bumps the generation counter, and schedules a decoder flush
+    /// unless this reset was triggered by our own `prepare_attach` call.
     pub fn reset(&mut self) {
         self.packets.clear();
         self.queued_bytes = 0;
         self.eof = false;
-        self.needs_flush = true;
+        self.tail_dropped = false;
         self.generation = self.generation.wrapping_add(1);
         self.cached_codec_key = None;
         self.cached_raw_codecpar = 0;
         self.cached_codecpar = None;
+        if self.ignore_next_reset {
+            self.ignore_next_reset = false;
+            self.needs_flush = false;
+        } else {
+            self.min_pts_sec = 0.0;
+            self.needs_flush = true;
+        }
     }
 
     pub fn mark_eof(&mut self) {
-        self.eof = true;
+        if !self.tail_dropped {
+            self.eof = true;
+        }
     }
 
     pub fn cancel(&mut self) {
@@ -254,6 +284,10 @@ impl TapQueue {
         if let Some(pkt) = self.packets.pop_front() {
             self.queued_bytes = self.queued_bytes.saturating_sub(pkt.data.len());
             return TapPop::Packet(pkt);
+        }
+        if self.tail_dropped {
+            self.tail_dropped = false;
+            return TapPop::NeedReplay;
         }
         if self.eof {
             return TapPop::Eof;
@@ -320,6 +354,7 @@ struct TapDecoderState {
     raw_dec: *mut c_void,
     codec_key: Option<TapCodecKey>,
     discard_before_ms: i64,
+    last_emitted_end_ms: i64,
     decoder_flushed_for_eof: bool,
 }
 
@@ -327,10 +362,12 @@ unsafe impl Send for TapDecoderState {}
 
 impl TapDecoderState {
     fn new(discard_before_ms: i64) -> Self {
+        let start = discard_before_ms.max(0);
         Self {
             raw_dec: std::ptr::null_mut(),
             codec_key: None,
-            discard_before_ms: discard_before_ms.max(0),
+            discard_before_ms: start,
+            last_emitted_end_ms: start,
             decoder_flushed_for_eof: false,
         }
     }
@@ -506,16 +543,13 @@ pub fn detach_all_for_mpv(mpvp: *mut c_void) {
     #[cfg(gyro_ffmpeg_stream)]
     {
         let target = mpvp as usize;
-        let reg = active_tap_slot()
-            .lock()
-            .ok()
-            .and_then(|mut slot| {
-                if slot.as_ref().is_some_and(|r| r.mpvp == target) {
-                    slot.take()
-                } else {
-                    None
-                }
-            });
+        let reg = active_tap_slot().lock().ok().and_then(|mut slot| {
+            if slot.as_ref().is_some_and(|r| r.mpvp == target) {
+                slot.take()
+            } else {
+                None
+            }
+        });
         if let Some(reg) = reg {
             if let Ok(mut map) = taps_map().lock() {
                 map.remove(&reg.handle);
@@ -536,7 +570,10 @@ pub fn open_tap(start_ms: i64) -> Result<i64, String> {
         .ok_or_else(|| "mpv_set_audio_packet_tap unavailable in libmpv".to_string())?;
 
     // Detach any prior tap before registering the new one.
-    let prior = active_tap_slot().lock().ok().and_then(|mut slot| slot.take());
+    let prior = active_tap_slot()
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take());
     if let Some(old_reg) = prior {
         if let Ok(mut map) = taps_map().lock() {
             map.remove(&old_reg.handle);
@@ -551,6 +588,9 @@ pub fn open_tap(start_ms: i64) -> Result<i64, String> {
         cv: Condvar::new(),
         decoder: Mutex::new(TapDecoderState::new(start_ms)),
     });
+    if let Ok(mut q) = session.queue.lock() {
+        q.prepare_attach(start_ms);
+    }
     let raw_session = Arc::into_raw(Arc::clone(&session));
     let rc = unsafe { set_tap(mpvp, Some(mpv_tap_trampoline), raw_session as *mut c_void) };
     if rc < 0 {
@@ -620,6 +660,7 @@ pub fn read_tap(handle: i64, max_samples: i32) -> Result<ReadChunk, String> {
                         dec.discard_before_ms,
                     ) {
                         dec.discard_before_ms = next_discard;
+                        dec.last_emitted_end_ms = dec.last_emitted_end_ms.max(e_ms);
                         return Ok(ReadChunk::Samples {
                             pcm_le: samples_to_le_bytes(kept),
                             start_ms: s_ms,
@@ -656,6 +697,48 @@ pub fn read_tap(handle: i64, max_samples: i32) -> Result<ReadChunk, String> {
                 if let Ok(mut dec) = session.decoder.lock() {
                     dec.flush();
                     dec.discard_before_ms = 0;
+                    dec.last_emitted_end_ms = 0;
+                }
+                continue;
+            }
+            TapPop::NeedReplay => {
+                let resume_ms = {
+                    let mut dec = session
+                        .decoder
+                        .lock()
+                        .map_err(|_| "tap decoder mutex poisoned".to_string())?;
+                    let resume = dec.last_emitted_end_ms.max(dec.discard_before_ms);
+                    dec.flush();
+                    dec.discard_before_ms = resume;
+                    resume
+                };
+                if let Ok(slot) = active_tap_slot().lock() {
+                    if let Some(reg) = slot.as_ref().filter(|r| r.handle == handle) {
+                        if reg.mpvp != 0 && !reg.raw_session.is_null() {
+                            if let Ok(mut q) = session.queue.lock() {
+                                if q.cancelled || q.closed {
+                                    return Err("cancelled".into());
+                                }
+                                q.prepare_attach(resume_ms);
+                            }
+                            if let Ok(Some(set_tap)) =
+                                mpv::with_api(|api| api.mpv_set_audio_packet_tap)
+                            {
+                                let rc = unsafe {
+                                    set_tap(
+                                        reg.mpvp as *mut c_void,
+                                        Some(mpv_tap_trampoline),
+                                        reg.raw_session as *mut c_void,
+                                    )
+                                };
+                                if rc < 0 {
+                                    return Err(format!(
+                                        "mpv_set_audio_packet_tap replay failed: {rc}"
+                                    ));
+                                }
+                            }
+                        }
+                    }
                 }
                 continue;
             }
@@ -689,6 +772,7 @@ pub fn read_tap(handle: i64, max_samples: i32) -> Result<ReadChunk, String> {
                             dec.discard_before_ms,
                         ) {
                             dec.discard_before_ms = next_discard;
+                            dec.last_emitted_end_ms = dec.last_emitted_end_ms.max(e_ms);
                             return Ok(ReadChunk::Samples {
                                 pcm_le: samples_to_le_bytes(kept),
                                 start_ms: s_ms,
@@ -764,6 +848,7 @@ pub fn read_tap(handle: i64, max_samples: i32) -> Result<ReadChunk, String> {
                         dec.discard_before_ms,
                     ) {
                         dec.discard_before_ms = next_discard;
+                        dec.last_emitted_end_ms = dec.last_emitted_end_ms.max(e_ms);
                         return Ok(ReadChunk::Samples {
                             pcm_le: samples_to_le_bytes(kept),
                             start_ms: s_ms,
@@ -791,7 +876,10 @@ pub fn cancel_tap(handle: i64) {
 }
 
 pub fn close_tap(handle: i64) {
-    let removed = taps_map().lock().ok().and_then(|mut map| map.remove(&handle));
+    let removed = taps_map()
+        .lock()
+        .ok()
+        .and_then(|mut map| map.remove(&handle));
     if let Some(session) = removed {
         if let Ok(mut q) = session.queue.lock() {
             q.close();
@@ -830,7 +918,12 @@ mod tests {
     }
 
     fn sample_pkt(stream_index: i32, codec_id: i32, payload: Vec<u8>, pts_sec: f64) -> TapPacket {
-        TapPacket::from_raw_fields(sample_key(stream_index, codec_id, 48_000), pts_sec, 0.021, payload)
+        TapPacket::from_raw_fields(
+            sample_key(stream_index, codec_id, 48_000),
+            pts_sec,
+            0.021,
+            payload,
+        )
     }
 
     #[test]
@@ -860,22 +953,54 @@ mod tests {
     }
 
     #[test]
-    fn overflow_drops_oldest_packets_without_blocking() {
+    fn overflow_keeps_earliest_packets_and_requests_replay() {
         let mut q = TapQueue::new(6, 2);
         q.push_packet(sample_pkt(1, 1, vec![1, 2, 3], 0.0));
         q.push_packet(sample_pkt(1, 1, vec![4, 5, 6], 1.0));
         q.push_packet(sample_pkt(1, 1, vec![7, 8], 2.0));
+        // Premature EOF after tail drop must not hide remaining audio.
+        q.mark_eof();
 
         assert_eq!(q.dropped_packets(), 1);
         assert_eq!(q.queued_packets(), 2);
-        assert_eq!(q.queued_bytes(), 5);
+        assert_eq!(q.queued_bytes(), 6);
         match q.try_pop() {
-            TapPop::Packet(p) => assert_eq!(p.data, vec![4, 5, 6]),
-            _ => panic!("expected oldest surviving packet"),
+            TapPop::Packet(p) => assert_eq!(p.data, vec![1, 2, 3]),
+            _ => panic!("expected earliest packet first"),
         }
         match q.try_pop() {
-            TapPop::Packet(p) => assert_eq!(p.data, vec![7, 8]),
-            _ => panic!("expected newest packet"),
+            TapPop::Packet(p) => assert_eq!(p.data, vec![4, 5, 6]),
+            _ => panic!("expected second packet"),
+        }
+        assert!(matches!(q.try_pop(), TapPop::NeedReplay));
+        assert!(matches!(q.try_pop(), TapPop::Empty));
+    }
+
+    #[test]
+    fn prepare_attach_skips_pre_start_packets_and_suppresses_initial_reset() {
+        let mut q = TapQueue::new(1024, 16);
+        q.prepare_attach(50_000);
+        // Synchronous MPV_AUDIO_TAP_EVENT_RESET emitted by demux_set_audio_packet_tap.
+        q.reset();
+        // Packets earlier than start_ms - 2000ms are skipped.
+        q.push_packet(sample_pkt(1, 1, vec![1], 10.0));
+        q.push_packet(sample_pkt(1, 1, vec![2], 47.5));
+        // Packet near start_ms is kept.
+        q.push_packet(sample_pkt(1, 1, vec![3], 49.5));
+
+        assert_eq!(q.dropped_packets(), 0);
+        match q.try_pop() {
+            TapPop::Packet(p) => assert_eq!(p.data, vec![3]),
+            _ => panic!("expected packet near start_ms without Reset"),
+        }
+
+        // Subsequent genuine reset clears min_pts_sec and emits TapPop::Reset.
+        q.reset();
+        assert!(matches!(q.try_pop(), TapPop::Reset { .. }));
+        q.push_packet(sample_pkt(1, 1, vec![4], 5.0));
+        match q.try_pop() {
+            TapPop::Packet(p) => assert_eq!(p.data, vec![4]),
+            _ => panic!("expected packet at 5.0s after genuine reset"),
         }
     }
 

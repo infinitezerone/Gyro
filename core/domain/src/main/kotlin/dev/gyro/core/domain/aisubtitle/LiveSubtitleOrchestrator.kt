@@ -200,6 +200,15 @@ class LiveSubtitleOrchestrator(
         sessionEpoch.incrementAndGet()
     }
 
+    fun resumeIfPaused() {
+        val engine = activeTranscription ?: return
+        if (lookaheadJob?.isActive == true || activeMediaUri == null) return
+        val epoch = sessionEpoch.incrementAndGet()
+        wakeSignal = Channel(Channel.CONFLATED)
+        publishRunningState(engine)
+        launchLookaheadWorker(epoch)
+    }
+
     fun stop() {
         endActiveContext("stopped")
         sessionEpoch.incrementAndGet()
