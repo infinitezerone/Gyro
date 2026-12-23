@@ -1060,11 +1060,6 @@
     <string name="ai_subtitle_missing_cloud_key">Configure Cloud API</string>
     <string name="ai_subtitle_device_unsupported_local">On-device inference unsupported</string>
     <string name="ai_subtitle_action_setup_now">Set up</string>
-    <string name="ai_subtitle_device_summary_fmt">%1$d GB RAM · %2$s</string>
-    <string name="ai_subtitle_device_tier_high">Full offline recommended</string>
-    <string name="ai_subtitle_device_tier_standard">Lightweight offline recommended</string>
-    <string name="ai_subtitle_device_tier_constrained">Cloud or lightweight model advised</string>
-    <string name="ai_subtitle_device_tier_unsupported">Use Cloud API</string>
     <string name="ai_subtitle_model_group_recommended">Recommended &amp; Everyday Models</string>
     <string name="ai_subtitle_model_group_heavy">Multilingual Large Models (Slower)</string>
     <string name="ai_subtitle_badge_recommended">Recommended</string>

@@ -54,7 +54,6 @@ import dev.gyro.core.model.OnDeviceTranslationModelCatalog
 import dev.gyro.core.model.OnDeviceTranslationModelId
 import dev.gyro.feature.settings.SettingsViewModel
 import java.net.URI
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private enum class ActiveAiSubtitleSheet {
@@ -268,7 +267,6 @@ internal fun AiSubtitleSettingsContent(
                     GyroGroupDivider(insetStart = GyroDimens.ContentInset)
                     ReadinessStatusBanner(
                         readiness = readiness,
-                        capability = deviceCapability,
                         onFixClick = { sheet -> activeSheet = sheet },
                     )
                 }
@@ -486,7 +484,6 @@ internal fun AiSubtitleSettingsContent(
 @Composable
 private fun ReadinessStatusBanner(
     readiness: AiSubtitleReadiness,
-    capability: OnDeviceAiCapability,
     onFixClick: (ActiveAiSubtitleSheet) -> Unit,
 ) {
     val statusColor = when {
@@ -494,14 +491,6 @@ private fun ReadinessStatusBanner(
         readiness.isReady -> GyroColors.AccentGreenStrong
         else -> GyroColors.AccentOrange
     }
-    val ramGb = (capability.totalRamMb / 1024f).roundToInt().coerceAtLeast(1)
-    val tierLabel = when (capability.tier) {
-        OnDeviceAiTier.HIGH -> stringResource(R.string.ai_subtitle_device_tier_high)
-        OnDeviceAiTier.STANDARD -> stringResource(R.string.ai_subtitle_device_tier_standard)
-        OnDeviceAiTier.CONSTRAINED -> stringResource(R.string.ai_subtitle_device_tier_constrained)
-        OnDeviceAiTier.UNSUPPORTED -> stringResource(R.string.ai_subtitle_device_tier_unsupported)
-    }
-    val deviceSummary = stringResource(R.string.ai_subtitle_device_summary_fmt, ramGb, tierLabel)
 
     Row(
         modifier = Modifier
@@ -510,25 +499,14 @@ private fun ReadinessStatusBanner(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        Text(
+            text = readiness.message,
+            style = GyroTypography.RowTitle,
+            color = statusColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = readiness.message,
-                style = GyroTypography.RowTitle,
-                color = statusColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = deviceSummary,
-                style = GyroTypography.Subtitle,
-                color = GyroColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
         val fixSheet = readiness.fixSheet
         if (!readiness.isReady && fixSheet != null) {
             GyroButton(

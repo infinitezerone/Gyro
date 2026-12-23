@@ -1069,11 +1069,6 @@
     <string name="ai_subtitle_missing_cloud_key">请先配置云端 API</string>
     <string name="ai_subtitle_device_unsupported_local">当前设备不支持端侧推理</string>
     <string name="ai_subtitle_action_setup_now">去配置</string>
-    <string name="ai_subtitle_device_summary_fmt">%1$d GB 内存 · %2$s</string>
-    <string name="ai_subtitle_device_tier_high">推荐全离线</string>
-    <string name="ai_subtitle_device_tier_standard">推荐轻量离线</string>
-    <string name="ai_subtitle_device_tier_constrained">建议云端或轻量模型</string>
-    <string name="ai_subtitle_device_tier_unsupported">请使用云端 API</string>
     <string name="ai_subtitle_model_group_recommended">常用与推荐模型</string>
     <string name="ai_subtitle_model_group_heavy">多语种大模型（较慢）</string>
     <string name="ai_subtitle_badge_recommended">推荐</string>
