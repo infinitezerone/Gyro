@@ -63,6 +63,7 @@ import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -379,27 +382,60 @@ class PlayerViewModel @Inject constructor(
 
     init {
         if (aiSubtitleController != null) {
+            @OptIn(ExperimentalCoroutinesApi::class)
             viewModelScope.launch {
                 val playbackGate = AiSubtitlePlaybackGate()
                 var lastDispatchedActive = false
-                combine(
-                    session.currentUri,
-                    session.state,
-                    session.timePosMs,
-                    settings,
-                ) { uri, snapshot, timePosMs, currentSettings ->
-                    AiSubtitleSyncInput(
-                        mediaUri = uri?.toString(),
-                        mediaTitle = snapshot.mediaTitle,
-                        audioTrackIndex = snapshot.tracks.firstOrNull {
-                            it.type == TrackType.AUDIO && it.isSelected
-                        }?.id,
-                        hasTracks = snapshot.tracks.isNotEmpty(),
-                        positionMs = timePosMs,
-                        playbackState = snapshot.playbackState,
-                        settings = currentSettings.aiSubtitle,
-                    )
-                }.collect { input ->
+                settings
+                    .map { it.aiSubtitle }
+                    .distinctUntilChanged()
+                    .flatMapLatest { aiSettings ->
+                        // Avoid collecting high-frequency timePosMs when AI subtitles are disabled.
+                        if (!aiSettings.enabled) {
+                            combine(
+                                session.currentUri,
+                                session.state.map { snapshot ->
+                                    AiSubtitleIdleState(
+                                        mediaTitle = snapshot.mediaTitle,
+                                        audioTrackIndex = snapshot.tracks.firstOrNull {
+                                            it.type == TrackType.AUDIO && it.isSelected
+                                        }?.id,
+                                        hasTracks = snapshot.tracks.isNotEmpty(),
+                                        playbackState = snapshot.playbackState,
+                                    )
+                                }.distinctUntilChanged(),
+                            ) { uri, idle ->
+                                AiSubtitleSyncInput(
+                                    mediaUri = uri?.toString(),
+                                    mediaTitle = idle.mediaTitle,
+                                    audioTrackIndex = idle.audioTrackIndex,
+                                    hasTracks = idle.hasTracks,
+                                    positionMs = session.timePosMs.value,
+                                    playbackState = idle.playbackState,
+                                    settings = aiSettings,
+                                )
+                            }
+                        } else {
+                            combine(
+                                session.currentUri,
+                                session.state,
+                                session.timePosMs,
+                            ) { uri, snapshot, timePosMs ->
+                                AiSubtitleSyncInput(
+                                    mediaUri = uri?.toString(),
+                                    mediaTitle = snapshot.mediaTitle,
+                                    audioTrackIndex = snapshot.tracks.firstOrNull {
+                                        it.type == TrackType.AUDIO && it.isSelected
+                                    }?.id,
+                                    hasTracks = snapshot.tracks.isNotEmpty(),
+                                    positionMs = timePosMs,
+                                    playbackState = snapshot.playbackState,
+                                    settings = aiSettings,
+                                )
+                            }
+                        }
+                    }
+                    .collect { input ->
                     val currentUri = input.mediaUri
                     if (input.playbackState == PlaybackState.ENDED) {
                         playbackGate.onUpdate(currentUri, input.playbackState, input.hasTracks)
@@ -434,6 +470,13 @@ class PlayerViewModel @Inject constructor(
             }
         }
     }
+
+    private data class AiSubtitleIdleState(
+        val mediaTitle: String,
+        val audioTrackIndex: Int?,
+        val hasTracks: Boolean,
+        val playbackState: PlaybackState,
+    )
 
     private data class AiSubtitleSyncInput(
         val mediaUri: String?,
