@@ -61,6 +61,7 @@ class AbLoopController(
                 val b = _abLoopBSeconds.value
                 if (a >= 0.0 && b > a) {
                     awaitingLoopReset = true
+                    EngineLog.i(TAG, "eof-reached: seeking to A=${a}s (B=${b}s)")
                     bridge.command(arrayOf("seek", a.toString(), "absolute", "exact"))
                     bridge.setPropertyBoolean("pause", false)
                 }
@@ -69,7 +70,18 @@ class AbLoopController(
                 MpvNativeBridge.Event.PLAYBACK_RESTART -> {
                     // Re-arm the fallback guard after mpv finishes a seek or native loop jump;
                     // enforceLoopBoundaryIfNeeded still checks live time-pos < B before seeking.
+                    val wasAwaiting = awaitingLoopReset
                     awaitingLoopReset = false
+                    val a = _abLoopASeconds.value
+                    val b = _abLoopBSeconds.value
+                    if (a >= 0.0 && b > a) {
+                        val livePos = bridge.getPropertyDouble("time-pos")
+                        val seeking = bridge.getPropertyBoolean("seeking")
+                        EngineLog.i(
+                            TAG,
+                            "PLAYBACK_RESTART: A=${a}s B=${b}s livePos=${livePos}s seeking=$seeking wasAwaiting=$wasAwaiting"
+                        )
+                    }
                 }
                 MpvNativeBridge.Event.FILE_LOADED,
                 MpvNativeBridge.Event.END_FILE,
@@ -98,16 +110,21 @@ class AbLoopController(
             return
         }
         if (awaitingLoopReset) return
-        if (bridge.getPropertyBoolean("seeking") == true) return
+        if (bridge.getPropertyBoolean("seeking") == true) {
+            EngineLog.i(TAG, "enforceLoopBoundary: skipped (seeking=true) timePos=${timePosSeconds}s B=${b}s")
+            return
+        }
         // Confirm against live mpv time-pos before seeking: a queued event >= B may arrive after
         // mpv has already looped back to A natively, which would otherwise yank playback back twice.
         val livePosSeconds = bridge.getPropertyDouble("time-pos") ?: timePosSeconds
         if (livePosSeconds < b) {
             awaitingLoopReset = false
+            EngineLog.i(TAG, "enforceLoopBoundary: skipped stale event timePos=${timePosSeconds}s livePos=${livePosSeconds}s B=${b}s")
             return
         }
 
         awaitingLoopReset = true
+        EngineLog.i(TAG, "enforceLoopBoundary: seeking to A=${a}s (timePos=${timePosSeconds}s livePos=${livePosSeconds}s B=${b}s)")
         bridge.command(arrayOf("seek", a.toString(), "absolute", "exact"))
     }
 

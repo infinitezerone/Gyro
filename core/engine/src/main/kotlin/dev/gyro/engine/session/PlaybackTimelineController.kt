@@ -336,6 +336,7 @@ open class PlaybackTimelineController internal constructor(
     private fun seekAbsolute(positionMs: Long) {
         beginPendingSeek(positionMs)
         val seconds = positionMs / 1000.0
+        EngineLog.i(TAG, "seekAbsolute: target=${positionMs}ms (${seconds}s)")
         bridge.command(arrayOf("seek", "$seconds", "absolute"))
     }
 

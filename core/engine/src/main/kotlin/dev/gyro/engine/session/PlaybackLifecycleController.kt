@@ -641,6 +641,11 @@ open class PlaybackLifecycleController(
         val isAtEnd = store.current.playbackState == PlaybackState.ENDED ||
             (currentDuration > 0L && currentPos >= currentDuration - 500L)
 
+        EngineLog.i(
+            TAG,
+            "play(): pos=${currentPos}ms, dur=${currentDuration}ms, state=${store.current.playbackState}, " +
+                "ab=[${store.current.abLoopASeconds},${store.current.abLoopBSeconds}]"
+        )
         if (isAtEnd) {
             EngineLog.i(TAG, "play(): video is at end, replaying from start")
             if (onReplay !== NoOpReplay) {
