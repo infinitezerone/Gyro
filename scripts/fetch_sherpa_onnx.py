@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Fetches the prebuilt sherpa-onnx Android AAR into core/engine/libs/.
+Fetches the prebuilt sherpa-onnx Android AAR into core/ai-runtime/libs/.
 
 The AAR (~40 MB) is excluded from git/jj via .gitignore and downloaded on demand,
 matching the pattern used by scripts/fetch_mpv_libs.sh.
@@ -57,7 +57,7 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
-    libs_dir = repo_root / "core" / "engine" / "libs"
+    libs_dir = repo_root / "core" / "ai-runtime" / "libs"
     dest = libs_dir / AAR_FILENAME
 
     if not args.force and dest.is_file() and dest.stat().st_size > 1_000_000:

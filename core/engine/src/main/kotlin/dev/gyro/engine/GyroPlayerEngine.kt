@@ -93,6 +93,8 @@ class GyroPlayerEngine(
         decoderResolver = decoderResolver,
     ),
     internal val store: PlaybackStore = PlaybackStore(),
+    private val onDeviceSpeechRuntimeFactory: ((CoroutineDispatcher) -> dev.gyro.engine.api.OnDeviceSpeechRuntime?)? = null,
+    private val onDeviceTranslationRuntimeFactory: (() -> dev.gyro.engine.api.OnDeviceTranslationRuntime?)? = null,
     /**
      * Serial lane for work that reads mpv but is not a write: event handlers and HDR resolution.
      * Kept separate from the write queue so a blocked read cannot stall playback commands.
@@ -143,11 +145,11 @@ class GyroPlayerEngine(
     }
 
     override val onDeviceSpeechRuntime: dev.gyro.engine.api.OnDeviceSpeechRuntime? by lazy {
-        context?.let { SherpaOnnxSpeechRuntime(ioDispatcher) }
+        context?.let { onDeviceSpeechRuntimeFactory?.invoke(ioDispatcher) }
     }
 
     override val onDeviceTranslationRuntime: dev.gyro.engine.api.OnDeviceTranslationRuntime? by lazy {
-        LlamaHyMt3Runtime()
+        onDeviceTranslationRuntimeFactory?.invoke()
     }
 
     override val activeHttpHeaderFields: String?

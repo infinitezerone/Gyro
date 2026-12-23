@@ -18,7 +18,7 @@ target/
 *.so
 *.aar
 core/engine/src/main/jniLibs/
-core/engine/libs/
+core/ai-runtime/libs/
 crates/gyro-engine/ffmpeg-include/
 
 # Local diagnostic / test dumps
