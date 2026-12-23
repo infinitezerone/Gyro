@@ -59,6 +59,13 @@ interface PlayerEngine {
     val currentUri: StateFlow<Uri?>
     val timePosMs: StateFlow<Long>
     val bufferedPosMs: StateFlow<Long>
+
+    /**
+     * Reads the latest playback position in milliseconds. When `time-pos` observation is paused
+     * (e.g. controls hidden, no A-B loop, no AI subtitles), implementations may query the core once
+     * on demand; call off the UI thread when freshness matters.
+     */
+    fun readCurrentPositionMs(): Long = timePosMs.value
     val render: RenderController
 
     /** Whether media loads may submit directly to native playback while no [android.view.Surface] is attached. */

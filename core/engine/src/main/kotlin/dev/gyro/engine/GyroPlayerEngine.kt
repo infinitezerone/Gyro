@@ -236,6 +236,7 @@ class GyroPlayerEngine(
     override val timePosMs: StateFlow<Long> get() = timeline.timePosMs
     val durationMs: StateFlow<Long> get() = timeline.durationMs
     override val bufferedPosMs: StateFlow<Long> get() = timeline.bufferedPosMs
+    override fun readCurrentPositionMs(): Long = timeline.readCurrentPositionMs()
     val isFileLoaded: Boolean get() = timeline.isFileLoaded
     override val render: RenderController = object : RenderController {
         override val isSurfaceAttached: Boolean
@@ -394,6 +395,7 @@ class GyroPlayerEngine(
                 subsystems.forEach { it.registerObservers() }
                 observePlaybackEvents()
                 observeDiagnosticsDemand()
+                observeTimelineDemand()
                 bridge.init()
                 refreshEngineCoreInfo()
                 subsystems.forEach { it.onEngineInitialized(activeState.settings, activeState.userOptions) }
@@ -411,6 +413,27 @@ class GyroPlayerEngine(
         store.hasDiagnosticsSubscribersFlow.collect { active ->
             if (isInitialized.get()) {
                 playback.setDiagnosticsObservationActive(active)
+            }
+        }
+    }
+
+    private fun observeTimelineDemand() {
+        engineScope.launch {
+            kotlinx.coroutines.flow.combine(
+                timeline.hasTimePosSubscribersFlow,
+                store.select { it.abLoopASeconds >= 0.0 && it.abLoopBSeconds > it.abLoopASeconds },
+            ) { hasSub, hasAbLoop -> hasSub || hasAbLoop }
+                .collect {
+                    if (isInitialized.get()) {
+                        timeline.syncTimePosObservation()
+                    }
+                }
+        }
+        engineScope.launch {
+            timeline.hasBufferedPosSubscribersFlow.collect { active ->
+                if (isInitialized.get()) {
+                    timeline.setBufferedPosObservationActive(active)
+                }
             }
         }
     }

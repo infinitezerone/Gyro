@@ -14,10 +14,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -44,12 +47,22 @@ open class PlaybackTimelineController internal constructor(
 
     private val _timePosMs = MutableStateFlow(0L)
     val timePosMs: StateFlow<Long> = _timePosMs.asStateFlow()
+    val hasTimePosSubscribersFlow: Flow<Boolean>
+        get() = _timePosMs.subscriptionCount.map { it > 0 }.distinctUntilChanged()
 
     private val _durationMs = store.property({ it.durationMs }) { s, v -> s.copy(durationMs = v) }
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
 
     private val _bufferedPosMs = MutableStateFlow(0L)
     val bufferedPosMs: StateFlow<Long> = _bufferedPosMs.asStateFlow()
+    val hasBufferedPosSubscribersFlow: Flow<Boolean>
+        get() = _bufferedPosMs.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+
+    @Volatile
+    private var timePosObserved = false
+
+    @Volatile
+    private var bufferedPosObserved = false
 
     @Volatile
     private var fileLoaded = false
@@ -98,10 +111,53 @@ open class PlaybackTimelineController internal constructor(
     private var atEof = false
 
     override fun registerObservers() {
-        bridge.observeProperty("time-pos", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("duration", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("demuxer-cache-time", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("eof-reached", MpvNativeBridge.Format.FLAG)
+        timePosObserved = false
+        bufferedPosObserved = false
+        syncTimePosObservation()
+        setBufferedPosObservationActive(_bufferedPosMs.subscriptionCount.value > 0)
+    }
+
+    @Synchronized
+    fun syncTimePosObservation() {
+        val needed = _timePosMs.subscriptionCount.value > 0 ||
+            store.current.hasActiveAbLoop ||
+            pendingSeek != null
+        if (timePosObserved == needed) return
+        timePosObserved = needed
+        if (needed) {
+            bridge.observeProperty("time-pos", MpvNativeBridge.Format.DOUBLE)
+        } else {
+            bridge.unobserveProperty("time-pos")
+        }
+    }
+
+    @Synchronized
+    fun setBufferedPosObservationActive(active: Boolean) {
+        if (bufferedPosObserved == active) return
+        bufferedPosObserved = active
+        if (active) {
+            bridge.observeProperty("demuxer-cache-time", MpvNativeBridge.Format.DOUBLE)
+        } else {
+            bridge.unobserveProperty("demuxer-cache-time")
+        }
+    }
+
+    /**
+     * Reads the live playback position when `time-pos` observation is paused; otherwise returns
+     * the latest observed value without crossing JNI.
+     */
+    fun readCurrentPositionMs(): Long {
+        if (isFileLoaded && !timePosObserved && !atEof && pendingSeek == null) {
+            val freshMs = bridge.getPropertyDouble("time-pos")
+                ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) }
+            if (freshMs != null) {
+                _timePosMs.value = freshMs
+                return freshMs
+            }
+        }
+        return _timePosMs.value
     }
 
     override fun onEvent(event: MpvEvent) {
@@ -138,8 +194,10 @@ open class PlaybackTimelineController internal constructor(
                         if (isStalePreSeek) return
                         pendingSeek = null
                         _timePosMs.value = posMs
+                        syncTimePosObservation()
                     } else {
                         pendingSeek = null
+                        syncTimePosObservation()
                     }
                 }
             }
@@ -194,6 +252,8 @@ open class PlaybackTimelineController internal constructor(
         fileLoaded = false
         loadedAtGeometryState = null
         pendingSeek = null
+        timePosObserved = false
+        bufferedPosObserved = false
         pendingSeekMs = -1L
         atEof = false
         _timePosMs.value = 0L
@@ -244,6 +304,7 @@ open class PlaybackTimelineController internal constructor(
             // Pre-seek reports must not pull the displayed position back before mpv lands.
             if (!reached && !stale) return
             pendingSeek = null
+            syncTimePosObservation()
         } else if (atEof) {
             return
         }
@@ -280,8 +341,9 @@ open class PlaybackTimelineController internal constructor(
 
     fun seekRelative(offsetMs: Long) {
         if (!isFileLoaded) return
-        // Chained seeks build on the displayed target, not mpv's lagging position.
-        val targetMs = (_timePosMs.value + offsetMs).coerceAtLeast(0L)
+        // Chained seeks build on the displayed target, or live mpv position when unobserved.
+        val basePosMs = if (pendingSeek != null) pendingSeek!!.targetMs else readCurrentPositionMs()
+        val targetMs = (basePosMs + offsetMs).coerceAtLeast(0L)
         beginPendingSeek(targetMs)
         val seconds = offsetMs / 1000.0
         bridge.command(arrayOf("seek", "$seconds", "relative"))
@@ -320,6 +382,7 @@ open class PlaybackTimelineController internal constructor(
             issuedElapsedMs = elapsedRealtimeMs(),
         )
         _timePosMs.value = target
+        syncTimePosObservation()
     }
 }
 
