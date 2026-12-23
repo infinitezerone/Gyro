@@ -76,12 +76,18 @@ impl Default for EventPumpState {
     }
 }
 
+/// 250ms (4 Hz) is smooth for the seekbar while cutting JNI/StateFlow wakeups by 60% vs 100ms;
+/// trailing samples are flushed on pause/eof so landed positions stay exact.
+const TIME_POS_THROTTLE_MS: u128 = 250;
+/// 500ms (2 Hz) is ample for demuxer cache progress.
+const CACHE_TIME_THROTTLE_MS: u128 = 500;
+
 impl EventPumpState {
     pub const fn new() -> Self {
         Self {
             frame_health: Mutex::new(FrameHealthMonitor::with_defaults()),
-            time_pos_throttle: Mutex::new(SampleThrottle::with_defaults()),
-            cache_time_throttle: Mutex::new(SampleThrottle::with_defaults()),
+            time_pos_throttle: Mutex::new(SampleThrottle::new(TIME_POS_THROTTLE_MS)),
+            cache_time_throttle: Mutex::new(SampleThrottle::new(CACHE_TIME_THROTTLE_MS)),
             missing_fonts: Mutex::new(Vec::new()),
         }
     }
@@ -91,10 +97,10 @@ impl EventPumpState {
             *health = FrameHealthMonitor::with_defaults();
         }
         if let Ok(mut tp) = self.time_pos_throttle.lock() {
-            *tp = SampleThrottle::with_defaults();
+            *tp = SampleThrottle::new(TIME_POS_THROTTLE_MS);
         }
         if let Ok(mut ct) = self.cache_time_throttle.lock() {
-            *ct = SampleThrottle::with_defaults();
+            *ct = SampleThrottle::new(CACHE_TIME_THROTTLE_MS);
         }
         if let Ok(mut fonts) = self.missing_fonts.lock() {
             fonts.clear();
@@ -244,7 +250,7 @@ fn take_pending_time_pos() -> Option<f64> {
 
 fn reset_time_pos_throttle() {
     if let Ok(mut throttle) = G_EVENT_PUMP.time_pos_throttle.lock() {
-        *throttle = SampleThrottle::with_defaults();
+        *throttle = SampleThrottle::new(TIME_POS_THROTTLE_MS);
     }
 }
 
@@ -438,7 +444,7 @@ fn dispatch_property(
 
     let epoch = current_epoch() as i64;
     // Flush any throttled trailing time-pos sample before delivering pause=true / eof-reached=true
-    // so the UI lands on the exact stopped frame rather than up to 100ms earlier.
+    // so the UI lands on the exact stopped frame rather than up to 250ms earlier.
     if matches!(name, "pause" | "eof-reached") && format == MPV_FORMAT_FLAG && !data.is_null() {
         let flag = unsafe { *(data as *const c_int) != 0 };
         if flag {
