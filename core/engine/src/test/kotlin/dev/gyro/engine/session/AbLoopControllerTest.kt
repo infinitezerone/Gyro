@@ -96,37 +96,46 @@ class AbLoopControllerTest {
     }
 
     @Test
-    fun overshootingBWhilePlaying_seeksBackToAWithCooldownAndIgnoresPause() {
-        var fakeClockMs = 1_000L
-        val timedController = AbLoopController(bridge, store, nowMs = { fakeClockMs })
-        timedController.setLoopA(10.0)
-        timedController.setLoopB(20.0)
+    fun overshootingBWhilePlaying_seeksBackToAOnceUntilResetAndIgnoresStaleEvents() {
+        controller.setLoopA(10.0)
+        controller.setLoopB(20.0)
 
         // While paused, seeking past B does not yank playback
         store.update { it.copy(isPlaying = false) }
-        timedController.onEvent(MpvEvent.DoubleProperty("time-pos", 25.0))
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 25.0))
         assertTrue(bridge.commands.isEmpty())
 
         // While playing, time-pos < A does not yank playback
         store.update { it.copy(isPlaying = true) }
-        timedController.onEvent(MpvEvent.DoubleProperty("time-pos", 5.0))
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 5.0))
         assertTrue(bridge.commands.isEmpty())
 
-        // While playing, time-pos >= B seeks back to A
-        timedController.onEvent(MpvEvent.DoubleProperty("time-pos", 20.1))
+        // While playing, time-pos >= B seeks back to A once
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 20.1))
         assertEquals(1, bridge.commands.size)
         assertEquals(listOf("seek", "10.0", "absolute", "exact"), bridge.commands.last().toList())
 
-        // Inside 250ms cooldown: suppressed
-        fakeClockMs += 100L
-        timedController.onEvent(MpvEvent.DoubleProperty("time-pos", 20.2))
+        // Subsequent stale time-pos >= B while awaiting reset: suppressed without time-based hack
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 20.2))
         assertEquals(1, bridge.commands.size)
 
-        // After 250ms cooldown: triggers again
-        fakeClockMs += 200L
-        timedController.onEvent(MpvEvent.DoubleProperty("time-pos", 22.0))
+        // Once playback returns inside [A, B), guard re-arms immediately (supports 0.5s short loops)
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 10.2))
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 20.1))
         assertEquals(2, bridge.commands.size)
         assertEquals(listOf("seek", "10.0", "absolute", "exact"), bridge.commands.last().toList())
+
+        // After PLAYBACK_RESTART, stale queued event >= B while live time-pos < B is suppressed
+        controller.onEvent(MpvEvent.Lifecycle(MpvNativeBridge.Event.PLAYBACK_RESTART))
+        bridge.properties["time-pos"] = 10.1
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 20.5))
+        assertEquals(2, bridge.commands.size)
+
+        // In-flight seek: suppressed even if live time-pos >= B
+        bridge.properties["time-pos"] = 20.5
+        bridge.properties["seeking"] = true
+        controller.onEvent(MpvEvent.DoubleProperty("time-pos", 20.5))
+        assertEquals(2, bridge.commands.size)
     }
 
     @Test

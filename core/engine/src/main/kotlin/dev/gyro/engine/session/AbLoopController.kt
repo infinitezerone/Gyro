@@ -24,7 +24,6 @@ class AbLoopController(
     companion object {
         private const val TAG = "AbLoopController"
         private const val NO_LOOP = -1.0
-        private const val LOOP_SEEK_COOLDOWN_MS = 250L
 
         /** 解析 mpv 的 ab-loop 属性字符串（"no" 或秒数），未设置返回 [NO_LOOP]。 */
         private fun parseLoopPoint(raw: String): Double {
@@ -40,7 +39,7 @@ class AbLoopController(
     val abLoopBSeconds: StateFlow<Double> = _abLoopBSeconds.asStateFlow()
 
     @Volatile
-    private var lastLoopSeekMs: Long = 0L
+    private var awaitingLoopReset: Boolean = false
 
     override fun registerObservers() {
         bridge.observeProperty("ab-loop-a", MpvNativeBridge.Format.STRING)
@@ -61,18 +60,23 @@ class AbLoopController(
                 val a = _abLoopASeconds.value
                 val b = _abLoopBSeconds.value
                 if (a >= 0.0 && b > a) {
-                    lastLoopSeekMs = nowMs()
+                    awaitingLoopReset = true
                     bridge.command(arrayOf("seek", a.toString(), "absolute", "exact"))
                     bridge.setPropertyBoolean("pause", false)
                 }
             }
             is MpvEvent.Lifecycle -> when (event.id) {
+                MpvNativeBridge.Event.PLAYBACK_RESTART -> {
+                    // Re-arm the fallback guard after mpv finishes a seek or native loop jump;
+                    // enforceLoopBoundaryIfNeeded still checks live time-pos < B before seeking.
+                    awaitingLoopReset = false
+                }
                 MpvNativeBridge.Event.FILE_LOADED,
                 MpvNativeBridge.Event.END_FILE,
                 MpvNativeBridge.Event.SHUTDOWN -> {
                     _abLoopASeconds.value = NO_LOOP
                     _abLoopBSeconds.value = NO_LOOP
-                    lastLoopSeekMs = 0L
+                    awaitingLoopReset = false
                 }
             }
             else -> Unit
@@ -82,18 +86,28 @@ class AbLoopController(
     override fun reset() {
         _abLoopASeconds.value = NO_LOOP
         _abLoopBSeconds.value = NO_LOOP
-        lastLoopSeekMs = 0L
+        awaitingLoopReset = false
     }
 
     private fun enforceLoopBoundaryIfNeeded(timePosSeconds: Double) {
         val a = _abLoopASeconds.value
         val b = _abLoopBSeconds.value
         if (a < 0.0 || b <= a || !store.current.isPlaying) return
-        if (timePosSeconds < b) return
+        if (timePosSeconds < b) {
+            awaitingLoopReset = false
+            return
+        }
+        if (awaitingLoopReset) return
+        if (bridge.getPropertyBoolean("seeking") == true) return
+        // Confirm against live mpv time-pos before seeking: a queued event >= B may arrive after
+        // mpv has already looped back to A natively, which would otherwise yank playback back twice.
+        val livePosSeconds = bridge.getPropertyDouble("time-pos") ?: timePosSeconds
+        if (livePosSeconds < b) {
+            awaitingLoopReset = false
+            return
+        }
 
-        val now = nowMs()
-        if (now - lastLoopSeekMs < LOOP_SEEK_COOLDOWN_MS) return
-        lastLoopSeekMs = now
+        awaitingLoopReset = true
         bridge.command(arrayOf("seek", a.toString(), "absolute", "exact"))
     }
 
@@ -122,7 +136,7 @@ class AbLoopController(
         bridge.setPropertyString("ab-loop-b", "no")
         _abLoopASeconds.value = NO_LOOP
         _abLoopBSeconds.value = NO_LOOP
-        lastLoopSeekMs = 0L
+        awaitingLoopReset = false
         EngineLog.i(TAG, "clearLoop: A/B points cleared")
     }
 }
