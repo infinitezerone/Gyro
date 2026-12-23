@@ -134,10 +134,9 @@ class MpvOptionConfigurator(
         put(MpvOption.HDR_CAPABLE, (settings.hdrOutput != HdrOutputMode.SDR).asMpv())
         put(MpvOption.IDLE, "yes")
         put(MpvOption.KEEP_OPEN, "yes")
-        // Prefer audiotrack over aaudio: libmpv's ao_aaudio does not request DEEP_BUFFER on
-        // Android and gets routed to the 4ms FastMixer (250 Hz HAL wakeups), doubling
-        // audioserver/audiohalservice CPU vs audiotrack's 40ms DEEP_BUFFER path.
-        put(MpvOption.AO, "audiotrack,aaudio,opensles")
+        // Prefer aaudio over audiotrack: audiotrack deep-buffer triggers underrun, A/V desync,
+        // and dropped/stalled frames on pause->resume over Bluetooth A2DP.
+        put(MpvOption.AO, "aaudio,audiotrack,opensles")
         put(MpvOption.VOLUME_MAX, "200.0")
         put(MpvOption.YTDL, "no")
         put(MpvOption.HWDEC_CODECS, "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")

@@ -73,7 +73,7 @@ class MpvOptionConfiguratorTest {
         assertEquals("auto", bridge.options["sub-font-provider"])
         assertEquals("no", bridge.options["sub-ass-override"])
         assertEquals("no", bridge.options["blend-subtitles"])
-        assertEquals("audiotrack,aaudio,opensles", bridge.options["ao"])
+        assertEquals("aaudio,audiotrack,opensles", bridge.options["ao"])
         assertEquals("yes", bridge.options["audio-pitch-correction"])
         assertEquals("0.2", bridge.options["audio-buffer"])
         assertEquals("scaletempo2", bridge.options["af"])
@@ -264,7 +264,7 @@ class MpvOptionConfiguratorTest {
         )
 
         configurator.apply(bridge, maliciousUserOptions, UserSettings())
-        assertEquals("audiotrack,aaudio,opensles", bridge.options["ao"])
+        assertEquals("aaudio,audiotrack,opensles", bridge.options["ao"])
         assertEquals("200.0", bridge.options["volume-max"])
         assertEquals("opengl", bridge.options["gpu-api"])
         assertEquals("no", bridge.options["ytdl"])
