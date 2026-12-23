@@ -129,7 +129,7 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Run Detekt, Android Lint, and core coverage gate
-        run: ./gradlew detekt :app:lintDebug :core:engine:koverVerifyDebug :core:domain:koverVerifyDebug
+        run: ./gradlew detekt :app:lintStandardDebug :app:lintAiDebug :core:engine:koverVerifyDebug :core:domain:koverVerifyDebug
 
       - name: Upload test, lint, and detekt reports on failure
         if: failure()

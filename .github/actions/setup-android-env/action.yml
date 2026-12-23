@@ -38,9 +38,9 @@ runs:
     # NDK version pinned to the one used locally (29.0.14206865); cargo-ndk locates it
     # through ANDROID_NDK_HOME. Installed via sdkmanager - the runner's prebuilt
     # setup-ndk actions lag behind new NDK releases (r29 404s in nttld/setup-ndk).
-    - name: Install NDK 29.0.14206865
+    - name: Install NDK 29.0.14206865 and CMake 4.1.2
       shell: bash
-      run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" > /dev/null'
+      run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "cmake;4.1.2" > /dev/null'
 
     - name: Export NDK path for cargo-ndk
       shell: bash
@@ -64,3 +64,13 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
       run: ./scripts/fetch_mpv_libs.sh
+
+    - name: Cache sherpa-onnx Android AAR
+      uses: actions/cache@v4
+      with:
+        path: core/ai-runtime/libs
+        key: sherpa-onnx-${{ hashFiles('scripts/fetch_sherpa_onnx.py') }}
+
+    - name: Fetch sherpa-onnx Android AAR
+      shell: bash
+      run: python3 scripts/fetch_sherpa_onnx.py
