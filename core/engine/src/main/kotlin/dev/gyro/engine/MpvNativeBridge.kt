@@ -170,6 +170,11 @@ interface MpvNativeBridge {
      */
     fun observeProperty(name: String, format: Int)
 
+    /**
+     * Cancels a previous Kotlin-registered observation for an mpv property.
+     */
+    fun unobserveProperty(name: String) {}
+
     // ---------- Driver Probe Diagnostics ----------
 
     /**

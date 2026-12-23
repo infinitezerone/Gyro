@@ -5,6 +5,7 @@
 use jni::objects::{JClass, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION_1_6};
 use jni::{JNIEnv, JavaVM};
+use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
@@ -314,6 +315,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_observe_property as *mut c_void,
         },
         jni::NativeMethod {
+            name: "unobserveProperty".into(),
+            sig: "(Ljava/lang/String;)V".into(),
+            fn_ptr: native_unobserve_property as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "hdrColorSpaceSupport".into(),
             sig: "()I".into(),
             fn_ptr: native_hdr_colorspace_support as *mut c_void,
@@ -586,6 +592,7 @@ jni_fn! {
             let _ = sender.send(RenderCommand::Shutdown);
         }
         clear_render_thread();
+        clear_observed_property_ids();
         reset_engine_lifecycle_state();
     }
 }
@@ -1058,6 +1065,20 @@ jni_fn! {
     }
 }
 
+static OBSERVED_PROPERTY_IDS: OnceLock<Mutex<(u64, HashMap<String, (u64, jint)>)>> =
+    OnceLock::new();
+
+fn observed_property_ids() -> &'static Mutex<(u64, HashMap<String, (u64, jint)>)> {
+    OBSERVED_PROPERTY_IDS.get_or_init(|| Mutex::new((1, HashMap::new())))
+}
+
+fn clear_observed_property_ids() {
+    if let Ok(mut state) = observed_property_ids().lock() {
+        state.0 = 1;
+        state.1.clear();
+    }
+}
+
 jni_fn! {
     fn native_observe_property(
         env: JNIEnv,
@@ -1066,10 +1087,67 @@ jni_fn! {
         format: jint
     ) {
         let mut env = env;
-        with_mpv_property(&mut env, &name, (), |api, handle, n| unsafe {
-            (api.mpv_observe_property)(handle, 0, n.as_ptr(), format);
-            Ok(())
+        let Ok(prop_name): Result<String, _> = env.get_string(&name).map(Into::into) else {
+            return;
+        };
+        if prop_name.is_empty() {
+            return;
+        }
+        let Ok(cname) = CString::new(prop_name.as_str()) else {
+            return;
+        };
+        let (obs_id, prev_id_to_remove) = match observed_property_ids().lock() {
+            Ok(mut state) => {
+                if let Some(&(existing_id, existing_format)) = state.1.get(&prop_name) {
+                    if existing_format == format {
+                        return;
+                    }
+                    let id = state.0;
+                    state.0 = state.0.saturating_add(1).max(1);
+                    state.1.insert(prop_name, (id, format));
+                    (id, Some(existing_id))
+                } else {
+                    let id = state.0;
+                    state.0 = state.0.saturating_add(1).max(1);
+                    state.1.insert(prop_name, (id, format));
+                    (id, None)
+                }
+            }
+            Err(_) => return,
+        };
+        let _ = with_api(|api| unsafe {
+            let (_guard, handle) = mpv_handle_guarded()?;
+            if let Some(old_id) = prev_id_to_remove {
+                (api.mpv_unobserve_property)(handle, old_id);
+            }
+            (api.mpv_observe_property)(handle, obs_id, cname.as_ptr(), format);
+            Ok::<(), String>(())
         });
+    }
+}
+
+jni_fn! {
+    fn native_unobserve_property(
+        env: JNIEnv,
+        _class: JClass,
+        name: JString
+    ) {
+        let mut env = env;
+        let Ok(prop_name): Result<String, _> = env.get_string(&name).map(Into::into) else {
+            return;
+        };
+        let removed_id = observed_property_ids()
+            .lock()
+            .ok()
+            .and_then(|mut state| state.1.remove(&prop_name))
+            .map(|(id, _)| id);
+        if let Some(id) = removed_id {
+            let _ = with_api(|api| unsafe {
+                let (_guard, handle) = mpv_handle_guarded()?;
+                (api.mpv_unobserve_property)(handle, id);
+                Ok::<(), String>(())
+            });
+        }
     }
 }
 

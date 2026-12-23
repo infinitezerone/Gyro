@@ -154,6 +154,7 @@ pub struct MpvApi {
     pub mpv_set_property:
         unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int,
     pub mpv_observe_property: unsafe extern "C" fn(*mut c_void, u64, *const c_char, c_int) -> c_int,
+    pub mpv_unobserve_property: unsafe extern "C" fn(*mut c_void, u64) -> c_int,
     pub mpv_request_log_messages: unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int,
     pub mpv_wait_event: unsafe extern "C" fn(*mut c_void, c_double) -> *mut c_void,
     pub mpv_wakeup: unsafe extern "C" fn(*mut c_void),
@@ -256,6 +257,11 @@ pub fn cached_api() -> Result<&'static MpvApi, String> {
             lib,
             mpv_observe_property,
             unsafe extern "C" fn(*mut c_void, u64, *const c_char, c_int) -> c_int
+        ),
+        mpv_unobserve_property: sym!(
+            lib,
+            mpv_unobserve_property,
+            unsafe extern "C" fn(*mut c_void, u64) -> c_int
         ),
         mpv_request_log_messages: sym!(
             lib,

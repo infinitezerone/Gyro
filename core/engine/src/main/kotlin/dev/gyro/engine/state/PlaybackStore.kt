@@ -4,6 +4,7 @@ import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,8 @@ class PlaybackStore {
     val diagnostics: StateFlow<PlaybackDiagnostics> = _diagnostics.asStateFlow()
     val hasDiagnosticsSubscribers: Boolean
         get() = _diagnostics.subscriptionCount.value > 0
+    val hasDiagnosticsSubscribersFlow: Flow<Boolean>
+        get() = _diagnostics.subscriptionCount.map { it > 0 }.distinctUntilChanged()
 
     fun updateDiagnostics(transform: (PlaybackDiagnostics) -> PlaybackDiagnostics) {
         _diagnostics.update(transform)

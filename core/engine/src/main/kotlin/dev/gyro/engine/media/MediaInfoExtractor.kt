@@ -69,14 +69,17 @@ object MediaInfoExtractor {
             durationMs = durationMs,
             videoCodec = bridge.str("video-codec", "video-format"),
             videoResolution = formatDimensions(videoDimensions.width.toLong(), videoDimensions.height.toLong()),
-            videoFps = diagnostics.fps,
+            videoFps = diagnostics.fps.takeIf { it > 0.0 }
+                ?: bridge.getDouble("estimated-vf-fps")
+                ?: 0.0,
             videoBitrate = bridge.longOrZero("video-bitrate"),
             audioCodec = bridge.str("audio-codec-name", "audio-format"),
             audioChannels = bridge.str("audio-params/channels"),
             audioSampleRate = bridge.longOrZero("audio-params/samplerate"),
             audioBitrate = bridge.longOrZero("audio-bitrate"),
             hwdecCurrent = snapshot.hwdecCurrent,
-            droppedFrames = diagnostics.droppedFrames,
+            droppedFrames = diagnostics.droppedFrames.takeIf { it > 0L }
+                ?: bridge.longOrZero("frame-drop-count"),
             audioOutputDriver = bridge.str("current-ao"),
             pixelFormat = bridge.str("video-params/pixelformat"),
             colorSpace = bridge.str("video-params/colormatrix"),

@@ -393,6 +393,7 @@ class GyroPlayerEngine(
                 }
                 subsystems.forEach { it.registerObservers() }
                 observePlaybackEvents()
+                observeDiagnosticsDemand()
                 bridge.init()
                 refreshEngineCoreInfo()
                 subsystems.forEach { it.onEngineInitialized(activeState.settings, activeState.userOptions) }
@@ -403,6 +404,14 @@ class GyroPlayerEngine(
             }
         } else {
             configurator.upgradeIfDefaultsOnly(bridge, configurator.currentState.userOptions, configurator.currentState.settings)
+        }
+    }
+
+    private fun observeDiagnosticsDemand() = engineScope.launch {
+        store.hasDiagnosticsSubscribersFlow.collect { active ->
+            if (isInitialized.get()) {
+                playback.setDiagnosticsObservationActive(active)
+            }
         }
     }
 

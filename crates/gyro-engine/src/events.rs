@@ -417,8 +417,20 @@ fn dispatch_property_to_jni(
     let _ = env.delete_local_ref(jname);
 }
 
-fn dispatch_property(env: &mut JNIEnv, name: &str, format: c_int, data: *mut c_void) {
+fn dispatch_property(
+    env: &mut JNIEnv,
+    reply_userdata: u64,
+    name: &str,
+    format: c_int,
+    data: *mut c_void,
+) {
     intercept_internal_properties(name, format, data);
+
+    // reply_userdata == 0 is reserved for Rust-internal observations (e.g. FrameCounter::ALL).
+    // Skip forwarding those over JNI when Kotlin has no active subscriber for the property.
+    if reply_userdata == 0 {
+        return;
+    }
 
     if is_throttled_property(name) && !throttle_allows(name, format, data) {
         return;
@@ -709,7 +721,7 @@ pub fn event_thread() {
                         continue;
                     }
                     if let Ok(name) = CStr::from_ptr(name_ptr).to_str() {
-                        dispatch_property(env, name, format, data);
+                        dispatch_property(env, (*ev).reply_userdata, name, format, data);
                     }
                 }
                 MPV_EVENT_LOG_MESSAGE => {

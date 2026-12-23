@@ -64,6 +64,9 @@ open class PlaybackLifecycleController(
     @Volatile
     private var frameStepSuppressUntilMs: Long = 0L
 
+    @Volatile
+    private var diagnosticsObserved: Boolean = false
+
     private val bufferingLock = Any()
     private var isPausedForCache: Boolean = false
     private var isSeeking: Boolean = false
@@ -80,6 +83,30 @@ open class PlaybackLifecycleController(
         private const val CACHE_GROWTH_EPSILON_SEC = 1e-3
         private const val FRAME_STEP_SUPPRESS_WINDOW_MS = 500L
         private val NoOpReplay: () -> Unit = {}
+
+        /**
+         * Properties consumed strictly by the on-demand stats / buffering HUD. Keeping them
+         * unobserved when [PlaybackStore.hasDiagnosticsSubscribers] is false avoids constant
+         * cross-JNI and event-queue churn during steady-state playback.
+         */
+        internal val DIAGNOSTICS_OBSERVERS: List<Pair<String, Int>> = listOf(
+            "frame-drop-count" to MpvNativeBridge.Format.INT64,
+            "decoder-frame-drop-count" to MpvNativeBridge.Format.INT64,
+            "mistimed-frame-count" to MpvNativeBridge.Format.INT64,
+            "vo-delayed-frame-count" to MpvNativeBridge.Format.INT64,
+            "vsync-ratio" to MpvNativeBridge.Format.DOUBLE,
+            "avsync" to MpvNativeBridge.Format.DOUBLE,
+            "total-avsync-change" to MpvNativeBridge.Format.DOUBLE,
+            "display-fps" to MpvNativeBridge.Format.DOUBLE,
+            "estimated-display-fps" to MpvNativeBridge.Format.DOUBLE,
+            "demuxer-cache-duration" to MpvNativeBridge.Format.DOUBLE,
+            "cache-speed" to MpvNativeBridge.Format.INT64,
+            "cache-buffering-state" to MpvNativeBridge.Format.INT64,
+            "video-bitrate" to MpvNativeBridge.Format.INT64,
+            "packet-video-bitrate" to MpvNativeBridge.Format.INT64,
+            "audio-bitrate" to MpvNativeBridge.Format.INT64,
+            "packet-audio-bitrate" to MpvNativeBridge.Format.INT64,
+        )
 
         internal fun currentSessionTarget(phase: SessionPhase): String = when (phase) {
             is SessionPhase.Submitting -> phase.target
@@ -98,25 +125,26 @@ open class PlaybackLifecycleController(
         bridge.observeProperty("eof-reached", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("hwdec-current", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("speed", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("frame-drop-count", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("decoder-frame-drop-count", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("mistimed-frame-count", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("vo-delayed-frame-count", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("vsync-ratio", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("avsync", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("total-avsync-change", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("audio-delay", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("display-fps", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("estimated-display-fps", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("container-fps", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("demuxer-cache-duration", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("cache-speed", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("cache-buffering-state", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("media-title", MpvNativeBridge.Format.STRING)
-        bridge.observeProperty("video-bitrate", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("packet-video-bitrate", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("audio-bitrate", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("packet-audio-bitrate", MpvNativeBridge.Format.INT64)
+        diagnosticsObserved = false
+        if (store.hasDiagnosticsSubscribers) {
+            setDiagnosticsObservationActive(true)
+        }
+    }
+
+    @Synchronized
+    fun setDiagnosticsObservationActive(active: Boolean) {
+        if (diagnosticsObserved == active) return
+        diagnosticsObserved = active
+        if (active) {
+            DIAGNOSTICS_OBSERVERS.forEach { (name, format) ->
+                bridge.observeProperty(name, format)
+            }
+        } else {
+            DIAGNOSTICS_OBSERVERS.forEach { (name, _) ->
+                bridge.unobserveProperty(name)
+            }
+        }
     }
 
     override fun onEvent(event: MpvEvent) {
@@ -595,6 +623,7 @@ open class PlaybackLifecycleController(
         lastRawDecDrop = 0L
         requestedHwdec = null
         frameStepSuppressUntilMs = 0L
+        diagnosticsObserved = false
         release()
     }
 

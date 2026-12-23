@@ -104,6 +104,7 @@ internal object GyroNative {
     external fun setPropertyString(name: String, value: String)
 
     external fun observeProperty(name: String, format: Int)
+    external fun unobserveProperty(name: String)
 
     // ---------- Driver Probe Diagnostics ----------
     external fun isZeroCopySafe(): Boolean

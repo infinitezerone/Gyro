@@ -163,6 +163,10 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         deferWrite { MpvCallTrace.write("observe", name, format) { GyroNative.observeProperty(name, format) } }
     }
 
+    override fun unobserveProperty(name: String) {
+        deferWrite { MpvCallTrace.write("unobserve", name, null) { GyroNative.unobserveProperty(name) } }
+    }
+
     override fun isZeroCopySafe(): Boolean {
         return GyroNative.isZeroCopySafe()
     }
