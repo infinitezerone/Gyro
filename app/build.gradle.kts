@@ -145,8 +145,8 @@ baselineProfile {
 // AGP only auto-creates a missing debug.keystore during validateSigningDebug; without this edge,
 // running `assembleRelease` on a clean environment (e.g. R8 smoke CI) fails before R8 even runs.
 if (providers.environmentVariable("GYRO_KEYSTORE_PATH").orNull == null) {
-    tasks.matching { it.name == "validateSigningRelease" }.configureEach {
-        dependsOn("validateSigningDebug")
+    tasks.matching { it.name.startsWith("validateSigning") && it.name.endsWith("Release") }.configureEach {
+        dependsOn(name.removeSuffix("Release") + "Debug")
     }
 }
 

@@ -11,6 +11,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
         ndk {
             abiFilters += nativeAbis
         }
