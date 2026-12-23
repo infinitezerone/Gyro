@@ -2,10 +2,10 @@ package dev.gyro.engine
 
 import dev.gyro.engine.trace.EngineLog
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
  * Inbound event pipeline dispatching [MpvEvent]s from JNI callbacks to Kotlin collectors.
@@ -86,8 +87,18 @@ class MpvEventPipeline(
         propertyLatest.clear()
     }
 
+    // Dedicated single daemon thread keeps pump wakeups off the shared DefaultDispatch pool,
+    // avoiding cross-worker thrash across every idle worker thread on steady-state playback.
+    private val ownedExecutor = if (parentScope == null) {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "MpvEventPump").apply { isDaemon = true }
+        }
+    } else {
+        null
+    }
+    private val ownedDispatcher = ownedExecutor?.asCoroutineDispatcher()
     private val pumpScope: CoroutineScope =
-        parentScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+        parentScope ?: CoroutineScope(SupervisorJob() + checkNotNull(ownedDispatcher))
 
     private val pumpJobs: List<Job> = listOf(
         pumpScope.launch {
@@ -171,6 +182,8 @@ class MpvEventPipeline(
         pumpJobs.forEach { it.cancel() }
         lifecycleChannel.close()
         wakeUp.close()
+        ownedDispatcher?.close()
+        ownedExecutor?.shutdownNow()
     }
 
     private fun propertyKey(event: MpvEvent): String = when (event) {
