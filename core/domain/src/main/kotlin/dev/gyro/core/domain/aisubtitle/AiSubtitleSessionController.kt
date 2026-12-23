@@ -150,6 +150,8 @@ class AiSubtitleSessionController internal constructor(
         streamingVadFactory = streamingVadFactory,
     )
 
+    private val sessionLock = Any()
+
     @Volatile
     private var activeKey: SessionKey? = null
 
@@ -197,84 +199,88 @@ class AiSubtitleSessionController internal constructor(
         mediaTitle: String? = null,
         owner: Any? = null,
     ) {
-        val clean = settings.sanitized()
-        if (!clean.enabled || !isActivePlayback || mediaUri.isNullOrBlank()) {
-            if (owner != null && activeOwner != null && activeOwner !== owner) {
-                return
-            }
-            cancelPendingStart()
-            if (activeKey != null) {
-                stop(owner)
-            }
-            return
-        }
-
-        val vadModelName = if (clean.useSileroVad) {
-            modelManager?.resolveSileroVadFile()?.name ?: "energy"
-        } else {
-            "energy"
-        }
-        val nextKey = SessionKey(
-            mediaUri = mediaUri,
-            audioTrackIndex = audioTrackIndex,
-            backendKind = clean.backendKind,
-            localModelId = clean.localModelId,
-            useSileroVad = clean.useSileroVad,
-            vadModelName = vadModelName,
-            asrBaseUrl = clean.asrBaseUrl,
-            asrApiKey = clean.asrApiKey,
-            asrModel = clean.asrModel,
-            translationEnabled = clean.translationEnabled,
-            translationBackendKind = clean.translationBackendKind,
-            translationBaseUrl = clean.effectiveTranslationBaseUrl,
-            translationApiKey = clean.effectiveTranslationApiKey,
-            translationModel = clean.translationModel,
-            sourceLanguage = clean.sourceLanguage,
-            targetLanguage = clean.targetLanguage,
-            lookaheadWindowMs = clean.lookaheadWindowMs,
-            chunkDurationMs = clean.chunkDurationMs,
-            contextWindowLines = clean.contextWindowLines,
-        )
-
-        if (activeKey != nextKey) {
-            if (startDebounceMs <= 0L) {
-                cancelPendingStart()
-                startSession(nextKey, clean, vadModelName, positionMs, mediaTitle, owner)
-            } else {
-                if (pendingKey == nextKey && startDebounceJob?.isActive == true) {
-                    activeOwner = owner
-                    pendingPositionMs = positionMs
-                    pendingMediaTitle = mediaTitle
+        synchronized(sessionLock) {
+            val clean = settings.sanitized()
+            if (!clean.enabled || !isActivePlayback || mediaUri.isNullOrBlank()) {
+                if (owner != null && activeOwner != null && activeOwner !== owner) {
                     return
                 }
-                startDebounceJob?.cancel()
-                if (activeKey != null && activeKey?.mediaUri != nextKey.mediaUri) {
-                    orchestrator.pauseWorker()
+                cancelPendingStart()
+                if (activeKey != null) {
+                    stop(owner)
                 }
-                activeOwner = owner
-                pendingKey = nextKey
-                pendingPositionMs = positionMs
-                pendingMediaTitle = mediaTitle
-                startDebounceJob = scope.launch(workerDispatcher) {
-                    delay(startDebounceMs)
-                    if (pendingKey == nextKey) {
-                        val targetPos = pendingPositionMs
-                        val targetTitle = pendingMediaTitle
-                        val targetOwner = activeOwner
-                        pendingKey = null
-                        startDebounceJob = null
-                        startSession(nextKey, clean, vadModelName, targetPos, targetTitle, targetOwner)
+                return
+            }
+
+            val vadModelName = if (clean.useSileroVad) {
+                modelManager?.resolveSileroVadFile()?.name ?: "energy"
+            } else {
+                "energy"
+            }
+            val nextKey = SessionKey(
+                mediaUri = mediaUri,
+                audioTrackIndex = audioTrackIndex,
+                backendKind = clean.backendKind,
+                localModelId = clean.localModelId,
+                useSileroVad = clean.useSileroVad,
+                vadModelName = vadModelName,
+                asrBaseUrl = clean.asrBaseUrl,
+                asrApiKey = clean.asrApiKey,
+                asrModel = clean.asrModel,
+                translationEnabled = clean.translationEnabled,
+                translationBackendKind = clean.translationBackendKind,
+                translationBaseUrl = clean.effectiveTranslationBaseUrl,
+                translationApiKey = clean.effectiveTranslationApiKey,
+                translationModel = clean.translationModel,
+                sourceLanguage = clean.sourceLanguage,
+                targetLanguage = clean.targetLanguage,
+                lookaheadWindowMs = clean.lookaheadWindowMs,
+                chunkDurationMs = clean.chunkDurationMs,
+                contextWindowLines = clean.contextWindowLines,
+            )
+
+            if (activeKey != nextKey) {
+                if (startDebounceMs <= 0L) {
+                    cancelPendingStart()
+                    startSession(nextKey, clean, vadModelName, positionMs, mediaTitle, owner)
+                } else {
+                    if (pendingKey == nextKey && startDebounceJob?.isActive == true) {
+                        activeOwner = owner
+                        pendingPositionMs = positionMs
+                        pendingMediaTitle = mediaTitle
+                        return
+                    }
+                    startDebounceJob?.cancel()
+                    if (activeKey != null && activeKey?.mediaUri != nextKey.mediaUri) {
+                        orchestrator.pauseWorker()
+                    }
+                    activeOwner = owner
+                    pendingKey = nextKey
+                    pendingPositionMs = positionMs
+                    pendingMediaTitle = mediaTitle
+                    startDebounceJob = scope.launch(workerDispatcher) {
+                        delay(startDebounceMs)
+                        synchronized(sessionLock) {
+                            if (pendingKey == nextKey) {
+                                val targetPos = pendingPositionMs
+                                val targetTitle = pendingMediaTitle
+                                val targetOwner = activeOwner
+                                pendingKey = null
+                                startDebounceJob = null
+                                startSession(nextKey, clean, vadModelName, targetPos, targetTitle, targetOwner)
+                            }
+                        }
                     }
                 }
+            } else {
+                activeOwner = owner
+                cancelPendingStart()
+                orchestrator.onPlaybackPositionChanged(positionMs)
             }
-        } else {
-            activeOwner = owner
-            cancelPendingStart()
-            orchestrator.onPlaybackPositionChanged(positionMs)
         }
     }
 
-    private fun cancelPendingStart() {
+    private fun cancelPendingStart() = synchronized(sessionLock) {
         startDebounceJob?.cancel()
         startDebounceJob = null
         pendingKey = null
@@ -417,19 +423,21 @@ class AiSubtitleSessionController internal constructor(
     }
 
     fun stop(owner: Any? = null) {
-        if (owner != null && activeOwner != null && activeOwner !== owner) {
-            return
-        }
-        cancelPendingStart()
-        seekDebounceJob?.cancel()
-        seekDebounceJob = null
-        activeKey = null
-        activeOwner = null
-        orchestrator.stop()
-        if (onDeviceSpeechRuntime != null || onDeviceTranslationRuntime != null) {
-            scope.launch(workerDispatcher) {
-                runCatching { onDeviceSpeechRuntime?.release() }
-                runCatching { onDeviceTranslationRuntime?.release() }
+        synchronized(sessionLock) {
+            if (owner != null && activeOwner != null && activeOwner !== owner) {
+                return
+            }
+            cancelPendingStart()
+            seekDebounceJob?.cancel()
+            seekDebounceJob = null
+            activeKey = null
+            activeOwner = null
+            orchestrator.stop()
+            if (onDeviceSpeechRuntime != null || onDeviceTranslationRuntime != null) {
+                scope.launch(workerDispatcher) {
+                    runCatching { onDeviceSpeechRuntime?.release() }
+                    runCatching { onDeviceTranslationRuntime?.release() }
+                }
             }
         }
     }
