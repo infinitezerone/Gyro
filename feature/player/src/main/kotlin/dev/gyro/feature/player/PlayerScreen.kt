@@ -157,7 +157,6 @@ fun PlayerScreen(
             hasEverHadContent = true
         }
     }
-    val timelineState = viewModel.timeline.collectAsStateWithLifecycle()
     val hwdecMode = uiState.snapshot.hwdecMode
     val speed = uiState.snapshot.speed
     val tracks = uiState.snapshot.tracks
@@ -385,13 +384,36 @@ fun PlayerScreen(
         }
     }
     val pendingSeekFraction = scrubState.pendingSeekFraction
+    val needsLiveTimeline =
+        (!isPipLayout && !hideChrome && (
+            playerState.showControls ||
+                playerState.statsOverlayEnabled ||
+                skipPlan.intro != null ||
+                skipPlan.outro != null
+            )) ||
+            pendingSeekFraction != null ||
+            scrubState.isActive ||
+            scrubState.isPreciseSeeking
+    // Only subscribe to the 4Hz timeline clock while a visible surface actually reads it.
+    // Hidden playback keeps zero UI subscribers so ViewModel combine stops after WhileSubscribed.
+    val liveTimelineState = if (needsLiveTimeline) {
+        viewModel.timeline.collectAsStateWithLifecycle()
+    } else {
+        null
+    }
+    val readTimePosMs: () -> Long = {
+        liveTimelineState?.value?.timePosMs ?: viewModel.currentTimePosMs()
+    }
+    val readBufferedPosMs: () -> Long = {
+        liveTimelineState?.value?.bufferedPosMs ?: viewModel.timeline.value.bufferedPosMs
+    }
     LaunchedEffect(pendingSeekFraction, durationMs) {
         if (pendingSeekFraction == null) return@LaunchedEffect
         if (durationMs > 0L) {
             val expectedMs = (pendingSeekFraction * durationMs).toLong()
             withTimeoutOrNull(350L) {
-                snapshotFlow { timelineState.value.timePosMs }
-                    .first { kotlin.math.abs(it - expectedMs) <= 250L }
+                viewModel.timeline
+                    .first { kotlin.math.abs(it.timePosMs - expectedMs) <= 250L }
             }
         } else {
             delay(350L)
@@ -431,7 +453,7 @@ fun PlayerScreen(
         configuration = configuration,
         onBack = onBackCommitted,
         durationMsProvider = { durationMs },
-        timePosMsProvider = { timelineState.value.timePosMs },
+        timePosMsProvider = readTimePosMs,
         surfaceViewProvider = { surfaceViewRef },
         mediaTitleProvider = { uiState.snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
@@ -493,7 +515,7 @@ fun PlayerScreen(
         activeUri = activeUri,
         playerState = playerState,
         isPlaying = isPlaying,
-        currentPosMsProvider = { timelineState.value.timePosMs },
+        currentPosMsProvider = readTimePosMs,
         durationMs = durationMs,
         speed = speed,
         scope = scope,
@@ -749,8 +771,8 @@ fun PlayerScreen(
             audioPassthrough = uiState.snapshot.passthroughStatus.spdifOptionValue.isNotEmpty(),
             tracks = tracks,
             secondarySubId = uiState.snapshot.secondarySubId,
-            timePosMs = { timelineState.value.timePosMs },
-            bufferedPosMs = { timelineState.value.bufferedPosMs },
+            timePosMs = readTimePosMs,
+            bufferedPosMs = readBufferedPosMs,
         )
 
         // 6. Top & Bottom Streamline Controls Overlay
@@ -764,9 +786,9 @@ fun PlayerScreen(
                 mediaTitle = mediaTitle,
                 isPlaying = isPlaying,
                 isEnded = playbackState == PlaybackState.ENDED,
-                timePosMs = { timelineState.value.timePosMs },
+                timePosMs = readTimePosMs,
                 durationMs = { durationMs },
-                bufferedPosMs = { if (isCasting) 0L else timelineState.value.bufferedPosMs },
+                bufferedPosMs = { if (isCasting) 0L else readBufferedPosMs() },
                 resizeMode = resizeMode,
                 speed = speed,
                 scrubState = scrubState,
@@ -836,7 +858,7 @@ fun PlayerScreen(
             playlist = playlist,
             currentPlaylistIndex = currentPlaylistIndex,
             suppressedAutoSkipKinds = uiState.suppressedAutoSkipKinds,
-            timePosMsProvider = { timelineState.value.timePosMs },
+            timePosMsProvider = readTimePosMs,
         )
 
         // 7c. 瞬时提示层

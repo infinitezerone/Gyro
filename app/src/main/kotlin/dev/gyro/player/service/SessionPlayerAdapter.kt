@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -97,6 +98,7 @@ class SessionPlayerAdapter(
     companion object {
         private const val SEEK_DISCONTINUITY_THRESHOLD_MS = 2_000L
         private const val PAUSED_POSITION_DRIFT_THRESHOLD_MS = 500L
+        private const val DISCONTINUITY_POLL_INTERVAL_MS = 1_500L
 
         private val COMMANDS: Player.Commands = Player.Commands.Builder()
             .addAll(
@@ -197,8 +199,11 @@ class SessionPlayerAdapter(
                     }
             }
             launch {
-                session.timePosMs.collect { rawPos ->
-                    val pos = rawPos.coerceAtLeast(0L)
+                // Poll at a low cadence while playing instead of collecting every 4Hz timePosMs
+                // tick on the main thread; Media3 extrapolates position between anchor updates.
+                while (isActive) {
+                    delay(DISCONTINUITY_POLL_INTERVAL_MS)
+                    val pos = session.timePosMs.value.coerceAtLeast(0L)
                     val now = realtimeMsProvider()
                     val currentAnchor = anchor
                     val shouldInvalidate = if (currentAnchor.isPlaying) {
