@@ -59,6 +59,9 @@
   </a>
 </p>
 
+- **版本选择**：
+  - **`standard`（轻量标准版）**：仅包含核心播放、渲染与字幕能力，不包含端侧 AI 语音识别与翻译运行时，安装包体积更小。
+  - **`ai`（AI 完整版）**：内置 `sherpa-onnx` 与 `llama.cpp` 端侧 AI 运行时，支持离线实时字幕识别与翻译，安装包体积相对较大。
 - **系统要求**：Android 10（API 29）及以上，常规 Android 手机选择 **`arm64-v8a`** 安装包。
 - **说明**：
   - 本应用仅用于播放本地或个人媒体源，不内置任何影视资源。
@@ -72,13 +75,16 @@
 > 如需了解工程模块划分、演进记录与架构约束，可参阅 [架构文档](docs/architecture/README.md)、[PROJECT.md](PROJECT.md) 和 [docs/](docs/)。
 
 1. 准备 Android SDK / NDK、JDK、Rust（`rustup`）与 `cargo-ndk`。
-2. 拉取预编译的 `mpv` 原生库：
+2. 拉取预编译的 `mpv` 原生库（如需构建 **`ai`** 版本，还需拉取 `sherpa-onnx` 原生库）：
    ```bash
    ./scripts/fetch_mpv_libs.sh
+   python scripts/fetch_sherpa_onnx.py
    ```
-3. 构建 Debug 安装包：
+3. 构建 Debug 安装包（按需选择 `Standard` 或 `Ai` 变体）：
    ```bash
-   ./gradlew assembleDebug
+   ./gradlew :app:assembleStandardDebug
+   # 或构建包含端侧 AI 运行时的完整版
+   ./gradlew :app:assembleAiDebug
    ```
 4. **Release 签名配置**（[app/build.gradle.kts](app/build.gradle.kts) 与 [.github/workflows/release.yml](.github/workflows/release.yml)）：
    - 本地打 Release 包可通过环境变量提供 `GYRO_KEYSTORE_PATH`、`GYRO_KEYSTORE_PASSWORD`、`GYRO_KEYSTORE_ALIAS` / `GYRO_KEY_ALIAS`、`GYRO_KEY_PASSWORD`（未配置时自动回退调试签名）。

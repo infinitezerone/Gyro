@@ -59,6 +59,9 @@
   </a>
 </p>
 
+- **Editions**:
+  - **`standard` (Lightweight)**: Core playback, rendering, and subtitle features only—no on-device AI speech recognition or translation runtimes, resulting in a much smaller APK.
+  - **`ai` (Full AI)**: Bundles `sherpa-onnx` and `llama.cpp` on-device AI runtimes for offline live subtitle transcription and translation, with a larger APK footprint.
 - **Requirements**: Android 10 (API 29) or higher. Pick **`arm64-v8a`** for most modern Android phones.
 - **Notes**:
   - Gyro is a player for local and personal media sources; no built-in media content is included.
@@ -72,13 +75,16 @@
 > Looking for module boundaries, design evolution notes, and architecture constraints? See [docs/architecture/](docs/architecture/README.md), [PROJECT.md](PROJECT.md), and [docs/](docs/).
 
 1. Prepare Android SDK/NDK, JDK, Rust (`rustup`), and `cargo-ndk`.
-2. Download the prebuilt native `mpv` libraries:
+2. Download the prebuilt native `mpv` libraries (and `sherpa-onnx` if building the **`ai`** edition):
    ```bash
    ./scripts/fetch_mpv_libs.sh
+   python scripts/fetch_sherpa_onnx.py
    ```
-3. Build the debug APK:
+3. Build the debug APK for the desired edition (`Standard` or `Ai`):
    ```bash
-   ./gradlew assembleDebug
+   ./gradlew :app:assembleStandardDebug
+   # Or build the full edition with on-device AI runtimes
+   ./gradlew :app:assembleAiDebug
    ```
 4. **Release Signing** (`app/build.gradle.kts` & `.github/workflows/release.yml`):
    - Local release builds read `GYRO_KEYSTORE_PATH`, `GYRO_KEYSTORE_PASSWORD`, `GYRO_KEY_ALIAS`, and `GYRO_KEY_PASSWORD` from environment variables (falling back to debug signing if unset).
