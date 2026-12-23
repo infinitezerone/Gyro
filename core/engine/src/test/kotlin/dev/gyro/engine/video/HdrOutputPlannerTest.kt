@@ -48,7 +48,6 @@ class HdrOutputPlannerTest {
         assertEquals(OutputTransfer.PQ, target.transfer)
         assertEquals("bt.2020", target.primaries)
         assertEquals(900f, target.peakNits)
-        assertFalse(target.gamutClipping)
     }
 
     @Test
@@ -132,7 +131,6 @@ class HdrOutputPlannerTest {
         assertEquals("bt.709", target.primaries)
         assertTrue(target.foldsToSdr)
         assertEquals(0f, target.peakNits)
-        assertFalse(target.gamutClipping)
         assertEquals("user-forced-sdr", target.reason)
     }
 

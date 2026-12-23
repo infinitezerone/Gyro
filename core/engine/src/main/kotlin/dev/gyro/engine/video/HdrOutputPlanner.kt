@@ -57,8 +57,6 @@ data class HdrOutputTarget(
     val primaries: String = "auto",
     /** Panel peak in nits used for `target-peak`; `0` leaves mpv to resolve `auto`. */
     val peakNits: Float = 0f,
-    /** HDR -> SDR folding needs the BT.2020 gamut pulled back into BT.709. */
-    val gamutClipping: Boolean = false,
     /** True when HDR content is being folded into SDR, which is what selects the tone curve. */
     val foldsToSdr: Boolean = false,
     /** Why this target won, so a field report about washed-out colours is debuggable a month later. */
@@ -98,9 +96,6 @@ object HdrOutputPlanner {
             // picture onto a 2000-nit range and reads as blown out. `auto` lets mpv use its own SDR
             // reference, which is what this path did before the planner existed.
             peakNits = 0f,
-            // mpv's hue-preserving gamut mapping beats hard clipping for HDR -> SDR; the project
-            // config has always run with clipping off.
-            gamutClipping = false,
             foldsToSdr = true,
             reason = reason,
         )
