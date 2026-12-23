@@ -67,6 +67,7 @@ pub struct EventPumpState {
     pub frame_health: Mutex<FrameHealthMonitor>,
     pub time_pos_throttle: Mutex<SampleThrottle>,
     pub cache_time_throttle: Mutex<SampleThrottle>,
+    pub vf_fps_throttle: Mutex<SampleThrottle>,
     pub missing_fonts: Mutex<Vec<String>>,
 }
 
@@ -81,6 +82,8 @@ impl Default for EventPumpState {
 const TIME_POS_THROTTLE_MS: u128 = 250;
 /// 500ms (2 Hz) is ample for demuxer cache progress.
 const CACHE_TIME_THROTTLE_MS: u128 = 500;
+/// 1000ms (1 Hz) is ample for estimated-vf-fps (display frame-rate matching & HUD).
+const VF_FPS_THROTTLE_MS: u128 = 1000;
 
 impl EventPumpState {
     pub const fn new() -> Self {
@@ -88,6 +91,7 @@ impl EventPumpState {
             frame_health: Mutex::new(FrameHealthMonitor::with_defaults()),
             time_pos_throttle: Mutex::new(SampleThrottle::new(TIME_POS_THROTTLE_MS)),
             cache_time_throttle: Mutex::new(SampleThrottle::new(CACHE_TIME_THROTTLE_MS)),
+            vf_fps_throttle: Mutex::new(SampleThrottle::new(VF_FPS_THROTTLE_MS)),
             missing_fonts: Mutex::new(Vec::new()),
         }
     }
@@ -101,6 +105,9 @@ impl EventPumpState {
         }
         if let Ok(mut ct) = self.cache_time_throttle.lock() {
             *ct = SampleThrottle::new(CACHE_TIME_THROTTLE_MS);
+        }
+        if let Ok(mut vf) = self.vf_fps_throttle.lock() {
+            *vf = SampleThrottle::new(VF_FPS_THROTTLE_MS);
         }
         if let Ok(mut fonts) = self.missing_fonts.lock() {
             fonts.clear();
@@ -214,12 +221,13 @@ struct MpvEventLogMessage {
 }
 
 fn is_throttled_property(name: &str) -> bool {
-    matches!(name, "time-pos" | "demuxer-cache-time")
+    matches!(name, "time-pos" | "demuxer-cache-time" | "estimated-vf-fps")
 }
 
 fn throttle_allows(name: &str, format: c_int, data: *mut c_void) -> bool {
     let throttle = match name {
         "time-pos" => &G_EVENT_PUMP.time_pos_throttle,
+        "estimated-vf-fps" => &G_EVENT_PUMP.vf_fps_throttle,
         _ => &G_EVENT_PUMP.cache_time_throttle,
     };
     let now_ms = monotonic_ms();
