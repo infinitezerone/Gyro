@@ -75,7 +75,7 @@ class MpvOptionConfiguratorTest {
         assertEquals("no", bridge.options["blend-subtitles"])
         assertEquals("audiotrack,aaudio,opensles", bridge.options["ao"])
         assertEquals("yes", bridge.options["audio-pitch-correction"])
-        assertEquals("0.1", bridge.options["audio-buffer"])
+        assertEquals("0.2", bridge.options["audio-buffer"])
         assertEquals("scaletempo2", bridge.options["af"])
         assertEquals("200.0", bridge.options["volume-max"])
         assertEquals("no", bridge.options["hdr-compute-peak"])

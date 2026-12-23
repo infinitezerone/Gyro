@@ -35,7 +35,8 @@ class MpvOptionConfigurator(
 
         private val STATIC_DEFAULTS: Map<MpvOption, String> = mapOf(
             MpvOption.AUDIO_PITCH_CORRECTION to "yes",
-            MpvOption.AUDIO_BUFFER to "0.1",
+            // Match mpv's 0.2s default so deep-buffer AudioTrack (120-150ms) does not underrun on resume.
+            MpvOption.AUDIO_BUFFER to "0.2",
             MpvOption.AF to "scaletempo2",
             MpvOption.VIDEO_SYNC to "audio",
             MpvOption.DEMUXER_MAX_BYTES to "${8 * 1024 * 1024}",
