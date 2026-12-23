@@ -23,6 +23,7 @@ internal class PlayerSubtitlePanelStateHolder(
     danmakuState: StateFlow<DanmakuUiState>,
     mediaInfo: StateFlow<MediaInfo?>,
     onlineSubtitleState: StateFlow<OnlineSubtitleUiState>,
+    aiSubtitlesAvailable: Boolean = true,
 ) {
     private val started = SharingStarted.WhileSubscribed(5_000)
 
@@ -33,7 +34,14 @@ internal class PlayerSubtitlePanelStateHolder(
         subtitleFonts,
         aiSubtitleState,
     ) { playback, settings, coverage, fonts, aiState ->
-        toPlayerSubtitleSettingsPanelUiState(playback, settings, coverage, fonts, aiState)
+        toPlayerSubtitleSettingsPanelUiState(
+            playback = playback,
+            settings = settings,
+            subtitleFolderCoverage = coverage,
+            subtitleFonts = fonts,
+            aiSubtitleState = aiState,
+            aiSubtitlesAvailable = aiSubtitlesAvailable,
+        )
     }.stateIn<PlayerSubtitleSettingsPanelUiState?>(scope, started, null)
 
     val onlineSubtitles: StateFlow<PlayerOnlineSubtitlePanelUiState?> = combine(

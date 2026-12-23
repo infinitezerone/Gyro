@@ -81,6 +81,7 @@ fun SubtitleSettingsScreen(
         onOpenSubtitleFonts = onNavigateToSubtitleFonts,
         onOpenOnlineSubtitleSources = onNavigateToOnlineSubtitleSources,
         onOpenAiSubtitleSettings = onNavigateToAiSubtitleSettings,
+        aiSubtitlesAvailable = viewModel.aiSubtitlesEnabled,
         onApplyStylePreset = viewModel::applySubtitleStylePreset,
         onSaveStylePreset = viewModel::saveSubtitleStylePreset,
         onDeleteStylePreset = viewModel::deleteSubtitleStylePreset,
@@ -112,6 +113,7 @@ fun SubtitleSettingsContent(
     onOpenSubtitleFonts: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = {},
     onOpenAiSubtitleSettings: () -> Unit = {},
+    aiSubtitlesAvailable: Boolean = true,
     onApplyStylePreset: (SubtitleStylePreset) -> Unit = {},
     onSaveStylePreset: (SubtitleStylePreset) -> Unit = {},
     onDeleteStylePreset: (String) -> Unit = {},
@@ -198,20 +200,22 @@ fun SubtitleSettingsContent(
                             icon = GyroIcons.Cloud,
                             onClick = onOpenOnlineSubtitleSources,
                         )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroNavigationRow(
-                            title = stringResource(R.string.ai_subtitle_settings_title),
-                            value = stringResource(
-                                if (settings.aiSubtitle.enabled) {
-                                    R.string.local_source_status_enabled
-                                } else {
-                                    R.string.local_source_status_disabled
-                                },
-                            ),
-                            valueHighlighted = settings.aiSubtitle.enabled,
-                            icon = GyroIcons.AutoAwesome,
-                            onClick = onOpenAiSubtitleSettings,
-                        )
+                        if (aiSubtitlesAvailable) {
+                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                            GyroNavigationRow(
+                                title = stringResource(R.string.ai_subtitle_settings_title),
+                                value = stringResource(
+                                    if (settings.aiSubtitle.enabled) {
+                                        R.string.local_source_status_enabled
+                                    } else {
+                                        R.string.local_source_status_disabled
+                                    },
+                                ),
+                                valueHighlighted = settings.aiSubtitle.enabled,
+                                icon = GyroIcons.AutoAwesome,
+                                onClick = onOpenAiSubtitleSettings,
+                            )
+                        }
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.sub_codepage_title),

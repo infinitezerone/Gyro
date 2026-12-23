@@ -15,6 +15,7 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.domain.aisubtitle.AiSubtitleSessionController
 import dev.gyro.core.model.AiSubtitleSettings
+import dev.gyro.core.model.AppEdition
 import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.EngineCoreInfo
@@ -59,9 +60,11 @@ class SettingsViewModel @Inject constructor(
     private val appCacheRepository: AppCacheRepository,
     private val aiSubtitleController: AiSubtitleSessionController,
     private val onDeviceAiCapabilityProvider: OnDeviceAiCapabilityProvider,
+    appEdition: AppEdition = AppEdition(),
 ) : ViewModel() {
     val engineCoreInfo: StateFlow<EngineCoreInfo> = engineCoreInfoProvider.engineCoreInfo
     val appVersionName: String = engineCoreInfoProvider.appVersionName
+    val aiSubtitlesEnabled: Boolean = appEdition.aiSubtitlesEnabled
 
     val settings: StateFlow<UserSettings> = repository.settings
         .stateIn(

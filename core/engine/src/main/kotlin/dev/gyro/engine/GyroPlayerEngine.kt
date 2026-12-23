@@ -145,11 +145,21 @@ class GyroPlayerEngine(
     }
 
     override val onDeviceSpeechRuntime: dev.gyro.engine.api.OnDeviceSpeechRuntime? by lazy {
-        context?.let { onDeviceSpeechRuntimeFactory?.invoke(ioDispatcher) }
+        context?.let {
+            onDeviceSpeechRuntimeFactory?.invoke(ioDispatcher)
+                ?: java.util.ServiceLoader.load(
+                    dev.gyro.engine.api.OnDeviceSpeechRuntime::class.java,
+                    javaClass.classLoader,
+                ).firstOrNull()
+        }
     }
 
     override val onDeviceTranslationRuntime: dev.gyro.engine.api.OnDeviceTranslationRuntime? by lazy {
         onDeviceTranslationRuntimeFactory?.invoke()
+            ?: java.util.ServiceLoader.load(
+                dev.gyro.engine.api.OnDeviceTranslationRuntime::class.java,
+                javaClass.classLoader,
+            ).firstOrNull()
     }
 
     override val activeHttpHeaderFields: String?

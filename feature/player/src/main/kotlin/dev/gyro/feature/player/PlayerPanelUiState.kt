@@ -150,6 +150,7 @@ data class PlayerSubtitleSettingsPanelUiState(
     val aiSubtitleState: AiSubtitleSessionState = AiSubtitleSessionState.Idle,
     val aiSubtitleEnabled: Boolean = false,
     val aiSubtitleConfigured: Boolean = false,
+    val aiSubtitlesAvailable: Boolean = true,
 ) {
     val subtitleTracks: List<TrackInfo> get() = tracks.subtitleTracks()
     val effectiveSecondarySubId: Int get() = effectiveSecondarySubtitleId(tracks, secondarySubId)
@@ -332,6 +333,7 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     subtitleFolderCoverage: SubtitleFolderCoverage,
     subtitleFonts: List<SubtitleFont>,
     aiSubtitleState: AiSubtitleSessionState = AiSubtitleSessionState.Idle,
+    aiSubtitlesAvailable: Boolean = true,
 ): PlayerSubtitleSettingsPanelUiState = PlayerSubtitleSettingsPanelUiState(
     tracks = playback.snapshot.tracks,
     secondarySubId = playback.snapshot.secondarySubId,
@@ -352,9 +354,10 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     subtitleStylePresets = settings.subtitleStylePresets,
     subtitleFonts = subtitleFonts,
     aiSubtitleState = aiSubtitleState,
-    aiSubtitleEnabled = settings.aiSubtitle.enabled,
+    aiSubtitleEnabled = aiSubtitlesAvailable && settings.aiSubtitle.enabled,
     aiSubtitleConfigured = settings.aiSubtitle.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
         (settings.aiSubtitle.asrApiKey.isNotBlank() && settings.aiSubtitle.asrBaseUrl.isNotBlank()),
+    aiSubtitlesAvailable = aiSubtitlesAvailable,
 )
 
 internal fun toPlayerDanmakuPanelUiState(

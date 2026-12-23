@@ -35,6 +35,7 @@ import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.AiSubtitleSessionState
+import dev.gyro.core.model.AppEdition
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
@@ -140,6 +141,7 @@ class PlayerViewModel @Inject constructor(
     private val playbackHistoryRepository: PlaybackHistoryRepository? = null,
     private val aiSubtitleController: AiSubtitleSessionController? = null,
     private val downloadRepository: DownloadRepository? = null,
+    private val appEdition: AppEdition = AppEdition(),
 ) : ViewModel() {
 
     internal constructor(
@@ -367,6 +369,7 @@ class PlayerViewModel @Inject constructor(
         timeline = timeline,
         sleepTimerState = sleepTimerUiState,
         mpvVersion = bundledMpvVersion,
+        aiSubtitlesAvailable = appEdition.aiSubtitlesEnabled,
     )
 
     val sheetStates: PlayerSheetPanelStates get() = sheetStateHolder.states
@@ -381,7 +384,7 @@ class PlayerViewModel @Inject constructor(
     fun switchRenderBackendToGpu() = persistSetting { setRenderBackend(RenderBackendMode.GPU) }
 
     init {
-        if (aiSubtitleController != null) {
+        if (appEdition.aiSubtitlesEnabled && aiSubtitleController != null) {
             @OptIn(ExperimentalCoroutinesApi::class)
             viewModelScope.launch {
                 val playbackGate = AiSubtitlePlaybackGate()
@@ -494,6 +497,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun setAiSubtitleEnabled(enabled: Boolean) {
+        if (!appEdition.aiSubtitlesEnabled) return
         viewModelScope.launch {
             settingsDelegate.settingsRepository.setAiSubtitleEnabled(enabled)
         }

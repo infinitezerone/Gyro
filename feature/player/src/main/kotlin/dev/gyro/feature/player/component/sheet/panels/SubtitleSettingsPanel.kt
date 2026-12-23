@@ -88,7 +88,9 @@ internal fun SubtitleSettingsPanelContent(
             SubtitleAcquireSection(state = state, callbacks = callbacks)
         }
 
-        AiSubtitleSection(state = state, callbacks = callbacks)
+        if (state.aiSubtitlesAvailable) {
+            AiSubtitleSection(state = state, callbacks = callbacks)
+        }
 
         if (secondaryCandidates.isNotEmpty()) {
             SecondarySubtitleSection(

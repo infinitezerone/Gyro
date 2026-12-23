@@ -60,6 +60,7 @@ internal class PlayerSheetStateHolder(
     timeline: StateFlow<PlayerTimelineUiState>,
     sleepTimerState: StateFlow<PlayerSleepTimerUiState>,
     mpvVersion: String,
+    aiSubtitlesAvailable: Boolean = true,
 ) {
     private val queuePanels = PlayerQueuePanelStateHolder(
         scope = scope,
@@ -87,6 +88,7 @@ internal class PlayerSheetStateHolder(
         danmakuState = danmakuState,
         mediaInfo = mediaInfo,
         onlineSubtitleState = onlineSubtitleState,
+        aiSubtitlesAvailable = aiSubtitlesAvailable,
     )
 
     val states: PlayerSheetPanelStates = PlayerSheetPanelStates(

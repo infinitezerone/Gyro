@@ -12,6 +12,12 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") { dimension = "edition" }
+        create("ai") { dimension = "edition" }
+    }
 }
 
 baselineProfile {

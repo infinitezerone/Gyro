@@ -31,7 +31,7 @@ import java.io.File
  *
  * 懒加载并按路径/模型 ID 缓存原生实例；切换模型或释放时安全销毁旧实例。
  */
-class SherpaOnnxSpeechRuntime(
+class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : OnDeviceSpeechRuntime {
 

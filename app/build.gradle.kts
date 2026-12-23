@@ -60,6 +60,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") {
+            dimension = "edition"
+            buildConfigField("boolean", "AI_SUBTITLES_ENABLED", "false")
+        }
+        create("ai") {
+            dimension = "edition"
+            buildConfigField("boolean", "AI_SUBTITLES_ENABLED", "true")
+        }
+    }
+
     packaging {
         jniLibs {
             pickFirsts += listOf(
@@ -164,7 +176,7 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
-    implementation(fileTree(mapOf("dir" to "../core/engine/libs", "include" to listOf("*.aar"))))
+    "aiImplementation"(project(":core:ai-runtime"))
 
     testImplementation(project(":core:engine"))
     testImplementation(project(":core:database"))

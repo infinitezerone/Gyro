@@ -100,17 +100,24 @@ jobs:
             fi
           fi
 
-          MAPPING_SRC="app/build/outputs/mapping/release/mapping.txt"
-          if [ ! -f "$MAPPING_SRC" ]; then
-            echo "Missing R8 mapping file: $MAPPING_SRC" >&2
-            exit 1
-          fi
-          MAPPING_ARCHIVE="$RUNNER_TEMP/mapping-${TAG}.zip"
-          python3 -c 'import sys, zipfile; zf = zipfile.ZipFile(sys.argv[1], "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9); zf.write(sys.argv[2], arcname="mapping.txt"); zf.close()' "$MAPPING_ARCHIVE" "$MAPPING_SRC"
+          STANDARD_MAPPING="app/build/outputs/mapping/standardRelease/mapping.txt"
+          AI_MAPPING="app/build/outputs/mapping/aiRelease/mapping.txt"
+          for MAPPING_SRC in "$STANDARD_MAPPING" "$AI_MAPPING"; do
+            if [ ! -f "$MAPPING_SRC" ]; then
+              echo "Missing R8 mapping file: $MAPPING_SRC" >&2
+              exit 1
+            fi
+          done
+          STANDARD_MAPPING_ZIP="$RUNNER_TEMP/mapping-standard-${TAG}.zip"
+          AI_MAPPING_ZIP="$RUNNER_TEMP/mapping-ai-${TAG}.zip"
+          python3 -c 'import sys, zipfile; zf = zipfile.ZipFile(sys.argv[1], "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9); zf.write(sys.argv[2], arcname="mapping.txt"); zf.close()' "$STANDARD_MAPPING_ZIP" "$STANDARD_MAPPING"
+          python3 -c 'import sys, zipfile; zf = zipfile.ZipFile(sys.argv[1], "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9); zf.write(sys.argv[2], arcname="mapping.txt"); zf.close()' "$AI_MAPPING_ZIP" "$AI_MAPPING"
 
           assets=(
-            "app/build/outputs/apk/release/app-arm64-v8a-release.apk"
-            "$MAPPING_ARCHIVE"
+            "app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release.apk"
+            "app/build/outputs/apk/ai/release/app-ai-arm64-v8a-release.apk"
+            "$STANDARD_MAPPING_ZIP"
+            "$AI_MAPPING_ZIP"
           )
 
           VERSION_CODE=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
