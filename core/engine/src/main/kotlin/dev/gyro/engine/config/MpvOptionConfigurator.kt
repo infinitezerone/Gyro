@@ -35,8 +35,9 @@ class MpvOptionConfigurator(
 
         private val STATIC_DEFAULTS: Map<MpvOption, String> = mapOf(
             MpvOption.AUDIO_PITCH_CORRECTION to "yes",
-            // Match mpv's 0.2s default so deep-buffer AudioTrack (120-150ms) does not underrun on resume.
+            // Keep mpv's 0.2s default for software buffer headroom during resume/effects.
             MpvOption.AUDIO_BUFFER to "0.2",
+            MpvOption.AAUDIO_PERFORMANCE_MODE to "power-saving",
             MpvOption.AF to "scaletempo2",
             MpvOption.VIDEO_SYNC to "audio",
             MpvOption.DEMUXER_MAX_BYTES to "${8 * 1024 * 1024}",
@@ -134,8 +135,8 @@ class MpvOptionConfigurator(
         put(MpvOption.HDR_CAPABLE, (settings.hdrOutput != HdrOutputMode.SDR).asMpv())
         put(MpvOption.IDLE, "yes")
         put(MpvOption.KEEP_OPEN, "yes")
-        // Prefer aaudio over audiotrack: audiotrack deep-buffer triggers underrun, A/V desync,
-        // and dropped/stalled frames on pause->resume over Bluetooth A2DP.
+        // Prefer aaudio over audiotrack so libmpv keeps non-flushing pause semantics and our
+        // ao_aaudio pause-resume continuity patch (0002).
         put(MpvOption.AO, "aaudio,audiotrack,opensles")
         put(MpvOption.VOLUME_MAX, "200.0")
         put(MpvOption.YTDL, "no")

@@ -79,12 +79,12 @@ sequenceDiagram
 ## Managed `MpvOption` Inventory
 
 <!-- GENERATED:MPV_OPTIONS_SUMMARY:START -->
-> Extracted from `MpvOption` enum: **64** managed options (**29** hot-applied at runtime, **35** init/invariant).
+> Extracted from `MpvOption` enum: **65** managed options (**29** hot-applied at runtime, **36** init/invariant).
 
 | Category | Count | Keys |
 |---|---:|---|
 | Hot-applied (`isHotApply = true`) | 29 | `audio-normalize-downmix`, `alang`, `scale`, `cscale`, `dscale`, `correct-downscaling`, `linear-downscaling`, `sigmoid-upscaling`, `deband`, `deband-radius`, `deband-iterations`, `deband-thresholds`, `deband-grain`, `deinterlace`, `tone-mapping`, `gamut-mapping-mode`, `inverse-tone-mapping`, `hwdec`, `sub-auto`, `slang`, `sub-scale`, `sub-pos`, `secondary-sub-pos`, `sub-font` (reset=`""`), `sub-ass-override`, `sub-codepage`, `sub-color`, `sub-border-size`, `sub-back-color` |
-| Init / Pipeline Invariants | 35 | `vo`, `idle`, `wid`, `keep-open`, `gpu-context`, `tls-ca-file`, `ao`, `volume-max`, `gpu-api`, `ytdl`, `audio-pitch-correction`, `audio-buffer`, `af`, `fbo-format`, `dither-depth`, `hdr-output`, `hdr-capable`, `hdr-compute-peak`, `gpu-shader-cache-dir`, `hwdec-codecs`, `hwdec-software-fallback`, `framedrop`, `sub-font-provider`, `sub-fonts-dir`, `blend-subtitles`, `video-sync`, `demuxer-max-bytes`, `demuxer-max-back-bytes`, `demuxer-readahead-secs`, `demuxer-seekable-cache`, `network-timeout`, `stream-lavf-o`, `cache-pause-wait`, `user-agent`, `reset-on-next-file` |
+| Init / Pipeline Invariants | 36 | `vo`, `idle`, `wid`, `keep-open`, `gpu-context`, `tls-ca-file`, `ao`, `volume-max`, `gpu-api`, `ytdl`, `aaudio-performance-mode`, `audio-pitch-correction`, `audio-buffer`, `af`, `fbo-format`, `dither-depth`, `hdr-output`, `hdr-capable`, `hdr-compute-peak`, `gpu-shader-cache-dir`, `hwdec-codecs`, `hwdec-software-fallback`, `framedrop`, `sub-font-provider`, `sub-fonts-dir`, `blend-subtitles`, `video-sync`, `demuxer-max-bytes`, `demuxer-max-back-bytes`, `demuxer-readahead-secs`, `demuxer-seekable-cache`, `network-timeout`, `stream-lavf-o`, `cache-pause-wait`, `user-agent`, `reset-on-next-file` |
 <!-- GENERATED:MPV_OPTIONS_SUMMARY:END -->
 
 ## See Also

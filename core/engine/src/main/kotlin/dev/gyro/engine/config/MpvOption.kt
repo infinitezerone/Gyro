@@ -27,6 +27,7 @@ enum class MpvOption(
     YTDL("ytdl"),
 
     // Audio Output & Clock Synchronization
+    AAUDIO_PERFORMANCE_MODE("aaudio-performance-mode"),
     AUDIO_PITCH_CORRECTION("audio-pitch-correction"),
     AUDIO_BUFFER("audio-buffer"),
     AUDIO_NORMALIZE_DOWNMIX("audio-normalize-downmix", isHotApply = true),
