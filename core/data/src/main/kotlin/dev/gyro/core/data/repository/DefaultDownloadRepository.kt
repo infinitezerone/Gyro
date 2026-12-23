@@ -608,40 +608,31 @@ internal fun inferVideoExtension(file: File): String? {
     val header = ByteArray(512)
     val read = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
     if (read < 4) return null
-    if (read >= 12 &&
-        header[4] == 'f'.code.toByte() && header[5] == 't'.code.toByte() &&
-        header[6] == 'y'.code.toByte() && header[7] == 'p'.code.toByte()
-    ) {
-        val brand = String(header, 8, (read - 8).coerceAtMost(4), Charsets.ISO_8859_1)
-        return if (brand.startsWith("3gp", ignoreCase = true) || brand.startsWith("3g2", ignoreCase = true)) {
-            "3gp"
-        } else {
-            "mp4"
+    return detectIsoBmffExtension(header, read)
+        ?: when {
+            header.matchesBytes(0, 0x1A, 0x45, 0xDF, 0xA3) -> "mkv"
+            read >= 12 && header.matchesAscii(0, "RIFF") && header.matchesAscii(8, "AVI") -> "avi"
+            header.matchesAscii(0, "FLV") -> "flv"
+            header[0] == 0x47.toByte() && (read < 189 || header[188] == 0x47.toByte()) -> "ts"
+            else -> null
         }
-    }
-    if (header[0] == 0x1A.toByte() && header[1] == 0x45.toByte() &&
-        header[2] == 0xDF.toByte() && header[3] == 0xA3.toByte()
-    ) {
-        return "mkv"
-    }
-    if (read >= 12 &&
-        header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
-        header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
-        header[8] == 'A'.code.toByte() && header[9] == 'V'.code.toByte() &&
-        header[10] == 'I'.code.toByte()
-    ) {
-        return "avi"
-    }
-    if (read >= 3 &&
-        header[0] == 'F'.code.toByte() && header[1] == 'L'.code.toByte() &&
-        header[2] == 'V'.code.toByte()
-    ) {
-        return "flv"
-    }
-    if (header[0] == 0x47.toByte() && (read < 189 || header[188] == 0x47.toByte())) {
-        return "ts"
-    }
-    return null
+}
+
+private fun detectIsoBmffExtension(header: ByteArray, read: Int): String? {
+    if (read < 12 || !header.matchesAscii(4, "ftyp")) return null
+    val brand = String(header, 8, (read - 8).coerceAtMost(4), Charsets.ISO_8859_1)
+    val is3gp = brand.startsWith("3gp", ignoreCase = true) || brand.startsWith("3g2", ignoreCase = true)
+    return if (is3gp) "3gp" else "mp4"
+}
+
+private fun ByteArray.matchesAscii(offset: Int, text: String): Boolean {
+    if (offset + text.length > size) return false
+    return text.indices.all { i -> this[offset + i] == text[i].code.toByte() }
+}
+
+private fun ByteArray.matchesBytes(offset: Int, vararg bytes: Int): Boolean {
+    if (offset + bytes.size > size) return false
+    return bytes.indices.all { i -> this[offset + i] == bytes[i].toByte() }
 }
 
 private fun describeError(t: Throwable): String =

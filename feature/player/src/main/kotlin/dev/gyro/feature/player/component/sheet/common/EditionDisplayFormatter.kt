@@ -35,95 +35,112 @@ private val VIDEO_CODEC_PATTERNS: List<Pair<Regex, String>> = listOf(
     Regex("""\bmpeg2video\b""", RegexOption.IGNORE_CASE) to "MPEG-2",
 )
 
+private data class ParsedBitrate(
+    val sortKbps: Double,
+    val fullText: String?,
+    val compactText: String?,
+)
+
+private data class ResolvedEditionLabels(
+    val primaryLabel: String,
+    val shortLabel: String,
+    val subtitle: String?,
+)
+
 internal fun formatEditionDisplay(edition: EditionInfo): EditionDisplayInfo {
     val rawTitle = edition.title.trim()
-
     val (sortResolution, baseResLabel) = parseResolution(rawTitle)
-    val roundedFps = FPS_REGEX.find(rawTitle)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toDoubleOrNull()
-        ?.takeIf { it.isFinite() && it > 0.0 }
-        ?.roundToInt()
-    val hasHighFps = roundedFps != null && roundedFps >= 48
+    val roundedFps = parseRoundedFps(rawTitle)
     val resolutionWithFps = baseResLabel?.let { label ->
-        if (hasHighFps) "$label$roundedFps" else label
+        if (roundedFps != null && roundedFps >= 48) "$label$roundedFps" else label
     }
     val fpsText = roundedFps?.let { "$it fps" }
-
-    val bitrateMatch = BITRATE_REGEX.find(rawTitle)
-    val bitrateValue = bitrateMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-        ?.takeIf { it.isFinite() && it > 0.0 }
-    val bitrateUnit = bitrateMatch?.groupValues?.getOrNull(2)?.lowercase(Locale.US)
-    val sortBitrateKbps = when {
-        bitrateValue == null -> 0.0
-        bitrateUnit == "mbps" -> bitrateValue * 1000.0
-        bitrateUnit == "kbps" -> bitrateValue
-        else -> 0.0
-    }
-    val bitrateText = when {
-        bitrateValue == null -> null
-        bitrateUnit == "mbps" -> "${formatTrimmedNumber(bitrateValue)} Mbps"
-        bitrateUnit == "kbps" -> "${formatTrimmedNumber(bitrateValue)} kbps"
-        else -> null
-    }
-    val compactBitrate = when {
-        bitrateValue == null -> null
-        bitrateUnit == "mbps" -> "${formatTrimmedNumber(bitrateValue)}M"
-        bitrateUnit == "kbps" -> "${formatTrimmedNumber(bitrateValue)}K"
-        else -> null
-    }
-
+    val bitrate = parseBitrateInfo(rawTitle)
     val codecText = parseVideoCodec(rawTitle)
-
     val customPrefix = rawTitle
         .replace(LEADING_BITRATE_REGEX, "")
         .replace(PAREN_BLOCK_REGEX, "")
         .trim()
 
-    val primaryLabel: String
-    val shortLabel: String
-    val subtitle: String?
-
-    when {
-        customPrefix.isNotEmpty() && resolutionWithFps != null -> {
-            primaryLabel = customPrefix
-            shortLabel = resolutionWithFps
-            subtitle = listOfNotNull(resolutionWithFps, bitrateText, codecText, fpsText)
-                .joinToString(" · ")
-                .ifBlank { null }
-        }
-        resolutionWithFps != null -> {
-            primaryLabel = resolutionWithFps
-            shortLabel = resolutionWithFps
-            subtitle = listOfNotNull(bitrateText, codecText, fpsText)
-                .joinToString(" · ")
-                .ifBlank { null }
-        }
-        bitrateText != null && compactBitrate != null -> {
-            primaryLabel = bitrateText
-            shortLabel = compactBitrate
-            subtitle = listOfNotNull(codecText, fpsText)
-                .joinToString(" · ")
-                .ifBlank { null }
-        }
-        else -> {
-            primaryLabel = customPrefix.ifBlank { rawTitle }
-            shortLabel = primaryLabel.take(8)
-            subtitle = listOfNotNull(codecText, fpsText)
-                .joinToString(" · ")
-                .ifBlank { null }
-        }
-    }
+    val labels = resolveEditionLabels(
+        rawTitle = rawTitle,
+        customPrefix = customPrefix,
+        resolutionWithFps = resolutionWithFps,
+        bitrate = bitrate,
+        codecText = codecText,
+        fpsText = fpsText,
+    )
 
     return EditionDisplayInfo(
         edition = edition,
-        shortLabel = shortLabel,
-        primaryLabel = primaryLabel,
-        subtitle = subtitle,
+        shortLabel = labels.shortLabel,
+        primaryLabel = labels.primaryLabel,
+        subtitle = labels.subtitle,
         sortResolution = sortResolution,
-        sortBitrateKbps = sortBitrateKbps,
+        sortBitrateKbps = bitrate.sortKbps,
     )
+}
+
+private fun parseRoundedFps(rawTitle: String): Int? =
+    FPS_REGEX.find(rawTitle)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.toDoubleOrNull()
+        ?.takeIf { it.isFinite() && it > 0.0 }
+        ?.roundToInt()
+
+private fun parseBitrateInfo(rawTitle: String): ParsedBitrate {
+    val match = BITRATE_REGEX.find(rawTitle)
+    val value = match?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        ?: return ParsedBitrate(0.0, null, null)
+    val unit = match.groupValues.getOrNull(2)?.lowercase(Locale.US)
+    val formatted = formatTrimmedNumber(value)
+    return when (unit) {
+        "mbps" -> ParsedBitrate(value * 1000.0, "$formatted Mbps", "${formatted}M")
+        "kbps" -> ParsedBitrate(value, "$formatted kbps", "${formatted}K")
+        else -> ParsedBitrate(0.0, null, null)
+    }
+}
+
+private fun resolveEditionLabels(
+    rawTitle: String,
+    customPrefix: String,
+    resolutionWithFps: String?,
+    bitrate: ParsedBitrate,
+    codecText: String?,
+    fpsText: String?,
+): ResolvedEditionLabels = when {
+    customPrefix.isNotEmpty() && resolutionWithFps != null -> ResolvedEditionLabels(
+        primaryLabel = customPrefix,
+        shortLabel = resolutionWithFps,
+        subtitle = listOfNotNull(resolutionWithFps, bitrate.fullText, codecText, fpsText)
+            .joinToString(" · ")
+            .ifBlank { null },
+    )
+    resolutionWithFps != null -> ResolvedEditionLabels(
+        primaryLabel = resolutionWithFps,
+        shortLabel = resolutionWithFps,
+        subtitle = listOfNotNull(bitrate.fullText, codecText, fpsText)
+            .joinToString(" · ")
+            .ifBlank { null },
+    )
+    bitrate.fullText != null && bitrate.compactText != null -> ResolvedEditionLabels(
+        primaryLabel = bitrate.fullText,
+        shortLabel = bitrate.compactText,
+        subtitle = listOfNotNull(codecText, fpsText)
+            .joinToString(" · ")
+            .ifBlank { null },
+    )
+    else -> {
+        val primary = customPrefix.ifBlank { rawTitle }
+        ResolvedEditionLabels(
+            primaryLabel = primary,
+            shortLabel = primary.take(8),
+            subtitle = listOfNotNull(codecText, fpsText)
+                .joinToString(" · ")
+                .ifBlank { null },
+        )
+    }
 }
 
 internal fun sortEditionsForDisplay(editions: List<EditionInfo>): List<EditionDisplayInfo> {

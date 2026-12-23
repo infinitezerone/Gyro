@@ -209,88 +209,103 @@ private val jaContinuationPrefixes = listOf(
     "を", "が", "に", "で", "は", "と", "の", "も", "へ", "や", "て", "けど", "だけど", "から", "ので",
 )
 
+private data class TimedToken(val token: String, val timeSec: Float)
+
 internal fun splitCuesByTokenTimestamps(
     segment: AudioPcmSegment,
     result: OnDeviceTranscriptionResult,
     pauseThresholdSec: Float = 0.75f,
 ): List<LiveSubtitleCue> {
     val fallbackText = result.text.trim()
+    val valid = collectValidTimedTokens(result)
+        ?: return fallbackCues(segment, fallbackText)
+    if (valid.isEmpty()) return fallbackCues(segment, fallbackText)
+
+    val groups = groupTimedTokensByPause(valid, pauseThresholdSec)
+    val cues = groups.indices.mapNotNull { idx -> buildLiveCueFromGroup(segment, groups, idx) }
+    return if (cues.isEmpty()) fallbackCues(segment, fallbackText) else cues
+}
+
+private fun fallbackCues(segment: AudioPcmSegment, fallbackText: String): List<LiveSubtitleCue> =
+    if (fallbackText.isBlank()) emptyList() else listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
+
+private fun collectValidTimedTokens(result: OnDeviceTranscriptionResult): List<TimedToken>? {
     val tokens = result.tokens
     val timestamps = result.timestampsSec
-    if (tokens.size != timestamps.size || tokens.size < 2 || timestamps.none { it > 0f }) {
-        return if (fallbackText.isBlank()) {
-            emptyList()
-        } else {
-            listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
-        }
-    }
-
-    data class TimedToken(val token: String, val timeSec: Float)
-    val valid = buildList {
+    if (tokens.size != timestamps.size || tokens.size < 2 || timestamps.none { it > 0f }) return null
+    return buildList {
         for (i in tokens.indices) {
             val tok = tokens[i]
             if (tok.isBlank() || controlTagRegex.matches(tok.trim())) continue
             add(TimedToken(tok, timestamps[i].coerceAtLeast(0f)))
         }
     }
-    if (valid.isEmpty()) {
-        return if (fallbackText.isBlank()) emptyList() else listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
-    }
+}
 
+private fun groupTimedTokensByPause(
+    valid: List<TimedToken>,
+    pauseThresholdSec: Float,
+): List<List<TimedToken>> {
     val groups = mutableListOf<MutableList<TimedToken>>()
     var current = mutableListOf(valid.first())
     for (i in 1 until valid.size) {
         val prev = valid[i - 1]
         val curr = valid[i]
-        val currClean = curr.token.replace('\u2581', ' ').trim()
-        val gap = curr.timeSec - prev.timeSec
-        if (punctuationOnlyTokenRegex.matches(currClean)) {
-            current += curr
-        } else if (gap >= pauseThresholdSec) {
-            val startsWithParticle = jaContinuationPrefixes.any { currClean.startsWith(it) }
-            val currentContentLen = current.joinToString("") { it.token }
-                .replace('\u2581', ' ')
-                .count { !it.isWhitespace() && !punctuationOnlyTokenRegex.matches(it.toString()) }
-            if (!startsWithParticle && (currentContentLen >= 4 || gap >= 1.1f)) {
-                groups += current
-                current = mutableListOf(curr)
-            } else {
-                current += curr
-            }
+        if (shouldStartNewCueGroup(current, prev, curr, pauseThresholdSec)) {
+            groups += current
+            current = mutableListOf(curr)
         } else {
             current += curr
         }
     }
     groups += current
+    return groups
+}
 
-    val cues = buildList {
-        for (idx in groups.indices) {
-            val group = groups[idx]
-            val joined = group.joinToString(separator = "") { it.token }
-                .replace('\u2581', ' ')
-                .replace(multiSpaceRegex, " ")
-                .trim()
-                .replace(leadingSentencePunctRegex, "")
-                .trim()
-            if (joined.isBlank() || punctuationOnlyTokenRegex.matches(joined)) continue
+private fun shouldStartNewCueGroup(
+    current: List<TimedToken>,
+    prev: TimedToken,
+    curr: TimedToken,
+    pauseThresholdSec: Float,
+): Boolean {
+    val currClean = curr.token.replace('\u2581', ' ').trim()
+    if (punctuationOnlyTokenRegex.matches(currClean)) return false
+    val gap = curr.timeSec - prev.timeSec
+    if (gap < pauseThresholdSec) return false
+    val startsWithParticle = jaContinuationPrefixes.any { currClean.startsWith(it) }
+    if (startsWithParticle) return false
+    val currentContentLen = current.joinToString("") { it.token }
+        .replace('\u2581', ' ')
+        .count { !it.isWhitespace() && !punctuationOnlyTokenRegex.matches(it.toString()) }
+    return currentContentLen >= 4 || gap >= 1.1f
+}
 
-            val groupStartMs = (segment.startMs + (group.first().timeSec * 1000f).toLong())
-                .coerceIn(segment.startMs, segment.endMs)
-            val rawEndSec = if (idx + 1 < groups.size) {
-                groups[idx + 1].first().timeSec
-            } else {
-                group.last().timeSec + 0.35f
-            }
-            val groupEndMs = (segment.startMs + (rawEndSec * 1000f).toLong())
-                .coerceIn((groupStartMs + 1L).coerceAtMost(segment.endMs), segment.endMs)
+private fun buildLiveCueFromGroup(
+    segment: AudioPcmSegment,
+    groups: List<List<TimedToken>>,
+    idx: Int,
+): LiveSubtitleCue? {
+    val group = groups[idx]
+    val joined = group.joinToString(separator = "") { it.token }
+        .replace('\u2581', ' ')
+        .replace(multiSpaceRegex, " ")
+        .trim()
+        .replace(leadingSentencePunctRegex, "")
+        .trim()
+    if (joined.isBlank() || punctuationOnlyTokenRegex.matches(joined)) return null
 
-            if (groupEndMs > groupStartMs) {
-                add(LiveSubtitleCue(startMs = groupStartMs, endMs = groupEndMs, originalText = joined))
-            }
-        }
+    val groupStartMs = (segment.startMs + (group.first().timeSec * 1000f).toLong())
+        .coerceIn(segment.startMs, segment.endMs)
+    val rawEndSec = if (idx + 1 < groups.size) {
+        groups[idx + 1].first().timeSec
+    } else {
+        group.last().timeSec + 0.35f
     }
-    if (cues.isEmpty() && fallbackText.isNotBlank()) {
-        return listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
+    val groupEndMs = (segment.startMs + (rawEndSec * 1000f).toLong())
+        .coerceIn((groupStartMs + 1L).coerceAtMost(segment.endMs), segment.endMs)
+    return if (groupEndMs > groupStartMs) {
+        LiveSubtitleCue(startMs = groupStartMs, endMs = groupEndMs, originalText = joined)
+    } else {
+        null
     }
-    return cues
 }

@@ -339,10 +339,7 @@ class LiveSubtitleOrchestrator(
         val target = context.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return@coroutineScope
         val translator = context.translationEngine
         if (translator == null || !translator.isAvailable()) {
-            context.metrics.event(
-                "translation_unavailable",
-                "fallback" to "source_only",
-            )
+            context.metrics.event("translation_unavailable", "fallback" to "source_only")
             return@coroutineScope
         }
         val failures = mutableMapOf<Pair<Long, String>, Int>()
@@ -351,83 +348,105 @@ class LiveSubtitleOrchestrator(
         var firstRequest = true
         var batchesSincePast = 0
         while (sessionEpoch.get() == context.epoch) {
-            while (true) {
-                val ready = retryReady.tryReceive().getOrNull() ?: break
-                waiting.remove(ready)
-            }
-            val playhead = playheadMs
+            drainRetryReady(retryReady, waiting)
             var eligible = eligibleTranslations(waiting)
             if (eligible.isEmpty()) {
-                val closed = select<Boolean> {
-                    signals.onReceiveCatching { it.isClosed }
-                    retryReady.onReceive { ready ->
-                        waiting.remove(ready)
-                        false
-                    }
-                }
-                if (closed) return@coroutineScope
+                if (awaitTranslationWork(signals, retryReady, waiting)) return@coroutineScope
                 continue
             }
             eligible = prepareTranslationBatch(eligible, waiting, signals, context, translator, firstRequest)
             if (eligible.isEmpty()) continue
-            val profile = context.profile
-            val isLocalTranslator = translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL
-            val batchSize = if (firstRequest) {
-                profile.translationFirstBatchSize ?: if (isLocalTranslator) 1 else profile.translationBatchSize
-            } else {
-                profile.translationBatchSize
-            }
-            val spanMs = profile.translationBatchSpanMs ?: context.config.chunkDurationMs
-            val (pending, usePast) = selectTranslationBatch(
-                eligible,
-                playhead,
-                batchesSincePast,
-                spanMs,
-                batchSize,
-                profile.urgentTranslationLeadMs,
-            )
+            val (pending, usePast) = selectBatchForContext(context, translator, eligible, firstRequest, batchesSincePast)
             if (pending.isEmpty()) {
-                val closed = select<Boolean> {
-                    signals.onReceiveCatching { it.isClosed }
-                    retryReady.onReceive { ready ->
-                        waiting.remove(ready)
-                        false
-                    }
-                }
-                if (closed) return@coroutineScope
+                if (awaitTranslationWork(signals, retryReady, waiting)) return@coroutineScope
                 continue
             }
             batchesSincePast = if (usePast) 0 else batchesSincePast + 1
             firstRequest = false
-            val contextLines = profile.translationContextLines ?: context.config.contextWindowLines
-            val history = cache.recentCommittedBefore(pending.first().startMs, contextLines)
-            val titleForTranslation = if (profile.includeMediaTitleInTranslation) context.mediaTitle else null
-            val translationStarted = context.metrics.now()
-            var translationErrorClass: String? = null
-            val translated = try {
-                SubtitleTextPreprocessor.translateCues(
-                    translator, pending, history, target, titleForTranslation,
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                translationErrorClass = t.diagnosticName()
-                emptyList()
-            }
-            if (sessionEpoch.get() != context.epoch) return@coroutineScope
-            val successful = translated.filter { !it.translatedText.isNullOrBlank() }
-            context.metrics.translation(
-                pending.first().startMs, translationStarted, pending.size, successful.size,
-                if (translationErrorClass != null) "error" else if (successful.isEmpty()) "empty" else "ok",
-                errorClass = translationErrorClass,
-            )
-            val changed = cache.applyTranslations(successful)
-            if (changed > 0) {
-                publishRunningState(context.transcriptionEngine)
-                onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
-            }
-            scheduleTranslationRetries(pending, successful, failures, waiting, retryReady, this)
+            translateAndCommitBatch(context, translator, pending, target, failures, waiting, retryReady, this)
         }
+    }
+
+    private fun drainRetryReady(retryReady: Channel<Pair<Long, String>>, waiting: MutableSet<Pair<Long, String>>) {
+        while (true) {
+            val ready = retryReady.tryReceive().getOrNull() ?: break
+            waiting.remove(ready)
+        }
+    }
+
+    private suspend fun awaitTranslationWork(
+        signals: Channel<Unit>,
+        retryReady: Channel<Pair<Long, String>>,
+        waiting: MutableSet<Pair<Long, String>>,
+    ): Boolean = select {
+        signals.onReceiveCatching { it.isClosed }
+        retryReady.onReceive { ready ->
+            waiting.remove(ready)
+            false
+        }
+    }
+
+    private fun selectBatchForContext(
+        context: LookaheadContext,
+        translator: SubtitleTranslationEngine,
+        eligible: List<LiveSubtitleCue>,
+        firstRequest: Boolean,
+        batchesSincePast: Int,
+    ): Pair<List<LiveSubtitleCue>, Boolean> {
+        val profile = context.profile
+        val isLocalTranslator = translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL
+        val batchSize = if (firstRequest) {
+            profile.translationFirstBatchSize ?: if (isLocalTranslator) 1 else profile.translationBatchSize
+        } else {
+            profile.translationBatchSize
+        }
+        val spanMs = profile.translationBatchSpanMs ?: context.config.chunkDurationMs
+        return selectTranslationBatch(
+            eligible,
+            playheadMs,
+            batchesSincePast,
+            spanMs,
+            batchSize,
+            profile.urgentTranslationLeadMs,
+        )
+    }
+
+    private suspend fun translateAndCommitBatch(
+        context: LookaheadContext,
+        translator: SubtitleTranslationEngine,
+        pending: List<LiveSubtitleCue>,
+        target: String,
+        failures: MutableMap<Pair<Long, String>, Int>,
+        waiting: MutableSet<Pair<Long, String>>,
+        retryReady: Channel<Pair<Long, String>>,
+        scope: CoroutineScope,
+    ) {
+        val profile = context.profile
+        val contextLines = profile.translationContextLines ?: context.config.contextWindowLines
+        val history = cache.recentCommittedBefore(pending.first().startMs, contextLines)
+        val titleForTranslation = if (profile.includeMediaTitleInTranslation) context.mediaTitle else null
+        val translationStarted = context.metrics.now()
+        var translationErrorClass: String? = null
+        val translated = try {
+            SubtitleTextPreprocessor.translateCues(translator, pending, history, target, titleForTranslation)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            translationErrorClass = t.diagnosticName()
+            emptyList()
+        }
+        if (sessionEpoch.get() != context.epoch) return
+        val successful = translated.filter { !it.translatedText.isNullOrBlank() }
+        context.metrics.translation(
+            pending.first().startMs, translationStarted, pending.size, successful.size,
+            if (translationErrorClass != null) "error" else if (successful.isEmpty()) "empty" else "ok",
+            errorClass = translationErrorClass,
+        )
+        if (cache.applyTranslations(successful) > 0) {
+            publishRunningState(context.transcriptionEngine)
+            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+        }
+        scheduleTranslationRetries(pending, successful, failures, waiting, retryReady, scope)
     }
 
     private fun eligibleTranslations(waiting: Set<Pair<Long, String>>): List<LiveSubtitleCue> =

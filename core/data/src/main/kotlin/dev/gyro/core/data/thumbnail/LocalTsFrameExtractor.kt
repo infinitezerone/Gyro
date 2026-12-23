@@ -350,78 +350,80 @@ internal object LocalTsFrameExtractor {
             if (parameterSets != null && parameterSets.isNotEmpty()) {
                 format.setByteBuffer("csd-0", ByteBuffer.wrap(parameterSets))
             }
-            codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-            codec.configure(format, null, null, 0)
-            codec.start()
-            val info = MediaCodec.BufferInfo()
-            var inputIndex = 0
-            var inputDone = false
-            var outputFrames = 0
-            var fallback: Bitmap? = null
-            var loops = 0
-            while (loops < MAX_DECODE_LOOPS) {
-                loops++
-                if (!inputDone) {
-                    val inIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
-                    if (inIndex >= 0) {
-                        val buffer = codec.getInputBuffer(inIndex)
-                        if (buffer != null) {
-                            buffer.clear()
-                            if (inputIndex < accessUnits.size) {
-                                val au = accessUnits[inputIndex]
-                                if (au.size <= buffer.capacity()) {
-                                    buffer.put(au)
-                                    codec.queueInputBuffer(inIndex, 0, au.size, inputIndex * 33_333L, 0)
-                                } else {
-                                    codec.queueInputBuffer(inIndex, 0, 0, inputIndex * 33_333L, 0)
-                                }
-                                inputIndex++
-                            } else {
-                                codec.queueInputBuffer(
-                                    inIndex,
-                                    0,
-                                    0,
-                                    0L,
-                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM,
-                                )
-                                inputDone = true
-                            }
-                        }
-                    }
-                }
-                val outIndex = codec.dequeueOutputBuffer(info, CODEC_TIMEOUT_US)
-                if (outIndex >= 0) {
-                    val hasFrame = info.size > 0 &&
-                        (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
-                    if (hasFrame) {
-                        val image = codec.getOutputImage(outIndex)
-                        val bitmap = image?.let { yuvImageToBitmap(it) }
-                        codec.releaseOutputBuffer(outIndex, false)
-                        if (bitmap != null) {
-                            outputFrames++
-                            if (fallback == null) fallback = bitmap
-                            if (outputFrames >= MIN_FRAME_INDEX &&
-                                averageLuma(bitmap) >= MIN_BRIGHTNESS
-                            ) {
-                                return bitmap
-                            }
-                            if (outputFrames >= TARGET_FRAME_INDEX) {
-                                return bitmap
-                            }
-                        }
-                    } else {
-                        codec.releaseOutputBuffer(outIndex, false)
-                    }
-                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
-                }
+            codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC).apply {
+                configure(format, null, null, 0)
+                start()
             }
-            fallback
+            runHevcDecodeLoop(codec, accessUnits)
         } catch (_: Throwable) {
             null
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
         }
+    }
+
+    private fun runHevcDecodeLoop(codec: MediaCodec, accessUnits: List<ByteArray>): Bitmap? {
+        val info = MediaCodec.BufferInfo()
+        var inputIndex = 0
+        var inputDone = false
+        var outputFrames = 0
+        var fallback: Bitmap? = null
+        for (loop in 0 until MAX_DECODE_LOOPS) {
+            if (!inputDone) {
+                val next = feedNextHevcAccessUnit(codec, accessUnits, inputIndex)
+                if (next < 0) {
+                    inputDone = true
+                } else {
+                    inputIndex = next
+                }
+            }
+            val (bitmap, eos) = drainHevcOutputFrame(codec, info)
+            if (bitmap != null) {
+                outputFrames++
+                if (fallback == null) fallback = bitmap
+                if (outputFrames >= MIN_FRAME_INDEX && averageLuma(bitmap) >= MIN_BRIGHTNESS) return bitmap
+                if (outputFrames >= TARGET_FRAME_INDEX) return bitmap
+            }
+            if (eos) break
+        }
+        return fallback
+    }
+
+    private fun feedNextHevcAccessUnit(
+        codec: MediaCodec,
+        accessUnits: List<ByteArray>,
+        inputIndex: Int,
+    ): Int {
+        val inIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+        if (inIndex < 0) return inputIndex
+        val buffer = codec.getInputBuffer(inIndex) ?: return inputIndex
+        buffer.clear()
+        if (inputIndex >= accessUnits.size) {
+            codec.queueInputBuffer(inIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            return -1
+        }
+        val au = accessUnits[inputIndex]
+        if (au.size <= buffer.capacity()) {
+            buffer.put(au)
+            codec.queueInputBuffer(inIndex, 0, au.size, inputIndex * 33_333L, 0)
+        } else {
+            codec.queueInputBuffer(inIndex, 0, 0, inputIndex * 33_333L, 0)
+        }
+        return inputIndex + 1
+    }
+
+    private fun drainHevcOutputFrame(
+        codec: MediaCodec,
+        info: MediaCodec.BufferInfo,
+    ): Pair<Bitmap?, Boolean> {
+        val outIndex = codec.dequeueOutputBuffer(info, CODEC_TIMEOUT_US)
+        if (outIndex < 0) return null to false
+        val hasFrame = info.size > 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
+        val bitmap = if (hasFrame) codec.getOutputImage(outIndex)?.let(::yuvImageToBitmap) else null
+        codec.releaseOutputBuffer(outIndex, false)
+        val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+        return bitmap to eos
     }
 
     private fun yuvImageToBitmap(image: Image): Bitmap? {
