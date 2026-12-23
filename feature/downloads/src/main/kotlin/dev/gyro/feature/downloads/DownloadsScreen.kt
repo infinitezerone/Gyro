@@ -211,30 +211,32 @@ fun DownloadsScreen(
         scope.launch { snackbarHostState.showTransient(message) }
     }
 
+    val fileMissingMessage = stringResource(R.string.downloads_file_missing)
+    val openWithTitle = stringResource(R.string.downloads_action_open_with)
+    val shareTitle = stringResource(R.string.downloads_action_share)
+    val noHandlerMessage = stringResource(R.string.downloads_no_handler)
+
     fun launchOpenWith(task: DownloadTask) {
         val uri = shareableFileUri(context, task)
         if (uri == null) {
-            notify(context.getString(R.string.downloads_file_missing))
+            notify(fileMissingMessage)
             return
         }
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, localVideoMimeType(task.fileName))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(
-            intent,
-            context.getString(R.string.downloads_action_open_with),
-        ).apply {
+        val chooser = Intent.createChooser(intent, openWithTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching { context.startActivity(chooser) }
-            .onFailure { notify(context.getString(R.string.downloads_no_handler)) }
+            .onFailure { notify(noHandlerMessage) }
     }
 
     fun launchShare(task: DownloadTask) {
         val uri = shareableFileUri(context, task)
         if (uri == null) {
-            notify(context.getString(R.string.downloads_file_missing))
+            notify(fileMissingMessage)
             return
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -242,14 +244,11 @@ fun DownloadsScreen(
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(
-            intent,
-            context.getString(R.string.downloads_action_share),
-        ).apply {
+        val chooser = Intent.createChooser(intent, shareTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching { context.startActivity(chooser) }
-            .onFailure { notify(context.getString(R.string.downloads_no_handler)) }
+            .onFailure { notify(noHandlerMessage) }
     }
 
     GyroFloatingPageScaffold(

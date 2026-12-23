@@ -106,11 +106,11 @@ internal fun computeAiSubtitleBottomPaddingDp(
 internal fun AiLiveSubtitleOverlay(
     state: AiSubtitleSessionState,
     showBilingual: Boolean,
+    modifier: Modifier = Modifier,
     translationEnabled: Boolean = true,
     showControls: Boolean = false,
     isLandscape: Boolean = false,
     visualStyle: AiSubtitleVisualStyle = AiSubtitleVisualStyle(),
-    modifier: Modifier = Modifier,
 ) {
     val running = state as? AiSubtitleSessionState.Running
     if (running?.isNativeTrackMounted == true) return

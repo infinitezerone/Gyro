@@ -162,6 +162,7 @@ internal fun AiSubtitleSettingsContent(
     onBack: () -> Unit,
     onSave: (AiSubtitleSettings, Boolean) -> Unit,
     onTestConnection: suspend (String, String) -> Result<Int>,
+    modifier: Modifier = Modifier,
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState> = emptyMap(),
     translationModelStates: Map<OnDeviceTranslationModelId, OnDeviceModelInstallState> = emptyMap(),
     deviceCapability: OnDeviceAiCapability = DefaultPreviewCapability,
@@ -175,7 +176,6 @@ internal fun AiSubtitleSettingsContent(
     onDeleteTranslationModel: (OnDeviceTranslationModelId) -> Unit = {},
     @Suppress("UNUSED_PARAMETER")
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
-    modifier: Modifier = Modifier,
 ) {
     var activeSheet by remember { mutableStateOf<ActiveAiSubtitleSheet?>(null) }
 
