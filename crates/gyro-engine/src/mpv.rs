@@ -169,8 +169,9 @@ pub struct MpvApi {
         unsafe extern "C" fn(*mut c_void, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void),
     pub mpv_render_context_free: unsafe extern "C" fn(*mut c_void),
     pub mpv_free: unsafe extern "C" fn(*mut c_void),
-    pub mpv_set_audio_packet_tap:
-        Option<unsafe extern "C" fn(*mut c_void, Option<MpvAudioPacketTapFn>, *mut c_void) -> c_int>,
+    pub mpv_set_audio_packet_tap: Option<
+        unsafe extern "C" fn(*mut c_void, Option<MpvAudioPacketTapFn>, *mut c_void) -> c_int,
+    >,
 }
 
 unsafe impl Send for MpvApi {}
