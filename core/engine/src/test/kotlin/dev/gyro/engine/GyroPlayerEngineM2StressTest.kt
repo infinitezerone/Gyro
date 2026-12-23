@@ -470,9 +470,9 @@ class GyroPlayerEngineM2StressTest {
         engine.configure(userOptions = runBlocking { mpvRepo.getParsedOptions() })
         engine.warmUp()
 
-        // Engine requires 200.0 headroom for overdrive and aaudio,audiotrack,opensles for Android
+        // Engine requires 200.0 headroom for overdrive and audiotrack,aaudio,opensles for Android
         assertEquals("200.0", fakeBridge.options["volume-max"])
-        assertEquals("aaudio,audiotrack,opensles", fakeBridge.options["ao"])
+        assertEquals("audiotrack,aaudio,opensles", fakeBridge.options["ao"])
     }
 
     @Test
