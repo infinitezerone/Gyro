@@ -65,7 +65,6 @@ class DiagnosticsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.setVerboseLogging(enabled)
-                refreshReport()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
@@ -75,8 +74,12 @@ class DiagnosticsViewModel @Inject constructor(
     }
 
     fun setIncludeSystemLogcat(enabled: Boolean) {
-        _uiState.update { it.copy(includeSystemLogcat = enabled) }
-        refreshReport()
+        _uiState.update { state ->
+            state.copy(
+                includeSystemLogcat = enabled,
+                report = if (enabled) state.report else state.report.copy(systemLogs = ""),
+            )
+        }
     }
 
     fun setFilter(filter: DiagnosticLogFilter) {
@@ -108,6 +111,28 @@ class DiagnosticsViewModel @Inject constructor(
                     )
                 }
                 _notices.tryEmit(DiagnosticsNotice.ExportSuccess(bytes))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isBusy = false) }
+                _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
+            }
+        }
+    }
+
+    fun prepareCopyReport(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            try {
+                val fresh = repository.collectReport(includeSystemLogcat = _uiState.value.includeSystemLogcat)
+                _uiState.update { state ->
+                    state.copy(
+                        isBusy = false,
+                        report = fresh,
+                        filteredLogs = filterLogs(fresh.previewLogs, state.filter),
+                    )
+                }
+                onReady(fresh.toExportText())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {

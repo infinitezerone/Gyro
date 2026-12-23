@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,10 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -159,12 +163,14 @@ fun DiagnosticsScreen(
             }
         },
         onCopyReport = {
-            coroutineScope.launch {
-                clipboard.setPlainText(uiState.report.toExportText(), label = "Gyro Diagnostic Report")
-                snackbarHostState.showTransient(
-                    resources.getString(R.string.diagnostics_copied_toast),
-                    SnackbarKind.CONFIRM,
-                )
+            viewModel.prepareCopyReport { text ->
+                coroutineScope.launch {
+                    clipboard.setPlainText(text, label = "Gyro Diagnostic Report")
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.diagnostics_copied_toast),
+                        SnackbarKind.CONFIRM,
+                    )
+                }
             }
         },
         onSubmitIssue = {
@@ -221,23 +227,16 @@ internal fun DiagnosticsContent(
             )
         },
     ) { contentPadding ->
+        val layoutDirection = LocalLayoutDirection.current
+        val isInitialLoading = uiState.isLoading && uiState.report.generatedAtIso.isBlank()
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            if (uiState.isLoading || uiState.isBusy) {
-                item {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
             if (uiState.report.lastCrashLog.isNotBlank()) {
-                item {
+                item(key = "crash") {
                     PreviousCrashSection(
                         crashLog = uiState.report.lastCrashLog,
                         onCopyCrashTrace = { onCopyCrashTrace(uiState.report.lastCrashLog) },
@@ -245,14 +244,14 @@ internal fun DiagnosticsContent(
                 }
             }
 
-            item {
+            item(key = "environment") {
                 EnvironmentSection(environment = uiState.report.environment)
             }
 
-            item {
+            item(key = "actions") {
                 ExportAndFeedbackSection(
                     isBusy = uiState.isBusy,
-                    isLoading = uiState.isLoading,
+                    isLoading = isInitialLoading,
                     onShareFile = onShareFile,
                     onExportFile = onExportFile,
                     onCopyReport = onCopyReport,
@@ -260,7 +259,7 @@ internal fun DiagnosticsContent(
                 )
             }
 
-            item {
+            item(key = "capture") {
                 CaptureOptionsSection(
                     uiState = uiState,
                     onVerboseChanged = onVerboseChanged,
@@ -269,12 +268,25 @@ internal fun DiagnosticsContent(
                 )
             }
 
-            item {
+            item(key = "preview") {
                 LogPreviewSection(
                     uiState = uiState,
                     onFilterSelected = onFilterSelected,
                 )
             }
+        }
+
+        if (uiState.isLoading || uiState.isBusy) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(
+                        start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                        top = (contentPadding.calculateTopPadding() - 4.dp).coerceAtLeast(0.dp),
+                        end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                    ),
+            )
         }
     }
 }
