@@ -228,8 +228,8 @@ const val RENDER_BACKEND_GPU_NEXT = "gpu-next"
 
 /**
  * 播放器进入及播放时的屏幕方向策略：
- * - [SYSTEM]: 跟随系统（默认，竖屏进入，随系统重力/锁方向控制）
- * - [BY_VIDEO]: 按视频宽高比自动匹配（横屏视频自动横屏，竖屏视频竖屏）
+ * - [SYSTEM]: 跟随系统（竖屏进入，随系统重力/锁方向控制）
+ * - [BY_VIDEO]: 按视频宽高比自动匹配（默认，横屏视频自动横屏，竖屏视频竖屏）
  * - [LANDSCAPE]: 始终以传感横屏播放（支持正反横屏自动翻转）
  */
 enum class PlaybackOrientation(val persistedKey: String) {
@@ -239,7 +239,7 @@ enum class PlaybackOrientation(val persistedKey: String) {
 
     companion object {
         fun fromKey(raw: String): PlaybackOrientation =
-            entries.firstOrNull { it.persistedKey == raw.trim().lowercase() } ?: SYSTEM
+            entries.firstOrNull { it.persistedKey == raw.trim().lowercase() } ?: BY_VIDEO
     }
 }
 

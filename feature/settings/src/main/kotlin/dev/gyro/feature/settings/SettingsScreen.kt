@@ -182,7 +182,7 @@ fun SettingsContent(
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_playback_orientation),
                             value = playbackOrientationLabel(settings.playbackOrientationMode),
-                            valueHighlighted = settings.playbackOrientationMode != PlaybackOrientation.SYSTEM,
+                            valueHighlighted = settings.playbackOrientationMode != PlaybackOrientation.BY_VIDEO,
                             icon = GyroIcons.ScreenRotation,
                             onClick = { showOrientationSheet = true },
                         )

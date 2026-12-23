@@ -45,7 +45,7 @@ internal fun PlayerSystemEffects(
     isLandscape: Boolean,
     isLargeScreen: Boolean = false,
     isHdr: Boolean,
-    orientationPolicy: PlaybackOrientation = PlaybackOrientation.SYSTEM,
+    orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
     videoWidth: Int = 0,
     videoHeight: Int = 0,
     geometryReady: Boolean = false,
