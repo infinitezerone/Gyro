@@ -31,6 +31,16 @@ internal fun Context.findActivity(): Activity? {
     return null
 }
 
+@Suppress("DEPRECATION")
+private fun Context.resolveDisplay(): Display? {
+    val activity = findActivity() ?: return null
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity.display
+    } else {
+        activity.windowManager?.defaultDisplay
+    }
+}
+
 /**
  * The whole-panel HDR capability table, including the peak luminance `target-peak` needs.
  *
@@ -40,8 +50,7 @@ internal fun Context.findActivity(): Activity? {
  */
 @Suppress("DEPRECATION")
 internal fun Context.displayHdrCapabilities(): HdrDisplayCapabilities {
-    val display: Display = findActivity()?.windowManager?.defaultDisplay
-        ?: return HdrDisplayCapabilities.SdrOnly
+    val display: Display = resolveDisplay() ?: return HdrDisplayCapabilities.SdrOnly
     val capabilities = display.hdrCapabilities ?: return HdrDisplayCapabilities.SdrOnly
 
     val types = mutableSetOf<HdrType>()
@@ -65,8 +74,7 @@ internal fun Context.displayHdrCapabilities(): HdrDisplayCapabilities {
 }
 
 /** True when the current display advertises wide color gamut (P3) support. */
-@Suppress("DEPRECATION")
 internal fun Context.displaySupportsWideColorGamut(): Boolean {
-    val display = findActivity()?.windowManager?.defaultDisplay ?: return false
+    val display = resolveDisplay() ?: return false
     return display.isWideColorGamut
 }

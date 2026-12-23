@@ -68,7 +68,9 @@ internal fun PlayerSystemEffects(
         enterTransitionSettled = true
     }
 
-    LaunchedEffect(componentActivity, isHdr, enterTransitionSettled) {
+    val colorEffectGate = isHdr || wasHdr || enterTransitionSettled
+    LaunchedEffect(componentActivity, isHdr, colorEffectGate) {
+        if (!colorEffectGate) return@LaunchedEffect
         val act = componentActivity ?: return@LaunchedEffect
         @Suppress("DEPRECATION")
         val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -90,6 +92,13 @@ internal fun PlayerSystemEffects(
         }
         val headroomEasing = CubicBezierEasing(0.35f, 0.0f, 0.2f, 1.0f)
 
+        @Suppress("DEPRECATION")
+        val panelPeakNits = display?.hdrCapabilities?.desiredMaxLuminance ?: 0f
+        val isRatioAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+            display != null &&
+            display.isHdrSdrRatioAvailable
+        val currentRatio = if (isRatioAvailable) display.hdrSdrRatio else 0f
+
         if (isHdr && supportsHdr) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 // Clamp headroom to 1.0x on both Window and SurfaceView before enabling HDR
@@ -98,11 +107,11 @@ internal fun PlayerSystemEffects(
                 onHdrHeadroomChanged(1.0f)
                 playerState.applyWindowColorMode(targetColorMode)
                 wasHdr = true
-                val targetRatio = if (display != null && display.isHdrSdrRatioAvailable) {
-                    display.hdrSdrRatio.coerceIn(1.5f, 8.0f)
-                } else {
-                    3.0f
-                }
+                val targetRatio = resolveTargetHdrHeadroom(
+                    isHdrSdrRatioAvailable = isRatioAvailable,
+                    currentHdrSdrRatio = currentRatio,
+                    panelPeakNits = panelPeakNits,
+                )
                 var lastApplied = 1.0f
                 animate(
                     initialValue = 1.0f,
@@ -123,11 +132,11 @@ internal fun PlayerSystemEffects(
             }
         } else {
             if (wasHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                val startRatio = if (display != null && display.isHdrSdrRatioAvailable) {
-                    display.hdrSdrRatio.coerceIn(1.5f, 8.0f)
-                } else {
-                    3.0f
-                }
+                val startRatio = resolveTargetHdrHeadroom(
+                    isHdrSdrRatioAvailable = isRatioAvailable,
+                    currentHdrSdrRatio = currentRatio,
+                    panelPeakNits = panelPeakNits,
+                )
                 var lastApplied = startRatio
                 animate(
                     initialValue = startRatio,
@@ -140,9 +149,6 @@ internal fun PlayerSystemEffects(
                         onHdrHeadroomChanged(value)
                     }
                 }
-            }
-            if (!wasHdr && !enterTransitionSettled) {
-                return@LaunchedEffect
             }
             playerState.applyWindowColorMode(targetColorMode)
             playerState.applyWindowHdrHeadroom(0f)
@@ -304,6 +310,18 @@ internal fun PlayerSystemEffects(
             activity?.window?.let { applyWindowRefreshRequest(it, 0, 0f) }
         }
     }
+}
+
+internal fun resolveTargetHdrHeadroom(
+    isHdrSdrRatioAvailable: Boolean,
+    currentHdrSdrRatio: Float,
+    panelPeakNits: Float,
+): Float = when {
+    isHdrSdrRatioAvailable && currentHdrSdrRatio.isFinite() && currentHdrSdrRatio > 1.05f ->
+        currentHdrSdrRatio.coerceIn(1.5f, 8.0f)
+    panelPeakNits.isFinite() && panelPeakNits > 200f ->
+        (panelPeakNits / 250f).coerceIn(1.5f, 5.0f)
+    else -> 3.0f
 }
 
 internal data class DisplayModeCandidate(

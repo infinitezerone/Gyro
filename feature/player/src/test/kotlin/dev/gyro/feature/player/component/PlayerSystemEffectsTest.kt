@@ -129,4 +129,52 @@ class PlayerSystemEffectsTest {
             ),
         )
     }
+
+    @Test
+    fun `resolveTargetHdrHeadroom prefers live ratio when above clamped baseline`() {
+        assertEquals(
+            4.926f,
+            resolveTargetHdrHeadroom(
+                isHdrSdrRatioAvailable = true,
+                currentHdrSdrRatio = 4.926f,
+                panelPeakNits = 2000f,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun `resolveTargetHdrHeadroom estimates from panel peak when ratio is clamped to 1x`() {
+        assertEquals(
+            5.0f,
+            resolveTargetHdrHeadroom(
+                isHdrSdrRatioAvailable = true,
+                currentHdrSdrRatio = 1.0f,
+                panelPeakNits = 2000f,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            4.0f,
+            resolveTargetHdrHeadroom(
+                isHdrSdrRatioAvailable = true,
+                currentHdrSdrRatio = 1.0f,
+                panelPeakNits = 1000f,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun `resolveTargetHdrHeadroom falls back to 3x when ratio and peak are unavailable`() {
+        assertEquals(
+            3.0f,
+            resolveTargetHdrHeadroom(
+                isHdrSdrRatioAvailable = false,
+                currentHdrSdrRatio = 0f,
+                panelPeakNits = 0f,
+            ),
+            0.001f,
+        )
+    }
 }
