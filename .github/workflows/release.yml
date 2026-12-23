@@ -86,7 +86,7 @@ jobs:
           extra_args=()
           if [ "$EVENT_NAME" = "push" ]; then
             TAG="$REF_NAME"
-            if [[ "$TAG" == *-* ]]; then
+            if [[ "$TAG" == *-* && "$TAG" != *-rc* ]]; then
               extra_args+=(--prerelease)
             fi
           else
