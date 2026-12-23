@@ -164,11 +164,13 @@ class VideoGeometryCoordinator(
         bridge.observeProperty("height", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("container-fps", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("estimated-vf-fps", MpvNativeBridge.Format.DOUBLE)
-        bridge.observeProperty("video-params", MpvNativeBridge.Format.NONE)
+        // Observe scalar sub-properties instead of whole video-params / video-out-params maps:
+        // libmpv fires Format.NONE on every frame even when geometry and HDR metadata are unchanged.
         bridge.observeProperty("video-params/gamma", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("video-params/colormatrix", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("video-params/rotate", MpvNativeBridge.Format.INT64)
-        bridge.observeProperty("video-out-params", MpvNativeBridge.Format.NONE)
+        bridge.observeProperty("video-out-params/dw", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("video-out-params/dh", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("video-out-params/rotate", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("track-list", MpvNativeBridge.Format.NONE)
     }
@@ -214,6 +216,8 @@ class VideoGeometryCoordinator(
                 "dwidth",
                 "dheight",
                 "video-params/rotate",
+                "video-out-params/dw",
+                "video-out-params/dh",
                 "video-out-params/rotate" -> onVoParamsChanged()
             }
             is MpvEvent.DoubleProperty -> when (event.name) {

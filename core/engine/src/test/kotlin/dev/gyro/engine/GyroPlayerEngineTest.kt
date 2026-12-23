@@ -416,8 +416,14 @@ class GyroPlayerEngineTest {
 
     @Test
     fun testEnsureInitialized_observesVideoOutParams() {
-        assertTrue(fakeBridge.isPropertyObserved("video-out-params", MpvNativeBridge.Format.NONE))
-        assertTrue(fakeBridge.isPropertyObserved("video-params", MpvNativeBridge.Format.NONE))
+        assertFalse(fakeBridge.isPropertyObserved("video-out-params", MpvNativeBridge.Format.NONE))
+        assertFalse(fakeBridge.isPropertyObserved("video-params", MpvNativeBridge.Format.NONE))
+        assertTrue(fakeBridge.isPropertyObserved("video-out-params/dw", MpvNativeBridge.Format.INT64))
+        assertTrue(fakeBridge.isPropertyObserved("video-out-params/dh", MpvNativeBridge.Format.INT64))
+        assertTrue(fakeBridge.isPropertyObserved("video-out-params/rotate", MpvNativeBridge.Format.INT64))
+        assertTrue(fakeBridge.isPropertyObserved("video-params/gamma", MpvNativeBridge.Format.STRING))
+        assertTrue(fakeBridge.isPropertyObserved("video-params/colormatrix", MpvNativeBridge.Format.STRING))
+        assertTrue(fakeBridge.isPropertyObserved("video-params/rotate", MpvNativeBridge.Format.INT64))
     }
 
     @Test
