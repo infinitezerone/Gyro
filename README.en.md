@@ -49,6 +49,8 @@
 | **Live AI Subtitles** | Real-time bilingual subtitle generation via on-device offline (`sherpa-onnx` + local translation model), hybrid, or cloud API modes, with no Google Play Services (GMS) dependency. |
 | **Audio** | External audio tracks, 10-band graphical equalizer (31 Hz – 16 kHz), Night Mode loudness leveling, stereo downmix and normalization, audio passthrough, A/V delay calibration, and up to 200% software volume boost. |
 
+> See [docs/benchmarks.md](docs/benchmarks.md) for on-device power and 4K decoding benchmarks (single-device measurements, for reference only).
+
 ## Download
 
 <p>
