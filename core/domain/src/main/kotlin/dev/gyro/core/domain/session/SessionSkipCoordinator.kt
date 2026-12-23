@@ -11,12 +11,15 @@ import dev.gyro.core.model.SkipSource
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.engine.api.PlayerEngine
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -93,17 +96,21 @@ internal class SessionSkipCoordinator(
             Triple(uriString, plan, enabled)
         }
 
+        @OptIn(ExperimentalCoroutinesApi::class)
         scope.launch {
             combine(
                 skipConfigFlow,
                 engine.isPlaying,
-                engine.timePosMs,
-            ) { config, isPlaying, timePosMs ->
+            ) { config, isPlaying ->
+                config to isPlaying
+            }.distinctUntilChanged().flatMapLatest { (config, isPlaying) ->
                 val (uriString, plan, enabled) = config
                 if (!enabled || !isPlaying || !plan.hasAny) {
-                    null
+                    flowOf(null)
                 } else {
-                    SkipTimeline.activeAt(plan, timePosMs)?.let { Triple(uriString, it, timePosMs) }
+                    engine.timePosMs.map { timePosMs ->
+                        SkipTimeline.activeAt(plan, timePosMs)?.let { Triple(uriString, it, timePosMs) }
+                    }
                 }
             }.collect { match ->
                 val (uriString, activeSkip, fromPositionMs) = match ?: return@collect

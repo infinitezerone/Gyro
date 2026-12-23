@@ -31,7 +31,7 @@ class SavePlaybackProgressUseCase @Inject constructor(
         val activeUri = snapshot.currentUri ?: return
         if (expectedUri != null && activeUri != expectedUri) return
 
-        val curPos = engine.timePosMs.value
+        val curPos = engine.readCurrentPositionMs()
         val curDur = snapshot.durationMs
         // mpv 到达 EOF 会把 time-pos 归零：自然播完（ENDED）那一刻的自动存档若落 0，
         // 会被仓库的「本地媒体进度 <2s 视为误触」规则当作垃圾清掉——整条历史凭空消失。

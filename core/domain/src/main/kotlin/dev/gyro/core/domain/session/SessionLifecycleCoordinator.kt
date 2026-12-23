@@ -161,7 +161,7 @@ internal class SessionLifecycleCoordinator(
                 sessionStateHolder.onEngineFact(
                     fact = fact,
                     snapshot = engine.state.value,
-                    currentTimePosMs = engine.timePosMs.value,
+                    currentTimePosMs = engine.readCurrentPositionMs(),
                     reloadUri = loadOrchestrator::reloadUriForRecovery,
                     reloadRawTarget = loadOrchestrator::reloadRawTargetForRecovery,
                     scope = scope,
@@ -247,7 +247,7 @@ internal class SessionLifecycleCoordinator(
                     val snapshot = engine.state.value
                     val uri = snapshot.currentUri ?: continue
                     val dur = snapshot.durationMs
-                    val pos = engine.timePosMs.value
+                    val pos = engine.readCurrentPositionMs()
                     if (dur > 0L && (uri != lastCheckpointUri || abs(pos - lastCheckpointPosMs) >= CHECKPOINT_MIN_DELTA_MS)) {
                         saveProgressUseCase()
                         lastCheckpointUri = uri

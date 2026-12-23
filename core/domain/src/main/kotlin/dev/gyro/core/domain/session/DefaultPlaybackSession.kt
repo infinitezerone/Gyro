@@ -229,6 +229,7 @@ class DefaultPlaybackSession internal constructor(
     override val currentUri: StateFlow<Uri?> get() = engine.currentUri
     override val timePosMs: StateFlow<Long> get() = castBridge.timePosMs
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
+    override fun readCurrentPositionMs(): Long = castBridge.readCurrentPositionMs()
     override val playlist: Playlist get() = playlistStateHolder
     override val queue: QueueController get() = playlistStateHolder
     override val skip: SessionSkipController get() = skipCoordinator
@@ -400,7 +401,7 @@ class DefaultPlaybackSession internal constructor(
         }
         engine.setAbLoopA(a)
         engine.setAbLoopB(b)
-        if (engine.timePosMs.value >= (b * 1000.0).toLong() - 200L) {
+        if (engine.readCurrentPositionMs() >= (b * 1000.0).toLong() - 200L) {
             engine.seekTo((a * 1000.0).toLong())
         }
         return true

@@ -203,7 +203,9 @@ class SessionPlayerAdapter(
                 // tick on the main thread; Media3 extrapolates position between anchor updates.
                 while (isActive) {
                     delay(DISCONTINUITY_POLL_INTERVAL_MS)
-                    val pos = session.timePosMs.value.coerceAtLeast(0L)
+                    val pos = withContext(compressionDispatcher) {
+                        session.readCurrentPositionMs().coerceAtLeast(0L)
+                    }
                     val now = realtimeMsProvider()
                     val currentAnchor = anchor
                     val shouldInvalidate = if (currentAnchor.isPlaying) {

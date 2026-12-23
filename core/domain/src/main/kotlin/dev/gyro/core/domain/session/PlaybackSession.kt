@@ -46,6 +46,9 @@ interface PlaybackSession {
     val currentUri: StateFlow<Uri?>
     val timePosMs: StateFlow<Long>
     val bufferedPosMs: StateFlow<Long>
+
+    /** Reads the live position on demand when `time-pos` observation is paused (call off UI thread). */
+    fun readCurrentPositionMs(): Long = timePosMs.value
     val playlist: Playlist
     val queue: QueueController
     val skip: SessionSkipController

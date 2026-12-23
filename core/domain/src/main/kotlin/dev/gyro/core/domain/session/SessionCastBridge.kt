@@ -9,9 +9,16 @@ import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -41,7 +48,7 @@ internal class SessionCastBridge(
                     return DefaultCastController.LocalMediaSnapshot(
                         currentUri = uri,
                         mediaTitle = snap.mediaTitle,
-                        timePosMs = engine.timePosMs.value,
+                        timePosMs = engine.readCurrentPositionMs(),
                         durationMs = snap.durationMs,
                         tracks = snap.tracks,
                         httpHeaders = uri?.let { sessionStateHolder.getSessionHeaders(it.toString()) }.orEmpty(),
@@ -82,8 +89,46 @@ internal class SessionCastBridge(
         }
     }
 
-    val timePosMs: StateFlow<Long> = projectFlow(engine.timePosMs) { localPos, castState ->
-        (castState as? CastSessionState.Connected)?.positionMs ?: localPos
+    val timePosMs: StateFlow<Long> = run {
+        val activeController = castController
+        if (activeController == null) {
+            engine.timePosMs
+        } else {
+            CastProjectedTimePosFlow(engine.timePosMs, activeController.sessionState)
+        }
+    }
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+    private class CastProjectedTimePosFlow(
+        private val localTimePosMs: StateFlow<Long>,
+        private val castSessionState: StateFlow<CastSessionState>,
+    ) : StateFlow<Long> {
+        override val value: Long
+            get() = (castSessionState.value as? CastSessionState.Connected)?.positionMs
+                ?: localTimePosMs.value
+
+        override val replayCache: List<Long>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<Long>): Nothing {
+            castSessionState
+                .flatMapLatest { castState ->
+                    if (castState is CastSessionState.Connected) {
+                        flowOf(castState.positionMs)
+                    } else {
+                        localTimePosMs
+                    }
+                }
+                .distinctUntilChanged()
+                .collect(collector)
+            awaitCancellation()
+        }
+    }
+
+    fun readCurrentPositionMs(): Long {
+        val castState = castController?.sessionState?.value
+        return (castState as? CastSessionState.Connected)?.positionMs
+            ?: engine.readCurrentPositionMs()
     }
 
     /** Disconnects active cast when switching to a different target URI. */
