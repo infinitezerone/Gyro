@@ -899,7 +899,7 @@
     <string name="danmaku_filter_bottom">底部弹幕</string>
     <string name="danmaku_service_title">在线弹幕服务</string>
     <string name="danmaku_service_subtitle">自备兼容端点；弹弹play 官方接口需 AppId 与 AppSecret</string>
-    <string name="danmaku_service_hint">应用不内置弹弹play凭据。官方接口需自行申请 AppId 与 AppSecret，也可填写兼容服务端点；端点留空时不会发起在线请求。</string>
+    <string name="danmaku_service_hint">官方接口需自行申请 AppId 与 AppSecret，也可填写兼容服务端点；端点留空时不会发起在线请求。</string>
     <string name="danmaku_service_unconfigured">未配置</string>
     <string name="danmaku_endpoint_label">API 服务端点</string>
     <string name="danmaku_endpoint_placeholder">https://api.example.com</string>

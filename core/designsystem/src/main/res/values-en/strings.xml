@@ -890,7 +890,7 @@
     <string name="danmaku_filter_bottom">Bottom fixed</string>
     <string name="danmaku_service_title">Online Danmaku Service</string>
     <string name="danmaku_service_subtitle">Your own compatible endpoint; official Dandanplay needs AppId and AppSecret</string>
-    <string name="danmaku_service_hint">No Dandanplay credentials are bundled. Official access requires your own AppId and AppSecret; a compatible endpoint such as danmu_api also works. No requests are sent while the endpoint is blank.</string>
+    <string name="danmaku_service_hint">Official access requires your own AppId and AppSecret; a compatible endpoint such as danmu_api also works. No requests are sent while the endpoint is blank.</string>
     <string name="danmaku_service_unconfigured">Not configured</string>
     <string name="danmaku_endpoint_label">API endpoint</string>
     <string name="danmaku_endpoint_placeholder">https://api.example.com</string>
