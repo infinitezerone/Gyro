@@ -232,12 +232,44 @@ def working_copy_is_dirty() -> bool:
     return bool(res.stdout.strip())
 
 
+def check_anti_bundling(message: str) -> list[str]:
+    """Flags obvious multi-concern subjects containing ',' or ' and '."""
+    subject = message.splitlines()[0].split(": ", 1)[-1]
+    warnings: list[str] = []
+    if ", " in subject or "," in subject:
+        warnings.append("subject contains ',' (possible bundled concerns)")
+    if " and " in subject:
+        warnings.append("subject contains ' and ' (possible bundled concerns)")
+    return warnings
+
+
+def warn_parent_overlap(changed: list[str]) -> None:
+    """Warns (non-fatal) when @ modifies files already touched by @-."""
+    parent_changed = set(list_changed_files("@-"))
+    overlap = sorted(set(changed) & parent_changed)
+    if overlap:
+        preview = ", ".join(overlap[:5])
+        suffix = f" (+{len(overlap) - 5} more)" if len(overlap) > 5 else ""
+        print(
+            f"WARN: Overlaps with @- on {len(overlap)} file(s): {preview}{suffix}. "
+            "If still iterating on the same slice, prefer: jj --no-pager squash -u --from @ --into @-"
+        )
+
+
 def cmd_commit(args: argparse.Namespace) -> int:
-    errs = validate_commits.check_commit_message(args.message.strip())
+    msg = args.message.strip()
+    errs = validate_commits.check_commit_message(msg)
     if errs:
         print("FAIL: Invalid commit message:")
         for err in errs:
             print(f"  - {err}")
+        return 1
+    bundling_flags = check_anti_bundling(msg)
+    if bundling_flags and not args.allow_bundled:
+        print("FAIL: Anti-bundling check triggered:")
+        for flag in bundling_flags:
+            print(f"  - {flag}")
+        print("  Split the slice, or pass --allow-bundled if this is truly one atomic change.")
         return 1
     print("OK: Commit message passed validation.")
 
@@ -248,6 +280,9 @@ def cmd_commit(args: argparse.Namespace) -> int:
     changed = list_changed_files("@")
     if not check_files_hygiene(changed):
         return 1
+    if not args.skip_diagrams and not check_architecture_diagrams():
+        return 1
+    warn_parent_overlap(changed)
 
     if args.rust or args.full:
         run_rust_checks()
@@ -334,6 +369,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_commit = sub.add_parser("commit", help="Validate @ and commit with jj.")
     p_commit.add_argument("-m", "--message", required=True, help="Conventional commit message.")
     p_commit.add_argument("--allow-empty", action="store_true", help="Allow committing empty @.")
+    p_commit.add_argument("--allow-bundled", action="store_true", help="Bypass subject ',' / ' and ' check.")
+    p_commit.add_argument("--skip-diagrams", action="store_true", help="Skip architecture diagram sync check.")
     p_commit.add_argument("--rust", action="store_true", help="Run Rust fmt/clippy/test checks.")
     p_commit.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks.")
     p_commit.add_argument("--dry-run", action="store_true", help="Validate without committing.")
