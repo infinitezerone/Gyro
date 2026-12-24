@@ -39,6 +39,25 @@ jobs:
           github-token: ${{ github.token }}
           gradle-cache-read-only: 'true'
 
+      - name: Cache ccache for llama.cpp
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-llama-arm64-${{ hashFiles('core/ai-runtime/src/main/cpp/**', 'core/ai-runtime/build.gradle.kts') }}
+          restore-keys: |
+            ccache-llama-arm64-
+
+      - name: Enable ccache for CMake
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache
+          CCACHE_DIR="$HOME/.cache/ccache" ccache -M 500M
+          CCACHE_DIR="$HOME/.cache/ccache" ccache -z
+          {
+            echo "CCACHE_DIR=$HOME/.cache/ccache"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+
       - name: Configure release signing (if secrets present)
         env:
           GYRO_KEYSTORE_BASE64: ${{ secrets.GYRO_KEYSTORE_BASE64 }}
@@ -60,7 +79,7 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest -Pgyro.nativeAbis=arm64-v8a
 
       - name: Check Rust formatting
         run: |
@@ -68,10 +87,14 @@ jobs:
           cargo fmt --check
 
       - name: Run Detekt, Android Lint, and core coverage gate
-        run: ./gradlew detekt :app:lintStandardDebug :app:lintAiDebug :core:engine:koverVerifyDebug :core:domain:koverVerifyDebug
+        run: ./gradlew detekt :app:lintStandardDebug :app:lintAiDebug :core:engine:koverVerifyDebug :core:domain:koverVerifyDebug -Pgyro.nativeAbis=arm64-v8a
 
       - name: Assemble release APKs
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew :app:assembleRelease -Pgyro.nativeAbis=arm64-v8a
+
+      - name: Show ccache stats
+        if: always()
+        run: ccache -s || true
 
       - name: Publish GitHub Release
         env:
