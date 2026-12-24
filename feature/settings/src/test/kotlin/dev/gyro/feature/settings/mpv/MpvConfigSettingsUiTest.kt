@@ -3,7 +3,6 @@ package dev.gyro.feature.settings.mpv
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +19,7 @@ import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.settings.AudioSettingsContent
+import dev.gyro.feature.settings.DebugMenuContent
 import dev.gyro.feature.settings.SettingsContent
 import dev.gyro.feature.settings.SubtitleSettingsContent
 import dev.gyro.feature.settings.VideoRenderingSettingsContent
@@ -37,15 +37,22 @@ class MpvConfigSettingsUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun settingsMainRow_showsDefaultThenActiveOptionCount() {
-        var count by mutableIntStateOf(0)
+    fun debugMenuRow_showsDefaultThenActiveOptionCountAndHiddenFromMainSettings() {
+        var keys by mutableStateOf(emptySet<String>())
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
-                SettingsContent(
+                DebugMenuContent(
                     settings = UserSettings(),
+                    mpvConfOverriddenKeys = keys,
                     onBack = {},
-                    onUpdateAutoResume = {},
-                    mpvConfigOptionCount = count,
+                    onNavigateToDiagnostics = {},
+                    onNavigateToMpvConfig = {},
+                    onUpdateVerboseLogging = {},
+                    onUpdateRenderBackend = {},
+                    onUpdateToneMapping = {},
+                    onUpdateInverseToneMapping = {},
+                    onResetExperimentalRendering = {},
+                    onHideDebugMenu = {},
                 )
             }
         }
@@ -56,9 +63,27 @@ class MpvConfigSettingsUiTest {
 
         composeRule.onNode(hasText(mpvConfTitle)).assertIsDisplayed()
 
-        composeRule.runOnIdle { count = 3 }
+        composeRule.runOnIdle { keys = setOf("vo", "hwdec", "scale") }
         val activeLabel = composeRule.activity.getString(R.string.settings_mpv_conf_active_fmt, 3)
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+            .performScrollToNode(hasText(mpvConfTitle))
         composeRule.onNode(hasText(mpvConfTitle) and hasText(activeLabel)).assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsMainScreen_hidesMpvConfRow() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SettingsContent(
+                    settings = UserSettings(),
+                    onBack = {},
+                    onUpdateAutoResume = {},
+                )
+            }
+        }
+
+        val mpvConfTitle = composeRule.activity.getString(R.string.settings_mpv_conf)
+        composeRule.onNodeWithText(mpvConfTitle).assertDoesNotExist()
     }
 
     @Test
@@ -74,7 +99,6 @@ class MpvConfigSettingsUiTest {
                     onUpdateHdrOutput = {},
                     onUpdateHighQuality = {},
                     onUpdateVideoScale = {},
-                    onUpdateToneMapping = {},
                     onUpdateInterpolation = {},
                     mpvConfOverriddenKeys = keys,
                     onNavigateToMpvConfig = { navigated = true },

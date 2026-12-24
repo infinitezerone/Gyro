@@ -515,9 +515,6 @@ fun GyroNavDisplay(
                     onNavigateToSubtitle = {
                         appState.openSettingsDetail(Screen.SubtitleSettings, isTwoPane)
                     },
-                    onNavigateToMpvConfig = {
-                        appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
-                    },
                     onNavigateToDiagnostics = {
                         appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
                     },

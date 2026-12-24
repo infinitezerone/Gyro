@@ -68,14 +68,12 @@ fun SettingsScreen(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
-    onNavigateToMpvConfig: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToDebugMenu: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
     val permissionSnapshot by viewModel.mediaPermissionSnapshot.collectAsStateWithLifecycle()
-    val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     val engineCoreInfo by viewModel.engineCoreInfo.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
@@ -85,7 +83,6 @@ fun SettingsScreen(
         settings = settings,
         customFolderCount = customFolderCount,
         permissionSnapshot = permissionSnapshot,
-        mpvConfigOptionCount = mpvConfOverriddenKeys.size,
         cacheBytes = cacheBytes,
         engineCoreInfo = engineCoreInfo,
         appVersionName = viewModel.appVersionName,
@@ -98,7 +95,6 @@ fun SettingsScreen(
         onNavigateToVideoRendering = onNavigateToVideoRendering,
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
-        onNavigateToMpvConfig = onNavigateToMpvConfig,
         onNavigateToDiagnostics = onNavigateToDiagnostics,
         onNavigateToDebugMenu = onNavigateToDebugMenu,
         onUpdateDeveloperOptionsEnabled = { viewModel.setDeveloperOptionsEnabled(it) },
@@ -120,7 +116,6 @@ fun SettingsContent(
     modifier: Modifier = Modifier,
     customFolderCount: Int? = 0,
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
-    mpvConfigOptionCount: Int = 0,
     cacheBytes: Long? = null,
     engineCoreInfo: EngineCoreInfo = EngineCoreInfo(),
     appVersionName: String = "",
@@ -132,7 +127,6 @@ fun SettingsContent(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
-    onNavigateToMpvConfig: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToDebugMenu: () -> Unit = {},
     onUpdateDeveloperOptionsEnabled: (Boolean) -> Unit = {},
@@ -326,11 +320,6 @@ fun SettingsContent(
                         stringResource(R.string.settings_sources_none)
                     else -> ""
                 }
-                val mpvConfSummary = if (mpvConfigOptionCount > 0) {
-                    stringResource(R.string.settings_mpv_conf_active_fmt, mpvConfigOptionCount)
-                } else {
-                    ""
-                }
 
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_storage_advanced))
@@ -363,14 +352,6 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_backup_restore),
                             icon = GyroIcons.Sync,
                             onClick = onNavigateToBackupRestore,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_mpv_conf),
-                            icon = GyroIcons.Tune,
-                            value = mpvConfSummary,
-                            valueHighlighted = mpvConfigOptionCount > 0,
-                            onClick = onNavigateToMpvConfig,
                         )
                     }
                 }
