@@ -42,7 +42,7 @@ android {
 dependencies {
     api(project(":core:engine-api"))
     api(project(":core:model"))
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    implementation(libs.sherpa.onnx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 

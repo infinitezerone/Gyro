@@ -25,6 +25,16 @@ dependencyResolutionManagement {
     val useAliyunMirror = System.getenv("CI") != "true"
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url = uri(settingsDir.resolve("third-party/maven"))
+                }
+            }
+            filter {
+                includeGroup("com.k2fsa")
+            }
+        }
         if (useAliyunMirror) {
             maven("https://maven.aliyun.com/repository/google")
             maven("https://maven.aliyun.com/repository/public")

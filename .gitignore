@@ -19,6 +19,7 @@ target/
 *.aar
 core/engine/src/main/jniLibs/
 core/ai-runtime/libs/
+third-party/maven/
 crates/gyro-engine/ffmpeg-include/
 
 # Local diagnostic / test dumps
