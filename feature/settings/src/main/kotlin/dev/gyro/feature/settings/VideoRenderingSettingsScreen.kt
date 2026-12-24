@@ -30,7 +30,6 @@ import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
 
 @Composable
 fun VideoRenderingSettingsScreen(
@@ -47,7 +46,6 @@ fun VideoRenderingSettingsScreen(
         onUpdateHwdec = { viewModel.setDefaultHwdec(it) },
         onUpdateHdrOutput = { viewModel.setHdrOutputMode(it) },
         onUpdateHighQuality = { viewModel.setHighQualityRendering(it) },
-        onUpdateVideoScale = { viewModel.setVideoScale(it) },
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
@@ -61,7 +59,6 @@ fun VideoRenderingSettingsContent(
     onUpdateHwdec: (HwdecMode) -> Unit,
     onUpdateHdrOutput: (HdrOutputMode) -> Unit,
     onUpdateHighQuality: (Boolean) -> Unit,
-    onUpdateVideoScale: (VideoScale) -> Unit,
     modifier: Modifier = Modifier,
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
@@ -144,8 +141,7 @@ fun VideoRenderingSettingsContent(
 
             // 3. 渲染质量预设（插帧 / 去色带 / 去隔行属于片源级实时调校，仅留在播放页抽屉）
             item {
-                val highQualityActive = settings.highQualityRendering ||
-                    settings.videoScalePreset != VideoScale.BILINEAR
+                val highQualityActive = settings.highQualityRendering
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_rendering_quality_title))
                     GyroSettingsGroup {
@@ -156,11 +152,7 @@ fun VideoRenderingSettingsContent(
                             ),
                             selectedIndex = if (highQualityActive) 1 else 0,
                             onSelect = { idx ->
-                                val enableHigh = idx == 1
-                                onUpdateHighQuality(enableHigh)
-                                if (settings.videoScalePreset != VideoScale.BILINEAR) {
-                                    onUpdateVideoScale(VideoScale.BILINEAR)
-                                }
+                                onUpdateHighQuality(idx == 1)
                             },
                             modifier = Modifier.padding(
                                 start = GyroDimens.ContentInset,

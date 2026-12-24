@@ -6,7 +6,6 @@ import dev.gyro.core.model.HDR_OUTPUT_AUTO
 import dev.gyro.core.model.HDR_OUTPUT_SDR
 import dev.gyro.core.model.HWDEC_SOFTWARE
 import dev.gyro.core.model.HdrOutputMode
-import dev.gyro.core.model.SCALE_LANCZOS
 import dev.gyro.core.model.SUB_ASS_OVERRIDE_FORCE
 import dev.gyro.core.model.SUB_ASS_OVERRIDE_RESPECT
 import dev.gyro.core.model.TONE_MAPPING_BT2446A
@@ -57,7 +56,6 @@ class SettingsConfigurationContractTest {
             defaultHwdec = HWDEC_SOFTWARE,
             hdrOutputMode = HDR_OUTPUT_SDR,
             toneMappingAlgorithm = TONE_MAPPING_BT2446A,
-            videoScale = SCALE_LANCZOS,
             highQualityRendering = true,
             interpolation = true,
             audioPassthrough = true,
@@ -78,7 +76,7 @@ class SettingsConfigurationContractTest {
         assertEquals("no", bridge.options["hdr-capable"])
         assertEquals(HdrOutputMode.SDR, engine.state.value.hdrOutputMode)
         assertEquals("bt.2446a", bridge.options["tone-mapping"])
-        assertEquals("lanczos", bridge.options["scale"])
+        assertEquals("spline36", bridge.options["scale"])
         assertEquals("spline36", bridge.options["cscale"])
         assertEquals("mitchell", bridge.options["dscale"])
         assertEquals("yes", bridge.options["correct-downscaling"])
@@ -125,7 +123,6 @@ class SettingsConfigurationContractTest {
             defaultHwdec = HWDEC_SOFTWARE,
             hdrOutputMode = HDR_OUTPUT_SDR,
             toneMappingAlgorithm = TONE_MAPPING_BT2446A,
-            videoScale = SCALE_LANCZOS,
             highQualityRendering = true,
             interpolation = true,
             audioPassthrough = true,
@@ -146,7 +143,7 @@ class SettingsConfigurationContractTest {
         assertEquals("auto", bridge.properties["target-trc"])
         assertEquals("bt.709", bridge.properties["target-prim"])
         assertEquals("bt.2446a", bridge.properties["tone-mapping"])
-        assertEquals("lanczos", bridge.properties["scale"])
+        assertEquals("spline36", bridge.properties["scale"])
         assertEquals("spline36", bridge.properties["cscale"])
         assertEquals("mitchell", bridge.properties["dscale"])
         assertEquals("ja,jpn", bridge.properties["alang"])

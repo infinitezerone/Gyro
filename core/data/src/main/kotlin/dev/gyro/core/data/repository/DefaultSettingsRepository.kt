@@ -93,9 +93,6 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setInverseToneMapping(enabled: Boolean) =
         updateSettings { it.copy(inverseToneMapping = enabled) }
 
-    override suspend fun setVideoScale(scale: String) =
-        updateSettings { it.copy(videoScale = scale) }
-
     override suspend fun setHighQualityRendering(enabled: Boolean) =
         updateSettings { it.copy(highQualityRendering = enabled) }
 

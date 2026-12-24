@@ -19,7 +19,6 @@ import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -61,8 +60,6 @@ interface SettingsRepository {
         setToneMappingAlgorithm(algorithm.persistedKey)
     suspend fun setGamutMappingMode(mode: GamutMappingMode): UserSettings
     suspend fun setInverseToneMapping(enabled: Boolean): UserSettings
-    suspend fun setVideoScale(scale: String): UserSettings
-    suspend fun setVideoScale(scale: VideoScale): UserSettings = setVideoScale(scale.persistedKey)
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setRenderBackend(mode: RenderBackendMode): UserSettings

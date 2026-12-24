@@ -305,7 +305,6 @@ class GyroPlayerEngine(
         val previousState = configurator.currentState
         val hdrOutput = settings.hdrOutput
         val toneMapping = settings.toneMapping
-        val videoScale = settings.videoScalePreset
         val highQuality = settings.highQualityRendering
         if (previousState.isDefaultsOnly || previousState.settings.verboseLogging != settings.verboseLogging) {
             setVerboseLogging(settings.verboseLogging)
@@ -321,7 +320,6 @@ class GyroPlayerEngine(
             it.copy(
                 hdrOutputMode = hdrOutput,
                 toneMappingAlgorithm = toneMapping,
-                videoScale = videoScale,
                 highQualityRendering = highQuality,
                 deband = settings.deband,
                 debandStrength = settings.debandStrengthLevel,

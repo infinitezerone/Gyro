@@ -9,7 +9,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.HDR_OUTPUT_AUTO
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.core.model.SCALE_SPLINE36
 import dev.gyro.core.model.TONE_MAPPING_SPLINE
 import dev.gyro.core.model.UserSettings
 
@@ -67,7 +66,6 @@ fun VideoRenderingSettingsPreview() {
             defaultHwdec = HwdecMode.HARDWARE_COPY.persistedKey,
             hdrOutputMode = HDR_OUTPUT_AUTO,
             highQualityRendering = true,
-            videoScale = SCALE_SPLINE36,
             toneMappingAlgorithm = TONE_MAPPING_SPLINE,
             interpolation = false,
         )
@@ -78,7 +76,6 @@ fun VideoRenderingSettingsPreview() {
             onUpdateHwdec = {},
             onUpdateHdrOutput = {},
             onUpdateHighQuality = {},
-            onUpdateVideoScale = {},
         )
     }
 }

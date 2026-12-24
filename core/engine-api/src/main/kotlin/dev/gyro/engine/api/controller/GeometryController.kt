@@ -2,7 +2,6 @@ package dev.gyro.engine.api.controller
 
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.ToneMappingAlgorithm
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.model.HdrDisplayCapabilities
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.VideoDimensions
@@ -29,7 +28,6 @@ interface GeometryController {
     fun setResizeMode(mode: ResizeMode)
     fun setHdrOutputMode(mode: HdrOutputMode)
     fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm)
-    fun setVideoScale(scale: VideoScale)
     fun setInterpolation(enabled: Boolean)
     fun setVideoRotation(degrees: Int)
     fun setVideoHFlip(enabled: Boolean)

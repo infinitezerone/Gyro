@@ -152,26 +152,6 @@ enum class GamutMappingMode(val persistedKey: String) {
 }
 
 /**
- * Strongly typed video resampling / scaling filter preset.
- */
-enum class VideoScale(val persistedKey: String) {
-    SPLINE36(SCALE_SPLINE36),
-    LANCZOS(SCALE_LANCZOS),
-    BILINEAR(SCALE_BILINEAR);
-
-    companion object {
-        fun fromKey(raw: String): VideoScale {
-            return when (raw.trim().lowercase()) {
-                SCALE_BILINEAR, "off" -> BILINEAR
-                SCALE_LANCZOS -> LANCZOS
-                SCALE_SPLINE36 -> SPLINE36
-                else -> BILINEAR
-            }
-        }
-    }
-}
-
-/**
  * 去色带强度档位：关 / 轻 / 中 / 强。
  * 每档映射一组 mpv deband 参数（radius/iterations/thresholds/grain），
  * 中档即 mpv 默认值；引擎配置器与实时控制器共用同一映射，避免两处配方漂移。

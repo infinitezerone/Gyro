@@ -148,7 +148,6 @@ class DebugMenuUiTest {
                     onUpdateHwdec = {},
                     onUpdateHdrOutput = {},
                     onUpdateHighQuality = {},
-                    onUpdateVideoScale = {},
                 )
             }
         }

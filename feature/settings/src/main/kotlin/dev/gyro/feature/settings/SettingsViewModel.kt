@@ -39,7 +39,6 @@ import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -207,12 +206,6 @@ class SettingsViewModel @Inject constructor(
     fun setHighQualityRendering(enabled: Boolean) {
         viewModelScope.launch {
             repository.setHighQualityRendering(enabled)
-        }
-    }
-
-    fun setVideoScale(scale: VideoScale) {
-        viewModelScope.launch {
-            repository.setVideoScale(scale)
         }
     }
 

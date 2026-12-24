@@ -45,12 +45,6 @@ class PlaybackConfigModelsTest {
         assertEquals(ToneMappingAlgorithm.BT_2390, ToneMappingAlgorithm.fromKey(TONE_MAPPING_BT2390))
         assertEquals(ToneMappingAlgorithm.AUTO, ToneMappingAlgorithm.fromKey("unknown"))
         assertEquals(ToneMappingAlgorithm.AUTO, ToneMappingAlgorithm.fromKey(""))
-
-        assertEquals(VideoScale.BILINEAR, VideoScale.fromKey(SCALE_BILINEAR))
-        assertEquals(VideoScale.BILINEAR, VideoScale.fromKey("off"))
-        assertEquals(VideoScale.LANCZOS, VideoScale.fromKey(SCALE_LANCZOS))
-        assertEquals(VideoScale.SPLINE36, VideoScale.fromKey(SCALE_SPLINE36))
-        assertEquals(VideoScale.BILINEAR, VideoScale.fromKey("unknown"))
     }
 
     @Test
@@ -59,13 +53,11 @@ class PlaybackConfigModelsTest {
             defaultHwdec = HWDEC_HARDWARE_COPY,
             hdrOutputMode = HDR_OUTPUT_SDR,
             toneMappingAlgorithm = TONE_MAPPING_BT2446A,
-            videoScale = SCALE_LANCZOS,
         )
 
         assertEquals(HwdecMode.HARDWARE_COPY, settings.defaultHwdecMode)
         assertEquals(HdrOutputMode.SDR, settings.hdrOutput)
         assertEquals(ToneMappingAlgorithm.BT_2446A, settings.toneMapping)
-        assertEquals(VideoScale.LANCZOS, settings.videoScalePreset)
     }
 
     @Test

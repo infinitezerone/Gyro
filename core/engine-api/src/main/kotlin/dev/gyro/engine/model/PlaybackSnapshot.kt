@@ -14,7 +14,6 @@ import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ToneMappingAlgorithm
-import dev.gyro.core.model.VideoScale
 
 /**
  * One consistent view of every slow-moving playback fact the UI renders.
@@ -34,7 +33,6 @@ data class PlaybackSnapshot(
     val hwdecRequested: String = "",
     val hdrOutputMode: HdrOutputMode = HdrOutputMode.AUTO,
     val toneMappingAlgorithm: ToneMappingAlgorithm = ToneMappingAlgorithm.AUTO,
-    val videoScale: VideoScale = VideoScale.BILINEAR,
     val highQualityRendering: Boolean = false,
     val interpolation: Boolean = false,
     val audioPassthrough: Boolean = false,

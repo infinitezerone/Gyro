@@ -96,7 +96,6 @@ class MpvConfigSettingsUiTest {
                     onUpdateHwdec = {},
                     onUpdateHdrOutput = {},
                     onUpdateHighQuality = {},
-                    onUpdateVideoScale = {},
                     mpvConfOverriddenKeys = keys,
                     onNavigateToMpvConfig = { navigated = true },
                 )

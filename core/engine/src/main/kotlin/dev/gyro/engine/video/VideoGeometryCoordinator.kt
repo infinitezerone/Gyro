@@ -3,7 +3,6 @@ package dev.gyro.engine.video
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.model.HdrDisplayCapabilities
@@ -569,17 +568,6 @@ class VideoGeometryCoordinator(
         if (effective == appliedToneMapping) return
         appliedToneMapping = effective
         bridge.setPropertyString("tone-mapping", effective)
-    }
-
-    override fun setVideoScale(scale: VideoScale) {
-        store.update { it.copy(videoScale = scale) }
-        val effective = when (scale) {
-            VideoScale.BILINEAR -> if (store.current.highQualityRendering) "spline36" else "bilinear"
-            VideoScale.LANCZOS -> "lanczos"
-            VideoScale.SPLINE36 -> "spline36"
-        }
-        bridge.setPropertyString("scale", effective)
-        bridge.setPropertyString("dscale", if (effective == "bilinear") "bilinear" else "mitchell")
     }
 
     override fun setInterpolation(enabled: Boolean) {

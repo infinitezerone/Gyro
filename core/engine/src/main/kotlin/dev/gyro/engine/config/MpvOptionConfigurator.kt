@@ -6,7 +6,6 @@ import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.trace.EngineLog
 import java.util.concurrent.atomic.AtomicReference
@@ -82,8 +81,8 @@ class MpvOptionConfigurator(
 
         put(MpvOption.HWDEC, hwdecDecision.value)
         put(MpvOption.SUB_AUTO, settings.subAuto)
-        put(MpvOption.SCALE, settings.scaleFilter)
-        put(MpvOption.CSCALE, settings.cscaleFilter)
+        put(MpvOption.SCALE, if (hq) "spline36" else "bilinear")
+        put(MpvOption.CSCALE, if (hq) "spline36" else "bilinear")
         put(MpvOption.DSCALE, if (hq) "mitchell" else "bilinear")
         put(MpvOption.CORRECT_DOWNSCALING, hq.asMpv())
         put(MpvOption.LINEAR_DOWNSCALING, hq.asMpv())
@@ -309,14 +308,4 @@ class MpvOptionConfigurator(
         } else {
             "auto"
         }
-
-    private val UserSettings.scaleFilter: String
-        get() = when (videoScalePreset) {
-            VideoScale.BILINEAR -> if (highQualityRendering) "spline36" else "bilinear"
-            VideoScale.LANCZOS -> "lanczos"
-            VideoScale.SPLINE36 -> "spline36"
-        }
-
-    private val UserSettings.cscaleFilter: String
-        get() = if (highQualityRendering) "spline36" else "bilinear"
 }
