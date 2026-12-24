@@ -185,11 +185,6 @@ fun GestureSettingsContent(
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_gesture_group_vertical))
                     GyroSettingsGroup {
-                        GyroSectionHeader(
-                            title = stringResource(R.string.settings_gesture_vertical_mode),
-                            horizontalPadding = GyroDimens.ContentInset,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
                         GyroSegmentedControl(
                             options = listOf(
                                 stringResource(R.string.settings_gesture_vertical_mode_vol_bright),
@@ -206,10 +201,8 @@ fun GestureSettingsContent(
                                 )
                             },
                             modifier = Modifier.padding(
-                                start = GyroDimens.ContentInset,
-                                end = GyroDimens.ContentInset,
-                                top = 4.dp,
-                                bottom = 12.dp,
+                                horizontal = GyroDimens.ContentInset,
+                                vertical = 12.dp,
                             ),
                         )
 
@@ -235,6 +228,7 @@ fun GestureSettingsContent(
                                 GyroSwitchRow(
                                     title = stringResource(R.string.settings_gesture_swap_sides),
                                     checked = config.swapVolumeAndBrightness,
+                                    enabled = config.isVolumeEnabled || config.isBrightnessEnabled,
                                     onCheckedChange = onSetInvertSwipeDirections,
                                 )
                             }
@@ -342,15 +336,7 @@ fun GestureSettingsContent(
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            // 4. 高级手势
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_gesture_group_advanced))
-                    GyroSettingsGroup {
+                        GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_zoom),
                             checked = config.isZoomEnabled,
