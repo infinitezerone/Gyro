@@ -1058,7 +1058,6 @@
     <string name="settings_debug_menu_title">调试菜单</string>
     <string name="settings_debug_menu_unlocked_toast">已开启调试菜单</string>
     <string name="settings_debug_menu_remaining_taps_fmt">再点击 %1$d 次开启调试菜单</string>
-    <string name="settings_debug_menu_section_observe">排障与日志</string>
     <string name="settings_debug_menu_section_experimental">实验性渲染</string>
     <string name="settings_debug_menu_section_mpv">mpv 直通</string>
     <string name="settings_debug_menu_reset_experimental">恢复默认渲染参数</string>

@@ -94,7 +94,7 @@ class DebugMenuUiTest {
     }
 
     @Test
-    fun debugMenu_rendersThreeSectionsAndHandlesResetAndHide() {
+    fun debugMenu_rendersExperimentalAndMpvSectionsAndHandlesResetAndHide() {
         var resetClicked = false
         var hideClicked = false
         composeRule.setContent {
@@ -106,9 +106,7 @@ class DebugMenuUiTest {
                         inverseToneMapping = true,
                     ),
                     onBack = {},
-                    onNavigateToDiagnostics = {},
                     onNavigateToMpvConfig = {},
-                    onUpdateVerboseLogging = {},
                     onUpdateRenderBackend = {},
                     onUpdateToneMapping = {},
                     onUpdateInverseToneMapping = {},
@@ -119,14 +117,15 @@ class DebugMenuUiTest {
         }
 
         val list = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
-        val observeHeader = composeRule.activity.getString(R.string.settings_debug_menu_section_observe)
+        val diagnosticsLabel = composeRule.activity.getString(R.string.settings_diagnostics)
+        val verboseLabel = composeRule.activity.getString(R.string.diagnostics_verbose_title)
         val experimentalHeader = composeRule.activity.getString(R.string.settings_debug_menu_section_experimental)
         val mpvHeader = composeRule.activity.getString(R.string.settings_debug_menu_section_mpv)
         val resetLabel = composeRule.activity.getString(R.string.settings_debug_menu_reset_experimental)
         val hideLabel = composeRule.activity.getString(R.string.settings_debug_menu_hide)
 
-        composeRule.onNodeWithText(observeHeader).assertIsDisplayed()
-        list.performScrollToNode(hasText(experimentalHeader))
+        composeRule.onNodeWithText(diagnosticsLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(verboseLabel).assertDoesNotExist()
         composeRule.onNodeWithText(experimentalHeader).assertIsDisplayed()
         list.performScrollToNode(hasText(resetLabel))
         composeRule.onNodeWithText(resetLabel).performClick()

@@ -117,7 +117,7 @@ flowchart TB
 | `Screen.BackupRestore` | — | Settings detail | `RemoteSourceEditor` |
 | `Screen.About` | — | Settings detail | `DebugMenu`, `Diagnostics` |
 | `Screen.Diagnostics` | — | Settings detail | — |
-| `Screen.DebugMenu` | — | Settings detail | `Diagnostics`, `MpvConfigEditor` |
+| `Screen.DebugMenu` | — | Settings detail | `MpvConfigEditor` |
 | `Screen.MpvConfigEditor` | — | Settings detail | — |
 | `Screen.GestureSettings` | — | Settings detail | — |
 | `Screen.VideoRenderingSettings` | — | Settings detail | `MpvConfigEditor` |

@@ -686,9 +686,6 @@ fun GyroNavDisplay(
                     onBack = {
                         if (appState.popBack() == null) onFinish()
                     },
-                    onNavigateToDiagnostics = {
-                        appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
-                    },
                     onNavigateToMpvConfig = {
                         appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
                     },

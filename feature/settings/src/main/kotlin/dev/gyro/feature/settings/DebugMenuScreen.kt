@@ -49,7 +49,6 @@ import kotlinx.coroutines.launch
 fun DebugMenuScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateToDiagnostics: () -> Unit,
     onNavigateToMpvConfig: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -63,9 +62,7 @@ fun DebugMenuScreen(
         settings = settings,
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onBack = onBack,
-        onNavigateToDiagnostics = onNavigateToDiagnostics,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
-        onUpdateVerboseLogging = { viewModel.setVerboseLogging(it) },
         onUpdateRenderBackend = { viewModel.setRenderBackend(it) },
         onUpdateToneMapping = { viewModel.setToneMappingAlgorithm(it) },
         onUpdateInverseToneMapping = { viewModel.setInverseToneMapping(it) },
@@ -90,9 +87,7 @@ fun DebugMenuScreen(
 fun DebugMenuContent(
     settings: UserSettings,
     onBack: () -> Unit,
-    onNavigateToDiagnostics: () -> Unit,
     onNavigateToMpvConfig: () -> Unit,
-    onUpdateVerboseLogging: (Boolean) -> Unit,
     onUpdateRenderBackend: (RenderBackendMode) -> Unit,
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInverseToneMapping: (Boolean) -> Unit,
@@ -142,28 +137,7 @@ fun DebugMenuContent(
                 }
             }
 
-            // 1. 排障与日志（只读观测优先）
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_debug_menu_section_observe))
-                    GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_diagnostics),
-                            icon = GyroIcons.Help,
-                            onClick = onNavigateToDiagnostics,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.diagnostics_verbose_title),
-                            subtitle = stringResource(R.string.diagnostics_verbose_subtitle),
-                            checked = settings.verboseLogging,
-                            onCheckedChange = onUpdateVerboseLogging,
-                        )
-                    }
-                }
-            }
-
-            // 2. 实验性渲染旋钮（A/B 对比，附一键重置）
+            // 1. 实验性渲染旋钮（A/B 对比，附一键重置）
             item {
                 val selectedBackend = settings.renderBackendMode
                 Column {
@@ -237,7 +211,7 @@ fun DebugMenuContent(
                 }
             }
 
-            // 3. mpv 外壳直通与开关
+            // 2. mpv 外壳直通与开关
             item {
                 val mpvConfSummary = if (mpvConfOverriddenKeys.isNotEmpty()) {
                     stringResource(R.string.settings_mpv_conf_active_fmt, mpvConfOverriddenKeys.size)
