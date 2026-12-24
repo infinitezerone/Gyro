@@ -316,7 +316,10 @@ pub fn set_render_context_ready(ready: bool) {
 }
 
 pub fn is_render_context_ready() -> bool {
-    G_SESSION.render_context_ready.load(Ordering::Acquire)
+    let snapshot = render_backend_snapshot();
+    // 切换后端后旧 context 仍存在，直到下一次 attach 才会被重建；在此之前不得放行 loadfile，
+    // 否则 loadfile 会撞上正在 free+create 的 render context 并报 No render context set (-16)。
+    snapshot.context_ready && snapshot.attempted == snapshot.desired
 }
 
 // ---------- 输出色彩空间 ----------
@@ -582,5 +585,33 @@ mod tests {
         window_ref(2, "test handoff");
         window_ref(-2, "test failed-attach release");
         assert_eq!(baseline, WINDOW_REF_BALANCE.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn render_context_ready_is_false_when_desired_backend_differs_from_attempted() {
+        let prev = render_backend_snapshot();
+        update_render_backend(|s| {
+            s.desired = MPV_RENDERER_GPU;
+            s.active = MPV_RENDERER_GPU;
+            s.attempted = MPV_RENDERER_GPU;
+            s.error = 0;
+            s.context_ready = true;
+        });
+        assert!(is_render_context_ready());
+
+        // Switching to gpu-next invalidates readiness immediately so loadfile waits for recreate.
+        set_desired_mpv_renderer(MPV_RENDERER_GPU_NEXT);
+        assert!(!is_render_context_ready());
+
+        // Once render thread finishes creating gpu-next, readiness becomes true again.
+        update_render_backend(|s| {
+            s.active = MPV_RENDERER_GPU_NEXT;
+            s.attempted = MPV_RENDERER_GPU_NEXT;
+            s.context_ready = true;
+        });
+        assert!(is_render_context_ready());
+
+        // Restore global state for sibling unit tests.
+        update_render_backend(|s| *s = prev);
     }
 }
