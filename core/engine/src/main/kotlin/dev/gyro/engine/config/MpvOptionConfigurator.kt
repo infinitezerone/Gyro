@@ -216,10 +216,7 @@ class MpvOptionConfigurator(
      */
     fun apply(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
         resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe()).forEach { (key, value) ->
-            val code = bridge.setOptionString(key, value)
-            if (code != 0) {
-                EngineLog.w(TAG, "mpv rejected option '$key=$value' (code=$code)")
-            }
+            setOptionLogged(bridge, key, value)
         }
     }
 
@@ -227,17 +224,24 @@ class MpvOptionConfigurator(
      * Hot-applies updated [settings] and [userOptions] to an already-initialized mpv instance.
      */
     fun applyRuntime(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
-        // 1. Hot-apply user options
-        userOptions.filterSanitized().forEach { (key, value) ->
-            bridge.setOptionString(key, value)
-            bridge.setPropertyString(key, value)
+        val sanitizedUserOptions = userOptions.filterSanitized()
+        val effective = resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe())
+        val appliedKeys = mutableSetOf<String>()
+
+        // 1. Hot-apply user options (skip values already overridden by Layer 3 invariants)
+        sanitizedUserOptions.forEach { (key, value) ->
+            if (!(effective.containsKey(key) && effective[key] != value)) {
+                setOptionLogged(bridge, key, value)
+                bridge.setPropertyString(key, value)
+                appliedKeys.add(key)
+            }
         }
 
-        // 2. Hot-apply runtime-supported GUI properties derived from effective config
-        val effective = resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe())
+        // 2. Hot-apply remaining runtime-supported GUI properties derived from effective config
         MpvOption.HOT_APPLY_KEYS.forEach { key ->
+            if (key in appliedKeys) return@forEach
             effective[key]?.let { value ->
-                bridge.setOptionString(key, value)
+                setOptionLogged(bridge, key, value)
                 bridge.setPropertyString(key, value)
             }
         }
@@ -264,7 +268,7 @@ class MpvOptionConfigurator(
             if (prevSanitized[key] != value &&
                 !(newEffective.containsKey(key) && newEffective[key] != value)
             ) {
-                bridge.setOptionString(key, value)
+                setOptionLogged(bridge, key, value)
                 bridge.setPropertyString(key, value)
             }
         }
@@ -273,12 +277,19 @@ class MpvOptionConfigurator(
             val newValue = newEffective[option.key]
             val prevValue = prevEffective[option.key]
             if (newValue != null && newValue != prevValue) {
-                bridge.setOptionString(option.key, newValue)
+                setOptionLogged(bridge, option.key, newValue)
                 bridge.setPropertyString(option.key, newValue)
             } else if (newValue == null && prevValue != null && option.resetValue != null) {
-                bridge.setOptionString(option.key, option.resetValue)
+                setOptionLogged(bridge, option.key, option.resetValue)
                 bridge.setPropertyString(option.key, option.resetValue)
             }
+        }
+    }
+
+    private fun setOptionLogged(bridge: MpvNativeBridge, key: String, value: String) {
+        val code = bridge.setOptionString(key, value)
+        if (code != 0) {
+            EngineLog.w(TAG, "mpv rejected option '$key=$value' (code=$code)")
         }
     }
 

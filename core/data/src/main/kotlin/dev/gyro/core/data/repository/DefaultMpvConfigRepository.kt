@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import javax.inject.Inject
@@ -103,11 +104,20 @@ class DefaultMpvConfigRepository @Inject constructor(
                 fos.flush()
                 fos.fd.sync()
             }
-            Files.move(
-                tmpFile.toPath(),
-                configFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
+            try {
+                Files.move(
+                    tmpFile.toPath(),
+                    configFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    tmpFile.toPath(),
+                    configFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
         } catch (t: Throwable) {
             runCatching { tmpFile.delete() }
             throw t

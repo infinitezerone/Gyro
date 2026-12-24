@@ -20,8 +20,9 @@ data class MpvConfig(
             # deband=yes
             # demuxer-max-bytes=150MiB
             #
-            # Protected engine keys (vo, wid, idle, keep-open, gpu-context, gpu-api, ao, volume-max,
-            # hdr-output, hdr-capable, ytdl, tls-ca-file) are always ignored here.
+            # Protected engine keys (vo, wid, idle, keep-open, gpu-context, gpu-api, fbo-format,
+            # gpu-shader-cache-dir, ao, volume-max, hdr-output, hdr-capable, ytdl, tls-ca-file,
+            # hwdec-codecs, hwdec-software-fallback, framedrop) are always ignored here.
         """.trimIndent()
 
         /**
@@ -101,40 +102,88 @@ data class MpvConfig(
         val UI_OVERRIDABLE_KEYS: Set<String> = VIDEO_UI_KEYS + AUDIO_UI_KEYS + SUBTITLE_UI_KEYS
 
         /**
+         * Diagnostic-rich parse result produced by [parseDetailed].
+         *
+         * Preserves [options] identical to [parse] while surfacing profile headers whose scoping
+         * is flattened and repeated list-operator keys (`-append`, `-add`, `-pre`, `-remove`,
+         * `-toggle`) that collapse to their last occurrence in a flat `Map`.
+         */
+        data class ParseResult(
+            val options: Map<String, String>,
+            val skippedSections: List<String> = emptyList(),
+            val repeatedListKeys: List<String> = emptyList(),
+        ) {
+            val ignoredProtectedKeys: List<String>
+                get() = options.keys.filter { it in PROTECTED_KEYS }.sorted()
+
+            val overridingUiKeys: List<String>
+                get() = options.keys.filter { it in UI_OVERRIDABLE_KEYS }.sorted()
+        }
+
+        private val LIST_OPERATOR_SUFFIXES = listOf("-append", "-add", "-pre", "-remove", "-toggle")
+
+        /**
          * Parses raw mpv.conf text into a Map of key-value options.
          * Handles comments (#), inline comments, leading dashes (--),
          * quoted strings, and boolean flags without values (e.g. deband -> deband=yes).
          */
-        fun parse(text: String): Map<String, String> {
+        fun parse(text: String): Map<String, String> = parseInternal(text, collectDiagnostics = false).options
+
+        /**
+         * Parses raw mpv.conf text in a single pass and returns both [ParseResult.options] and
+         * structural diagnostics for editor feedback.
+         */
+        fun parseDetailed(text: String): ParseResult = parseInternal(text, collectDiagnostics = true)
+
+        private fun parseInternal(text: String, collectDiagnostics: Boolean): ParseResult {
             val map = linkedMapOf<String, String>()
+            val skippedSections = if (collectDiagnostics) linkedSetOf<String>() else null
+            val repeatedListKeys = if (collectDiagnostics) linkedSetOf<String>() else null
             text.lineSequence().forEach { rawLine ->
-                val cleanLine = normalizeConfigLine(rawLine) ?: return@forEach
+                val trimmed = rawLine.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
+                if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                    skippedSections?.add(trimmed)
+                    return@forEach
+                }
+                val cleanLine = normalizeConfigLine(trimmed) ?: return@forEach
                 val eqIndex = cleanLine.indexOf('=')
                 if (eqIndex > 0) {
-                    parseKeyValueLine(cleanLine, eqIndex, map)
+                    val key = parseKeyValueLine(cleanLine, eqIndex, map, trackDuplicate = repeatedListKeys != null)
+                    if (key != null && repeatedListKeys != null) {
+                        repeatedListKeys.add(key)
+                    }
                 } else {
                     parseFlagLine(cleanLine, map)
                 }
             }
-            return map
+            return ParseResult(
+                options = map,
+                skippedSections = skippedSections?.toList().orEmpty(),
+                repeatedListKeys = repeatedListKeys?.toList().orEmpty(),
+            )
         }
 
-        private fun normalizeConfigLine(rawLine: String): String? {
-            val line = rawLine.trim()
-            if (line.isEmpty() || line.startsWith("#")) return null
-            if (line.startsWith("[") && line.endsWith("]")) return null
-            val cleanLine = line.removePrefix("--").trim()
+        private fun normalizeConfigLine(trimmedLine: String): String? {
+            val cleanLine = trimmedLine.removePrefix("--").trim()
             if (cleanLine.isEmpty() || cleanLine.startsWith("=") || cleanLine.startsWith("#")) return null
             return cleanLine
         }
 
-        private fun parseKeyValueLine(cleanLine: String, eqIndex: Int, map: MutableMap<String, String>) {
+        private fun parseKeyValueLine(
+            cleanLine: String,
+            eqIndex: Int,
+            map: MutableMap<String, String>,
+            trackDuplicate: Boolean,
+        ): String? {
             val key = cleanLine.substring(0, eqIndex).trim().lowercase()
-            if (key.isEmpty()) return
+            if (key.isEmpty()) return null
             val afterEq = cleanLine.substring(eqIndex + 1)
             val commentIdx = findInlineCommentIndex(afterEq)
             val trimmedVal = (if (commentIdx >= 0) afterEq.substring(0, commentIdx) else afterEq).trim()
+            val existed = trackDuplicate && map.containsKey(key)
             map[key] = stripMatchingQuotes(trimmedVal)
+            return if (existed && LIST_OPERATOR_SUFFIXES.any { key.endsWith(it) }) key else null
         }
 
         private fun stripMatchingQuotes(value: String): String {

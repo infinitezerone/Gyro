@@ -175,4 +175,34 @@ class MpvConfigTest {
         assertEquals("#102030", parsed["sub-back-color"])
         assertEquals("#FFFFFF", parsed["sub-border-color"])
     }
+
+    @Test
+    fun testDefaultTemplateMentionsAllProtectedKeys() {
+        val template = MpvConfig.DEFAULT_TEMPLATE
+        MpvConfig.PROTECTED_KEYS.forEach { key ->
+            assertTrue("DEFAULT_TEMPLATE should document protected key '$key'", template.contains(key))
+        }
+    }
+
+    @Test
+    fun testParseDetailedReportsSkippedSectionsAndRepeatedListKeys() {
+        val input = """
+            [high-quality]
+            vo=gpu
+            scale=ewa_lanczos
+            glsl-shaders-append=~~/shaders/a.glsl
+            glsl-shaders-append=~~/shaders/b.glsl
+            [protocol.https]
+            scale=spline36
+            scale=ewa_lanczos
+        """.trimIndent()
+
+        val result = MpvConfig.parseDetailed(input)
+
+        assertEquals(MpvConfig.parse(input), result.options)
+        assertEquals(listOf("[high-quality]", "[protocol.https]"), result.skippedSections)
+        assertEquals(listOf("glsl-shaders-append"), result.repeatedListKeys)
+        assertEquals(listOf("vo"), result.ignoredProtectedKeys)
+        assertEquals(listOf("scale"), result.overridingUiKeys)
+    }
 }
