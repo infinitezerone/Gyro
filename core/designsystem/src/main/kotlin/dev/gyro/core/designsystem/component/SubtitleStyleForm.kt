@@ -1,28 +1,18 @@
 package dev.gyro.core.designsystem.component
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
@@ -39,16 +29,13 @@ import dev.gyro.core.model.SUBTITLE_COLOR_YELLOW
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleStylePreset
 import java.util.Locale
-import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
 
 /**
- * 字幕样式表单：自带样式模式 → 样式预设 → 字号/位置 → 文字颜色/描边/背景色，
- * 三组结构固定，组间分隔线由结构生成而非调用方手工摆放。
- * 保存/删除预设与取色对话框内聚于此，播放器抽屉与全局设置共用同一份排布。
- * 适用性（scaleApplies/styleApplies/styleHint）由宿主按「轨类型 × 模式」推导后传入。
+ * 字幕外观表单：自带样式模式 → 内置样式预设 → 字号/位置 → （可选）颜色/描边/背景色。
+ * 播放页抽屉传 `showAppearanceDetails = false` 保持轻快，全局字幕设置页保留完整外观微调。
  */
 @Composable
 fun SubtitleStyleForm(
@@ -57,10 +44,7 @@ fun SubtitleStyleForm(
     styleHint: String?,
     overrideMode: SubAssOverrideMode,
     onSetOverrideMode: (SubAssOverrideMode) -> Unit,
-    userPresets: List<SubtitleStylePreset>,
     onApplyPreset: (SubtitleStylePreset) -> Unit,
-    onSavePreset: (SubtitleStylePreset) -> Unit,
-    onDeletePreset: (String) -> Unit,
     scale: Double,
     onSetScale: (Double) -> Unit,
     pos: Long,
@@ -72,47 +56,54 @@ fun SubtitleStyleForm(
     backColorHex: String,
     onSetBackColor: (String) -> Unit,
     modifier: Modifier = Modifier,
+    showOverrideSelector: Boolean = true,
+    showAppearanceDetails: Boolean = true,
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onSetScaleFinished: ((Double) -> Unit)? = null,
     onSetPosFinished: ((Long) -> Unit)? = null,
     onSetBorderSizeFinished: ((Double) -> Unit)? = null,
 ) {
-    var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
-    var deletingPreset by remember { mutableStateOf<SubtitleStylePreset?>(null) }
     var showTextColorPicker by rememberSaveable { mutableStateOf(false) }
     var showBackColorPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier) {
-        // 组 1：自带样式模式 + 样式预设
+        // 组 1：自带样式模式（仅在特效字幕或需要显式配置时展示）+ 内置样式预设
+        if (showOverrideSelector) {
+            GyroSectionHeader(
+                title = stringResource(R.string.sub_ass_override_mode_title),
+                showMpvConfBadge = "sub-ass-override" in mpvConfOverriddenKeys,
+                infoTooltip = stringResource(R.string.tooltip_sub_ass_override),
+                horizontalPadding = 16.dp,
+            )
+            val overrideModes = listOf(
+                SubAssOverrideMode.RESPECT,
+                SubAssOverrideMode.SCALE_ONLY,
+                SubAssOverrideMode.FORCE,
+            )
+            GyroSegmentedControl(
+                options = listOf(
+                    stringResource(R.string.sub_ass_mode_respect),
+                    stringResource(R.string.sub_ass_mode_scale),
+                    stringResource(R.string.sub_ass_mode_force),
+                ),
+                selectedIndex = overrideModes.indexOf(overrideMode).coerceAtLeast(0),
+                onSelect = { idx -> onSetOverrideMode(overrideModes[idx]) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
         if (styleHint != null) {
             Text(
                 text = styleHint,
                 fontSize = 11.5.sp,
                 color = GyroColors.TextMuted,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (showOverrideSelector) 2.dp else 10.dp,
+                    bottom = if (scaleApplies || styleApplies) 4.dp else 10.dp,
+                ),
             )
         }
-        GyroSectionHeader(
-            title = stringResource(R.string.sub_ass_override_mode_title),
-            showMpvConfBadge = "sub-ass-override" in mpvConfOverriddenKeys,
-            infoTooltip = stringResource(R.string.tooltip_sub_ass_override),
-            horizontalPadding = 16.dp,
-        )
-        val overrideModes = listOf(
-            SubAssOverrideMode.RESPECT,
-            SubAssOverrideMode.SCALE_ONLY,
-            SubAssOverrideMode.FORCE,
-        )
-        GyroSegmentedControl(
-            options = listOf(
-                stringResource(R.string.sub_ass_mode_respect),
-                stringResource(R.string.sub_ass_mode_scale),
-                stringResource(R.string.sub_ass_mode_force),
-            ),
-            selectedIndex = overrideModes.indexOf(overrideMode).coerceAtLeast(0),
-            onSelect = { idx -> onSetOverrideMode(overrideModes[idx]) },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
         if (styleApplies) {
             GyroSectionHeader(
                 title = stringResource(R.string.sub_style_presets_title),
@@ -121,9 +112,8 @@ fun SubtitleStyleForm(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BuiltInSubtitleStylePresets.all.forEach { preset ->
                     val labelRes = when (preset.id) {
@@ -142,42 +132,19 @@ fun SubtitleStyleForm(
                             borderSize = borderSize,
                             backColorHex = backColorHex,
                         ),
+                        dotColor = parseGyroHexColor(preset.colorHex, GyroColors.TextPrimary),
                         onClick = { onApplyPreset(preset) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                userPresets.forEach { preset ->
-                    GyroChip(
-                        label = preset.name,
-                        selected = preset.matches(
-                            scale = scale,
-                            positionPercent = pos,
-                            colorHex = colorHex,
-                            borderSize = borderSize,
-                            backColorHex = backColorHex,
-                        ),
-                        onClick = { onApplyPreset(preset) },
-                        onLongClick = { deletingPreset = preset },
-                    )
-                }
-                GyroChip(
-                    label = stringResource(R.string.sub_style_preset_save),
-                    selected = false,
-                    onClick = { showSavePresetDialog = true },
-                )
-            }
-            if (userPresets.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.sub_style_preset_manage_hint),
-                    fontSize = 11.sp,
-                    color = GyroColors.TextMuted,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-                )
             }
         }
 
         // 组 2：版式（字号 / 位置）
         if (scaleApplies || styleApplies) {
-            GyroGroupDivider()
+            if (showOverrideSelector || styleApplies) {
+                GyroGroupDivider()
+            }
             if (scaleApplies) {
                 GyroFineTuneSliderRow(
                     label = stringResource(R.string.sub_scale_section),
@@ -218,8 +185,8 @@ fun SubtitleStyleForm(
             }
         }
 
-        // 组 3：颜色细节（文字颜色 / 描边 / 背景色）
-        if (styleApplies) {
+        // 组 3：颜色细节（仅在全局字幕外观设置中展示，保持播中抽屉轻快）
+        if (styleApplies && showAppearanceDetails) {
             GyroGroupDivider()
             GyroSectionHeader(
                 title = stringResource(R.string.sub_color_title),
@@ -272,77 +239,6 @@ fun SubtitleStyleForm(
                 onCustom = { showBackColorPicker = true },
             )
         }
-    }
-
-    if (showSavePresetDialog) {
-        var presetName by remember { mutableStateOf("") }
-        GyroAlertDialog(
-            onDismissRequest = { showSavePresetDialog = false },
-            title = {
-                Text(
-                    text = stringResource(R.string.sub_style_preset_save_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
-            },
-            text = {
-                GyroTextField(
-                    value = presetName,
-                    onValueChange = { presetName = it },
-                    placeholder = stringResource(R.string.sub_style_preset_name_hint),
-                    showClearButton = true,
-                    autoFocus = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = presetName.isNotBlank(),
-                    onClick = {
-                        onSavePreset(
-                            SubtitleStylePreset(
-                                id = UUID.randomUUID().toString(),
-                                name = presetName.trim(),
-                                scale = scale,
-                                positionPercent = pos,
-                                colorHex = colorHex,
-                                borderSize = borderSize,
-                                backColorHex = backColorHex,
-                            ),
-                        )
-                        showSavePresetDialog = false
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_confirm),
-                        color = if (presetName.isNotBlank()) GyroColors.PrimaryLight else GyroColors.TextMuted,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSavePresetDialog = false }) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = GyroColors.TextSecondary,
-                    )
-                }
-            },
-        )
-    }
-
-    deletingPreset?.let { target ->
-        GyroConfirmDialog(
-            title = stringResource(R.string.sub_style_preset_delete_title),
-            message = stringResource(R.string.sub_style_preset_delete_desc, target.name),
-            confirmText = stringResource(R.string.sub_online_custom_delete),
-            onConfirm = {
-                onDeletePreset(target.id)
-                deletingPreset = null
-            },
-            onDismiss = { deletingPreset = null },
-            isDestructive = true,
-        )
     }
 
     if (showTextColorPicker) {

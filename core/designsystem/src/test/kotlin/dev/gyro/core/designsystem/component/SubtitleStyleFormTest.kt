@@ -46,10 +46,7 @@ class SubtitleStyleFormTest {
                     styleHint = null,
                     overrideMode = selectedMode,
                     onSetOverrideMode = { selectedMode = it },
-                    userPresets = emptyList(),
                     onApplyPreset = {},
-                    onSavePreset = {},
-                    onDeletePreset = {},
                     scale = 1.0,
                     onSetScale = {},
                     pos = 100L,
@@ -87,10 +84,7 @@ class SubtitleStyleFormTest {
                         styleHint = null,
                         overrideMode = SubAssOverrideMode.RESPECT,
                         onSetOverrideMode = {},
-                        userPresets = emptyList(),
                         onApplyPreset = {},
-                        onSavePreset = {},
-                        onDeletePreset = {},
                         scale = 1.0,
                         onSetScale = {},
                         pos = 100L,
@@ -136,10 +130,7 @@ class SubtitleStyleFormTest {
                         styleHint = null,
                         overrideMode = SubAssOverrideMode.FORCE,
                         onSetOverrideMode = {},
-                        userPresets = emptyList(),
                         onApplyPreset = { appliedPreset = it },
-                        onSavePreset = {},
-                        onDeletePreset = {},
                         scale = 1.0,
                         onSetScale = {},
                         pos = 100L,
@@ -158,5 +149,73 @@ class SubtitleStyleFormTest {
         val cinemaLabel = composeRule.activity.getString(R.string.sub_style_preset_cinema_yellow)
         composeRule.onNodeWithText(cinemaLabel).performScrollTo().performClick()
         assertEquals(BuiltInSubtitleStylePresets.ID_CINEMA_YELLOW, appliedPreset?.id)
+    }
+
+    @Test
+    fun showAppearanceDetailsFalse_hidesColorBorderAndBackColor() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SubtitleStyleForm(
+                        scaleApplies = true,
+                        styleApplies = true,
+                        styleHint = null,
+                        overrideMode = SubAssOverrideMode.FORCE,
+                        onSetOverrideMode = {},
+                        onApplyPreset = {},
+                        scale = 1.0,
+                        onSetScale = {},
+                        pos = 100L,
+                        onSetPos = {},
+                        colorHex = SUBTITLE_COLOR_WHITE,
+                        onSetColor = {},
+                        borderSize = SUBTITLE_BORDER_SIZE_DEFAULT,
+                        onSetBorderSize = {},
+                        backColorHex = SUBTITLE_BACK_COLOR_TRANSPARENT,
+                        onSetBackColor = {},
+                        showAppearanceDetails = false,
+                    )
+                }
+            }
+        }
+
+        val colorTitle = composeRule.activity.getString(R.string.sub_color_title)
+        val borderTitle = composeRule.activity.getString(R.string.sub_border_title)
+        val backTitle = composeRule.activity.getString(R.string.sub_back_color_title)
+
+        composeRule.onNodeWithText(colorTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(borderTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(backTitle).assertDoesNotExist()
+    }
+
+    @Test
+    fun showOverrideSelectorFalse_hidesAssOverrideControls() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true) {
+                SubtitleStyleForm(
+                    scaleApplies = true,
+                    styleApplies = true,
+                    styleHint = null,
+                    overrideMode = SubAssOverrideMode.RESPECT,
+                    onSetOverrideMode = {},
+                    onApplyPreset = {},
+                    scale = 1.0,
+                    onSetScale = {},
+                    pos = 100L,
+                    onSetPos = {},
+                    colorHex = SUBTITLE_COLOR_WHITE,
+                    onSetColor = {},
+                    borderSize = SUBTITLE_BORDER_SIZE_DEFAULT,
+                    onSetBorderSize = {},
+                    backColorHex = SUBTITLE_BACK_COLOR_TRANSPARENT,
+                    onSetBackColor = {},
+                    showOverrideSelector = false,
+                    showAppearanceDetails = false,
+                )
+            }
+        }
+
+        val overrideTitle = composeRule.activity.getString(R.string.sub_ass_override_mode_title)
+        composeRule.onNodeWithText(overrideTitle).assertDoesNotExist()
     }
 }

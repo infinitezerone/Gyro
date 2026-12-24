@@ -414,10 +414,10 @@
     <string name="sub_style_disabled_bitmap_hint">Bitmap subtitles cannot be restyled</string>
     <string name="sub_style_ass_respect_hint">Subtitle uses its own style; changes won\'t apply</string>
     <string name="sub_secondary_bitmap_hint">Bitmap subtitles cannot be secondary</string>
-    <string name="sub_ass_override_mode_title">Embedded styling</string>
-    <string name="sub_ass_mode_respect">Keep</string>
-    <string name="sub_ass_mode_scale">Font size only</string>
-    <string name="sub_ass_mode_force">Override all</string>
+    <string name="sub_ass_override_mode_title">Apply to ASS subtitles</string>
+    <string name="sub_ass_mode_respect">Off</string>
+    <string name="sub_ass_mode_scale">Size only</string>
+    <string name="sub_ass_mode_force">All</string>
     <string name="sub_codepage_title">Subtitle encoding</string>
     <string name="sub_codepage_auto">Auto</string>
     <string name="sub_codepage_utf8">UTF-8</string>
@@ -479,12 +479,6 @@
     <string name="sub_style_preset_standard">Standard</string>
     <string name="sub_style_preset_cinema_yellow">Cinema Yellow</string>
     <string name="sub_style_preset_high_contrast">High Contrast</string>
-    <string name="sub_style_preset_save">Save as preset</string>
-    <string name="sub_style_preset_save_title">Save preset</string>
-    <string name="sub_style_preset_name_hint">Enter preset name</string>
-    <string name="sub_style_preset_delete_title">Delete style preset?</string>
-    <string name="sub_style_preset_delete_desc">Deletes preset "%1$s". This cannot be undone.</string>
-    <string name="sub_style_preset_manage_hint">Long-press to delete</string>
     <string name="sheet_section_sub_acquire">Get subtitles</string>
     <string name="sheet_section_sub_fonts_encoding">Fonts &amp; encoding</string>
     <string name="skip_intro_outro_off">Off</string>
@@ -559,7 +553,7 @@
     <string name="settings_rendering_entry_title">Video</string>
     <string name="settings_group_subtitle_source">Subtitle source</string>
     <string name="settings_group_subtitle_fonts">Fonts</string>
-    <string name="settings_sub_default_style">Default Subtitle Style</string>
+    <string name="settings_sub_default_style">Subtitle Appearance</string>
     <string name="settings_preferred_audio_lang">Preferred Audio Language</string>
     <string name="settings_preferred_sub_lang">Preferred Subtitle Language</string>
     <string name="settings_lang_auto_short">Auto</string>
@@ -734,7 +728,7 @@
     <string name="sub_font_family_faces_fmt">%1$d faces</string>
     <string name="sub_font_family_needs_override">ASS needs Override all</string>
     <string name="sub_font_family_hint">ASS subtitles use script fonts unless style override is set to Override all</string>
-    <string name="sub_fonts_title">Local fonts</string>
+    <string name="sub_fonts_title">Font library</string>
     <string name="sub_fonts_empty">None</string>
     <string name="sub_fonts_count_fmt">%1$d font(s)</string>
     <string name="sub_fonts_import_files">Import font files</string>
@@ -1074,7 +1068,9 @@
     <string name="tooltip_hdr_output">Auto outputs HDR when supported; switch to SDR if playback looks washed out, dim, or tinted.</string>
     <string name="tooltip_stereo_downmix">Downmixes 5.1/7.1 audio to stereo for clearer dialogue on headphones or phone speakers. Keep off for surround systems.</string>
     <string name="tooltip_audio_passthrough">Sends raw Dolby/DTS audio directly to an external receiver or soundbar. May produce no sound on phone speakers.</string>
-    <string name="tooltip_sub_ass_override">Styled subtitles keep their own look by default; switch to Force if size or font changes have no effect.</string>
+    <string name="tooltip_sub_ass_override">Off keeps styled subtitles as authored; switch to All if size or font changes have no effect.</string>
+    <string name="tooltip_sub_appearance_scope">Always applies to plain subtitles (SRT/VTT). For ASS subtitles, choose whether to override below.</string>
+    <string name="sub_style_ass_scale_hint">Only font size applies; other styling stays as authored.</string>
     <string name="settings_gesture_swipe_sensitivity">Swipe sensitivity</string>
 
 </resources>

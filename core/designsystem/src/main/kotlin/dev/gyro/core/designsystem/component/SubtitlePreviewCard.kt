@@ -1,5 +1,6 @@
 package dev.gyro.core.designsystem.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
@@ -46,6 +50,7 @@ fun SubtitlePreviewCard(
     textColorHex: String = SUBTITLE_COLOR_WHITE,
     borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     backColorHex: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
+    frameAspectRatio: Float = 16f / 9f,
 ) {
     val bottomPaddingDp = ((100L - subPos).coerceIn(0L, 20L) * 3.2f + 10f).dp
     val textColor = parseGyroHexColor(textColorHex, Color.White)
@@ -56,11 +61,12 @@ fun SubtitlePreviewCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = GyroShapes.Card,
         color = Color.Black,
+        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelDivider),
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f),
+            .aspectRatio(frameAspectRatio),
     ) {
         Box(
             modifier = Modifier

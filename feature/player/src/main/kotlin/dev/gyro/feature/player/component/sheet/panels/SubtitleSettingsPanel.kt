@@ -329,6 +329,8 @@ private fun SubtitleStyleSection(
         kind == SubtitleTrackKind.BITMAP -> stringResource(R.string.sub_style_disabled_bitmap_hint)
         kind == SubtitleTrackKind.TEXT_STYLED && mode == SubAssOverrideMode.RESPECT ->
             stringResource(R.string.sub_style_ass_respect_hint)
+        kind == SubtitleTrackKind.TEXT_STYLED && mode == SubAssOverrideMode.SCALE_ONLY ->
+            stringResource(R.string.sub_style_ass_scale_hint)
         else -> null
     }
 
@@ -341,10 +343,7 @@ private fun SubtitleStyleSection(
                 styleHint = styleHint,
                 overrideMode = state.subAssOverrideMode,
                 onSetOverrideMode = callbacks.onSetSubAssOverride,
-                userPresets = state.subtitleStylePresets,
                 onApplyPreset = callbacks.onApplySubtitleStylePreset,
-                onSavePreset = callbacks.onSaveSubtitleStylePreset,
-                onDeletePreset = callbacks.onDeleteSubtitleStylePreset,
                 scale = state.subScale,
                 onSetScale = callbacks.onPreviewSubScale,
                 onSetScaleFinished = callbacks.onSetSubScale,
@@ -358,6 +357,8 @@ private fun SubtitleStyleSection(
                 onSetBorderSizeFinished = callbacks.onSetSubBorderSize,
                 backColorHex = state.subBackColor,
                 onSetBackColor = callbacks.onSetSubBackColor,
+                showOverrideSelector = kind == SubtitleTrackKind.TEXT_STYLED,
+                showAppearanceDetails = false,
             )
         }
     }
@@ -384,7 +385,10 @@ private fun SubtitleFontsEncodingSection(
             // 与全局设置页保持同一套交互：选择类配置一律「行 → 弹层」。
             GyroNavigationRow(
                 title = stringResource(R.string.sub_font_family_title),
-                subtitle = if (state.subAssOverrideMode != SubAssOverrideMode.FORCE) {
+                subtitle = if (
+                    state.selectedSubtitleKind == SubtitleTrackKind.TEXT_STYLED &&
+                    state.subAssOverrideMode != SubAssOverrideMode.FORCE
+                ) {
                     stringResource(R.string.sub_font_family_needs_override)
                 } else {
                     null

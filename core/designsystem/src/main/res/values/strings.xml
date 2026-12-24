@@ -422,8 +422,8 @@
     <string name="sub_style_disabled_bitmap_hint">位图字幕不支持样式调整</string>
     <string name="sub_style_ass_respect_hint">字幕自带样式，此调整不生效</string>
     <string name="sub_secondary_bitmap_hint">位图字幕不支持次字幕</string>
-    <string name="sub_ass_override_mode_title">自带样式</string>
-    <string name="sub_ass_mode_respect">保留</string>
+    <string name="sub_ass_override_mode_title">应用到 ASS 字幕</string>
+    <string name="sub_ass_mode_respect">不覆盖</string>
     <string name="sub_ass_mode_scale">仅字号</string>
     <string name="sub_ass_mode_force">全部覆盖</string>
     <string name="sub_codepage_title">字幕编码</string>
@@ -488,12 +488,6 @@
     <string name="sub_style_preset_standard">标准白字</string>
     <string name="sub_style_preset_cinema_yellow">影院暖黄</string>
     <string name="sub_style_preset_high_contrast">高对比黑底</string>
-    <string name="sub_style_preset_save">保存为预设</string>
-    <string name="sub_style_preset_save_title">保存预设</string>
-    <string name="sub_style_preset_name_hint">输入预设名称</string>
-    <string name="sub_style_preset_delete_title">删除样式预设？</string>
-    <string name="sub_style_preset_delete_desc">将删除预设「%1$s」，操作无法撤销。</string>
-    <string name="sub_style_preset_manage_hint">长按可删除</string>
     <string name="sheet_section_sub_acquire">获取字幕</string>
     <string name="sheet_section_sub_fonts_encoding">字体与编码</string>
     <string name="skip_intro_outro_off">关闭</string>
@@ -568,7 +562,7 @@
     <string name="settings_rendering_entry_title">视频</string>
     <string name="settings_group_subtitle_source">字幕来源</string>
     <string name="settings_group_subtitle_fonts">字体</string>
-    <string name="settings_sub_default_style">默认字幕样式</string>
+    <string name="settings_sub_default_style">字幕外观</string>
     <string name="settings_preferred_audio_lang">首选音轨语言</string>
     <string name="settings_preferred_sub_lang">首选字幕语言</string>
     <string name="settings_lang_auto_short">自动</string>
@@ -743,7 +737,7 @@
     <string name="sub_font_family_faces_fmt">%1$d 个字重</string>
     <string name="sub_font_family_needs_override">ASS 需「全部覆盖」</string>
     <string name="sub_font_family_hint">ASS 字幕要把样式覆盖设为「全部覆盖」才会替换剧本字体</string>
-    <string name="sub_fonts_title">本地字体</string>
+    <string name="sub_fonts_title">字体库</string>
     <string name="sub_fonts_empty">未导入</string>
     <string name="sub_fonts_count_fmt">已导入 %1$d 个字体</string>
     <string name="sub_fonts_import_files">导入字体文件</string>
@@ -1083,7 +1077,9 @@
     <string name="tooltip_hdr_output">自动会优先按 HDR 输出；如屏幕显示发灰、过暗或偏色，可改为 SDR。</string>
     <string name="tooltip_stereo_downmix">将 5.1 / 7.1 多声道混缩为双声道，耳机或手机外放时对白更清晰；外接环绕音响请关闭。</string>
     <string name="tooltip_audio_passthrough">把杜比/DTS 原声直接交给外接功放或回音壁解码；手机外放开启可能无声。</string>
-    <string name="tooltip_sub_ass_override">默认保留特效字幕原有样式；如果调整字号或字体后没有生效，可切换为「强制」统一接管。</string>
+    <string name="tooltip_sub_ass_override">默认不覆盖，保持特效字幕原有样式；如果调整字号或字体后没有生效，可切为「全部覆盖」。</string>
+    <string name="tooltip_sub_appearance_scope">对 SRT / VTT 等普通字幕始终生效；对 ASS 特效字幕请在下方选择是否覆盖。</string>
+    <string name="sub_style_ass_scale_hint">当前仅字号生效，其余样式保留字幕原样</string>
     <string name="settings_gesture_swipe_sensitivity">滑动灵敏度</string>
 
 </resources>
