@@ -29,15 +29,7 @@ fun GyroPlayerSurface(
     onSurfaceViewAvailable: ((GyroSurfaceView) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val surfaceView = remember {
-        GyroSurfaceView(context).apply {
-            this.renderController = renderController
-            onSurfaceViewAvailable?.invoke(this)
-        }
-    }
-    LaunchedEffect(surfaceView) {
-        onSurfaceViewAvailable?.invoke(surfaceView)
-    }
+    val surfaceView = remember(context) { GyroSurfaceView(context) }
 
     // The panel's HDR ability, read once and handed over as a whole table: the engine has to know
     // which HDR types the panel understands, not merely that it understands "some HDR".
@@ -83,9 +75,17 @@ fun GyroPlayerSurface(
     }
 
     AndroidView(
-        factory = { surfaceView },
+        factory = {
+            surfaceView.also { view ->
+                view.renderController = renderController
+                onSurfaceViewAvailable?.invoke(view)
+            }
+        },
         update = { view ->
             view.renderController = renderController
+        },
+        onRelease = { view ->
+            view.renderController = null
         },
         modifier = modifier
     )
