@@ -102,9 +102,8 @@ internal fun PlayerSystemEffects(
 
         if (isHdr && supportsHdr) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                // Clamp headroom to 1.0x on both Window and SurfaceView before enabling HDR
-                // colorMode so initial frames match SDR brightness, then rise gently like gallery.
-                playerState.applyWindowHdrHeadroom(1.0f)
+                // Ramp headroom solely on the video SurfaceView's SurfaceControl so initial frames
+                // match SDR brightness and rise gently WITHOUT spamming Window relayoutWindow IPCs.
                 onHdrHeadroomChanged(1.0f)
                 playerState.applyWindowColorMode(targetColorMode)
                 wasHdr = true
@@ -121,11 +120,9 @@ internal fun PlayerSystemEffects(
                 ) { value, _ ->
                     if (abs(value - lastApplied) >= 0.01f || value == targetRatio) {
                         lastApplied = value
-                        playerState.applyWindowHdrHeadroom(value)
                         onHdrHeadroomChanged(value)
                     }
                 }
-                playerState.applyWindowHdrHeadroom(0f)
                 onHdrHeadroomChanged(0f)
             } else {
                 playerState.applyWindowColorMode(targetColorMode)
@@ -146,13 +143,11 @@ internal fun PlayerSystemEffects(
                 ) { value, _ ->
                     if (abs(value - lastApplied) >= 0.01f || value == 1.0f) {
                         lastApplied = value
-                        playerState.applyWindowHdrHeadroom(value)
                         onHdrHeadroomChanged(value)
                     }
                 }
             }
             playerState.applyWindowColorMode(targetColorMode)
-            playerState.applyWindowHdrHeadroom(0f)
             onHdrHeadroomChanged(0f)
             wasHdr = false
         }
