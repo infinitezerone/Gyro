@@ -6,12 +6,14 @@ import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Opt-in trace for every Kotlin→libmpv call.
+ * Opt-in trace for Kotlin→libmpv calls.
  *
- * Enabled in debuggable apps or with `setprop log.tag.MpvTrace DEBUG`. Mutating calls log the
- * operation, key, sanitized value, calling thread, session epoch and duration. Getters log only
- * when they exceed [slowReadMs], which is the signature of a blocked core without attaching a
- * debugger. Calls that never return emit nothing — an in-flight watchdog is a separate layer.
+ * In debuggable apps (or with `setprop log.tag.MpvTrace DEBUG`), anomaly warnings are always
+ * enabled: slow reads (`>= slowReadMs`), slow writes/commands (`>= slowWriteMs`), and UI-thread
+ * blocking reads. Fast routine writes/commands (`setOption`, `observe`, `setProperty`, `command`)
+ * are suppressed unless `setprop log.tag.MpvTrace VERBOSE` is set so engine initialization does
+ * not exhaust per-process logcat rate limits (e.g. ColorOS 300 lines/s).
+ * Calls that never return emit nothing — an in-flight watchdog is a separate layer.
  */
 internal object MpvCallTrace {
 
@@ -21,10 +23,13 @@ internal object MpvCallTrace {
     internal var enabled: Boolean = defaultEnabled()
 
     @Volatile
+    internal var verboseWrites: Boolean = defaultVerboseWrites()
+
+    @Volatile
     internal var slowReadMs: Long = 50L
 
     @Volatile
-    internal var slowWriteMs: Long = 500L
+    internal var slowWriteMs: Long = 50L
 
     @Volatile
     internal var epochProvider: () -> Long = { 0L }
@@ -37,6 +42,9 @@ internal object MpvCallTrace {
 
     private fun defaultEnabled(): Boolean =
         runCatching { Log.isLoggable(TAG, Log.DEBUG) }.getOrDefault(false)
+
+    private fun defaultVerboseWrites(): Boolean =
+        runCatching { Log.isLoggable(TAG, Log.VERBOSE) }.getOrDefault(false)
 
     internal fun enableIfDebuggable(context: Context) {
         if (enabled) return
@@ -135,11 +143,15 @@ internal object MpvCallTrace {
 
     private fun elapsedMs(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000L
 
+    internal fun shouldEmitWrite(ms: Long): Boolean =
+        ms >= slowWriteMs || verboseWrites
+
     internal fun emitWrite(op: String, key: String?, value: String?, ms: Long) {
         if (ms >= slowWriteMs) {
             Log.w(TAG, buildWriteLine("SLOW $op", key, value, ms))
             return
         }
+        if (!verboseWrites) return
         if (!allow("$op:${key.orEmpty()}")) return
         Log.d(TAG, buildWriteLine(op, key, value, ms))
     }
@@ -151,6 +163,7 @@ internal object MpvCallTrace {
 
     internal fun emitCommand(args: Array<out String>, ms: Long) {
         val slow = ms >= slowWriteMs
+        if (!slow && !verboseWrites) return
         if (!slow && !allow("command:${args.firstOrNull().orEmpty()}")) return
         val rendered = args.joinToString(" ") { sanitizeArg(it) }
         val line = "${if (slow) "SLOW_CMD" else "CMD"} [$rendered] t=${threadLabel()} e=${epoch()} ${ms}ms"

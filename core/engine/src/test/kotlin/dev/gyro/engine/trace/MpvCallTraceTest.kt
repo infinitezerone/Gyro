@@ -1,6 +1,7 @@
 package dev.gyro.engine.trace
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,5 +49,24 @@ class MpvCallTraceTest {
             "http://192.168.1.5:8096/movie.mkv",
             MpvCallTrace.sanitizeArg("http://user:pw@192.168.1.5:8096/movie.mkv?x=1"),
         )
+    }
+
+    @Test
+    fun shouldEmitWrite_suppressesFastWritesUnlessVerboseEnabled() {
+        val prevVerbose = MpvCallTrace.verboseWrites
+        val prevSlow = MpvCallTrace.slowWriteMs
+        try {
+            MpvCallTrace.verboseWrites = false
+            MpvCallTrace.slowWriteMs = 50L
+            assertFalse(MpvCallTrace.shouldEmitWrite(0L))
+            assertFalse(MpvCallTrace.shouldEmitWrite(49L))
+            assertTrue(MpvCallTrace.shouldEmitWrite(50L))
+
+            MpvCallTrace.verboseWrites = true
+            assertTrue(MpvCallTrace.shouldEmitWrite(0L))
+        } finally {
+            MpvCallTrace.verboseWrites = prevVerbose
+            MpvCallTrace.slowWriteMs = prevSlow
+        }
     }
 }
