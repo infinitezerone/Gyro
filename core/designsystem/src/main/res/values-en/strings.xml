@@ -153,8 +153,6 @@
     <string name="settings_group_about">About</string>
     <string name="settings_app_version">Version</string>
     <string name="settings_engine_core">Playback Core</string>
-    <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
-    <string name="settings_engine_core_fallback">mpv · %1$s</string>
     <string name="settings_engine_render_backend">Render Backend</string>
     <string name="settings_engine_render_backend_gpu">gpu</string>
     <string name="settings_engine_render_backend_gpu_desc">Direct output pipeline, lower power</string>
@@ -244,7 +242,7 @@
     <string name="mpv_config_unsaved">Unsaved</string>
     <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
     <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d lines · %2$d chars</string>
-    <string name="settings_mpv_conf_active_fmt" tools:ignore="PluralsCandidate">Active · %1$d options</string>
+    <string name="settings_mpv_conf_active_fmt" tools:ignore="PluralsCandidate">Active (%1$d options)</string>
     <string name="mpv_config_banner_title">mpv.conf active: %1$s</string>
     <string name="mpv_config_banner_settings_hint">Uses mpv.conf</string>
     <string name="mpv_config_banner_player_hint">Session tweaks only</string>
@@ -454,7 +452,7 @@
     <string name="sub_online_partial_error_fmt">Some sources failed: %1$s</string>
     <string name="sub_online_sources_title">Online subtitle sources</string>
     <string name="sub_online_source_not_configured">Key required</string>
-    <string name="sub_online_source_thunder_desc">No key · File fingerprint match</string>
+    <string name="sub_online_source_thunder_desc">No key, matches by file fingerprint</string>
     <string name="sub_online_exact_match">Exact match</string>
     <string name="sub_online_custom_add">Add source</string>
     <string name="sub_online_custom_edit">Edit source</string>
@@ -694,7 +692,7 @@
     <string name="home_network_group">Servers</string>
     <string name="home_recent_filter_all">All</string>
     <string name="home_recent_filter_local">Local</string>
-    <string name="home_recent_filter_remote">Remote · Streams</string>
+    <string name="home_recent_filter_remote">Remote/Streams</string>
     <string name="home_recent_empty">No playback history yet</string>
     <string name="home_folder_count_fmt">%1$d Folders</string>
     <string name="cd_manage_authorized_folders">Manage Folders</string>
@@ -706,11 +704,11 @@
     <string name="search_empty_prompt_title">Search videos &amp; folders</string>
     <string name="search_empty_prompt_desc">Enter a keyword to search local videos and folders</string>
     <string name="search_section_folders">Folders</string>
-    <string name="search_section_videos_fmt">Videos · %1$d</string>
+    <string name="search_section_videos_fmt">Videos (%1$d)</string>
     <string name="search_scope_all">All</string>
     <string name="search_hint_local">Search local videos &amp; folders</string>
     <string name="search_hint_playlist">Search favorites &amp; playlists</string>
-    <string name="search_section_playlist_fmt">Favorites &amp; playlists · %1$d</string>
+    <string name="search_section_playlist_fmt">Favorites &amp; playlists (%1$d)</string>
     <string name="search_prompt_playlist_title">Search favorites &amp; playlists</string>
     <string name="search_prompt_playlist_desc">Enter a keyword to find folders and items in your favorites</string>
     <string name="home_local_rescan">Rescan</string>
@@ -753,7 +751,7 @@
     <string name="sub_fonts_folder_scan_limited_fmt">Folder exceeds the single-import limit; only the first %1$d will be imported.</string>
     <string name="sub_fonts_folder_scan_empty">No supported font files in this folder (.ttf / .otf / .ttc / .otc)</string>
     <string name="sub_fonts_meta_fmt">%1$s · %2$s</string>
-    <string name="sub_fonts_summary_fmt">%1$d fonts · %2$s</string>
+    <string name="sub_fonts_summary_fmt">%1$d fonts (%2$s)</string>
     <string name="sub_fonts_sort_name">Name</string>
     <string name="sub_fonts_sort_size">Size</string>
     <string name="sub_fonts_search_hint">Search fonts</string>
@@ -818,7 +816,7 @@
     <string name="diagnostics_section_env">Runtime Environment</string>
     <string name="diagnostics_env_device">Device &amp; OS</string>
     <string name="diagnostics_env_backend">Render backend</string>
-    <string name="diagnostics_env_backend_fallback_fmt">Configured %1$s · Active %2$s</string>
+    <string name="diagnostics_env_backend_fallback_fmt">Configured %1$s (active: %2$s)</string>
     <string name="diagnostics_env_decoder">Hardware decoding</string>
     <string name="diagnostics_env_gpu">Graphics renderer</string>
     <string name="diagnostics_env_last_media">Last played media</string>
@@ -947,7 +945,7 @@
     <string name="downloads_search_hint">Search downloads</string>
     <string name="downloads_empty_search_title">No matching downloads</string>
     <string name="downloads_sort_time">Time</string>
-    <string name="downloads_storage_summary_fmt">%1$d completed · %2$s used · %3$s free</string>
+    <string name="downloads_storage_summary_fmt">%1$d completed, %2$s used (%3$s free)</string>
     <string name="downloads_selected_fmt">%1$d selected</string>
     <string name="downloads_select_all">Select all</string>
     <string name="downloads_select_none">Deselect all</string>
@@ -968,7 +966,7 @@
     <string name="ai_subtitle_toggle_title">Enable AI live subtitles</string>
     <string name="ai_subtitle_toggle_summary_ready">Pre-analyze audio and generate live subtitles</string>
     <string name="ai_subtitle_toggle_summary_unconfigured">Configure API key in Settings first</string>
-    <string name="ai_subtitle_status_running">Buffered to %1$s · %2$d cues</string>
+    <string name="ai_subtitle_status_running">Buffered to %1$s, %2$d cues</string>
     <string name="ai_subtitle_status_error">Error: %1$s</string>
     <string name="ai_subtitle_export_srt">Export as external subtitle (.srt)</string>
     <string name="ai_subtitle_export_empty">No recognized AI subtitles to export yet</string>
@@ -996,8 +994,8 @@
     <string name="ai_subtitle_model_import_local">Import file</string>
     <string name="ai_subtitle_model_delete">Delete</string>
     <string name="ai_subtitle_model_extracting">Extracting…</string>
-    <string name="ai_subtitle_model_not_installed_fmt">~%1$d MB · Not downloaded</string>
-    <string name="ai_subtitle_model_installed_fmt">Installed · %1$s</string>
+    <string name="ai_subtitle_model_not_installed_fmt">Not downloaded (~%1$d MB)</string>
+    <string name="ai_subtitle_model_installed_fmt">Installed (%1$s)</string>
     <string name="ai_subtitle_model_failed_fmt">Failed: %1$s</string>
     <string name="ai_subtitle_asr_local_model_row">Offline Speech Model</string>
     <string name="ai_subtitle_asr_cloud_api_row">Cloud ASR API</string>
