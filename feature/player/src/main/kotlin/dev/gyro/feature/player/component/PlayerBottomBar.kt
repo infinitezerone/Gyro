@@ -19,13 +19,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -78,6 +83,24 @@ internal val PortraitSideRowBottomPadding = 62.dp
 internal val PortraitSideRowHorizontalPadding = 10.dp
 internal val PortraitActionButtonSize = 46.dp
 internal val BottomTimeChapterRowHeight = 22.dp
+
+/**
+ * Ensures bottom controls clear system navigation bars / display cutouts without double-padding
+ * when bars are visible or collapsing when bars are hidden in immersive mode.
+ */
+@Composable
+internal fun rememberPlayerBottomPadding(isLandscape: Boolean): Dp {
+    val basePadding = if (isLandscape) LandscapeBottomBarBottomPadding else PortraitBarBottomPadding
+    val density = LocalDensity.current
+    val bottomInsetDp = with(density) {
+        WindowInsets.navigationBars
+            .union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Bottom)
+            .getBottom(this)
+            .toDp()
+    }
+    return maxOf(basePadding, bottomInsetDp + 8.dp)
+}
 
 /**
  * 沉浸式底部控制栏 (PlayerBottomBar)
@@ -122,7 +145,7 @@ fun PlayerBottomBar(
     editions: List<EditionInfo> = emptyList(),
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
-    val barBottomPadding = if (isLandscape) LandscapeBottomBarBottomPadding else PortraitBarBottomPadding
+    val barBottomPadding = rememberPlayerBottomPadding(isLandscape = isLandscape)
     val controlRowHeight = if (isLandscape) 48.dp else PortraitControlRowHeight
     val actionSize = if (isLandscape) LandscapeActionButtonSize else PortraitActionButtonSize
     val actionIconSize = if (isLandscape) 25.dp else 27.dp
@@ -138,11 +161,13 @@ fun PlayerBottomBar(
             .fillMaxWidth()
             .then(
                 if (isLandscape) {
-                    Modifier
-                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom))
-                        .padding(horizontal = landscapeHorizontalInset)
+                    Modifier.padding(horizontal = landscapeHorizontalInset)
                 } else {
-                    Modifier.displayCutoutPadding()
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.displayCutout
+                            .union(WindowInsets.navigationBars)
+                            .only(WindowInsetsSides.Horizontal)
+                    )
                 }
             )
             .padding(bottom = barBottomPadding)
@@ -488,12 +513,21 @@ private fun PlayerTextActionButton(
     fontWeight: FontWeight = FontWeight.SemiBold
 ) {
     val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        Modifier.combinedClickable(
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
     } else {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(
+            role = Role.Button,
+            onClick = onClick,
+        )
     }
     Box(
         modifier = modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 44.dp)
             .clip(RoundedCornerShape(6.dp))
             .then(clickModifier)
             .padding(horizontal = 8.dp, vertical = 6.dp),

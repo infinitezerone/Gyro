@@ -237,13 +237,14 @@ fun BoxScope.PlayerControlsOverlay(
                 }
             }
         } else if (isLocked && showOtherControls) {
+            val portraitBottomPadding = rememberPlayerBottomPadding(isLandscape = false)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .displayCutoutPadding()
                     .padding(
                         start = PortraitSideRowHorizontalPadding,
-                        bottom = PortraitBarBottomPadding +
+                        bottom = portraitBottomPadding +
                             PortraitControlRowHeight +
                             PortraitScrubRowHeight +
                             BottomTimeChapterRowHeight +
