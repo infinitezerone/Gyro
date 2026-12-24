@@ -561,6 +561,7 @@ fun PlayerScreen(
         orientationPolicy = liveSettings.playbackOrientationMode,
         videoWidth = videoDimensions.width,
         videoHeight = videoDimensions.height,
+        videoFrameRate = uiState.snapshot.videoFrameRate,
         geometryReady = uiState.snapshot.geometryReady,
         scrubState = scrubState,
         onResetAudioGain = { viewModel.resetSoftwareGain() },

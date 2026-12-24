@@ -48,6 +48,7 @@ internal fun PlayerSystemEffects(
     orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
     videoWidth: Int = 0,
     videoHeight: Int = 0,
+    videoFrameRate: Float = 0f,
     geometryReady: Boolean = false,
     scrubState: PlayerScrubState,
     onResetAudioGain: () -> Unit,
@@ -274,12 +275,19 @@ internal fun PlayerSystemEffects(
         }
     }
 
-    // 8. Request a seamless high-refresh display mode on Window while player sheets animate/drag,
-    // so ColorOS DisplayModeDirector lifts its 60Hz cap during sheet motion and restores on settle.
-    DisposableEffect(activity, playerState.isSheetMotionActive, isPipLayout) {
+    // 8. Request a seamless high-refresh display mode on Window while player sheets animate/drag
+    // or while playing >60fps video, so ColorOS DisplayModeDirector lifts its 60Hz cap and restores
+    // on settle/pause/exit.
+    val requestHighRefresh = shouldRequestHighRefreshRate(
+        isSheetMotionActive = playerState.isSheetMotionActive,
+        isPlaying = isPlaying,
+        videoFrameRate = videoFrameRate,
+        isPipLayout = isPipLayout,
+    )
+    DisposableEffect(activity, requestHighRefresh) {
         val window = activity?.window
         if (window != null) {
-            if (playerState.isSheetMotionActive && !isPipLayout) {
+            if (requestHighRefresh) {
                 val display = resolveActivityDisplay(activity)
                 val currentMode = display?.mode
                 val supported = display?.supportedModes
@@ -311,6 +319,17 @@ internal fun PlayerSystemEffects(
         }
     }
 }
+
+private const val HIGH_REFRESH_VIDEO_FPS_THRESHOLD = 60.5f
+
+internal fun shouldRequestHighRefreshRate(
+    isSheetMotionActive: Boolean,
+    isPlaying: Boolean,
+    videoFrameRate: Float,
+    isPipLayout: Boolean,
+): Boolean = !isPipLayout && (
+    isSheetMotionActive || (isPlaying && videoFrameRate > HIGH_REFRESH_VIDEO_FPS_THRESHOLD)
+)
 
 internal fun resolveTargetHdrHeadroom(
     isHdrSdrRatioAvailable: Boolean,

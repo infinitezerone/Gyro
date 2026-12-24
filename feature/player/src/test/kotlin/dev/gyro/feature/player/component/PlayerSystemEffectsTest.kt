@@ -4,10 +4,64 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import dev.gyro.core.model.PlaybackOrientation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerSystemEffectsTest {
+
+    @Test
+    fun `shouldRequestHighRefreshRate enables high refresh for playing high fps video or sheet motion`() {
+        assertTrue(
+            shouldRequestHighRefreshRate(
+                isSheetMotionActive = false,
+                isPlaying = true,
+                videoFrameRate = 75.07f,
+                isPipLayout = false,
+            ),
+        )
+        assertTrue(
+            shouldRequestHighRefreshRate(
+                isSheetMotionActive = false,
+                isPlaying = true,
+                videoFrameRate = 90f,
+                isPipLayout = false,
+            ),
+        )
+        assertTrue(
+            shouldRequestHighRefreshRate(
+                isSheetMotionActive = true,
+                isPlaying = false,
+                videoFrameRate = 24f,
+                isPipLayout = false,
+            ),
+        )
+        assertFalse(
+            shouldRequestHighRefreshRate(
+                isSheetMotionActive = false,
+                isPlaying = true,
+                videoFrameRate = 60f,
+                isPipLayout = false,
+            ),
+        )
+        assertFalse(
+            shouldRequestHighRefreshRate(
+                isSheetMotionActive = false,
+                isPlaying = false,
+                videoFrameRate = 90f,
+                isPipLayout = false,
+            ),
+        )
+        assertFalse(
+            shouldRequestHighRefreshRate(
+                isSheetMotionActive = true,
+                isPlaying = true,
+                videoFrameRate = 90f,
+                isPipLayout = true,
+            ),
+        )
+    }
 
     @Test
     fun `selectHighRefreshMode picks 120Hz at current resolution on multi-mode display table`() {
