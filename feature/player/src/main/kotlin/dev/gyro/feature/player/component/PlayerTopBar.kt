@@ -1,10 +1,6 @@
 package dev.gyro.feature.player.component
 
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -31,22 +27,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,15 +49,11 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCapsuleContainer
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import dev.gyro.core.designsystem.icon.GyroIcons
 
 /**
@@ -97,6 +81,14 @@ fun PlayerTopBar(
 ) {
     val rowHeight = if (isLandscape) 44.dp else 48.dp
     val buttonSize = if (isLandscape) LandscapeActionButtonSize else 44.dp
+
+    val windowWidthDp = rememberGyroWindowMetrics().widthDp
+    val availableWidth = if (isLandscape) {
+        (windowWidthDp - (landscapeHorizontalInset + LandscapeBarHorizontalExtra) * 2).coerceAtLeast(0.dp)
+    } else {
+        windowWidthDp
+    }
+    val showDecoderInTopBar = showDecoderBadge && availableWidth >= 440.dp
 
     Box(
         modifier = modifier
@@ -175,16 +167,14 @@ fun PlayerTopBar(
             Spacer(modifier = Modifier.width(8.dp))
 
             if (isLandscape) {
-                // 横屏：解码模式胶囊 + 系统状态 + 画中画 + 横三点更多菜单。
-                if (showDecoderBadge) {
+                // 横屏：解码模式胶囊（窄窗口自动收起）+ 投屏 + 画中画 + 更多。
+                if (showDecoderInTopBar) {
                     DecoderModePill(
                         hwdecMode = hwdecMode,
                         onSelectHwdec = onSelectHwdec,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
-                SystemStatusIndicator()
-                Spacer(modifier = Modifier.width(8.dp))
 
                 GyroCircleActionButton(
                     onClick = onCast,
@@ -197,7 +187,7 @@ fun PlayerTopBar(
                     border = null,
                     hasDiffuseShadow = false
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 GyroCircleActionButton(
                     onClick = onEnterPiP,
                     icon = GyroIcons.Pip,
@@ -209,7 +199,7 @@ fun PlayerTopBar(
                     border = null,
                     hasDiffuseShadow = false
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 GyroCircleActionButton(
                     onClick = { onOpenSheetTab(PlayerSheetRoute.SETTINGS_HUB) },
                     icon = GyroIcons.More,
@@ -359,157 +349,5 @@ private fun DecoderModePill(
                 )
             }
         }
-    }
-}
-
-/**
- * 横屏专属系统状态组件 (SystemStatusIndicator)：
- * 全屏横屏隐藏系统状态栏时，在顶栏展示当前时间与电池电量，避免下拉通知栏中断观看。
- */
-@Composable
-private fun SystemStatusIndicator(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val isPreview = LocalInspectionMode.current
-
-    var currentTime by remember {
-        mutableStateOf(
-            if (isPreview) "15:42" else {
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            }
-        )
-    }
-    var batteryPercent by remember { mutableIntStateOf(if (isPreview) 88 else -1) }
-    var isCharging by remember { mutableStateOf(false) }
-
-    if (!isPreview) {
-        LaunchedEffect(Unit) {
-            val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-            while (isActive) {
-                currentTime = timeFormat.format(Date())
-                try {
-                    val batteryIntent = context.registerReceiver(
-                        null,
-                        IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-                    )
-                    if (batteryIntent != null) {
-                        val level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                        val scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                        if (level >= 0 && scale > 0) {
-                            batteryPercent = (level * 100) / scale
-                        }
-                        val status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                        isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                            status == BatteryManager.BATTERY_STATUS_FULL
-                    }
-                } catch (_: Throwable) {
-                    // Safe guard against background / sandbox restrictions
-                }
-                delay(10_000L)
-            }
-        }
-    }
-
-    Row(
-        modifier = modifier.padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = currentTime,
-            style = TextStyle(
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.85f),
-                fontFeatureSettings = "tnum",
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.85f),
-                    blurRadius = 6f
-                )
-            )
-        )
-
-        if (batteryPercent in 0..100) {
-            BatteryIndicator(
-                percent = batteryPercent,
-                isCharging = isCharging
-            )
-        }
-    }
-}
-
-/**
- * 极简通透电池图标与电量显示 (BatteryIndicator)
- */
-@Composable
-private fun BatteryIndicator(
-    percent: Int,
-    isCharging: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val displayPercent = percent.coerceIn(0, 100)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier
-    ) {
-        Canvas(modifier = Modifier.size(width = 20.dp, height = 10.dp)) {
-            val strokeWidth = 1.dp.toPx()
-            val cornerRadius = CornerRadius(2.dp.toPx())
-            val bodyWidth = size.width - 3.dp.toPx()
-            val bodyHeight = size.height
-
-            // 电池外壳
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.70f),
-                topLeft = Offset(0f, 0f),
-                size = Size(bodyWidth, bodyHeight),
-                cornerRadius = cornerRadius,
-                style = Stroke(width = strokeWidth)
-            )
-
-            // 电池极耳 (右侧小凸起)
-            val capWidth = 1.5.dp.toPx()
-            val capHeight = bodyHeight * 0.40f
-            val capTop = (bodyHeight - capHeight) / 2f
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.70f),
-                topLeft = Offset(bodyWidth + 1.dp.toPx(), capTop),
-                size = Size(capWidth, capHeight),
-                cornerRadius = CornerRadius(0.8.dp.toPx())
-            )
-
-            // 电池内部电量填充
-            val fillPadding = 2.dp.toPx()
-            val maxFillWidth = (bodyWidth - fillPadding * 2).coerceAtLeast(0f)
-            val currentFillWidth = (maxFillWidth * (displayPercent / 100f)).coerceIn(0f, maxFillWidth)
-            val fillColor = when {
-                isCharging -> Color(0xFF81C784) // 充电中：软绿色
-                displayPercent <= 20 -> Color(0xFFFF7043) // 低电量：警示橙红色
-                else -> Color.White.copy(alpha = 0.85f)
-            }
-
-            if (currentFillWidth > 0f) {
-                drawRoundRect(
-                    color = fillColor,
-                    topLeft = Offset(fillPadding, fillPadding),
-                    size = Size(currentFillWidth, (bodyHeight - fillPadding * 2).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius(1.dp.toPx())
-                )
-            }
-        }
-
-        Text(
-            text = "$displayPercent%",
-            style = TextStyle(
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.85f),
-                fontFeatureSettings = "tnum",
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.85f),
-                    blurRadius = 6f
-                )
-            )
-        )
     }
 }

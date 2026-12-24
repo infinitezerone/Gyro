@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
@@ -72,7 +73,6 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.common.currentEditionShortLabel
-import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 
 internal val PortraitBarBottomPadding = 20.dp
@@ -142,6 +142,7 @@ fun PlayerBottomBar(
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {},
     showOrientationToggle: Boolean = true,
+    showPlaylistButton: Boolean = true,
     editions: List<EditionInfo> = emptyList(),
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
@@ -384,6 +385,8 @@ fun PlayerBottomBar(
         if (!isVisible) {
             Spacer(modifier = Modifier.height(controlRowHeight))
         } else {
+            val windowWidthDp = rememberGyroWindowMetrics().widthDp
+            val showInlineQuality = isLandscape || windowWidthDp >= 420.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -414,7 +417,23 @@ fun PlayerBottomBar(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // 字幕快开钮（短按开关字幕，长按打开字幕面板）
+                // 选集入口（仅播放列表超过 1 项时显示，单文件播放不占位）
+                if (showPlaylistButton) {
+                    GyroCircleActionButton(
+                        onClick = { onOpenSheetTab(PlayerSheetRoute.PLAYLIST) },
+                        icon = GyroIcons.PlaylistPlay,
+                        contentDescription = stringResource(R.string.cd_playlist),
+                        size = actionSize,
+                        iconSize = actionIconSize,
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        border = null,
+                        hasDiffuseShadow = false
+                    )
+                    Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
+                }
+
+                // 字幕快开钮（短按开关字幕，长按打开字幕面板；置于高频参数区与清晰度/倍速相邻）
                 GyroCircleActionButton(
                     onClick = onToggleSubtitle,
                     onLongClick = { onOpenSheetTab(PlayerSheetRoute.SUBTITLES) },
@@ -429,33 +448,9 @@ fun PlayerBottomBar(
                 )
                 Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
 
-                // 画面比例（横屏展示）
-                if (isLandscape) {
-                    val aspectLabel = resizeMode.displayLabel()
-                    PlayerTextActionButton(
-                        text = aspectLabel,
-                        onClick = { onOpenSheetTab(PlayerSheetRoute.VIDEO) }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-
-                // 选集入口
-                GyroCircleActionButton(
-                    onClick = { onOpenSheetTab(PlayerSheetRoute.PLAYLIST) },
-                    icon = GyroIcons.PlaylistPlay,
-                    contentDescription = stringResource(R.string.cd_playlist),
-                    size = actionSize,
-                    iconSize = actionIconSize,
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    border = null,
-                    hasDiffuseShadow = false
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-
-                // 清晰度（多码率/多版本流时在竖屏与横屏均显示）
+                // 清晰度（多码率/多版本流时在横屏及宽屏竖屏显示；窄屏竖屏收口至「更多」菜单）
                 val qualityLabel = remember(editions) { currentEditionShortLabel(editions) }
-                if (qualityLabel != null) {
+                if (qualityLabel != null && showInlineQuality) {
                     PlayerTextActionButton(
                         text = qualityLabel,
                         onClick = { onOpenSheetTab(PlayerSheetRoute.QUALITY) }

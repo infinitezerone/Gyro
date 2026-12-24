@@ -813,6 +813,7 @@ fun PlayerScreen(
                 skipCalibrationAvailable = skipCalibrationAvailable,
                 windowLayout = windowLayout,
                 isCasting = isCasting,
+                showPlaylistButton = playlist.size > 1,
                 editions = uiState.snapshot.editions,
             )
         }

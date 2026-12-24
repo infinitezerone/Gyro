@@ -120,6 +120,7 @@ fun BoxScope.PlayerControlsOverlay(
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {},
     isCasting: Boolean = false,
+    showPlaylistButton: Boolean = true,
     editions: List<EditionInfo> = emptyList(),
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
@@ -334,6 +335,7 @@ fun BoxScope.PlayerControlsOverlay(
                     isScreenTransformed = isScreenTransformed,
                     onResetScreenTransform = onResetScreenTransform,
                     showOrientationToggle = showOrientationToggle,
+                    showPlaylistButton = showPlaylistButton,
                     editions = editions,
                     onEnterPreciseSeeking = { originMs ->
                         scrubState.enterPreciseSeeking(originMs, isPlaying)

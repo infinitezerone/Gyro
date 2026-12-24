@@ -246,6 +246,7 @@ internal fun BoxScope.PlayerControlsHost(
     skipCalibrationAvailable: Boolean,
     windowLayout: PlayerWindowLayout,
     isCasting: Boolean = false,
+    showPlaylistButton: Boolean = true,
     editions: List<EditionInfo> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
@@ -298,6 +299,7 @@ internal fun BoxScope.PlayerControlsHost(
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
         isCasting = isCasting,
+        showPlaylistButton = showPlaylistButton,
         editions = editions,
         windowLayout = windowLayout,
     )
