@@ -120,6 +120,10 @@ class VideoGeometryCoordinator(
     }
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        // Seed with the value already written by MpvOptionConfigurator.applyInitial so the first
+        // HDR evaluation does not issue a redundant `setProperty("tone-mapping", ...)` write.
+        appliedToneMapping = userOptions.normalizedLookup("tone-mapping")
+            ?: settings.toneMapping.persistedKey
         val confInterpolation = userOptions.normalizedLookup("interpolation")
         if (confInterpolation != null) {
             store.update { it.copy(interpolation = confInterpolation.asMpvBoolean()) }
@@ -184,10 +188,7 @@ class VideoGeometryCoordinator(
             is MpvEvent.Lifecycle -> when (event.id) {
                 MpvNativeBridge.Event.FILE_LOADED ->
                     onFileLoaded(currentUrl, bridge.getPropertyString("video") != "no")
-                MpvNativeBridge.Event.TRACKS_CHANGED -> {
-                    refreshDoviTrackCache()
-                    updateHdrState()
-                }
+                MpvNativeBridge.Event.TRACKS_CHANGED -> onTracksMetadataChanged()
                 MpvNativeBridge.Event.FIRST_FRAME -> onFirstFramePresented()
                 MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> onSessionEnded()
             }
@@ -198,10 +199,7 @@ class VideoGeometryCoordinator(
             }
             is MpvEvent.PropertyChanged -> when (event.name) {
                 "video-params", "video-out-params" -> onVoParamsChanged()
-                "track-list" -> {
-                    refreshDoviTrackCache()
-                    updateHdrState()
-                }
+                "track-list" -> onTracksMetadataChanged()
             }
             is MpvEvent.StringProperty -> when (event.name) {
                 // The transfer function is only populated once the decoder has inspected the
@@ -283,7 +281,7 @@ class VideoGeometryCoordinator(
             SwitchTrace.log("DIMS_PUBLISHED", "${w}x${h}, aspect=$aspect, source=demux")
         }
 
-        refreshDoviTrackCache()
+        cachedIsDoviTrack = null
         updateHdrState()
 
         bridge.getDouble("container-fps")?.let { fps ->
@@ -405,8 +403,12 @@ class VideoGeometryCoordinator(
         resetHdrPipeline()
     }
 
-    private fun refreshDoviTrackCache() {
-        cachedIsDoviTrack = queryIsDoviTrack()
+    private fun onTracksMetadataChanged() {
+        cachedIsDoviTrack = null
+        if (_sessionState.value is GeometrySessionState.Switching) {
+            return
+        }
+        updateHdrState()
     }
 
     private fun queryIsDoviTrack(): Boolean {
@@ -521,7 +523,8 @@ class VideoGeometryCoordinator(
     /** Returns the colour pipeline to SDR defaults, including the state tracking in front of it. */
     private fun resetHdrPipeline() {
         appliedTarget = null
-        appliedToneMapping = null
+        // Keep `appliedToneMapping` intact: resetting HDR target properties does not alter mpv's
+        // `tone-mapping` property, so clearing it here would force a redundant write on every load.
         bridge.setPropertyString("hdr-output", "no")
         bridge.setPropertyString("target-trc", "auto")
         bridge.setPropertyString("target-prim", "auto")

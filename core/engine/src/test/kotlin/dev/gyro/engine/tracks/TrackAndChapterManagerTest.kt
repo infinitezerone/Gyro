@@ -417,5 +417,207 @@ class TrackAndChapterManagerTest {
         assertEquals(emptyList<String>(), manager.missingSubtitleFonts.value)
     }
 
+    @Test
+    fun offloadedMetadataRefresh_coalescesBurstAndSkipsStaleEpoch() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val completed = java.util.concurrent.CountDownLatch(1)
+        var trackListCountReads = 0
+        val countingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun getLong(name: String): Long? {
+                if (name == "track-list/count") trackListCountReads++
+                return bridge.getLong(name)
+            }
+        }
+        bridge.properties["track-list/count"] = 1L
+        bridge.properties["track-list/0/id"] = 1L
+        bridge.properties["track-list/0/type"] = "video"
+
+        val metadataQueue = dev.gyro.engine.SerialTaskQueue("TestMetadata")
+        val offloaded = TrackAndChapterManager(
+            bridge = countingBridge,
+            store = dev.gyro.engine.state.PlaybackStore(),
+            metadataQueue = metadataQueue,
+            shouldOffloadMetadata = { true },
+        )
+
+        // Hold the metadata worker so the burst arrives while one refresh is already queued.
+        metadataQueue.execute { gate.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+
+        val currentEpoch = bridge.currentEpoch()
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.Lifecycle(
+                id = dev.gyro.engine.MpvNativeBridge.Event.FILE_LOADED,
+                epoch = currentEpoch,
+            ),
+        )
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.Lifecycle(
+                id = dev.gyro.engine.MpvNativeBridge.Event.TRACKS_CHANGED,
+                epoch = currentEpoch,
+            ),
+        )
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(
+                name = "track-list",
+                epoch = currentEpoch,
+            ),
+        )
+
+        // Enqueue a stale-epoch refresh before releasing the gate after advancing epoch.
+        gate.countDown()
+        metadataQueue.execute { completed.countDown() }
+        assertTrue(completed.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(1, trackListCountReads)
+
+        // Advance epoch and send a stale event; it must not scan track-list.
+        val staleEpoch = currentEpoch
+        bridge.nextEpoch()
+        val staleGate = java.util.concurrent.CountDownLatch(1)
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(
+                name = "track-list",
+                epoch = staleEpoch,
+            ),
+        )
+        metadataQueue.execute { staleGate.countDown() }
+        assertTrue(staleGate.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(1, trackListCountReads)
+    }
+
+    @Test
+    fun offloadedMetadataRefresh_upgradesPendingEpochAndRecoversAfterClearReset() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        var trackListCountReads = 0
+        val countingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun getLong(name: String): Long? {
+                if (name == "track-list/count") trackListCountReads++
+                return bridge.getLong(name)
+            }
+        }
+        bridge.properties["track-list/count"] = 1L
+        bridge.properties["track-list/0/id"] = 1L
+        bridge.properties["track-list/0/type"] = "video"
+
+        val metadataQueue = dev.gyro.engine.SerialTaskQueue("TestMetadataUpgrade")
+        val offloaded = TrackAndChapterManager(
+            bridge = countingBridge,
+            store = dev.gyro.engine.state.PlaybackStore(),
+            metadataQueue = metadataQueue,
+            shouldOffloadMetadata = { true },
+        )
+
+        // Hold worker, enqueue stale epoch refresh, then advance epoch and enqueue new epoch.
+        metadataQueue.execute { gate.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+        val epoch1 = bridge.currentEpoch()
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(name = "track-list", epoch = epoch1),
+        )
+        val epoch2 = bridge.nextEpoch()
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.Lifecycle(
+                id = dev.gyro.engine.MpvNativeBridge.Event.FILE_LOADED,
+                epoch = epoch2,
+            ),
+        )
+        gate.countDown()
+        metadataQueue.execute { done.countDown() }
+        assertTrue(done.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(1, trackListCountReads)
+
+        // Simulate release(): queue.clear() drops queued work before it runs, then reset() clears pending state.
+        val gate2 = java.util.concurrent.CountDownLatch(1)
+        val done2 = java.util.concurrent.CountDownLatch(1)
+        metadataQueue.execute { gate2.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(name = "track-list", epoch = epoch2),
+        )
+        metadataQueue.clear()
+        offloaded.reset()
+        gate2.countDown()
+
+        val epoch3 = bridge.nextEpoch()
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(name = "track-list", epoch = epoch3),
+        )
+        metadataQueue.execute { done2.countDown() }
+        assertTrue(done2.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(2, trackListCountReads)
+    }
+
+    @Test
+    fun offloadedMetadataRefresh_ignoresOutOfOrderStaleEpochAndDropsInFlightWriteAfterReset() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        var trackListCountReads = 0
+        val countingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun getLong(name: String): Long? {
+                if (name == "track-list/count") trackListCountReads++
+                return bridge.getLong(name)
+            }
+        }
+        bridge.properties["track-list/count"] = 1L
+        bridge.properties["track-list/0/id"] = 1L
+        bridge.properties["track-list/0/type"] = "video"
+
+        val metadataQueue = dev.gyro.engine.SerialTaskQueue("TestMetadataStaleEpoch")
+        val offloaded = TrackAndChapterManager(
+            bridge = countingBridge,
+            store = dev.gyro.engine.state.PlaybackStore(),
+            metadataQueue = metadataQueue,
+            shouldOffloadMetadata = { true },
+        )
+
+        // Hold worker, enqueue epoch2, then enqueue out-of-order stale epoch1; epoch2 must win.
+        metadataQueue.execute { gate.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+        val epoch1 = bridge.currentEpoch()
+        val epoch2 = bridge.nextEpoch()
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.Lifecycle(
+                id = dev.gyro.engine.MpvNativeBridge.Event.FILE_LOADED,
+                epoch = epoch2,
+            ),
+        )
+        offloaded.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(name = "track-list", epoch = epoch1),
+        )
+        gate.countDown()
+        metadataQueue.execute { done.countDown() }
+        assertTrue(done.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(1, trackListCountReads)
+        assertEquals(1, offloaded.tracks.value.size)
+
+        // Block worker INSIDE refreshTracks() read, reset() concurrently, then let read finish.
+        // The stale in-flight result must be discarded without repopulating tracks.
+        val enteredRead = java.util.concurrent.CountDownLatch(1)
+        val allowReadFinish = java.util.concurrent.CountDownLatch(1)
+        val done2 = java.util.concurrent.CountDownLatch(1)
+        val blockingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun getPropertyString(name: String): String? {
+                if (name == "track-list/0/type") {
+                    enteredRead.countDown()
+                    allowReadFinish.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                return bridge.getPropertyString(name)
+            }
+        }
+        val metadataQueue2 = dev.gyro.engine.SerialTaskQueue("TestMetadataInFlightReset")
+        val offloaded2 = TrackAndChapterManager(
+            bridge = blockingBridge,
+            store = dev.gyro.engine.state.PlaybackStore(),
+            metadataQueue = metadataQueue2,
+            shouldOffloadMetadata = { true },
+        )
+        offloaded2.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(name = "track-list", epoch = epoch2),
+        )
+        assertTrue(enteredRead.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        offloaded2.reset()
+        allowReadFinish.countDown()
+        metadataQueue2.execute { done2.countDown() }
+        assertTrue(done2.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(offloaded2.tracks.value.isEmpty())
+    }
+
     // endregion
 }

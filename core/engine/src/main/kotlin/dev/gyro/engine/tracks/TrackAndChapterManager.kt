@@ -4,11 +4,13 @@ import dev.gyro.core.model.ChapterInfo
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.SerialTaskQueue
 import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.trace.EngineLog
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -23,13 +25,21 @@ import kotlinx.coroutines.launch
  */
 class TrackAndChapterManager(
     private val bridge: MpvNativeBridge,
-    private val store: PlaybackStore = PlaybackStore()
+    private val store: PlaybackStore = PlaybackStore(),
+    private val metadataQueue: SerialTaskQueue? = null,
+    private val shouldOffloadMetadata: () -> Boolean = { false },
 ) : EngineSubsystem, dev.gyro.engine.api.controller.TrackController {
 
     companion object {
         private const val TAG = "TrackAndChapterManager"
         private const val MAX_MISSING_FONTS = 10
+        private const val NO_PENDING_EPOCH = -1L
     }
+
+    private val pendingTracksEpoch = AtomicLong(NO_PENDING_EPOCH)
+    private val pendingChaptersEpoch = AtomicLong(NO_PENDING_EPOCH)
+    private val pendingEditionsEpoch = AtomicLong(NO_PENDING_EPOCH)
+    private val refreshGeneration = AtomicLong(0L)
 
     private val _tracks = store.property({ it.tracks }) { s, v -> s.copy(tracks = v) }
     override val tracks: StateFlow<List<TrackInfo>> = _tracks.asStateFlow()
@@ -59,16 +69,63 @@ class TrackAndChapterManager(
         bridge.observeProperty("edition", MpvNativeBridge.Format.INT64)
     }
 
+    private fun scheduleMetadataRefresh(
+        pendingEpoch: AtomicLong,
+        epoch: Long,
+        action: (expectedEpoch: Long, expectedGeneration: Long) -> Unit,
+    ) {
+        val queue = metadataQueue
+        if (queue != null && shouldOffloadMetadata()) {
+            // Monotonically upgrade the pending epoch so a newer switch coalesced behind a stale
+            // queued task is never dropped, and a late stale event can never downgrade it.
+            val previous = pendingEpoch.getAndAccumulate(epoch) { current, incoming ->
+                if (incoming > current) incoming else current
+            }
+            if (previous != NO_PENDING_EPOCH) return
+            queue.execute {
+                // Read generation BEFORE clearing pendingEpoch; cancelPendingMetadataRefreshes()
+                // clears pendingEpoch BEFORE incrementing generation. This ensures a cancelled
+                // task either sees NO_PENDING_EPOCH here or fails isStaleRefresh() before writing.
+                val generation = refreshGeneration.get()
+                val targetEpoch = pendingEpoch.getAndSet(NO_PENDING_EPOCH)
+                if (
+                    targetEpoch != NO_PENDING_EPOCH &&
+                    targetEpoch == bridge.currentEpoch() &&
+                    generation == refreshGeneration.get()
+                ) {
+                    action(targetEpoch, generation)
+                }
+            }
+        } else {
+            action(epoch, refreshGeneration.get())
+        }
+    }
+
+    private fun isStaleRefresh(expectedEpoch: Long?, expectedGeneration: Long?): Boolean {
+        if (expectedEpoch != null && expectedEpoch != bridge.currentEpoch()) return true
+        if (expectedGeneration != null && expectedGeneration != refreshGeneration.get()) return true
+        return false
+    }
+
+    private fun cancelPendingMetadataRefreshes() {
+        pendingTracksEpoch.set(NO_PENDING_EPOCH)
+        pendingChaptersEpoch.set(NO_PENDING_EPOCH)
+        pendingEditionsEpoch.set(NO_PENDING_EPOCH)
+        refreshGeneration.incrementAndGet()
+    }
+
     override fun onEvent(event: MpvEvent) {
         when (event) {
             is MpvEvent.Lifecycle -> when (event.id) {
                 MpvNativeBridge.Event.FILE_LOADED -> {
-                    refreshTracks()
-                    refreshChapters()
-                    refreshEditions()
+                    scheduleMetadataRefresh(pendingTracksEpoch, event.epoch, ::refreshTracksInternal)
+                    scheduleMetadataRefresh(pendingChaptersEpoch, event.epoch, ::refreshChaptersInternal)
+                    scheduleMetadataRefresh(pendingEditionsEpoch, event.epoch, ::refreshEditionsInternal)
                 }
-                MpvNativeBridge.Event.TRACKS_CHANGED -> refreshTracks()
+                MpvNativeBridge.Event.TRACKS_CHANGED ->
+                    scheduleMetadataRefresh(pendingTracksEpoch, event.epoch, ::refreshTracksInternal)
                 MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> {
+                    cancelPendingMetadataRefreshes()
                     clearChapters()
                     clearEditions()
                     clearMissingSubtitleFonts()
@@ -78,6 +135,7 @@ class TrackAndChapterManager(
                 MpvNativeBridge.EndReason.EOF,
                 MpvNativeBridge.EndReason.QUIT,
                 MpvNativeBridge.EndReason.ERROR -> {
+                    cancelPendingMetadataRefreshes()
                     clearChapters()
                     clearEditions()
                     clearMissingSubtitleFonts()
@@ -85,9 +143,12 @@ class TrackAndChapterManager(
             }
             is MpvEvent.MissingSubtitleFont -> onMissingSubtitleFont(event.fontFamily)
             is MpvEvent.PropertyChanged -> when (event.name) {
-                "track-list" -> refreshTracks()
-                "chapter-list" -> refreshChapters()
-                "edition-list" -> refreshEditions()
+                "track-list" ->
+                    scheduleMetadataRefresh(pendingTracksEpoch, event.epoch, ::refreshTracksInternal)
+                "chapter-list" ->
+                    scheduleMetadataRefresh(pendingChaptersEpoch, event.epoch, ::refreshChaptersInternal)
+                "edition-list" ->
+                    scheduleMetadataRefresh(pendingEditionsEpoch, event.epoch, ::refreshEditionsInternal)
                 // "no" 之类的非数值值会以 MPV_FORMAT_NONE 回调（无数据），必须按关闭处理，
                 // 否则关闭次字幕后 UI 仍停留在旧的选中轨道。
                 "secondary-sid" -> _secondarySubId.value = 0
@@ -104,6 +165,7 @@ class TrackAndChapterManager(
     }
 
     override fun reset() {
+        cancelPendingMetadataRefreshes()
         clearTracksAndChapters()
     }
 
@@ -112,15 +174,21 @@ class TrackAndChapterManager(
             bridge.events.collect(::onEvent)
         }
 
-    @Synchronized
     fun refreshTracks() {
+        refreshTracksInternal(expectedEpoch = null, expectedGeneration = null)
+    }
+
+    @Synchronized
+    private fun refreshTracksInternal(expectedEpoch: Long?, expectedGeneration: Long?) {
         try {
             val count = bridge.getLong("track-list/count") ?: 0L
+            if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             val activeSid = bridge.getLong("sid")?.toInt()?.takeIf { it > 0 }
             val secondary = _secondarySubId.value
             val trackList = (0 until count).map { index ->
                 readTrackInfo(index = index, activeSid = activeSid, secondary = secondary)
             }
+            if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             _tracks.value = trackList
             // 次字幕指向的轨道可能随换片/轨道刷新消失，或者变成当前主字幕轨，必须同步清掉，
             // 否则同一条字幕会被渲染两次，UI 也会显示一个不存在的次字幕。
@@ -257,10 +325,15 @@ class TrackAndChapterManager(
         // audio-add 命令由 mpv 执行后会发布 TRACKS_CHANGED 事件，自动触发后台权威刷新
     }
 
-    @Synchronized
     fun refreshChapters() {
+        refreshChaptersInternal(expectedEpoch = null, expectedGeneration = null)
+    }
+
+    @Synchronized
+    private fun refreshChaptersInternal(expectedEpoch: Long?, expectedGeneration: Long?) {
         try {
             val count = bridge.getLong("chapter-list/count") ?: 0L
+            if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             if (count <= 0L) {
                 _chapters.value = emptyList()
                 _currentChapter.value = -1
@@ -275,9 +348,9 @@ class TrackAndChapterManager(
                 val title = if (!rawTitle.isNullOrBlank()) rawTitle else "Chapter ${i + 1}"
                 chapterList.add(ChapterInfo(index = i.toInt(), title = title, timeMs = timeMs))
             }
-            _chapters.value = chapterList
-
             val activeChapter = bridge.getLong("chapter")?.toInt() ?: -1
+            if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
+            _chapters.value = chapterList
             _currentChapter.value = activeChapter
             EngineLog.i(TAG, "Refreshed chapters: count=$count, activeChapter=$activeChapter")
         } catch (t: Throwable) {
@@ -289,10 +362,15 @@ class TrackAndChapterManager(
         _currentChapter.value = index
     }
 
-    @Synchronized
     fun refreshEditions() {
+        refreshEditionsInternal(expectedEpoch = null, expectedGeneration = null)
+    }
+
+    @Synchronized
+    private fun refreshEditionsInternal(expectedEpoch: Long?, expectedGeneration: Long?) {
         try {
             val count = bridge.getLong("edition-list/count") ?: 0L
+            if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             if (count <= 0L) {
                 _editions.value = emptyList()
                 return
@@ -318,6 +396,7 @@ class TrackAndChapterManager(
                     )
                 )
             }
+            if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             _editions.value = editionList
             EngineLog.i(TAG, "Refreshed editions: count=$count, currentId=$currentId")
         } catch (t: Throwable) {

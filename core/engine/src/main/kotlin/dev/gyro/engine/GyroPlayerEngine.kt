@@ -100,6 +100,11 @@ class GyroPlayerEngine(
      * Kept separate from the write queue so a blocked read cannot stall playback commands.
      */
     private val eventWorkQueue: SerialTaskQueue = SerialTaskQueue("MpvEvents"),
+    /**
+     * Separate lane for heavy track/chapter/edition metadata scans so `FIRST_FRAME` and geometry
+     * updates on [eventWorkQueue] are never queued behind dozens of `track-list` JNI reads.
+     */
+    private val metadataWorkQueue: SerialTaskQueue = SerialTaskQueue("MpvMetadata"),
     override val shaders: ShaderController = ShaderController(bridge, ShaderManager(context), store, ioDispatcher),
     override val geometry: VideoGeometryCoordinator = VideoGeometryCoordinator(bridge, store, eventWorkQueue),
     override val audio: AudioEffectsController = AudioEffectsController(
@@ -108,7 +113,12 @@ class GyroPlayerEngine(
         outputProbe = context?.let(::AndroidAudioOutputProbe) ?: AudioOutputProbe.None,
     ),
     override val video: VideoEffectsController = VideoEffectsController(bridge, store),
-    override val trackManager: TrackAndChapterManager = TrackAndChapterManager(bridge, store),
+    override val trackManager: TrackAndChapterManager = TrackAndChapterManager(
+        bridge = bridge,
+        store = store,
+        metadataQueue = metadataWorkQueue,
+        shouldOffloadMetadata = { eventWorkQueue.isWorkerThread },
+    ),
     override val tuning: SyncTuningController = SyncTuningController(bridge, store),
     val abLoop: dev.gyro.engine.session.AbLoopController = dev.gyro.engine.session.AbLoopController(bridge, store),
     internal val timeline: PlaybackTimelineController =
@@ -772,6 +782,7 @@ class GyroPlayerEngine(
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()
+        metadataWorkQueue.clear()
         audio.release()
         loadCoordinator.release()
         store.batch {

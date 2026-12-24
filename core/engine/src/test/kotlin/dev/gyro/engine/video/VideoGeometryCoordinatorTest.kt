@@ -543,4 +543,59 @@ class VideoGeometryCoordinatorTest {
         assertFalse(coord.isHdr.value)
         assertEquals("auto", bridge.properties["hdr-compute-peak"])
     }
+
+    @Test
+    fun testTracksChangedDuringSwitchingSkipsTrackListScan() {
+        var trackListScans = 0
+        val countingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun getLong(name: String): Long? {
+                if (name == "track-list/count") trackListScans++
+                return bridge.getLong(name)
+            }
+        }
+        val coord = VideoGeometryCoordinator(countingBridge, PlaybackStore())
+        coord.onSwitchStarted("test://next.mkv", 0L)
+
+        coord.onEvent(
+            dev.gyro.engine.MpvEvent.Lifecycle(
+                id = dev.gyro.engine.MpvNativeBridge.Event.TRACKS_CHANGED,
+                epoch = countingBridge.currentEpoch(),
+            ),
+        )
+        coord.onEvent(
+            dev.gyro.engine.MpvEvent.PropertyChanged(
+                name = "track-list",
+                epoch = countingBridge.currentEpoch(),
+            ),
+        )
+        assertEquals(0, trackListScans)
+    }
+
+    @Test
+    fun testOnEngineInitializedSeedsToneMappingAndSkipsRedundantWrite() {
+        var toneMappingWrites = 0
+        val trackingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun setPropertyString(name: String, value: String) {
+                if (name == "tone-mapping") toneMappingWrites++
+                bridge.setPropertyString(name, value)
+            }
+        }
+        val store = PlaybackStore()
+        val coord = VideoGeometryCoordinator(trackingBridge, store)
+        coord.onEngineInitialized(dev.gyro.core.model.UserSettings(), emptyMap())
+
+        bridge.properties["track-list/count"] = 0L
+        bridge.properties["video-params/gamma"] = "bt.1886"
+        bridge.properties["video-params/colormatrix"] = "bt.709"
+        bridge.properties["video-out-params/dw"] = 1920L
+        bridge.properties["video-out-params/dh"] = 1080L
+
+        coord.onSwitchStarted("test://sdr.mp4", 0L)
+        coord.onFileLoaded("test://sdr.mp4", hasVideo = true)
+        assertEquals(0, toneMappingWrites)
+
+        coord.setToneMappingAlgorithm(dev.gyro.core.model.ToneMappingAlgorithm.SPLINE)
+        assertEquals(1, toneMappingWrites)
+        assertEquals("spline", bridge.properties["tone-mapping"])
+    }
 }
