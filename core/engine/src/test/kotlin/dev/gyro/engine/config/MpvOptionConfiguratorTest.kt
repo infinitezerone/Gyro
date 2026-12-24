@@ -99,6 +99,28 @@ class MpvOptionConfiguratorTest {
     }
 
     @Test
+    fun debandSubOptions_omittedWhenOffAndUseSingularThresholdWhenEnabled() {
+        val configurator = MpvOptionConfigurator()
+        val offBridge = FakeMpvNativeBridge()
+        configurator.apply(offBridge, emptyMap(), UserSettings(debandStrength = "off"))
+        assertEquals("no", offBridge.options["deband"])
+        assertFalse(offBridge.options.containsKey("deband-radius"))
+        assertFalse(offBridge.options.containsKey("deband-iterations"))
+        assertFalse(offBridge.options.containsKey("deband-threshold"))
+        assertFalse(offBridge.options.containsKey("deband-thresholds"))
+        assertFalse(offBridge.options.containsKey("deband-grain"))
+
+        val onBridge = FakeMpvNativeBridge()
+        configurator.apply(onBridge, emptyMap(), UserSettings(debandStrength = "medium"))
+        assertEquals("yes", onBridge.options["deband"])
+        assertEquals("16", onBridge.options["deband-radius"])
+        assertEquals("1", onBridge.options["deband-iterations"])
+        assertEquals("48", onBridge.options["deband-threshold"])
+        assertFalse(onBridge.options.containsKey("deband-thresholds"))
+        assertEquals("32", onBridge.options["deband-grain"])
+    }
+
+    @Test
     fun statefulConfigLifecycle_defaultsThenExplicitUpgrade() {
         val configurator = MpvOptionConfigurator()
         val bridge = FakeMpvNativeBridge()

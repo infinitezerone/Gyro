@@ -80,11 +80,14 @@ class VideoEffectsController(
         _debandStrength.value = strength
         _deband.value = strength.enabled
         bridge.setPropertyBoolean("deband", strength.enabled)
-        // 参数无论开关都写入，保持 mpv 侧状态与快照一致；deband=no 时 mpv 不使用它们。
-        bridge.setPropertyDouble("deband-radius", strength.radius.toDouble())
-        bridge.setPropertyDouble("deband-iterations", strength.iterations.toDouble())
-        bridge.setPropertyDouble("deband-thresholds", strength.thresholds.toDouble())
-        bridge.setPropertyDouble("deband-grain", strength.grain.toDouble())
+        // Skip sub-options when OFF: mpv rejects deband-radius=0 (min is 1) and ignores them
+        // while deband=no.
+        if (strength.enabled) {
+            bridge.setPropertyDouble("deband-radius", strength.radius.toDouble())
+            bridge.setPropertyDouble("deband-iterations", strength.iterations.toDouble())
+            bridge.setPropertyDouble("deband-threshold", strength.thresholds.toDouble())
+            bridge.setPropertyDouble("deband-grain", strength.grain.toDouble())
+        }
     }
 
     override fun setDeinterlace(enabled: Boolean) {

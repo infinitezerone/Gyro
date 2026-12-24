@@ -38,6 +38,23 @@ class VideoEffectsControllerTest {
     }
 
     @Test
+    fun testSetDebandStrength_skipsSubOptionsWhenOffAndUsesSingularThreshold() {
+        controller.setDebandStrength(dev.gyro.core.model.DebandStrength.OFF)
+        assertEquals(false, bridge.properties["deband"])
+        assertFalse(bridge.properties.containsKey("deband-radius"))
+        assertFalse(bridge.properties.containsKey("deband-threshold"))
+        assertFalse(bridge.properties.containsKey("deband-thresholds"))
+
+        controller.setDebandStrength(dev.gyro.core.model.DebandStrength.HIGH)
+        assertEquals(true, bridge.properties["deband"])
+        assertEquals(16.0, bridge.properties["deband-radius"])
+        assertEquals(2.0, bridge.properties["deband-iterations"])
+        assertEquals(64.0, bridge.properties["deband-threshold"])
+        assertFalse(bridge.properties.containsKey("deband-thresholds"))
+        assertEquals(48.0, bridge.properties["deband-grain"])
+    }
+
+    @Test
     fun testColorAdjustments_clampingAndReset() {
         controller.setBrightness(25)
         assertEquals(25, controller.brightness.value)

@@ -92,10 +92,14 @@ class MpvOptionConfigurator(
         put(MpvOption.GAMUT_MAPPING_MODE, settings.gamutMapping.persistedKey)
         put(MpvOption.INVERSE_TONE_MAPPING, settings.inverseToneMapping.asMpv())
         put(MpvOption.DEBAND, settings.deband.asMpv())
-        put(MpvOption.DEBAND_RADIUS, settings.debandStrengthLevel.radius.toString())
-        put(MpvOption.DEBAND_ITERATIONS, settings.debandStrengthLevel.iterations.toString())
-        put(MpvOption.DEBAND_THRESHOLDS, settings.debandStrengthLevel.thresholds.toString())
-        put(MpvOption.DEBAND_GRAIN, settings.debandStrengthLevel.grain.toString())
+        // Skip deband sub-options when OFF: mpv rejects deband-radius=0 (min is 1) and ignores
+        // all sub-options while deband=no.
+        if (settings.deband) {
+            put(MpvOption.DEBAND_RADIUS, settings.debandStrengthLevel.radius.toString())
+            put(MpvOption.DEBAND_ITERATIONS, settings.debandStrengthLevel.iterations.toString())
+            put(MpvOption.DEBAND_THRESHOLD, settings.debandStrengthLevel.thresholds.toString())
+            put(MpvOption.DEBAND_GRAIN, settings.debandStrengthLevel.grain.toString())
+        }
         put(MpvOption.DEINTERLACE, settings.deinterlace.asMpv())
         put(MpvOption.AUDIO_NORMALIZE_DOWNMIX, settings.audioNormalizeDownmix.asMpv())
         put(MpvOption.ALANG, settings.preferredAudioLanguages.trim())
