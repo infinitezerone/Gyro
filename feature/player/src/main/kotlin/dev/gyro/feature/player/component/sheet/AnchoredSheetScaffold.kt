@@ -509,11 +509,11 @@ internal fun AnchoredSheetScaffold(
         }
     }
 
-    // 横屏抽屉宽度自适应：跟窗口宽度走（55%），下限 360dp 保证内容不挤，
-    // 上限 480dp 避免平板上摊得过宽。
+    // 横屏抽屉宽度自适应：跟窗口宽度走（42%），下限 340dp 保证 10 段均衡器与控件不挤，
+    // 上限 400dp 避免占掉半屏遮挡视频。
     val landscapeDrawerWidth = with(LocalDensity.current) {
         val windowWidth = LocalWindowInfo.current.containerSize.width.toDp()
-        minOf(480.dp, maxOf(360.dp, windowWidth * 0.55f))
+        minOf(400.dp, maxOf(340.dp, windowWidth * 0.42f))
     }
     val sheetModifier = if (isLandscape) {
         Modifier
