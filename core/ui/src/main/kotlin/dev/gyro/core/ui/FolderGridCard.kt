@@ -120,10 +120,10 @@ fun FolderGridCard(
                 .then(iconModifier),
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(7.dp))
 
         // -------------------------------------------------------------
-        // 下部：文件夹名称与统计信息（独立排列在卡片下方，规整清晰）
+        // 下部：文件夹名称与统计信息（与 MediaFolderGridCard 字阶保持一致）
         // -------------------------------------------------------------
         Column(
             modifier = Modifier
@@ -133,19 +133,21 @@ fun FolderGridCard(
         ) {
             Text(
                 text = name,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
                 color = GyroColors.TextPrimary,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            Spacer(modifier = Modifier.height(1.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
             Text(
                 text = subtitle,
                 fontSize = 11.5.sp,
+                lineHeight = 15.sp,
                 color = GyroColors.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,

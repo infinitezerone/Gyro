@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,7 +51,7 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 /**
  * 本地视频与远程来源（SMB / WebDAV）共用的全幅平铺媒体行。
  *
- * 「左 16:9 封面槽 + 中 垂直居中紧凑标题与元数据 + 右 更多操作」，
+ * 「左 16:9 封面槽 + 中 与封面等高的顶对齐标题/底对齐元数据 + 右 更多操作」，
  * 支持缩进至正文起点的极弱发丝分隔线与物理微弹性按压。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -95,17 +94,19 @@ fun MediaItemCard(
                 .fillMaxWidth()
                 .padding(
                     start = 16.dp,
-                    end = if (onMoreClick != null) 8.dp else 16.dp,
-                    top = 11.dp,
-                    bottom = 11.dp,
+                    end = if (onMoreClick != null) 4.dp else 16.dp,
+                    top = 10.dp,
+                    bottom = 10.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 1. 左侧 16:9 封面视觉槽
+            val thumbnailWidth = 124.dp
+            val thumbnailHeight = 70.dp
             Box(
                 modifier = Modifier
-                    .width(144.dp)
-                    .aspectRatio(16f / 9f)
+                    .width(thumbnailWidth)
+                    .height(thumbnailHeight)
                     .clip(GyroShapes.Chip)
                     .background(GyroColors.SurfaceVariant),
             ) {
@@ -162,47 +163,60 @@ fun MediaItemCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            // 2. 中部垂直居中紧凑信息区（避免单行标题与元数据之间出现大段留白）
+            // 2. 中部与封面等高：主标题顶对齐，元数据底对齐（大字体下自动撑高不裁切）
+            val hasMetaRow = !accentBadge.isNullOrBlank() || subtitle.isNotBlank()
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = thumbnailHeight)
+                    .padding(vertical = 1.dp),
+                verticalArrangement = if (hasMetaRow) {
+                    Arrangement.SpaceBetween
+                } else {
+                    Arrangement.Top
+                },
             ) {
                 Text(
                     text = title,
-                    style = GyroTypography.ItemTitle,
+                    style = GyroTypography.CardTitle,
                     color = GyroColors.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    if (!accentBadge.isNullOrBlank()) {
-                        Text(
-                            text = accentBadge,
-                            style = GyroTypography.Badge,
-                            color = GyroColors.PrimaryLight,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(GyroColors.Primary.copy(alpha = 0.12f))
-                                .padding(horizontal = 4.5.dp, vertical = 1.dp),
-                        )
-                    }
+                if (hasMetaRow) {
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (!accentBadge.isNullOrBlank()) {
+                            Text(
+                                text = accentBadge,
+                                style = GyroTypography.Badge,
+                                color = GyroColors.PrimaryLight,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(GyroColors.Primary.copy(alpha = 0.12f))
+                                    .padding(horizontal = 4.5.dp, vertical = 1.dp),
+                            )
+                        }
 
-                    Text(
-                        text = subtitle,
-                        style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
-                        color = GyroColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
+                                color = GyroColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -224,7 +238,7 @@ fun MediaItemCard(
 
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 156.dp, end = 16.dp),
+                modifier = Modifier.padding(start = 152.dp, end = 16.dp),
                 thickness = 0.5.dp,
                 color = GyroColors.PanelDivider,
             )

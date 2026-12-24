@@ -1,41 +1,13 @@
 package dev.gyro.core.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
@@ -43,12 +15,10 @@ import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaDetailRow
-import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.component.MediaItemCard
-import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.MediaItemGridCard
+import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import java.util.Locale
@@ -73,23 +43,8 @@ fun VideoCard(
     val (cleanTitle, formatBadge) = remember(item.displayName) {
         parseLocalTitleAndFormat(item.displayName)
     }
-    val accentBadge = item.resolutionBadge?.takeIf { it == "4K" || it == "8K" }
-    val inlineResolution = item.resolutionBadge?.takeIf { accentBadge == null }
     val hasResume = playbackProgress != null && playbackProgress.positionMs > 2000L && !playbackProgress.isCompleted
-    val remainingMs = if (hasResume) (item.durationMs - playbackProgress.positionMs).coerceAtLeast(0L) else 0L
-    val subtitle = if (hasResume && remainingMs > 0L) {
-        listOfNotNull(
-            stringResource(R.string.home_remaining_time, formatDuration(remainingMs)),
-            item.formattedSize,
-            inlineResolution,
-        ).joinToString(" · ")
-    } else {
-        listOfNotNull(
-            item.folderName.takeIf { showFolderInSubtitle && it.isNotBlank() },
-            item.formattedSize,
-            inlineResolution,
-        ).joinToString(" · ")
-    }
+    val subtitle = item.formattedSize
 
     if (showActionSheet) {
         val playFromStartLabel = stringResource(R.string.action_play_from_start)
@@ -167,19 +122,27 @@ fun VideoCard(
         )
     }
 
+    val thumbnailUri = remember(item.uriString) { item.uriString.toUri() }
+    val durationBadge = item.formattedDuration.takeIf { item.durationMs > 0 }
+    val progressFraction = if (hasResume) playbackProgress.progressFraction else null
+    val isCompleted = playbackProgress?.isCompleted == true
+
     if (isGrid) {
-        VideoGridCard(
-            item = item,
-            cleanTitle = cleanTitle,
+        MediaItemGridCard(
+            title = cleanTitle,
             subtitle = subtitle,
-            accentBadge = accentBadge,
-            durationBadge = item.formattedDuration.takeIf { item.durationMs > 0 },
-            progressFraction = if (hasResume) playbackProgress.progressFraction else null,
-            isCompleted = playbackProgress?.isCompleted == true,
+            durationBadge = durationBadge,
+            progressFraction = progressFraction,
+            isCompleted = isCompleted,
             onClick = onClick,
-            onLongClick = { showActionSheet = true },
+            onMoreClick = { showActionSheet = true },
             modifier = modifier,
-        )
+        ) {
+            VideoThumbnail(
+                uri = thumbnailUri,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     } else {
         MediaItemCard(
             title = cleanTitle,
@@ -187,158 +150,14 @@ fun VideoCard(
             onClick = onClick,
             modifier = modifier,
             onMoreClick = { showActionSheet = true },
-            accentBadge = accentBadge,
-            durationBadge = item.formattedDuration.takeIf { item.durationMs > 0 },
-            progressFraction = if (hasResume) playbackProgress.progressFraction else null,
-            isCompleted = playbackProgress?.isCompleted == true,
+            durationBadge = durationBadge,
+            progressFraction = progressFraction,
+            isCompleted = isCompleted,
             showDivider = showDivider,
         ) {
-            val thumbnailUri = remember(item.uriString) { item.uriString.toUri() }
             VideoThumbnail(
                 uri = thumbnailUri,
                 modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VideoGridCard(
-    item: VideoMediaItem,
-    cleanTitle: String,
-    subtitle: String,
-    accentBadge: String?,
-    durationBadge: String?,
-    progressFraction: Float?,
-    isCompleted: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val activeProgress = progressFraction?.takeIf { it > 0f && !isCompleted }
-    val hasProgressBar = activeProgress != null
-    val thumbnailShape = remember { RoundedCornerShape(12.dp) }
-    val thumbnailUri = remember(item.uriString) { item.uriString.toUri() }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .expressivePress(
-                interactionSource = interactionSource,
-                pressedScale = 0.97f,
-            )
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(thumbnailShape)
-                .background(GyroColors.SurfaceVariant),
-        ) {
-            VideoThumbnail(
-                uri = thumbnailUri,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            if (isCompleted) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.72f), CircleShape)
-                        .padding(4.dp),
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(10.dp),
-                    )
-                }
-            }
-
-            if (!durationBadge.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            end = 6.dp,
-                            bottom = if (hasProgressBar) 8.dp else 6.dp,
-                        )
-                        .background(Color.Black.copy(alpha = 0.76f), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                ) {
-                    Text(
-                        text = durationBadge,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                }
-            }
-
-            if (activeProgress != null) {
-                LinearProgressIndicator(
-                    progress = { activeProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .align(Alignment.BottomCenter),
-                    color = GyroColors.Primary,
-                    trackColor = Color.White.copy(alpha = 0.22f),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = cleanTitle,
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = GyroColors.TextPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (!accentBadge.isNullOrBlank()) {
-                Text(
-                    text = accentBadge,
-                    style = GyroTypography.Badge,
-                    color = GyroColors.PrimaryLight,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(GyroColors.Primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 4.5.dp, vertical = 1.dp),
-                )
-            }
-            Text(
-                text = subtitle,
-                fontSize = 11.5.sp,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-                color = GyroColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }

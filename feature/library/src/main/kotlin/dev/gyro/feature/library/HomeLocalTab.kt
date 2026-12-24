@@ -213,15 +213,15 @@ fun HomeLocalTab(
         folderViewMode == FolderViewMode.GRID
     val gridContentPadding = if (isGridContent) {
         PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection) + 14.dp,
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
             top = contentPadding.calculateTopPadding(),
-            end = contentPadding.calculateEndPadding(layoutDirection) + 14.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
             bottom = contentPadding.calculateBottomPadding(),
         )
     } else {
         contentPadding
     }
-    val headerHorizontalPadding = if (isGridContent) 2.dp else 16.dp
+    val headerHorizontalPadding = if (isGridContent) 0.dp else 16.dp
 
     val pullToRefreshState = rememberPullToRefreshState()
     var pullRefreshing by remember { mutableStateOf(false) }
@@ -383,7 +383,7 @@ fun HomeLocalTab(
                                     countBadge = item.countBadge,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 6.dp),
+                                        .padding(top = 4.dp, bottom = 10.dp),
                                 )
                             }
                         }

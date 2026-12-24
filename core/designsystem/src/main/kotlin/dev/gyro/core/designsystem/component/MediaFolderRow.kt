@@ -162,7 +162,7 @@ fun MediaFolderRow(
 
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = if (hasIconBackground) 82.dp else 68.dp, end = 16.dp),
+                modifier = Modifier.padding(start = if (hasIconBackground) 82.dp else 74.dp, end = 16.dp),
                 thickness = 0.5.dp,
                 color = GyroColors.PanelDivider,
             )

@@ -629,7 +629,11 @@ fun RemoteBrowserScreen(
                                 } else {
                                     Arrangement.spacedBy(0.dp)
                                 },
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                                verticalArrangement = if (isGridMode) {
+                                    Arrangement.spacedBy(14.dp)
+                                } else {
+                                    Arrangement.spacedBy(0.dp)
+                                },
                             ) {
                                 if (isGridMode) {
                                     items(displayEntries, key = { it.path }) { entry ->
@@ -647,9 +651,12 @@ fun RemoteBrowserScreen(
                                             } else {
                                                 null
                                             },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 7.dp),
+                                            onMoreClick = if (entry.isPlayableVideo) {
+                                                { actionTargetEntry = entry }
+                                            } else {
+                                                null
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                 } else {
@@ -672,7 +679,6 @@ fun RemoteBrowserScreen(
                                                 subtitle = formattedSize(entry.sizeBytes),
                                                 onClick = { playEntry(entry) },
                                                 onMoreClick = { actionTargetEntry = entry },
-                                                accentBadge = entry.name.substringAfterLast('.', "").uppercase(Locale.US),
                                                 showDivider = false,
                                             ) {
                                                 RemoteVideoThumbnail(
@@ -690,7 +696,7 @@ fun RemoteBrowserScreen(
                                                     else -> null
                                                 }
                                                 val rowSubtitle = if (typeLabel != null) {
-                                                    "$typeLabel · ${formattedSize(entry.sizeBytes)}"
+                                                    "$typeLabel  ${formattedSize(entry.sizeBytes)}"
                                                 } else {
                                                     formattedSize(entry.sizeBytes)
                                                 }
@@ -821,6 +827,7 @@ private fun RemoteGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null,
     imageLoader: ImageLoader? = null,
 ) {
     val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
@@ -835,25 +842,20 @@ private fun RemoteGridCard(
     }
 
     val enabled = kind == RemoteEntryKind.VIDEO
-    val extBadge = entry.name
-        .substringAfterLast('.', "")
-        .uppercase(Locale.US)
-        .takeIf { it.isNotBlank() && it.length <= 5 }
     val subtitle = when (kind) {
         RemoteEntryKind.SUBTITLE ->
-            "${stringResource(R.string.remote_file_type_subtitle)} · ${formattedSize(entry.sizeBytes)}"
+            "${stringResource(R.string.remote_file_type_subtitle)}  ${formattedSize(entry.sizeBytes)}"
         RemoteEntryKind.AUDIO ->
-            "${stringResource(R.string.remote_file_type_audio)} · ${formattedSize(entry.sizeBytes)}"
+            "${stringResource(R.string.remote_file_type_audio)}  ${formattedSize(entry.sizeBytes)}"
         else -> formattedSize(entry.sizeBytes)
     }
     MediaItemGridCard(
         title = entry.displayTitle,
         subtitle = subtitle,
-        topEndBadge = extBadge,
-        topEndBadgeColor = if (kind == RemoteEntryKind.VIDEO) GyroColors.Primary else GyroColors.TextSecondary,
         enabled = enabled,
         onClick = onClick,
         onLongClick = onLongClick,
+        onMoreClick = onMoreClick,
         thumbnailBackground = when (kind) {
             RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
             else -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)

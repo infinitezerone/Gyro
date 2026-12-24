@@ -175,11 +175,11 @@ fun CollectionDetailScreen(
                 bottom = contentPadding.calculateBottomPadding(),
             )
             LazyVerticalGrid(
-                columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
+                columns = if (isGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = resolvedPadding,
                 horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
             ) {
                 when {
                     state.isLoading -> {
