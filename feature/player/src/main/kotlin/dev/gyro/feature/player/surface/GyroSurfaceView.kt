@@ -55,14 +55,28 @@ class GyroSurfaceView @JvmOverloads constructor(
     private val frameRateController = ContentFrameRateController(
         currentSurface = { attachedSurface ?: holder.surface },
         gateOpen = { frameRateGateOpen },
+        supportedDisplayRates = { resolveSupportedDisplayRates() },
     )
 
+    private fun resolveSupportedDisplayRates(): List<Float> {
+        val d = display ?: return emptyList()
+        val currentMode = d.mode ?: return emptyList()
+        return d.supportedModes
+            .filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            .map { it.refreshRate }
+            .distinct()
+    }
+
     /**
-     * 帧率投票闸门：空的 surface 刚贴屏就 setFrameRate，会让部分 ROM 合成器（实测 ColorOS）
-     * 把渲染线程挂在秒级 GPU fence 上（waitForever），UI 线程再经 SurfaceView 同步绘制
-     * （postAndWait）被连带冻结——即「进入播放页明显卡顿」。投票严格推迟到引擎上报首帧
-     * 之后再发；不设超时兜底——硬解初始化慢于 3s 时兜底投票会把闸门绕过、重新触发卡死，
-     * 而投不上票的代价（音频流/异常文件不切帧率）远小于代价高昂的误投。
+     * 帧率投票闸门：与 Media3 `VideoFrameReleaseHelper` 一致，等首帧真正渲染后再调
+     * `Surface.setFrameRate()`，避免在尚无视频帧的空 Surface 上提前触发显示模式切换。
+     *
+     * 实测在空 Surface 上抢跑投票会导致部分合成器（如 ColorOS）把 RenderThread 挂在秒级
+     * GPU fence（`waitForever`）并连带阻塞 UI 线程。因此这里不设超时兜底：即使慢启动/
+     * 异常流长时间不出首帧，不切刷新率的代价也远小于误投引发的卡顿。
      */
     @Volatile
     private var frameRateGateOpen = false

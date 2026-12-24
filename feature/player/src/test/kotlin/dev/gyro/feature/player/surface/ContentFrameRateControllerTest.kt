@@ -100,4 +100,26 @@ class ContentFrameRateControllerTest {
 
         assertEquals(listOf(29.97f, 0f, 29.97f), votes)
     }
+
+    @Test
+    fun `unsupported 75fps VFR average rounds up to lowest supported display rate`() {
+        val votes = mutableListOf<Float>()
+        val controller = ContentFrameRateController(
+            currentSurface = { null },
+            gateOpen = { true },
+            supportedDisplayRates = { listOf(60f, 90f, 120f, 144f, 165f) },
+            voteSink = { votes += it },
+        )
+
+        controller.apply(75.07f)
+        controller.apply(23.976f)
+        controller.apply(30f)
+
+        assertEquals(listOf(90f, 23.976f, 29.97f), votes)
+    }
+
+    @Test
+    fun `empty supported display rates keeps normalized fps`() {
+        assertEquals(75f, resolveDisplayAlignedFrameRate(75f, emptyList()), 0.001f)
+    }
 }

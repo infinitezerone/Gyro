@@ -4,6 +4,9 @@ import android.os.Build
 import android.view.Surface
 import dev.gyro.engine.model.normalizeContentFps
 
+import kotlin.math.abs
+import kotlin.math.round
+
 /**
  * Votes the display's refresh rate towards the playing content's frame rate.
  *
@@ -26,6 +29,7 @@ import dev.gyro.engine.model.normalizeContentFps
 internal class ContentFrameRateController(
     private val currentSurface: () -> Surface?,
     private val gateOpen: () -> Boolean = { true },
+    private val supportedDisplayRates: () -> List<Float> = { emptyList() },
     private val voteSink: ((Float) -> Unit)? = null,
 ) {
     private var contentFrameRate = 0f
@@ -34,7 +38,8 @@ internal class ContentFrameRateController(
 
     private fun normalizeRequested(fps: Float): Float {
         val requested = if (fps > 1f && fps < 1000f) fps else 0f
-        return normalizeContentFps(requested)
+        val normalized = normalizeContentFps(requested)
+        return resolveDisplayAlignedFrameRate(normalized, supportedDisplayRates())
     }
 
     /** Applies [fps], normalizing it to a nominal broadcast rate within the 3.5% window. */
@@ -123,4 +128,31 @@ internal class ContentFrameRateController(
     private companion object {
         const val TAG = "GyroSurfaceView"
     }
+}
+
+private const val MULTIPLE_MATCH_TOLERANCE = 0.035f
+private const val SUPPORTED_RATE_EPSILON = 0.5f
+
+/**
+ * Keeps [contentFps] when the panel natively supports it or an integer multiple (so the
+ * compositor can pick an exact divider such as 24 -> 120Hz or 30 -> 60Hz). Otherwise (e.g. a
+ * 75fps VFR average on a 60/90/120Hz panel), rounds up to the lowest supported refresh rate so we
+ * do not vote an unsupported rate.
+ */
+internal fun resolveDisplayAlignedFrameRate(
+    contentFps: Float,
+    supportedDisplayRates: List<Float>,
+): Float {
+    if (contentFps <= 0f || supportedDisplayRates.isEmpty()) return contentFps
+    val hasExactOrMultiple = supportedDisplayRates.any { rate ->
+        if (rate <= 0f) return@any false
+        val ratio = rate / contentFps
+        val nearest = round(ratio)
+        nearest >= 1f && abs(ratio - nearest) / nearest <= MULTIPLE_MATCH_TOLERANCE
+    }
+    if (hasExactOrMultiple) return contentFps
+    return supportedDisplayRates
+        .filter { it >= contentFps - SUPPORTED_RATE_EPSILON }
+        .minOrNull()
+        ?: contentFps
 }
