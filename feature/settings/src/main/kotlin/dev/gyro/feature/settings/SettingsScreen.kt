@@ -2,7 +2,6 @@ package dev.gyro.feature.settings
 
 import android.os.Build
 import android.text.format.Formatter
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,19 +10,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
@@ -33,7 +28,6 @@ import dev.gyro.core.designsystem.component.GyroDayNightIcon
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
@@ -41,19 +35,13 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
-import dev.gyro.core.designsystem.component.SnackbarKind
-import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
-import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.PlaybackOrientation
-import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -68,13 +56,11 @@ fun SettingsScreen(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
-    onNavigateToDiagnostics: () -> Unit = {},
-    onNavigateToDebugMenu: () -> Unit = {},
+    onNavigateToAbout: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
     val permissionSnapshot by viewModel.mediaPermissionSnapshot.collectAsStateWithLifecycle()
-    val engineCoreInfo by viewModel.engineCoreInfo.collectAsStateWithLifecycle()
     val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         viewModel.refreshCacheSize()
@@ -84,7 +70,6 @@ fun SettingsScreen(
         customFolderCount = customFolderCount,
         permissionSnapshot = permissionSnapshot,
         cacheBytes = cacheBytes,
-        engineCoreInfo = engineCoreInfo,
         appVersionName = viewModel.appVersionName,
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
@@ -95,9 +80,7 @@ fun SettingsScreen(
         onNavigateToVideoRendering = onNavigateToVideoRendering,
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
-        onNavigateToDiagnostics = onNavigateToDiagnostics,
-        onNavigateToDebugMenu = onNavigateToDebugMenu,
-        onUpdateDeveloperOptionsEnabled = { viewModel.setDeveloperOptionsEnabled(it) },
+        onNavigateToAbout = onNavigateToAbout,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
@@ -117,7 +100,6 @@ fun SettingsContent(
     customFolderCount: Int? = 0,
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
     cacheBytes: Long? = null,
-    engineCoreInfo: EngineCoreInfo = EngineCoreInfo(),
     appVersionName: String = "",
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToStorageManagement: () -> Unit = {},
@@ -127,9 +109,7 @@ fun SettingsContent(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
-    onNavigateToDiagnostics: () -> Unit = {},
-    onNavigateToDebugMenu: () -> Unit = {},
-    onUpdateDeveloperOptionsEnabled: (Boolean) -> Unit = {},
+    onNavigateToAbout: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
@@ -144,10 +124,6 @@ fun SettingsContent(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showOrientationSheet by remember { mutableStateOf(false) }
     var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
-    var versionTapCount by remember { mutableIntStateOf(0) }
-    val snackbarHostState = LocalSnackbarHostState.current
-    val resources = LocalResources.current
-    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
     GyroFloatingPageScaffold(
@@ -357,77 +333,17 @@ fun SettingsContent(
                 }
             }
 
-            // 4. 关于
+            // 5. 关于
             item {
-                val configuredLabel = when (settings.renderBackendMode) {
-                    RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
-                    RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
-                }
-                val engineCoreSummary = if (engineCoreInfo.mpvVersion.isNotBlank()) {
-                    stringResource(
-                        R.string.settings_engine_core_fmt,
-                        engineCoreInfo.mpvVersion,
-                        configuredLabel,
-                    )
-                } else {
-                    stringResource(R.string.settings_engine_core_fallback, configuredLabel)
-                }
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_about))
                     GyroSettingsGroup {
-                        GyroInfoRow(
-                            title = stringResource(R.string.settings_app_version),
-                            value = appVersionName.ifBlank { stringResource(R.string.common_unknown) },
-                            icon = GyroIcons.Info,
-                            modifier = Modifier.clickable {
-                                if (settings.developerOptionsEnabled) return@clickable
-                                val next = versionTapCount + 1
-                                if (next >= DEBUG_MENU_UNLOCK_TAPS) {
-                                    versionTapCount = 0
-                                    onUpdateDeveloperOptionsEnabled(true)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showTransient(
-                                            resources.getString(R.string.settings_debug_menu_unlocked_toast),
-                                            SnackbarKind.CONFIRM,
-                                        )
-                                    }
-                                } else {
-                                    versionTapCount = next
-                                    val remaining = DEBUG_MENU_UNLOCK_TAPS - next
-                                    if (remaining <= DEBUG_MENU_HINT_THRESHOLD) {
-                                        coroutineScope.launch {
-                                            snackbarHostState.showTransient(
-                                                resources.getString(
-                                                    R.string.settings_debug_menu_remaining_taps_fmt,
-                                                    remaining,
-                                                ),
-                                                SnackbarKind.CONFIRM,
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroInfoRow(
-                            title = stringResource(R.string.settings_engine_core),
-                            value = engineCoreSummary,
-                            icon = GyroIcons.Movie,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
-                            title = stringResource(R.string.settings_diagnostics),
-                            icon = GyroIcons.Help,
-                            onClick = onNavigateToDiagnostics,
+                            title = stringResource(R.string.about_entry_title),
+                            value = appVersionName,
+                            icon = GyroIcons.Info,
+                            onClick = onNavigateToAbout,
                         )
-                        if (settings.developerOptionsEnabled) {
-                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                            GyroNavigationRow(
-                                title = stringResource(R.string.settings_debug_menu_title),
-                                icon = GyroIcons.Tune,
-                                onClick = onNavigateToDebugMenu,
-                            )
-                        }
                     }
                 }
             }
@@ -471,9 +387,6 @@ fun SettingsContent(
         )
     }
 }
-
-private const val DEBUG_MENU_UNLOCK_TAPS = 3
-private const val DEBUG_MENU_HINT_THRESHOLD = 2
 
 @Composable
 private fun playbackOrientationLabel(mode: PlaybackOrientation): String = when (mode) {

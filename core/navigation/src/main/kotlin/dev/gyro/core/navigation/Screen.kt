@@ -72,6 +72,9 @@ sealed interface Screen : NavKey {
     data object BackupRestore : Screen
 
     @Serializable
+    data object About : Screen
+
+    @Serializable
     data object Diagnostics : Screen
 
     @Serializable

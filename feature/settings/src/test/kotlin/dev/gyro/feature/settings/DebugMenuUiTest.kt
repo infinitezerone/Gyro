@@ -32,15 +32,14 @@ class DebugMenuUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun settingsVersionRow_unlocksDebugMenuAfterThreeTaps() {
+    fun aboutVersionRow_unlocksDebugMenuAfterThreeTaps() {
         var settings by mutableStateOf(UserSettings())
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
-                SettingsContent(
+                AboutContent(
                     settings = settings,
                     appVersionName = "1.0.6-rc.1",
                     onBack = {},
-                    onUpdateAutoResume = {},
                     onUpdateDeveloperOptionsEnabled = { enabled ->
                         settings = settings.copy(developerOptionsEnabled = enabled)
                     },
@@ -62,6 +61,36 @@ class DebugMenuUiTest {
         assertTrue(settings.developerOptionsEnabled)
         list.performScrollToNode(hasText(debugMenuLabel))
         composeRule.onNodeWithText(debugMenuLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun aboutScreen_rendersEditionBadgeAndReportsUrls() {
+        val openedUrls = mutableListOf<String>()
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                AboutContent(
+                    settings = UserSettings(),
+                    appVersionName = "1.0.6-rc.1",
+                    aiSubtitlesEnabled = true,
+                    onBack = {},
+                    onOpenUrl = { openedUrls.add(it) },
+                )
+            }
+        }
+
+        val list = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        val releasesLabel = composeRule.activity.getString(R.string.about_releases)
+        val repoLabel = composeRule.activity.getString(R.string.about_source_code)
+        val aiBadge = composeRule.activity.getString(R.string.about_edition_ai)
+
+        composeRule.onNodeWithText(aiBadge).assertIsDisplayed()
+        list.performScrollToNode(hasText(releasesLabel))
+        composeRule.onNodeWithText(releasesLabel).performClick()
+        assertTrue(openedUrls.contains("https://github.com/infinitezerone/Gyro/releases"))
+
+        list.performScrollToNode(hasText(repoLabel))
+        composeRule.onNodeWithText(repoLabel).performClick()
+        assertTrue(openedUrls.contains("https://github.com/infinitezerone/Gyro"))
     }
 
     @Test

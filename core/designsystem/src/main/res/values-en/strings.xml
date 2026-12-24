@@ -1056,6 +1056,19 @@
     <string name="settings_debug_menu_reset_experimental_desc">Reset render backend, tone mapping, and inverse tone mapping to defaults</string>
     <string name="settings_debug_menu_reset_done_toast">Experimental rendering reset to defaults</string>
     <string name="settings_debug_menu_hide">Hide debug menu</string>
-    <string name="settings_debug_menu_hide_desc">Tap the app version 3 times in Settings to reopen</string>
+    <string name="settings_debug_menu_hide_desc">Tap the app version 3 times in About to reopen</string>
+
+    <!-- About Gyro -->
+    <string name="about_title">About</string>
+    <string name="about_entry_title">About Gyro</string>
+    <string name="about_tagline">Video player built with mpv &amp; Jetpack Compose</string>
+    <string name="about_edition_standard">Standard</string>
+    <string name="about_edition_ai">AI</string>
+    <string name="about_version_copied_toast">Copied version &amp; environment info</string>
+    <string name="about_releases">Releases &amp; Changelog</string>
+    <string name="about_releases_subtitle">GitHub Releases</string>
+    <string name="about_source_code">Source Code</string>
+    <string name="about_license">License</string>
+    <string name="about_copyright">© 2026 Infinite Zerone</string>
 
 </resources>

@@ -64,6 +64,7 @@ class ScreenSerializationTest {
             Screen.FolderManagement,
             Screen.StorageManagement,
             Screen.BackupRestore,
+            Screen.About,
             Screen.DebugMenu,
             Screen.MpvConfigEditor,
             Screen.GestureSettings,

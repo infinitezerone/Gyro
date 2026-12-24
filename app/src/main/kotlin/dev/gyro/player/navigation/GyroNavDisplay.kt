@@ -48,6 +48,7 @@ import dev.gyro.feature.remote.RemoteSourceEditorScreen
 import dev.gyro.feature.remote.RemoteSourceEditorViewModel
 import dev.gyro.feature.search.SearchScreen
 import dev.gyro.feature.search.SearchViewModel
+import dev.gyro.feature.settings.AboutScreen
 import dev.gyro.feature.settings.AudioSettingsScreen
 import dev.gyro.feature.settings.DebugMenuScreen
 import dev.gyro.feature.settings.SettingsScreen
@@ -515,11 +516,8 @@ fun GyroNavDisplay(
                     onNavigateToSubtitle = {
                         appState.openSettingsDetail(Screen.SubtitleSettings, isTwoPane)
                     },
-                    onNavigateToDiagnostics = {
-                        appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
-                    },
-                    onNavigateToDebugMenu = {
-                        appState.openSettingsDetail(Screen.DebugMenu, isTwoPane)
+                    onNavigateToAbout = {
+                        appState.openSettingsDetail(Screen.About, isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -650,6 +648,23 @@ fun GyroNavDisplay(
                         )
                     },
                     modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.About>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                AboutScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    onNavigateToDiagnostics = {
+                        appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
+                    },
+                    onNavigateToDebugMenu = {
+                        appState.openSettingsDetail(Screen.DebugMenu, isTwoPane)
+                    },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             entry<Screen.Diagnostics>(
