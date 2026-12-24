@@ -109,7 +109,7 @@ flowchart TB
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
-| `Screen.Settings` | — | Settings list | `About`, `AudioSettings`, `BackupRestore`, `Downloads`, `FolderManagement`, `GestureSettings`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
+| `Screen.Settings` | — | Settings list | `About`, `AudioSettings`, `BackupRestore`, `DanmakuSettings`, `Downloads`, `FolderManagement`, `GestureSettings`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
 | `Screen.FolderManagement` | — | Home / Settings detail | — |
 | `Screen.RemoteSourceEditor` | `val sourceId: String? = null, val initialType: RemoteSourceType? = null, val browseAfterSave: Boolean = true` | Home / Settings detail | `RemoteBrowser` |
 | `Screen.Downloads` | — | Home / Settings detail | `Player` |
@@ -123,6 +123,7 @@ flowchart TB
 | `Screen.VideoRenderingSettings` | — | Settings detail | `MpvConfigEditor` |
 | `Screen.AudioSettings` | — | Settings detail | `MpvConfigEditor` |
 | `Screen.SubtitleSettings` | — | Settings detail | `MpvConfigEditor`, `OnlineSubtitleSources`, `SubtitleFonts` |
+| `Screen.DanmakuSettings` | — | Settings detail | — |
 | `Screen.SubtitleFonts` | — | Settings detail | — |
 | `Screen.OnlineSubtitleSources` | — | Settings detail | — |
 | `Screen.AiSubtitleSettings` | — | Settings detail | — |

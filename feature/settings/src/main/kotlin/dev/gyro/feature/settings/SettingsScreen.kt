@@ -56,6 +56,7 @@ fun SettingsScreen(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
+    onNavigateToDanmaku: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -80,6 +81,7 @@ fun SettingsScreen(
         onNavigateToVideoRendering = onNavigateToVideoRendering,
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
+        onNavigateToDanmaku = onNavigateToDanmaku,
         onNavigateToAbout = onNavigateToAbout,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
@@ -109,6 +111,7 @@ fun SettingsContent(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
+    onNavigateToDanmaku: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
@@ -198,6 +201,12 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_subtitle_title),
                             icon = GyroIcons.Subtitles,
                             onClick = onNavigateToSubtitle,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.hub_group_danmaku),
+                            icon = GyroIcons.Danmaku,
+                            onClick = onNavigateToDanmaku,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(

@@ -50,6 +50,7 @@ import dev.gyro.feature.search.SearchScreen
 import dev.gyro.feature.search.SearchViewModel
 import dev.gyro.feature.settings.AboutScreen
 import dev.gyro.feature.settings.AudioSettingsScreen
+import dev.gyro.feature.settings.DanmakuSettingsScreen
 import dev.gyro.feature.settings.DebugMenuScreen
 import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.SubtitleFontsScreen
@@ -516,6 +517,9 @@ fun GyroNavDisplay(
                     onNavigateToSubtitle = {
                         appState.openSettingsDetail(Screen.SubtitleSettings, isTwoPane)
                     },
+                    onNavigateToDanmaku = {
+                        appState.openSettingsDetail(Screen.DanmakuSettings, isTwoPane)
+                    },
                     onNavigateToAbout = {
                         appState.openSettingsDetail(Screen.About, isTwoPane)
                     },
@@ -555,6 +559,17 @@ fun GyroNavDisplay(
                     },
                     onNavigateToMpvConfig = {
                         appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.DanmakuSettings>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                DanmakuSettingsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
