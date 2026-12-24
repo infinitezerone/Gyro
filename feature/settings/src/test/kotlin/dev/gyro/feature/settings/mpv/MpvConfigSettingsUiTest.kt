@@ -97,7 +97,6 @@ class MpvConfigSettingsUiTest {
                     onUpdateHdrOutput = {},
                     onUpdateHighQuality = {},
                     onUpdateVideoScale = {},
-                    onUpdateInterpolation = {},
                     mpvConfOverriddenKeys = keys,
                     onNavigateToMpvConfig = { navigated = true },
                 )
@@ -128,7 +127,6 @@ class MpvConfigSettingsUiTest {
                     settings = UserSettings(),
                     onBack = {},
                     onUpdatePreferredAudioLanguages = {},
-                    onUpdateNightMode = {},
                     onUpdateAudioPassthrough = {},
                     mpvConfOverriddenKeys = setOf("alang", "af", "scale"),
                     onNavigateToMpvConfig = { navigated = true },

@@ -79,7 +79,6 @@ fun VideoRenderingSettingsPreview() {
             onUpdateHdrOutput = {},
             onUpdateHighQuality = {},
             onUpdateVideoScale = {},
-            onUpdateInterpolation = {},
         )
     }
 }

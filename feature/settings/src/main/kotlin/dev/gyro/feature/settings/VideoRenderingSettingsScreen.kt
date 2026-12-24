@@ -15,21 +15,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.DebandSelectorControl
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
-import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.HwdecSelectorControl
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
-import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
@@ -52,9 +48,6 @@ fun VideoRenderingSettingsScreen(
         onUpdateHdrOutput = { viewModel.setHdrOutputMode(it) },
         onUpdateHighQuality = { viewModel.setHighQualityRendering(it) },
         onUpdateVideoScale = { viewModel.setVideoScale(it) },
-        onUpdateInterpolation = { viewModel.setInterpolation(it) },
-        onUpdateDeband = { viewModel.setDebandStrength(it) },
-        onUpdateDeinterlace = { viewModel.setDeinterlace(it) },
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
@@ -69,10 +62,7 @@ fun VideoRenderingSettingsContent(
     onUpdateHdrOutput: (HdrOutputMode) -> Unit,
     onUpdateHighQuality: (Boolean) -> Unit,
     onUpdateVideoScale: (VideoScale) -> Unit,
-    onUpdateInterpolation: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onUpdateDeband: (DebandStrength) -> Unit = {},
-    onUpdateDeinterlace: (Boolean) -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
 ) {
@@ -105,10 +95,13 @@ fun VideoRenderingSettingsContent(
                     )
                 }
             }
-            // 1. 默认解码器（分段直选）
+            // 1. 默认解码器（分段直选 + 点按说明气泡）
             item {
                 Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_default_hwdec))
+                    GyroSectionHeader(
+                        title = stringResource(R.string.settings_default_hwdec),
+                        infoTooltip = stringResource(R.string.tooltip_hwdec),
+                    )
                     GyroSettingsGroup {
                         HwdecSelectorControl(
                             selectedMode = settings.defaultHwdecMode,
@@ -126,7 +119,10 @@ fun VideoRenderingSettingsContent(
             item {
                 val isSdr = settings.hdrOutput == HdrOutputMode.SDR
                 Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_hdr_output))
+                    GyroSectionHeader(
+                        title = stringResource(R.string.settings_hdr_output),
+                        infoTooltip = stringResource(R.string.tooltip_hdr_output),
+                    )
                     GyroSettingsGroup {
                         GyroSegmentedControl(
                             options = listOf(
@@ -146,7 +142,7 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 3. 渲染质量预设（合并原「高质量渲染」开关与底层缩放算法，避免语义重复）
+            // 3. 渲染质量预设（插帧 / 去色带 / 去隔行属于片源级实时调校，仅留在播放页抽屉）
             item {
                 val highQualityActive = settings.highQualityRendering ||
                     settings.videoScalePreset != VideoScale.BILINEAR
@@ -188,44 +184,6 @@ fun VideoRenderingSettingsContent(
                                 end = 16.dp,
                                 bottom = 12.dp,
                             ),
-                        )
-                    }
-                }
-            }
-
-            // 4. 画面增强（常见可感知后处理）
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_picture_processing_title))
-                    GyroSettingsGroup {
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_interpolation),
-                            subtitle = stringResource(R.string.settings_interpolation_desc),
-                            checked = settings.interpolation,
-                            onCheckedChange = onUpdateInterpolation,
-                        )
-                        GyroGroupDivider()
-                        GyroSectionHeader(
-                            title = stringResource(R.string.settings_deband),
-                            horizontalPadding = GyroDimens.ContentInset,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        DebandSelectorControl(
-                            selectedStrength = settings.debandStrengthLevel,
-                            onSelectStrength = onUpdateDeband,
-                            modifier = Modifier.padding(
-                                start = GyroDimens.ContentInset,
-                                end = GyroDimens.ContentInset,
-                                top = 6.dp,
-                                bottom = 10.dp,
-                            ),
-                        )
-                        GyroGroupDivider()
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_deinterlace),
-                            subtitle = stringResource(R.string.settings_deinterlace_desc),
-                            checked = settings.deinterlace,
-                            onCheckedChange = onUpdateDeinterlace,
                         )
                     }
                 }

@@ -139,7 +139,7 @@ class DebugMenuUiTest {
     }
 
     @Test
-    fun videoRenderingSettings_hidesExperimentalKnobs() {
+    fun videoRenderingSettings_hidesExperimentalAndPerVideoKnobs() {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 VideoRenderingSettingsContent(
@@ -149,7 +149,6 @@ class DebugMenuUiTest {
                     onUpdateHdrOutput = {},
                     onUpdateHighQuality = {},
                     onUpdateVideoScale = {},
-                    onUpdateInterpolation = {},
                 )
             }
         }
@@ -157,9 +156,41 @@ class DebugMenuUiTest {
         val backendLabel = composeRule.activity.getString(R.string.settings_engine_render_backend)
         val toneLabel = composeRule.activity.getString(R.string.stats_tone_mapping)
         val inverseToneLabel = composeRule.activity.getString(R.string.settings_inverse_tone_mapping)
+        val interpolationLabel = composeRule.activity.getString(R.string.settings_interpolation)
+        val debandLabel = composeRule.activity.getString(R.string.settings_deband)
+        val deinterlaceLabel = composeRule.activity.getString(R.string.settings_deinterlace)
 
         composeRule.onNodeWithText(backendLabel).assertDoesNotExist()
         composeRule.onNodeWithText(toneLabel).assertDoesNotExist()
         composeRule.onNodeWithText(inverseToneLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(interpolationLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(debandLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(deinterlaceLabel).assertDoesNotExist()
+    }
+
+    @Test
+    fun audioSettings_hidesInPlayerControlsAndKeepsOutputOptions() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                AudioSettingsContent(
+                    settings = UserSettings(),
+                    onBack = {},
+                    onUpdatePreferredAudioLanguages = {},
+                    onUpdateAudioPassthrough = {},
+                )
+            }
+        }
+
+        val eqLabel = composeRule.activity.getString(R.string.audio_equalizer)
+        val nightLabel = composeRule.activity.getString(R.string.audio_loudness_leveling)
+        val normalizeLabel = composeRule.activity.getString(R.string.audio_normalize_downmix)
+        val downmixLabel = composeRule.activity.getString(R.string.hub_stereo_downmix)
+        val passthroughLabel = composeRule.activity.getString(R.string.hub_audio_passthrough)
+
+        composeRule.onNodeWithText(eqLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(nightLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(normalizeLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(downmixLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(passthroughLabel).assertIsDisplayed()
     }
 }

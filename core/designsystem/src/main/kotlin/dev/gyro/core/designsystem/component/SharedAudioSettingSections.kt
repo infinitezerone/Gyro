@@ -175,12 +175,14 @@ fun StereoDownmixSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    infoTooltip: String? = null,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.hub_stereo_downmix),
         icon = GyroIcons.VolumeHigh,
         checked = checked,
         onCheckedChange = onCheckedChange,
+        infoTooltip = infoTooltip,
         modifier = modifier,
     )
 }
@@ -231,6 +233,7 @@ fun AudioPassthroughSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    infoTooltip: String? = null,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.hub_audio_passthrough),
@@ -238,6 +241,7 @@ fun AudioPassthroughSwitchRow(
         icon = GyroIcons.Headphones,
         checked = checked,
         onCheckedChange = onCheckedChange,
+        infoTooltip = infoTooltip,
         modifier = modifier,
     )
 }

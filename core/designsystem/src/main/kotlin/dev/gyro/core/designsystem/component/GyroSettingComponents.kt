@@ -253,6 +253,7 @@ fun GyroSectionHeader(
     onActionClick: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
     showMpvConfBadge: Boolean = false,
+    infoTooltip: String? = null,
     horizontalPadding: Dp = 20.dp,
 ) {
     // 动作位存在即占位，与 actionEnabled 无关。
@@ -290,6 +291,13 @@ fun GyroSectionHeader(
             )
             if (showMpvConfBadge) {
                 GyroMpvConfBadge()
+            }
+            if (!infoTooltip.isNullOrBlank()) {
+                GyroInfoTooltipIcon(
+                    text = infoTooltip,
+                    iconSize = 15.dp,
+                    touchTargetSize = 24.dp,
+                )
             }
         }
         if (hasActionSlot) {
@@ -355,6 +363,7 @@ fun GyroSwitchRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     leadingContent: (@Composable () -> Unit)? = null,
+    infoTooltip: String? = null,
     enabled: Boolean = true,
 ) {
     Row(
@@ -378,6 +387,10 @@ fun GyroSwitchRow(
             iconTint = GyroColors.TextSecondary,
             modifier = Modifier.weight(1f),
         )
+        if (!infoTooltip.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(6.dp))
+            GyroInfoTooltipIcon(text = infoTooltip)
+        }
         Spacer(modifier = Modifier.width(12.dp))
         GyroSwitch(
             checked = checked,

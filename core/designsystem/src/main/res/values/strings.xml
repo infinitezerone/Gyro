@@ -10,6 +10,7 @@
     <string name="action_sort">排序</string>
     <string name="action_clear">清空</string>
     <string name="action_close">关闭</string>
+    <string name="action_more_info">查看说明</string>
     <string name="action_back">返回</string>
     <string name="action_confirm">确认</string>
     <string name="action_cancel">取消</string>
@@ -1078,5 +1079,11 @@
     <string name="about_source_code">源代码</string>
     <string name="about_license">开源协议</string>
     <string name="about_copyright">© 2026 Infinite Zerone</string>
+
+    <!-- 点按说明气泡 -->
+    <string name="tooltip_hwdec">优先使用默认的省电解码；遇到花屏、绿屏或字幕卡顿时可切换兼容模式（HW+），仍异常再尝试兜底模式（SW，更耗电）。</string>
+    <string name="tooltip_hdr_output">自动会优先按 HDR 输出；如屏幕显示发灰、过暗或偏色，可改为 SDR。</string>
+    <string name="tooltip_stereo_downmix">将 5.1 / 7.1 多声道混缩为双声道，耳机或手机外放时对白更清晰；外接环绕音响请关闭。</string>
+    <string name="tooltip_audio_passthrough">把杜比/DTS 原声直接交给外接功放或回音壁解码；手机外放开启可能无声。</string>
 
 </resources>
