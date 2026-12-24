@@ -120,25 +120,85 @@ internal fun galleryModeAutoScrollTargetMs(
     GalleryRangeMode.AB_LOOP, null -> null
 }
 
+internal data class PlaybackInterpolationState(
+    val interpolatedMs: Double,
+    val lastEngineMs: Long,
+    val engineStalledNs: Long = 0L,
+    val engineAdvancing: Boolean = false,
+)
+
 /**
- * Advances the interpolated gallery playback timestamp on each vsync frame and re-anchors to
- * [engineTimeMs] whenever drift exceeds [driftThresholdMs] (e.g. A-B loop wrap or seek).
+ * Closed-loop vsync playhead interpolator for Gallery mode.
+ *
+ * Waits for the first advancing [engineTimeMs] tick after resuming from pause so the filmstrip
+ * never races ahead during decoder wakeup, freezes in place when [engineTimeMs] stalls past
+ * [stallFreezeNs] without jumping backward, damps small drift smoothly on every engine update,
+ * and snaps immediately only on large discontinuities (seek / A-B loop wrap).
  */
-internal fun advanceInterpolatedPlaybackMs(
-    currentInterpolatedMs: Long,
+internal fun stepPlaybackInterpolation(
+    state: PlaybackInterpolationState,
     engineTimeMs: Long,
     deltaNanos: Long,
     playbackSpeed: Float,
     durationMs: Long,
-    driftThresholdMs: Long = 250L,
-): Long {
-    if (durationMs <= 0L) return 0L
-    val clampedEngine = engineTimeMs.coerceIn(0L, durationMs)
-    val deltaMs = if (deltaNanos > 0L) {
-        ((deltaNanos / 1_000_000.0) * playbackSpeed.coerceAtLeast(0.1f)).roundToLong()
-    } else {
-        0L
+    driftSnapMs: Double = 350.0,
+    stallFreezeNs: Long = 200_000_000L,
+    maxFrameDeltaMs: Double = 50.0,
+    dampingFactor: Double = 0.25,
+): PlaybackInterpolationState {
+    if (durationMs <= 0L) {
+        return PlaybackInterpolationState(0.0, 0L, 0L, engineAdvancing = false)
     }
-    val stepped = (currentInterpolatedMs + deltaMs).coerceIn(0L, durationMs)
-    return if (abs(stepped - clampedEngine) > driftThresholdMs) clampedEngine else stepped
+    val clampedEngine = engineTimeMs.coerceIn(0L, durationMs)
+    val safeDeltaNs = deltaNanos.coerceAtLeast(0L)
+    val engineChanged = clampedEngine != state.lastEngineMs
+
+    if (abs(clampedEngine.toDouble() - state.interpolatedMs) > driftSnapMs) {
+        return PlaybackInterpolationState(
+            interpolatedMs = clampedEngine.toDouble(),
+            lastEngineMs = clampedEngine,
+            engineStalledNs = 0L,
+            engineAdvancing = false,
+        )
+    }
+
+    val stalledNs = if (engineChanged) {
+        0L
+    } else {
+        (state.engineStalledNs + safeDeltaNs).coerceAtMost(stallFreezeNs + 1L)
+    }
+    val advancing = when {
+        clampedEngine > state.lastEngineMs -> true
+        engineChanged -> false
+        stalledNs > stallFreezeNs -> false
+        else -> state.engineAdvancing
+    }
+
+    if (!advancing) {
+        val heldMs = if (stalledNs > stallFreezeNs) {
+            state.interpolatedMs.coerceIn(0.0, durationMs.toDouble())
+        } else {
+            clampedEngine.toDouble()
+        }
+        return PlaybackInterpolationState(
+            interpolatedMs = heldMs,
+            lastEngineMs = clampedEngine,
+            engineStalledNs = stalledNs,
+            engineAdvancing = false,
+        )
+    }
+
+    val rawDeltaMs = (safeDeltaNs / 1_000_000.0).coerceAtMost(maxFrameDeltaMs)
+    val stepped = state.interpolatedMs + rawDeltaMs * playbackSpeed.coerceAtLeast(0.1f)
+    val corrected = if (engineChanged) {
+        stepped + (clampedEngine.toDouble() - stepped) * dampingFactor
+    } else {
+        stepped
+    }
+    return PlaybackInterpolationState(
+        interpolatedMs = corrected.coerceIn(0.0, durationMs.toDouble()),
+        lastEngineMs = clampedEngine,
+        engineStalledNs = stalledNs,
+        engineAdvancing = true,
+    )
 }

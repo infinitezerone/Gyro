@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,6 +85,7 @@ import dev.gyro.feature.player.component.common.SkipRangeResolver
 import dev.gyro.feature.player.rememberPlayerWindowLayout
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.roundToLong
 
 /**
  * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
@@ -216,26 +216,39 @@ fun PreciseSeekingPanel(
             if (timeController.driver != GalleryTimeDriver.ENGINE_PLAYING || durationMs <= 0L) {
                 return@LaunchedEffect
             }
-            var currentMs = latestTimePosProvider().coerceIn(0L, durationMs)
-            timeController.updateInterpolatedTime(currentMs)
+            val startMs = latestTimePosProvider().coerceIn(0L, durationMs)
+            var interpState = PlaybackInterpolationState(
+                interpolatedMs = startMs.toDouble(),
+                lastEngineMs = startMs,
+            )
+            var lastRequestedIndex = -1
+            var lastRequestedOffset = -1
+            timeController.updateInterpolatedTime(startMs)
             var lastFrameNanos = 0L
             while (isActive) {
                 withFrameNanos { frameNanos ->
                     val deltaNanos = if (lastFrameNanos == 0L) 0L else frameNanos - lastFrameNanos
                     lastFrameNanos = frameNanos
                     if (!listState.isScrollInProgress) {
-                        currentMs = advanceInterpolatedPlaybackMs(
-                            currentInterpolatedMs = currentMs,
+                        interpState = stepPlaybackInterpolation(
+                            state = interpState,
                             engineTimeMs = latestTimePosProvider(),
                             deltaNanos = deltaNanos,
                             playbackSpeed = playbackSpeed,
                             durationMs = durationMs,
                         )
-                        timeController.updateInterpolatedTime(currentMs)
+                        val displayMs = interpState.interpolatedMs.roundToLong().coerceIn(0L, durationMs)
+                        if (displayMs != timeController.interpolatedTimeMs) {
+                            timeController.updateInterpolatedTime(displayMs)
+                        }
                         val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
-                            currentMs, durationMs, stepMs, slotWidthPx,
+                            displayMs, durationMs, stepMs, slotWidthPx,
                         )
-                        listState.requestScrollToItem(targetIndex, offsetInsideStep)
+                        if (targetIndex != lastRequestedIndex || offsetInsideStep != lastRequestedOffset) {
+                            lastRequestedIndex = targetIndex
+                            lastRequestedOffset = offsetInsideStep
+                            listState.requestScrollToItem(targetIndex, offsetInsideStep)
+                        }
                     }
                 }
             }
@@ -428,14 +441,11 @@ fun PreciseSeekingPanel(
                     }
                     .then(
                         if (effectiveIsLandscape) {
-                            Modifier
-                                .navigationBarsPadding()
-                                .padding(bottom = 20.dp)
+                            Modifier.padding(bottom = rememberPlayerBottomPadding(isLandscape = true))
                         } else {
                             Modifier
                                 .displayCutoutPadding()
-                                .navigationBarsPadding()
-                                .padding(bottom = 32.dp)
+                                .padding(bottom = rememberPlayerBottomPadding(isLandscape = false))
                         }
                     )
             ) {
@@ -446,7 +456,7 @@ fun PreciseSeekingPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 36.dp)
+                        .heightIn(min = 44.dp)
                         .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -521,7 +531,7 @@ fun PreciseSeekingPanel(
                                 shape = RoundedCornerShape(8.dp),
                                 color = tokens.hudFill,
                                 border = BorderStroke(0.5.dp, tokens.hudBorder),
-                                modifier = Modifier.height(28.dp),
+                                modifier = Modifier.heightIn(min = 36.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(2.dp),
@@ -734,7 +744,7 @@ private fun GalleryTransportIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(width = 36.dp, height = 40.dp)
+            .size(width = 40.dp, height = 44.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = false, radius = 20.dp),

@@ -199,50 +199,88 @@ class PreciseSeekingMathTest {
     }
 
     @Test
-    fun interpolatedPlayback_advancesSmoothlyAndReanchorsOnLargeDrift() {
-        // 16ms frame at 1.0x speed
-        assertEquals(
-            10_016L,
-            advanceInterpolatedPlaybackMs(
-                currentInterpolatedMs = 10_000L,
-                engineTimeMs = 10_000L,
-                deltaNanos = 16_000_000L,
-                playbackSpeed = 1.0f,
-                durationMs = 100_000L,
-            ),
+    fun interpolatedPlayback_waitsForEngineMotionFreezesOnStallDampsDriftAndSnapsOnJump() {
+        // After resuming from pause, hold position until engineTimeMs actually advances.
+        val pausedStart = PlaybackInterpolationState(
+            interpolatedMs = 10_000.0,
+            lastEngineMs = 10_000L,
+            engineAdvancing = false,
         )
-        // 16ms frame at 2.0x speed
-        assertEquals(
-            10_032L,
-            advanceInterpolatedPlaybackMs(
-                currentInterpolatedMs = 10_000L,
-                engineTimeMs = 10_000L,
-                deltaNanos = 16_000_000L,
-                playbackSpeed = 2.0f,
-                durationMs = 100_000L,
-            ),
+        val waiting = stepPlaybackInterpolation(
+            state = pausedStart,
+            engineTimeMs = 10_000L,
+            deltaNanos = 16_000_000L,
+            playbackSpeed = 1.0f,
+            durationMs = 100_000L,
         )
-        // Re-anchors to engineTimeMs when drift exceeds threshold (e.g. A-B loop wrap)
-        assertEquals(
-            5_000L,
-            advanceInterpolatedPlaybackMs(
-                currentInterpolatedMs = 25_000L,
-                engineTimeMs = 5_000L,
-                deltaNanos = 16_000_000L,
-                playbackSpeed = 1.0f,
-                durationMs = 100_000L,
-            ),
+        assertEquals(10_000.0, waiting.interpolatedMs, 0.001)
+        assertEquals(false, waiting.engineAdvancing)
+
+        // First advancing engine tick unlocks smooth fractional stepping at playbackSpeed.
+        val started = stepPlaybackInterpolation(
+            state = waiting,
+            engineTimeMs = 10_016L,
+            deltaNanos = 16_000_000L,
+            playbackSpeed = 1.0f,
+            durationMs = 100_000L,
         )
-        // Clamps to durationMs
-        assertEquals(
-            100_000L,
-            advanceInterpolatedPlaybackMs(
-                currentInterpolatedMs = 99_990L,
-                engineTimeMs = 99_990L,
-                deltaNanos = 32_000_000L,
-                playbackSpeed = 1.0f,
-                durationMs = 100_000L,
-            ),
+        assertEquals(true, started.engineAdvancing)
+        assertEquals(10_016.0, started.interpolatedMs, 0.001)
+
+        // Fractional 120Hz stepping at 0.5x speed accumulates without rounding loss.
+        val frac1 = stepPlaybackInterpolation(
+            state = started,
+            engineTimeMs = 10_016L,
+            deltaNanos = 8_333_333L,
+            playbackSpeed = 0.5f,
+            durationMs = 100_000L,
         )
+        assertEquals(10_020.166, frac1.interpolatedMs, 0.01)
+
+        // Mid-playback stall beyond 200ms freezes in place instead of snapping backwards.
+        val stalled = stepPlaybackInterpolation(
+            state = frac1.copy(engineStalledNs = 195_000_000L),
+            engineTimeMs = 10_016L,
+            deltaNanos = 16_000_000L,
+            playbackSpeed = 1.0f,
+            durationMs = 100_000L,
+        )
+        assertEquals(false, stalled.engineAdvancing)
+        assertEquals(frac1.interpolatedMs, stalled.interpolatedMs, 0.001)
+
+        // Small drift on engine tick is damped smoothly rather than hard-snapping.
+        val damped = stepPlaybackInterpolation(
+            state = started.copy(interpolatedMs = 10_100.0),
+            engineTimeMs = 10_050L,
+            deltaNanos = 16_000_000L,
+            playbackSpeed = 1.0f,
+            durationMs = 100_000L,
+        )
+        assertEquals(10_099.5, damped.interpolatedMs, 0.01)
+
+        // Large discontinuity (seek / A-B loop wrap) snaps immediately and waits for fresh motion.
+        val wrapped = stepPlaybackInterpolation(
+            state = started.copy(interpolatedMs = 25_000.0, lastEngineMs = 25_000L),
+            engineTimeMs = 5_000L,
+            deltaNanos = 16_000_000L,
+            playbackSpeed = 1.0f,
+            durationMs = 100_000L,
+        )
+        assertEquals(5_000.0, wrapped.interpolatedMs, 0.001)
+        assertEquals(false, wrapped.engineAdvancing)
+
+        // Clamps to durationMs.
+        val end = stepPlaybackInterpolation(
+            state = PlaybackInterpolationState(
+                interpolatedMs = 99_990.0,
+                lastEngineMs = 99_990L,
+                engineAdvancing = true,
+            ),
+            engineTimeMs = 99_990L,
+            deltaNanos = 32_000_000L,
+            playbackSpeed = 1.0f,
+            durationMs = 100_000L,
+        )
+        assertEquals(100_000.0, end.interpolatedMs, 0.001)
     }
 }

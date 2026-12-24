@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,8 +63,8 @@ internal fun GalleryRangeActionRow(
         if (clearLabel != null && onClear != null) {
             Box(
                 modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .clickable(onClick = onClear)
+                    .heightIn(min = 40.dp)
+                    .clickable(role = Role.Button, onClick = onClear)
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -72,6 +73,8 @@ internal fun GalleryRangeActionRow(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = GyroPlayer.Tokens.inkSecondary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -110,10 +113,10 @@ private fun GalleryRangeChip(
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
         border = BorderStroke(width = 0.5.dp, color = borderColor),
-        modifier = Modifier.height(34.dp),
+        modifier = Modifier.heightIn(min = 40.dp),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -125,6 +128,7 @@ private fun GalleryRangeChip(
                     fontFeatureSettings = "tnum",
                 ),
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
