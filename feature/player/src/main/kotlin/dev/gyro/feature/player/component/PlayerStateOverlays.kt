@@ -2,19 +2,24 @@ package dev.gyro.feature.player.component
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,77 +98,135 @@ fun PlayerPlaybackErrorCard(
     }
     // Plain Box, not Material3 Surface: Surface attaches an empty pointerInput node that blocks
     // touches underneath. Only the buttons below should consume taps; text/card area stays through.
+    val cardShape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.82f))
+            .padding(horizontal = 24.dp)
+            .widthIn(min = 260.dp, max = 360.dp)
+            .clip(cardShape)
+            .background(Color(0xD9101218))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
     ) {
         Column(
-            modifier = Modifier.padding(28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(
-                imageVector = GyroIcons.Error,
-                contentDescription = null,
-                tint = GyroColors.Error,
-                modifier = Modifier.size(54.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(GyroColors.Error.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Error,
+                    contentDescription = null,
+                    tint = GyroColors.Error,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = stringResource(R.string.player_error_title),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
             )
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(descriptionRes),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.7f)
+                color = Color.White.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp,
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(modifier = Modifier.height(20.dp))
+            // Stacked hierarchy keeps every button roomy on narrow portrait screens:
+            // primary retry spans full width, secondary actions share a balanced row underneath.
+            Button(
+                onClick = onRetry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GyroColors.Primary,
+                    contentColor = GyroColors.OnPrimary,
+                ),
             ) {
-                Button(
-                    onClick = onRetry,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GyroColors.Primary,
-                        contentColor = GyroColors.OnPrimary,
-                    )
+                Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.action_retry),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            if (onRetryWithSoftware != null || onSkipNext != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_retry))
-                }
-                if (onRetryWithSoftware != null) {
-                    OutlinedButton(
-                        onClick = onRetryWithSoftware,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    ) {
-                        Text(stringResource(R.string.hwdec_sw))
+                    if (onRetryWithSoftware != null) {
+                        OutlinedButton(
+                            onClick = onRetryWithSoftware,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.hwdec_sw),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-                if (onSkipNext != null) {
-                    OutlinedButton(
-                        onClick = onSkipNext,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    ) {
-                        Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_skip_next))
+                    if (onSkipNext != null) {
+                        OutlinedButton(
+                            onClick = onSkipNext,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        ) {
+                            Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_skip_next),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
             if (onOpenDiagnostics != null) {
+                Spacer(modifier = Modifier.height(8.dp))
                 TextButton(
                     onClick = onOpenDiagnostics,
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.78f)),
                 ) {
                     Icon(GyroIcons.Help, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.player_error_open_diagnostics))
+                    Text(
+                        text = stringResource(R.string.player_error_open_diagnostics),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
@@ -186,22 +250,36 @@ fun PlayerRenderBackendFailureCard(
     modifier: Modifier = Modifier,
     onOpenDiagnostics: (() -> Unit)? = null,
 ) {
+    val cardShape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.82f))
+            .padding(horizontal = 24.dp)
+            .widthIn(min = 260.dp, max = 360.dp)
+            .clip(cardShape)
+            .background(Color(0xD9101218))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
     ) {
         Column(
-            modifier = Modifier.padding(28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(
-                imageVector = GyroIcons.Error,
-                contentDescription = null,
-                tint = GyroColors.Error,
-                modifier = Modifier.size(54.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(GyroColors.Error.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Error,
+                    contentDescription = null,
+                    tint = GyroColors.Error,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = stringResource(
                     if (canSwitchToGpu) {
@@ -212,31 +290,50 @@ fun PlayerRenderBackendFailureCard(
                     errorCode,
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.7f)
+                color = Color.White.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp,
             )
+            Spacer(modifier = Modifier.height(18.dp))
             if (canSwitchToGpu) {
-                OutlinedButton(
+                Button(
                     onClick = onSwitchToGpu,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GyroColors.Primary,
+                        contentColor = GyroColors.OnPrimary,
+                    ),
                 ) {
-                    Text(stringResource(R.string.player_render_backend_failed_switch))
+                    Text(
+                        text = stringResource(R.string.player_render_backend_failed_switch),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             } else {
                 Text(
                     text = stringResource(R.string.player_render_backend_failed_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.5f)
+                    color = Color.White.copy(alpha = 0.54f),
+                    textAlign = TextAlign.Center,
                 )
             }
             if (onOpenDiagnostics != null) {
+                Spacer(modifier = Modifier.height(8.dp))
                 TextButton(
                     onClick = onOpenDiagnostics,
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.78f)),
                 ) {
                     Icon(GyroIcons.Help, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.player_error_open_diagnostics))
+                    Text(
+                        text = stringResource(R.string.player_error_open_diagnostics),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
