@@ -2,6 +2,7 @@ package dev.gyro.feature.settings
 
 import android.os.Build
 import android.text.format.Formatter
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,14 +11,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,7 +41,10 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
+import dev.gyro.core.designsystem.component.SnackbarKind
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -46,6 +53,7 @@ import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -62,6 +70,7 @@ fun SettingsScreen(
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
+    onNavigateToDebugMenu: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
@@ -91,6 +100,8 @@ fun SettingsScreen(
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         onNavigateToDiagnostics = onNavigateToDiagnostics,
+        onNavigateToDebugMenu = onNavigateToDebugMenu,
+        onUpdateDeveloperOptionsEnabled = { viewModel.setDeveloperOptionsEnabled(it) },
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
@@ -123,6 +134,8 @@ fun SettingsContent(
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
+    onNavigateToDebugMenu: () -> Unit = {},
+    onUpdateDeveloperOptionsEnabled: (Boolean) -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
@@ -137,6 +150,10 @@ fun SettingsContent(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showOrientationSheet by remember { mutableStateOf(false) }
     var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
     GyroFloatingPageScaffold(
@@ -381,6 +398,34 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_app_version),
                             value = appVersionName.ifBlank { stringResource(R.string.common_unknown) },
                             icon = GyroIcons.Info,
+                            modifier = Modifier.clickable {
+                                if (settings.developerOptionsEnabled) return@clickable
+                                val next = versionTapCount + 1
+                                if (next >= DEBUG_MENU_UNLOCK_TAPS) {
+                                    versionTapCount = 0
+                                    onUpdateDeveloperOptionsEnabled(true)
+                                    coroutineScope.launch {
+                                        snackbarHostState.showTransient(
+                                            resources.getString(R.string.settings_debug_menu_unlocked_toast),
+                                            SnackbarKind.CONFIRM,
+                                        )
+                                    }
+                                } else {
+                                    versionTapCount = next
+                                    val remaining = DEBUG_MENU_UNLOCK_TAPS - next
+                                    if (remaining <= DEBUG_MENU_HINT_THRESHOLD) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showTransient(
+                                                resources.getString(
+                                                    R.string.settings_debug_menu_remaining_taps_fmt,
+                                                    remaining,
+                                                ),
+                                                SnackbarKind.CONFIRM,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroInfoRow(
@@ -394,6 +439,14 @@ fun SettingsContent(
                             icon = GyroIcons.Help,
                             onClick = onNavigateToDiagnostics,
                         )
+                        if (settings.developerOptionsEnabled) {
+                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                            GyroNavigationRow(
+                                title = stringResource(R.string.settings_debug_menu_title),
+                                icon = GyroIcons.Tune,
+                                onClick = onNavigateToDebugMenu,
+                            )
+                        }
                     }
                 }
             }
@@ -437,6 +490,9 @@ fun SettingsContent(
         )
     }
 }
+
+private const val DEBUG_MENU_UNLOCK_TAPS = 3
+private const val DEBUG_MENU_HINT_THRESHOLD = 2
 
 @Composable
 private fun playbackOrientationLabel(mode: PlaybackOrientation): String = when (mode) {

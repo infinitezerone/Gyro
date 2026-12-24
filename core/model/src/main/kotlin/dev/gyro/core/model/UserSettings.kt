@@ -133,6 +133,7 @@ data class UserSettings(
     val danmakuConfig: DanmakuConfig = DanmakuConfig(),
     val danmakuDisplay: DanmakuDisplaySettings = DanmakuDisplaySettings(),
     val verboseLogging: Boolean = false,
+    val developerOptionsEnabled: Boolean = false,
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)

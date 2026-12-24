@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
@@ -58,6 +59,7 @@ class SettingsViewModel @Inject constructor(
     mpvConfigRepository: MpvConfigRepository,
     engineCoreInfoProvider: EngineCoreInfoProvider,
     private val appCacheRepository: AppCacheRepository,
+    private val diagnosticLogRepository: DiagnosticLogRepository,
     private val aiSubtitleController: AiSubtitleSessionController,
     private val onDeviceAiCapabilityProvider: OnDeviceAiCapabilityProvider,
     appEdition: AppEdition = AppEdition(),
@@ -247,6 +249,30 @@ class SettingsViewModel @Inject constructor(
     fun setRenderBackend(mode: RenderBackendMode) {
         viewModelScope.launch {
             repository.setRenderBackend(mode)
+        }
+    }
+
+    fun setVerboseLogging(enabled: Boolean) {
+        viewModelScope.launch {
+            diagnosticLogRepository.setVerboseLogging(enabled)
+        }
+    }
+
+    fun setDeveloperOptionsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDeveloperOptionsEnabled(enabled)
+        }
+    }
+
+    fun resetExperimentalRendering() {
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(
+                    renderBackend = RenderBackendMode.GPU.persistedKey,
+                    toneMappingAlgorithm = ToneMappingAlgorithm.AUTO.persistedKey,
+                    inverseToneMapping = false,
+                )
+            }
         }
     }
 

@@ -49,6 +49,7 @@ import dev.gyro.feature.remote.RemoteSourceEditorViewModel
 import dev.gyro.feature.search.SearchScreen
 import dev.gyro.feature.search.SearchViewModel
 import dev.gyro.feature.settings.AudioSettingsScreen
+import dev.gyro.feature.settings.DebugMenuScreen
 import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.SubtitleFontsScreen
 import dev.gyro.feature.settings.SubtitleSettingsScreen
@@ -520,6 +521,9 @@ fun GyroNavDisplay(
                     onNavigateToDiagnostics = {
                         appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
                     },
+                    onNavigateToDebugMenu = {
+                        appState.openSettingsDetail(Screen.DebugMenu, isTwoPane)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -658,6 +662,23 @@ fun GyroNavDisplay(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.DebugMenu>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                DebugMenuScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    onNavigateToDiagnostics = {
+                        appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
+                    },
+                    onNavigateToMpvConfig = {
+                        appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )

@@ -1054,4 +1054,17 @@
     <string name="storage_bucket_ai_models_subtitle">已下载的本地语音识别与 VAD 模型文件</string>
     <string name="storage_clear_ai_models_dialog_msg">将删除所有已下载的 AI 离线字幕模型，释放 %1$s 空间，之后可随时重新下载。</string>
 
+    <!-- 调试菜单（连点版本号解锁） -->
+    <string name="settings_debug_menu_title">调试菜单</string>
+    <string name="settings_debug_menu_unlocked_toast">已开启调试菜单</string>
+    <string name="settings_debug_menu_remaining_taps_fmt">再点击 %1$d 次开启调试菜单</string>
+    <string name="settings_debug_menu_section_observe">排障与日志</string>
+    <string name="settings_debug_menu_section_experimental">实验性渲染</string>
+    <string name="settings_debug_menu_section_mpv">mpv 直通</string>
+    <string name="settings_debug_menu_reset_experimental">恢复默认渲染参数</string>
+    <string name="settings_debug_menu_reset_experimental_desc">将渲染后端、Tone Mapping 与逆色调映射重置为默认值</string>
+    <string name="settings_debug_menu_reset_done_toast">已恢复默认渲染参数</string>
+    <string name="settings_debug_menu_hide">隐藏调试菜单</string>
+    <string name="settings_debug_menu_hide_desc">可在设置底部连点版本号 3 次重新开启</string>
+
 </resources>

@@ -75,6 +75,9 @@ sealed interface Screen : NavKey {
     data object Diagnostics : Screen
 
     @Serializable
+    data object DebugMenu : Screen
+
+    @Serializable
     data object MpvConfigEditor : Screen
 
     @Serializable
