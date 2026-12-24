@@ -47,4 +47,4 @@ jobs:
       # Uses debug-key fallback from app/build.gradle.kts to exercise R8 shrinking and Proguard
       # keep rules whenever dependencies, build logic, JNI, or keep rules change.
       - name: Assemble release APKs
-        run: ./gradlew assembleRelease
+        run: ./gradlew :app:assembleRelease
