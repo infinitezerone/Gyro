@@ -63,7 +63,6 @@
     <string name="cd_sort_descending">降序</string>
     <string name="view_mode_grid">宫格视图</string>
     <string name="view_mode_list">列表视图</string>
-    <string name="home_remaining_time">剩余 %1$s</string>
     <plurals name="home_video_count">
         <item quantity="other">%d 个视频</item>
     </plurals>
@@ -151,7 +150,6 @@
     <string name="settings_hdr_output_auto">自动 HDR</string>
     <string name="settings_hdr_output_sdr">仅 SDR</string>
     <string name="settings_interpolation">运动插帧</string>
-    <string name="settings_interpolation_desc">提升低帧率视频播放平滑度</string>
 
     <!-- Settings: Audio & Subtitles -->
     <string name="settings_sub_autoload">自动加载外挂字幕</string>
@@ -220,7 +218,6 @@
     <string name="settings_group_gestures_detail">手势与操控</string>
     <string name="app_settings">应用设置</string>
     <string name="gesture_settings_title">手势与操控设置</string>
-    <string name="settings_gesture_vertical_mode">垂直滑动功能</string>
     <string name="settings_gesture_vertical_mode_vol_bright">音量与亮度</string>
     <string name="settings_gesture_vertical_mode_switch_video">切换视频</string>
     <string name="settings_gesture_volume">垂直滑动调节音量</string>
@@ -231,9 +228,6 @@
     <string name="settings_gesture_long_press_speed">长按屏幕倍速播放</string>
     <string name="settings_gesture_zoom">双指缩放与自由拖拽</string>
     <string name="settings_gesture_swap_sides">左右手习惯对调</string>
-    <string name="settings_gesture_volume_sensitivity">音量滑动灵敏度</string>
-    <string name="settings_gesture_brightness_sensitivity">亮度滑动灵敏度</string>
-    <string name="settings_gesture_seek_sensitivity">进度滑动灵敏度</string>
     <string name="settings_gesture_sensitivity_val">%1$.2f×</string>
     <string name="settings_gesture_seek_seconds">双击快进步长</string>
     <string name="settings_gesture_seek_seconds_val">%1$d 秒</string>
@@ -267,7 +261,6 @@
     <string name="settings_gesture_group_vertical">垂直滑动手势</string>
     <string name="settings_gesture_group_horizontal">水平与快进手势</string>
     <string name="settings_gesture_group_playback">播放控制手势</string>
-    <string name="settings_gesture_group_advanced">高级手势</string>
     <string name="settings_gesture_reset_dialog_title">恢复默认手势设置？</string>
     <string name="settings_gesture_reset_dialog_desc">将所有手势设置恢复为默认值。</string>
 
@@ -565,7 +558,6 @@
     <string name="settings_dynamic_color">动态取色</string>
     <string name="settings_rendering_entry_title">视频</string>
     <string name="settings_group_subtitle_source">字幕来源</string>
-    <string name="settings_group_subtitle_fonts">字体</string>
     <string name="settings_sub_default_style">字幕外观</string>
     <string name="settings_preferred_audio_lang">首选音轨语言</string>
     <string name="settings_preferred_sub_lang">首选字幕语言</string>

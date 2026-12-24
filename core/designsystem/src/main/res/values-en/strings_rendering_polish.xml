@@ -5,5 +5,4 @@
     <string name="settings_rendering_quality_high">High Quality</string>
     <string name="settings_rendering_quality_standard_desc">Lower power and heat for everyday playback</string>
     <string name="settings_rendering_quality_high_desc">Better upscaling, downscaling, and chroma detail at higher GPU cost</string>
-    <string name="settings_picture_processing_title">Picture Processing</string>
 </resources>

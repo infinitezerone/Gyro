@@ -62,7 +62,6 @@
     <string name="cd_sort_descending">Descending</string>
     <string name="view_mode_grid">Grid view</string>
     <string name="view_mode_list">List view</string>
-    <string name="home_remaining_time">%1$s left</string>
     <plurals name="home_video_count">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
@@ -144,7 +143,6 @@
     <string name="settings_hdr_output_auto">Auto HDR</string>
     <string name="settings_hdr_output_sdr">SDR Only</string>
     <string name="settings_interpolation">Motion Interpolation</string>
-    <string name="settings_interpolation_desc">Smoother motion on high refresh rate displays</string>
     <!-- Settings: Audio & Subtitles -->
     <string name="settings_sub_autoload">Auto-load Subtitles</string>
     <!-- Settings: Gestures -->
@@ -210,7 +208,6 @@
     <string name="settings_group_gestures_detail">Gestures &amp; Controls</string>
     <string name="app_settings">App settings</string>
     <string name="gesture_settings_title">Gesture settings</string>
-    <string name="settings_gesture_vertical_mode">Vertical swipe action</string>
     <string name="settings_gesture_vertical_mode_vol_bright">Volume &amp; brightness</string>
     <string name="settings_gesture_vertical_mode_switch_video">Switch video</string>
     <string name="settings_gesture_volume">Vertical swipe volume</string>
@@ -221,9 +218,6 @@
     <string name="settings_gesture_long_press_speed">Long-press speed</string>
     <string name="settings_gesture_zoom">Pinch to zoom &amp; pan</string>
     <string name="settings_gesture_swap_sides">Swap volume &amp; brightness sides</string>
-    <string name="settings_gesture_volume_sensitivity">Volume swipe sensitivity</string>
-    <string name="settings_gesture_brightness_sensitivity">Brightness swipe sensitivity</string>
-    <string name="settings_gesture_seek_sensitivity">Seek swipe sensitivity</string>
     <string name="settings_gesture_sensitivity_val">%1$.2f×</string>
     <string name="settings_gesture_seek_seconds">Double-tap seek step</string>
     <string name="settings_gesture_seek_seconds_val">%1$ds</string>
@@ -257,7 +251,6 @@
     <string name="settings_gesture_group_vertical">Vertical gestures</string>
     <string name="settings_gesture_group_horizontal">Horizontal &amp; seeking</string>
     <string name="settings_gesture_group_playback">Playback controls</string>
-    <string name="settings_gesture_group_advanced">Advanced gestures</string>
     <string name="settings_gesture_reset_dialog_title">Reset gesture settings?</string>
     <string name="settings_gesture_reset_dialog_desc">Resets all gesture options to defaults.</string>
 
@@ -556,7 +549,6 @@
     <string name="settings_dynamic_color">Dynamic Color</string>
     <string name="settings_rendering_entry_title">Video</string>
     <string name="settings_group_subtitle_source">Subtitle source</string>
-    <string name="settings_group_subtitle_fonts">Fonts</string>
     <string name="settings_sub_default_style">Subtitle Appearance</string>
     <string name="settings_preferred_audio_lang">Preferred Audio Language</string>
     <string name="settings_preferred_sub_lang">Preferred Subtitle Language</string>
