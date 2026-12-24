@@ -9,6 +9,7 @@ _Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.
 flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
+    mod_core_ai_runtime[":core:ai-runtime"]
     mod_core_domain[":core:domain"]
     mod_feature_player[":feature:player"]
   end
@@ -21,6 +22,7 @@ flowchart LR
     mod_core_model[":core:model"]
   end
   mod_app --> mod_core_engine
+  mod_core_ai_runtime -. api .-> mod_core_engine_api
   mod_core_domain -. api .-> mod_core_engine_api
   mod_core_engine -. api .-> mod_core_engine_api
   mod_core_engine -. api .-> mod_core_model
