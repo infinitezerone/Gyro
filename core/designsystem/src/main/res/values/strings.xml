@@ -165,8 +165,8 @@
     <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
     <string name="settings_engine_core_fallback">mpv · %1$s</string>
     <string name="settings_engine_render_backend">渲染后端</string>
-    <string name="settings_engine_render_backend_gpu">gpu（经典）</string>
-    <string name="settings_engine_render_backend_gpu_desc">直出渲染管线，功耗更低（Android 10 默认）</string>
+    <string name="settings_engine_render_backend_gpu">gpu</string>
+    <string name="settings_engine_render_backend_gpu_desc">直出渲染管线，功耗更低</string>
     <string name="settings_engine_render_backend_gpu_next">gpu-next</string>
     <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩管线，HDR 与缩放画质更强</string>
     <string name="player_editions_title">版本 / 节目流</string>
