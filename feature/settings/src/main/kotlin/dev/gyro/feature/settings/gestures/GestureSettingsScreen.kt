@@ -64,10 +64,8 @@ fun GestureSettingsScreen(
         onSetVolumeEnabled = { viewModel.setVolumeGestureEnabled(it) },
         onSetBrightnessEnabled = { viewModel.setBrightnessGestureEnabled(it) },
         onSetInvertSwipeDirections = { viewModel.setInvertSwipeDirections(it) },
-        onSetVolumeSensitivity = { viewModel.setVolumeSensitivity(it) },
-        onSetBrightnessSensitivity = { viewModel.setBrightnessSensitivity(it) },
+        onSetSwipeSensitivity = { viewModel.setSwipeSensitivity(it) },
         onSetSeekEnabled = { viewModel.setSeekGestureEnabled(it) },
-        onSetSeekSensitivity = { viewModel.setSeekSensitivity(it) },
         onSetDoubleTapSeekEnabled = { viewModel.setDoubleTapSeekEnabled(it) },
         onSetDoubleTapSeekSeconds = { viewModel.setDoubleTapSeekSeconds(it) },
         onSetDoubleTapPlayPauseEnabled = { viewModel.setDoubleTapPlayPauseEnabled(it) },
@@ -97,9 +95,7 @@ fun GestureSettingsContent(
     onSetPinchZoomEnabled: (Boolean) -> Unit,
     onResetToDefault: () -> Unit,
     modifier: Modifier = Modifier,
-    onSetVolumeSensitivity: (Float) -> Unit = {},
-    onSetBrightnessSensitivity: (Float) -> Unit = {},
-    onSetSeekSensitivity: (Float) -> Unit = {},
+    onSetSwipeSensitivity: (Float) -> Unit = {},
     isLoaded: Boolean = true,
     gesturesEnabled: Boolean = true,
     onSetGesturesEnabled: (Boolean) -> Unit = {},
@@ -140,6 +136,44 @@ fun GestureSettingsContent(
                         checked = gesturesEnabled,
                         onCheckedChange = onSetGesturesEnabled,
                     )
+                    AnimatedVisibility(
+                        visible = gesturesEnabled,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                    ) {
+                        Column {
+                            GyroGroupDivider()
+                            val avgSensitivity = remember(
+                                config.volumeSensitivity,
+                                config.brightnessSensitivity,
+                                config.seekSensitivity,
+                            ) {
+                                quantizeSensitivity(
+                                    (config.volumeSensitivity + config.brightnessSensitivity + config.seekSensitivity) / 3f,
+                                )
+                            }
+                            var previewSensitivity by remember(avgSensitivity) {
+                                mutableFloatStateOf(avgSensitivity)
+                            }
+                            GyroFineTuneSliderRow(
+                                label = stringResource(R.string.settings_gesture_swipe_sensitivity),
+                                valueText = stringResource(
+                                    R.string.settings_gesture_sensitivity_val,
+                                    previewSensitivity,
+                                ),
+                                value = previewSensitivity,
+                                valueRange = SENSITIVITY_RANGE,
+                                step = SENSITIVITY_STEP,
+                                snapValue = 1f,
+                                snapThreshold = 0.03f,
+                                isModified = abs(previewSensitivity - 1f) > 0.01f,
+                                onValueChange = { raw -> previewSensitivity = quantizeSensitivity(raw) },
+                                onValueChangeFinished = { raw ->
+                                    onSetSwipeSensitivity(quantizeSensitivity(raw))
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -203,48 +237,6 @@ fun GestureSettingsContent(
                                     checked = config.swapVolumeAndBrightness,
                                     onCheckedChange = onSetInvertSwipeDirections,
                                 )
-                                GyroGroupDivider()
-                                var previewVolumeSens by remember(config.volumeSensitivity) {
-                                    mutableFloatStateOf(config.volumeSensitivity)
-                                }
-                                GyroFineTuneSliderRow(
-                                    label = stringResource(R.string.settings_gesture_volume_sensitivity),
-                                    valueText = stringResource(
-                                        R.string.settings_gesture_sensitivity_val,
-                                        previewVolumeSens,
-                                    ),
-                                    value = previewVolumeSens,
-                                    valueRange = SENSITIVITY_RANGE,
-                                    step = SENSITIVITY_STEP,
-                                    snapValue = 1f,
-                                    snapThreshold = 0.03f,
-                                    isModified = abs(previewVolumeSens - 1f) > 0.01f,
-                                    onValueChange = { raw -> previewVolumeSens = quantizeSensitivity(raw) },
-                                    onValueChangeFinished = { raw ->
-                                        onSetVolumeSensitivity(quantizeSensitivity(raw))
-                                    },
-                                )
-                                GyroGroupDivider()
-                                var previewBrightnessSens by remember(config.brightnessSensitivity) {
-                                    mutableFloatStateOf(config.brightnessSensitivity)
-                                }
-                                GyroFineTuneSliderRow(
-                                    label = stringResource(R.string.settings_gesture_brightness_sensitivity),
-                                    valueText = stringResource(
-                                        R.string.settings_gesture_sensitivity_val,
-                                        previewBrightnessSens,
-                                    ),
-                                    value = previewBrightnessSens,
-                                    valueRange = SENSITIVITY_RANGE,
-                                    step = SENSITIVITY_STEP,
-                                    snapValue = 1f,
-                                    snapThreshold = 0.03f,
-                                    isModified = abs(previewBrightnessSens - 1f) > 0.01f,
-                                    onValueChange = { raw -> previewBrightnessSens = quantizeSensitivity(raw) },
-                                    onValueChangeFinished = { raw ->
-                                        onSetBrightnessSensitivity(quantizeSensitivity(raw))
-                                    },
-                                )
                             }
                         }
                     }
@@ -261,35 +253,6 @@ fun GestureSettingsContent(
                             checked = config.isSeekEnabled,
                             onCheckedChange = onSetSeekEnabled,
                         )
-                        AnimatedVisibility(
-                            visible = config.isSeekEnabled,
-                            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
-                            exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
-                        ) {
-                            Column {
-                                GyroGroupDivider()
-                                var previewSeekSens by remember(config.seekSensitivity) {
-                                    mutableFloatStateOf(config.seekSensitivity)
-                                }
-                                GyroFineTuneSliderRow(
-                                    label = stringResource(R.string.settings_gesture_seek_sensitivity),
-                                    valueText = stringResource(
-                                        R.string.settings_gesture_sensitivity_val,
-                                        previewSeekSens,
-                                    ),
-                                    value = previewSeekSens,
-                                    valueRange = SENSITIVITY_RANGE,
-                                    step = SENSITIVITY_STEP,
-                                    snapValue = 1f,
-                                    snapThreshold = 0.03f,
-                                    isModified = abs(previewSeekSens - 1f) > 0.01f,
-                                    onValueChange = { raw -> previewSeekSens = quantizeSensitivity(raw) },
-                                    onValueChangeFinished = { raw ->
-                                        onSetSeekSensitivity(quantizeSensitivity(raw))
-                                    },
-                                )
-                            }
-                        }
                         GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_double_tap_seek),

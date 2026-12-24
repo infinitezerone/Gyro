@@ -1075,5 +1075,6 @@
     <string name="tooltip_stereo_downmix">Downmixes 5.1/7.1 audio to stereo for clearer dialogue on headphones or phone speakers. Keep off for surround systems.</string>
     <string name="tooltip_audio_passthrough">Sends raw Dolby/DTS audio directly to an external receiver or soundbar. May produce no sound on phone speakers.</string>
     <string name="tooltip_sub_ass_override">Styled subtitles keep their own look by default; switch to Force if size or font changes have no effect.</string>
+    <string name="settings_gesture_swipe_sensitivity">Swipe sensitivity</string>
 
 </resources>

@@ -80,6 +80,19 @@ class GestureSettingsViewModel @Inject constructor(
         }
     }
 
+    fun setSwipeSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
+        viewModelScope.launch {
+            repository.updateGestureConfig {
+                it.copy(
+                    volumeSensitivity = clamped,
+                    brightnessSensitivity = clamped,
+                    seekSensitivity = clamped,
+                )
+            }
+        }
+    }
+
     fun setVolumeSensitivity(sensitivity: Float) {
         viewModelScope.launch {
             repository.updateGestureConfig { it.copy(volumeSensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)) }
