@@ -201,7 +201,7 @@
 
     <!-- R2: Custom mpv.conf Configuration -->
     <string name="settings_mpv_conf">mpv.conf</string>
-    <string name="mpv_config_title">mpv.conf 编辑器</string>
+    <string name="mpv_config_title">mpv.conf</string>
     <string name="mpv_config_save">保存并应用</string>
     <string name="mpv_config_reset_default">恢复默认配置</string>
     <string name="mpv_config_saved_toast">配置已保存并生效</string>
@@ -258,6 +258,10 @@
     <string name="mpv_config_banner_player_hint">此处调整仅本次播放有效</string>
     <string name="mpv_config_editor_ignored_fmt">已忽略保护项：%1$s</string>
     <string name="mpv_config_editor_overriding_fmt">覆盖应用设置：%1$s</string>
+    <string name="mpv_config_editor_sections_fmt">配置段将按全局生效：%1$s</string>
+    <string name="mpv_config_editor_repeated_list_fmt">重复列表项仅保留末行：%1$s</string>
+    <string name="mpv_config_undo">撤销</string>
+    <string name="mpv_config_redo">重做</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">垂直滑动手势</string>

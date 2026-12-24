@@ -200,13 +200,20 @@ class MpvConfigSettingsUiTest {
 
         composeRule.runOnIdle {
             uiState = uiState.copy(
-                content = "vo=gpu\nscale=ewa_lanczos\nhwdec=no\n",
+                content = "[hdr]\nvo=gpu\nscale=ewa_lanczos\nhwdec=no\nglsl-shaders-append=a.glsl\nglsl-shaders-append=b.glsl\n",
                 showHelpDialog = true,
             )
         }
 
+        val sectionsHint = composeRule.activity.getString(R.string.mpv_config_editor_sections_fmt, "[hdr]")
+        val repeatedListHint = composeRule.activity.getString(
+            R.string.mpv_config_editor_repeated_list_fmt,
+            "glsl-shaders-append",
+        )
         composeRule.onNodeWithText(ignoredPrefix).assertIsDisplayed()
         composeRule.onNodeWithText(overridingPrefix).assertIsDisplayed()
+        composeRule.onNodeWithText(sectionsHint).assertIsDisplayed()
+        composeRule.onNodeWithText(repeatedListHint).assertIsDisplayed()
         val helpDesc = composeRule.activity.getString(R.string.mpv_config_help_desc)
         composeRule.onNodeWithText(helpDesc).assertIsDisplayed()
     }

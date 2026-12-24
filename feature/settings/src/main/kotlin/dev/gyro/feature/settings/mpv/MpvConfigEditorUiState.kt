@@ -46,8 +46,12 @@ data class MpvPresetOption(
 val MPV_QUICK_PRESETS = listOf(
     MpvPresetOption("scale=ewa_lanczos", "scale=ewa_lanczos", "High-sharpness upscaling filter"),
     MpvPresetOption("deband=yes", "deband=yes", "Debanding filter"),
-    MpvPresetOption("demuxer-cache", "demuxer-max-bytes=150MiB", "150MB network buffer"),
+    MpvPresetOption("demuxer-cache", "demuxer-max-bytes=150MiB", "150MiB demuxer cache"),
     MpvPresetOption("sub-scale=1.2", "sub-scale=1.2", "Scale subtitles to 120%"),
     MpvPresetOption("blend-subtitles", "blend-subtitles=yes", "Subtitles rendered to video"),
-    MpvPresetOption("tscale=oversample", "tscale=oversample", "Temporal interpolation filter")
+    MpvPresetOption(
+        label = "interpolation",
+        snippet = "video-sync=display-resample\ninterpolation=yes\ntscale=oversample",
+        description = "Smooth temporal interpolation",
+    ),
 )

@@ -191,7 +191,7 @@
 
     <!-- R2: Custom mpv.conf Configuration -->
     <string name="settings_mpv_conf">mpv.conf</string>
-    <string name="mpv_config_title">mpv.conf Editor</string>
+    <string name="mpv_config_title">mpv.conf</string>
     <string name="mpv_config_save">Save &amp; apply</string>
     <string name="mpv_config_reset_default">Reset to default</string>
     <string name="mpv_config_saved_toast">Configuration saved successfully</string>
@@ -248,6 +248,10 @@
     <string name="mpv_config_banner_player_hint">Session tweaks only</string>
     <string name="mpv_config_editor_ignored_fmt">Ignored protected keys: %1$s</string>
     <string name="mpv_config_editor_overriding_fmt">Overrides App settings: %1$s</string>
+    <string name="mpv_config_editor_sections_fmt">Profile sections apply globally: %1$s</string>
+    <string name="mpv_config_editor_repeated_list_fmt">Repeated list options keep last line: %1$s</string>
+    <string name="mpv_config_undo">Undo</string>
+    <string name="mpv_config_redo">Redo</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">Vertical gestures</string>
