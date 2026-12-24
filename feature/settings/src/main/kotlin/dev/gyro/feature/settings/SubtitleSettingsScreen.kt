@@ -27,9 +27,6 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
-import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.SubtitleFontPickerSheet
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -37,13 +34,11 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.SubtitlePreviewCard
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
-import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
-import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleStylePreset
@@ -72,7 +67,6 @@ fun SubtitleSettingsScreen(
         onUpdateSubtitleScale = viewModel::setSubtitleScale,
         onUpdateSubtitlePositionPercent = viewModel::setSubtitlePositionPercent,
         onUpdateSubAssOverride = viewModel::setSubAssOverride,
-        onUpdateSubtitleCodepage = viewModel::setSubtitleCodepage,
         onUpdateSubtitleColor = viewModel::setSubtitleColor,
         onUpdateSubtitleBorderSize = viewModel::setSubtitleBorderSize,
         onUpdateSubtitleBackColor = viewModel::setSubtitleBackColor,
@@ -104,7 +98,6 @@ fun SubtitleSettingsContent(
     onUpdateSubtitlePositionPercent: (Long) -> Unit,
     onUpdateSubAssOverride: (SubAssOverrideMode) -> Unit,
     modifier: Modifier = Modifier,
-    onUpdateSubtitleCodepage: (String) -> Unit = {},
     onUpdateSubtitleColor: (String) -> Unit = {},
     onUpdateSubtitleBorderSize: (Double) -> Unit = {},
     onUpdateSubtitleBackColor: (String) -> Unit = {},
@@ -125,7 +118,6 @@ fun SubtitleSettingsContent(
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
     var showFontPicker by remember { mutableStateOf(false) }
-    var showCodepageSheet by remember { mutableStateOf(false) }
     var showDanmakuServiceDialog by remember { mutableStateOf(false) }
     val activeSubtitleMpvKeys = remember(mpvConfOverriddenKeys) {
         mpvConfOverriddenKeys.filter { it in MpvConfig.SUBTITLE_UI_KEYS }.sorted()
@@ -156,12 +148,8 @@ fun SubtitleSettingsContent(
                     )
                 }
             }
-            // 1. 字幕来源：加载策略、语言、在线源与编码
+            // 1. 字幕来源：加载策略、语言与在线源（字符编码属于单文件异常时临时切换，仅留在播放页抽屉）
             item {
-                val isCodepageCustomized = !settings.subtitleCodepage.equals(
-                    SUBTITLE_CODEPAGE_AUTO,
-                    ignoreCase = true,
-                )
                 val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
                     val cfg = settings.onlineSubtitleSources[sourceId.key]
                     if (sourceId.isEnabled(cfg)) sourceId.displayName else null
@@ -216,14 +204,6 @@ fun SubtitleSettingsContent(
                                 onClick = onOpenAiSubtitleSettings,
                             )
                         }
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroNavigationRow(
-                            title = stringResource(R.string.sub_codepage_title),
-                            value = gyroSubtitleCodepageLabel(settings.subtitleCodepage),
-                            valueHighlighted = isCodepageCustomized,
-                            icon = GyroIcons.SubtitlesOutline,
-                            onClick = { showCodepageSheet = true },
-                        )
                     }
                 }
             }
@@ -341,25 +321,6 @@ fun SubtitleSettingsContent(
                 }
             }
         }
-    }
-
-    if (showCodepageSheet) {
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.sub_codepage_title),
-            options = GyroSubtitleCodepageOptions.map { (codepage, labelRes) ->
-                GyroOptionItem(
-                    title = stringResource(labelRes),
-                    selected = settings.subtitleCodepage.equals(codepage, ignoreCase = true),
-                )
-            },
-            onSelect = { index ->
-                GyroSubtitleCodepageOptions.getOrNull(index)?.let { (codepage, _) ->
-                    onUpdateSubtitleCodepage(codepage)
-                }
-                showCodepageSheet = false
-            },
-            onDismiss = { showCodepageSheet = false },
-        )
     }
 
     if (showFontPicker) {

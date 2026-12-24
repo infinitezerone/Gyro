@@ -1083,5 +1083,6 @@
     <string name="tooltip_hdr_output">自动会优先按 HDR 输出；如屏幕显示发灰、过暗或偏色，可改为 SDR。</string>
     <string name="tooltip_stereo_downmix">将 5.1 / 7.1 多声道混缩为双声道，耳机或手机外放时对白更清晰；外接环绕音响请关闭。</string>
     <string name="tooltip_audio_passthrough">把杜比/DTS 原声直接交给外接功放或回音壁解码；手机外放开启可能无声。</string>
+    <string name="tooltip_sub_ass_override">默认保留特效字幕原有样式；如果调整字号或字体后没有生效，可切换为「强制」统一接管。</string>
 
 </resources>

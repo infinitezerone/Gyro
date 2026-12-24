@@ -95,6 +95,7 @@ fun SubtitleStyleForm(
         GyroSectionHeader(
             title = stringResource(R.string.sub_ass_override_mode_title),
             showMpvConfBadge = "sub-ass-override" in mpvConfOverriddenKeys,
+            infoTooltip = stringResource(R.string.tooltip_sub_ass_override),
             horizontalPadding = 16.dp,
         )
         val overrideModes = listOf(
