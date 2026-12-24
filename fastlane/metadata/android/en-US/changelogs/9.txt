@@ -1,0 +1,8 @@
+v1.0.6-rc.2:
+- Fixed first-play failure race (error=-16) after switching between gpu and gpu-next backends
+- Fixed metadata refresh races and the deband-threshold option key name
+- Fixed gallery mode rubber-band jitter when resuming from pause; improved insets and touch targets
+- Streamlined and reordered player top/bottom bar controls, redesigned portrait error card, added 48dp targets and navigation bar insets
+- Improved high-refresh (>60fps) mode voting, 10-bit HDR surface format, and SurfaceControl HDR headroom ramping
+- Upgraded mpv.conf editor with syntax highlighting, line numbers, undo/redo, cursor preset insert, and config diagnostics
+- Reorganized settings with dedicated danmaku/about screens, hidden developer debug menu, and unified media card layout
