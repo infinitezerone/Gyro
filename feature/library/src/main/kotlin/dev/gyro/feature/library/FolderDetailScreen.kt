@@ -257,7 +257,6 @@ fun FolderDetailScreen(
                                     favoriteTargetItem = uri to title
                                     showFavoritePicker = true
                                 },
-                                showFolderInSubtitle = folderId == null,
                                 isGrid = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -292,7 +291,6 @@ fun FolderDetailScreen(
                                     favoriteTargetItem = uri to title
                                     showFavoritePicker = true
                                 },
-                                showFolderInSubtitle = folderId == null,
                                 showDivider = false,
                             )
                         }

@@ -32,7 +32,6 @@ fun VideoCard(
     modifier: Modifier = Modifier,
     onDelete: () -> Unit = {},
     onAddFavorite: ((uri: String, title: String) -> Unit)? = null,
-    showFolderInSubtitle: Boolean = true,
     showDivider: Boolean = false,
     isGrid: Boolean = false,
 ) {

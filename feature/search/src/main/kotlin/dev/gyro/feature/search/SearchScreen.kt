@@ -435,7 +435,6 @@ private fun LazyListScope.localVideoItems(
             },
             onDelete = { viewModel.deleteVideo(videoItem) },
             onAddFavorite = onAddFavorite,
-            showFolderInSubtitle = results.selectedFolder == null,
             showDivider = false,
         )
     }
