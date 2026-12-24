@@ -364,30 +364,30 @@ fun GyroSearchBar(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            if (searchAction != null) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .width(0.5.dp)
-                        .height(16.dp)
-                        .background(GyroColors.TextSecondary.copy(alpha = 0.24f)),
-                )
-                Text(
-                    text = stringResource(R.string.action_search),
-                    color = GyroColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = searchAction,
-                        )
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
+        }
+        if (searchAction != null) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .width(0.5.dp)
+                    .height(16.dp)
+                    .background(GyroColors.TextSecondary.copy(alpha = 0.24f)),
+            )
+            Text(
+                text = stringResource(R.string.action_search),
+                color = if (query.isNotBlank()) GyroColors.TextPrimary else GyroColors.TextSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                        onClick = searchAction,
+                    )
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
         }
     }
 }
