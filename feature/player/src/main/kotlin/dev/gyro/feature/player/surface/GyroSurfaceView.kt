@@ -105,18 +105,23 @@ class GyroSurfaceView @JvmOverloads constructor(
         }
     }
 
+    private val panelSupportsHdr: Boolean = context.displayHdrCapabilities().supportsHdr
+
     init {
         holder?.addCallback(this)
-        // 格式必须在 surface 创建「之前」定下来。构造期 holder.setFormat 只是登记，不会重建；
-        // 等 surfaceCreated 之后再调就会让 SurfaceFlinger 销毁并重建整个 surface——表现就是
-        // 进入播放页黑闪一次（HDR 视频还要再叠一次 10bit 切换）。
-        requestedFormat = PixelFormat.RGBA_8888
-        holder?.setFormat(PixelFormat.RGBA_8888)
+        // 格式必须在 surface 创建「之前」定下来。支持 HDR 的面板直接从构造期就使用
+        // 10-bit RGBA_1010102（与 Rust EGL 层的 prefer_10bit 保持一致），这样无论 SDR
+        // 还是 HDR 视频都不会在首帧前后拆建 BufferQueue、不会黑闪；不支持 HDR 的面板
+        // 始终保持 RGBA_8888。
+        val initialFormat = selectInitialSurfaceFormat(panelSupportsHdr)
+        requestedFormat = initialFormat
+        holder?.setFormat(initialFormat)
     }
 
     /**
-     * Sets the buffer format to 10-bit RGBA_1010102 when HDR output is enabled,
-     * or standard RGBA_8888 for SDR content.
+     * Ensures the buffer format is 10-bit RGBA_1010102 when HDR output is enabled (or already
+     * fixed to 10-bit on an HDR-capable panel so SDR <-> HDR switches never tear down the
+     * BufferQueue).
      *
      * Recreating the render surface for a *colours space* change is deliberately not done here:
      * the native render thread compares its surface's colours space against the requested one on
@@ -127,7 +132,7 @@ class GyroSurfaceView @JvmOverloads constructor(
         !enabled && requestedFormat == 0 && (appliedFormat == 0 || appliedFormat == PixelFormat.RGBA_8888)
 
     fun setHdrOutput(enabled: Boolean) {
-        val format = if (enabled) PixelFormat.RGBA_1010102 else PixelFormat.RGBA_8888
+        val format = selectInitialSurfaceFormat(panelSupportsHdr || enabled)
         if (format == requestedFormat || isEffectiveSdrAlreadyApplied(enabled)) {
             requestedFormat = format
             return
@@ -262,3 +267,6 @@ class GyroSurfaceView @JvmOverloads constructor(
         }
     }
 }
+
+internal fun selectInitialSurfaceFormat(panelSupportsHdr: Boolean): Int =
+    if (panelSupportsHdr) PixelFormat.RGBA_1010102 else PixelFormat.RGBA_8888
