@@ -122,4 +122,10 @@ class ContentFrameRateControllerTest {
     fun `empty supported display rates keeps normalized fps`() {
         assertEquals(75f, resolveDisplayAlignedFrameRate(75f, emptyList()), 0.001f)
     }
+
+    @Test
+    fun `resolveEffectiveContentFps clears vote to zero when paused or stopped`() {
+        assertEquals(23.976f, resolveEffectiveContentFps(23.976f, isPlaying = true), 0.001f)
+        assertEquals(0f, resolveEffectiveContentFps(23.976f, isPlaying = false), 0.001f)
+    }
 }

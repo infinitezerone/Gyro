@@ -23,6 +23,7 @@ fun GyroPlayerSurface(
     isHdr: Boolean = false,
     videoDimensions: VideoDimensions = VideoDimensions(),
     videoFrameRate: Float = 0f,
+    isPlaying: Boolean = true,
     firstFrameRendered: Boolean = false,
     yieldFrameRateToUi: Boolean = false,
     onAppliedBufferSizeChanged: ((IntSize) -> Unit)? = null,
@@ -55,12 +56,13 @@ fun GyroPlayerSurface(
             .collect { onAppliedBufferSizeChanged?.invoke(it) }
     }
 
-    LaunchedEffect(videoFrameRate) {
+    LaunchedEffect(surfaceView, videoFrameRate, isPlaying) {
+        val effectiveFps = resolveEffectiveContentFps(videoFrameRate, isPlaying)
         SurfaceLog.i(
             "GyroPlayerSurface",
-            "LaunchedEffect(frameRate=$videoFrameRate), renderController=$renderController"
+            "LaunchedEffect(frameRate=$videoFrameRate, isPlaying=$isPlaying -> $effectiveFps), renderController=$renderController"
         )
-        surfaceView.applyContentFrameRate(videoFrameRate)
+        surfaceView.applyContentFrameRate(effectiveFps)
     }
 
     // 首帧已渲染：放行被闸门暂存的帧率投票（见 GyroSurfaceView.notifyFirstVideoFrame）。
@@ -90,3 +92,6 @@ fun GyroPlayerSurface(
         modifier = modifier
     )
 }
+
+internal fun resolveEffectiveContentFps(videoFrameRate: Float, isPlaying: Boolean): Float =
+    if (isPlaying) videoFrameRate else 0f

@@ -302,6 +302,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
         isHdr = playbackUiState.snapshot.isHdr,
         videoDimensions = playbackUiState.snapshot.videoDimensions,
         videoFrameRate = playbackUiState.snapshot.videoFrameRate,
+        isPlaying = playbackUiState.snapshot.isPlaying,
         firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
         yieldFrameRateToUi = playerState.isSheetMotionActive,
         onSurfaceViewAvailable = onSurfaceViewAvailable,
