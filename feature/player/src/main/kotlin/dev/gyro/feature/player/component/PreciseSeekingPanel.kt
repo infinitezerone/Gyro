@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,17 +24,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -63,7 +68,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -83,6 +89,7 @@ import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.common.RangeEndpoint
 import dev.gyro.feature.player.component.common.SkipRangeResolver
 import dev.gyro.feature.player.rememberPlayerWindowLayout
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
@@ -270,10 +277,20 @@ fun PreciseSeekingPanel(
             )
         }
 
+        // Safety timeout in case mpv never reports reaching the settled seek target.
+        LaunchedEffect(timeController.pendingSeekTargetMs) {
+            if (timeController.pendingSeekTargetMs != null) {
+                delay(500L)
+                timeController.clearPendingSeek()
+            }
+        }
+
         // 引擎驱动（暂停/逐帧）：单向同步胶卷条与时间轴进度，不回发 seek
         val externalTimeMs = latestTimePosProvider()
         LaunchedEffect(externalTimeMs, timeController.driver) {
+            timeController.clearPendingSeekIfReached(externalTimeMs)
             if (timeController.driver == GalleryTimeDriver.ENGINE_PAUSED &&
+                timeController.pendingSeekTargetMs == null &&
                 !listState.isScrollInProgress && scrubState.isPreciseSeeking && durationMs > 0L
             ) {
                 val clampedMs = externalTimeMs.coerceIn(0L, durationMs)
@@ -326,7 +343,7 @@ fun PreciseSeekingPanel(
                     outroRange = rangeState.skipOutroRange,
                 )
                 if (target != null) {
-                    timeController.onProgrammaticJump()
+                    timeController.onProgrammaticJump(target)
                     val (targetIndex, offsetInsideStep) = filmstripScrollTarget(target, durationMs, stepMs, slotWidthPx)
                     listState.scrollToItem(targetIndex, offsetInsideStep)
                     scrubState.update((target.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
@@ -369,13 +386,17 @@ fun PreciseSeekingPanel(
                 scrubState.update(frac)
                 actions.onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
                 if (!listState.isScrollInProgress) {
-                    timeController.onFilmstripSettled()
+                    timeController.onFilmstripSettled(currentScrollTimeMs)
                 }
             }
         }
 
         val activeFilmstripRange = timelineRanges.firstOrNull { it.highlighted }
         val activeFilmstripMarker = timelineMarkers.firstOrNull()
+        val activeRangeMode = scrubState.rangeMode
+        val isSkipMode = activeRangeMode == GalleryRangeMode.SKIP_INTRO ||
+            activeRangeMode == GalleryRangeMode.SKIP_OUTRO
+        val abConfigured = rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0
 
         Box(modifier = Modifier.fillMaxSize()) {
             // 点击画面空白处直接切换播放 / 暂停试听
@@ -390,12 +411,37 @@ fun PreciseSeekingPanel(
             )
 
             GalleryTopBar(
-                mode = scrubState.rangeMode,
-                onSelectMode = { scrubState.selectRangeMode(it) },
-                skipEnabled = skipToolsAvailable,
-                abConfigured = rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0,
+                activeRangeMode = activeRangeMode,
+                abConfigured = abConfigured,
+                skipToolsAvailable = skipToolsAvailable,
                 skipIntroCalibrated = rangeState.skipIntroCalibrated,
                 skipOutroCalibrated = rangeState.skipOutroCalibrated,
+                loopAccent = loopAccent,
+                skipAccent = skipAccent,
+                onToggleAbLoop = {
+                    scrubState.selectRangeMode(
+                        if (activeRangeMode == GalleryRangeMode.AB_LOOP) {
+                            null
+                        } else {
+                            GalleryRangeMode.AB_LOOP
+                        },
+                    )
+                },
+                onToggleSkip = {
+                    if (isSkipMode) {
+                        scrubState.selectRangeMode(null)
+                    } else {
+                        val target = if (
+                            !rangeState.skipIntroCalibrated &&
+                            rangeState.skipOutroCalibrated
+                        ) {
+                            GalleryRangeMode.SKIP_OUTRO
+                        } else {
+                            GalleryRangeMode.SKIP_INTRO
+                        }
+                        scrubState.selectRangeMode(target)
+                    }
+                },
                 onScreenshot = actions.onScreenshot,
                 onDismiss = currentOnDismiss,
                 windowLayout = windowLayout,
@@ -424,240 +470,243 @@ fun PreciseSeekingPanel(
                             )
                         )
                     )
-                    .pointerInput(Unit) {
-                        var totalDragY = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { totalDragY = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                totalDragY = (totalDragY + dragAmount).coerceAtLeast(0f)
-                                // 在胶卷面板上向下滑动超过阈值时收起微调面板
-                                if (totalDragY >= pullDownThresholdPx) {
-                                    change.consume()
-                                    totalDragY = 0f
-                                    currentOnDismiss()
-                                }
-                            }
-                        )
-                    }
-                    .then(
-                        if (effectiveIsLandscape) {
-                            Modifier.padding(bottom = rememberPlayerBottomPadding(isLandscape = true))
-                        } else {
-                            Modifier
-                                .displayCutoutPadding()
-                                .padding(bottom = rememberPlayerBottomPadding(isLandscape = false))
-                        }
-                    )
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    .padding(bottom = rememberPlayerBottomPadding(isLandscape = effectiveIsLandscape))
             ) {
                 val tokens = GyroPlayer.Tokens
                 val barHorizontalPadding = if (effectiveIsLandscape) landscapeHorizontalInset + 14.dp else 14.dp
 
-                // 1. 信息行（固定稳定）：左逐帧与播放 `[ ◀| ] [ ▶/⏸ ] [ |▶ ]` + 时间码，右章节名
-                Row(
+                // Pull-down dismiss lives above the filmstrip so horizontal scrubbing never triggers it.
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GalleryTransportIconButton(
-                        imageVector = GyroIcons.SkipPrevious,
-                        contentDescription = stringResource(PlayerR.string.gallery_action_prev_frame),
-                        iconSize = 18.dp,
-                        tint = tokens.ink,
-                        onClick = {
-                            timeController.onFrameStep()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            actions.onFrameStep(false)
+                        .pointerInput(Unit) {
+                            var totalDragY = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { totalDragY = 0f },
+                                onVerticalDrag = { change, dragAmount ->
+                                    totalDragY = (totalDragY + dragAmount).coerceAtLeast(0f)
+                                    if (totalDragY >= pullDownThresholdPx) {
+                                        change.consume()
+                                        totalDragY = 0f
+                                        currentOnDismiss()
+                                    }
+                                }
+                            )
                         },
-                    )
-                    GalleryTransportIconButton(
-                        imageVector = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
-                        contentDescription = stringResource(
-                            if (isPlaying) R.string.cd_pause else R.string.cd_play
-                        ),
-                        iconSize = 20.dp,
-                        tint = tokens.ink,
-                        onClick = actions.onTogglePlayPause,
-                    )
-                    GalleryTransportIconButton(
-                        imageVector = GyroIcons.SkipNext,
-                        contentDescription = stringResource(PlayerR.string.gallery_action_next_frame),
-                        iconSize = 18.dp,
-                        tint = tokens.ink,
-                        onClick = {
-                            timeController.onFrameStep()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            actions.onFrameStep(true)
-                        },
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                    GalleryTimecodeText(
-                        effectiveTimeMsProvider = effectiveTimeMsProvider,
-                        durationMs = durationMs,
-                        padHours = padHours,
-                        tokens = tokens,
-                    )
-
-                    GalleryChapterText(
-                        chapters = chapters,
-                        effectiveTimeMsProvider = effectiveTimeMsProvider,
-                        isScrubbingProvider = { listState.isScrollInProgress || scrubState.isActive },
-                        tokens = tokens,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
-                    )
-                }
-
-                // 2. 区间操作行（仅在选中 A-B / 片头尾 时展开，不与时间码挤在同一行）
-                val activeRangeMode = scrubState.rangeMode
-                AnimatedVisibility(
-                    visible = activeRangeMode != null,
-                    enter = fadeIn(animationSpec = tween(150)) + expandVertically(animationSpec = tween(180)),
-                    exit = fadeOut(animationSpec = tween(110)) + shrinkVertically(animationSpec = tween(160)),
                 ) {
-                    val mode = activeRangeMode ?: return@AnimatedVisibility
+                    // 1. Range action row expands upward above the fixed timecode/frame-step row.
+                    AnimatedVisibility(
+                        visible = activeRangeMode != null,
+                        enter = fadeIn(animationSpec = tween(150)) +
+                            expandVertically(animationSpec = tween(180), expandFrom = Alignment.Bottom),
+                        exit = fadeOut(animationSpec = tween(110)) +
+                            shrinkVertically(animationSpec = tween(160), shrinkTowards = Alignment.Bottom),
+                    ) {
+                        val mode = activeRangeMode ?: return@AnimatedVisibility
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = barHorizontalPadding)
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (mode == GalleryRangeMode.SKIP_INTRO || mode == GalleryRangeMode.SKIP_OUTRO) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = tokens.hudFill,
+                                    border = BorderStroke(0.5.dp, tokens.hudBorder),
+                                    modifier = Modifier.height(36.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        GallerySegmentTab(
+                                            label = stringResource(PlayerR.string.gallery_tool_intro),
+                                            selected = mode == GalleryRangeMode.SKIP_INTRO,
+                                            configured = rangeState.skipIntroCalibrated,
+                                            accent = skipAccent,
+                                            onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_INTRO) },
+                                        )
+                                        GallerySegmentTab(
+                                            label = stringResource(PlayerR.string.gallery_tool_outro),
+                                            selected = mode == GalleryRangeMode.SKIP_OUTRO,
+                                            configured = rangeState.skipOutroCalibrated,
+                                            accent = skipAccent,
+                                            onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_OUTRO) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            when (mode) {
+                                GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
+                                    startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(R.string.ab_loop_set_a),
+                                    startActive = rangeState.abLoopASeconds >= 0,
+                                    onSetStart = { actions.onSetAbLoopA(effectiveTimeMsProvider()) },
+                                    endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(R.string.ab_loop_set_b),
+                                    endActive = rangeState.abLoopBSeconds >= 0,
+                                    onSetEnd = { actions.onSetAbLoopB(effectiveTimeMsProvider()) },
+                                    accent = loopAccent,
+                                    clearLabel = if (abConfigured) {
+                                        stringResource(R.string.ab_loop_clear)
+                                    } else {
+                                        null
+                                    },
+                                    onClear = actions.onClearAbLoop.takeIf { abConfigured },
+                                )
+
+                                GalleryRangeMode.SKIP_INTRO -> GalleryRangeActionRow(
+                                    startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_start),
+                                    startActive = displayedIntro != null,
+                                    onSetStart = {
+                                        commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMsProvider())
+                                    },
+                                    endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_end),
+                                    endActive = displayedIntro != null,
+                                    onSetEnd = {
+                                        commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMsProvider())
+                                    },
+                                    accent = skipAccent,
+                                    clearLabel = if (rangeState.skipIntroCalibrated) {
+                                        stringResource(PlayerR.string.sheet_action_clear)
+                                    } else {
+                                        null
+                                    },
+                                    onClear = ({ actions.onSaveSkipCalibration(null, rangeState.skipOutroRange) })
+                                        .takeIf { rangeState.skipIntroCalibrated },
+                                )
+
+                                GalleryRangeMode.SKIP_OUTRO -> GalleryRangeActionRow(
+                                    startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_start),
+                                    startActive = displayedOutro != null,
+                                    onSetStart = {
+                                        commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMsProvider())
+                                    },
+                                    endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_end),
+                                    endActive = displayedOutro != null,
+                                    onSetEnd = {
+                                        commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMsProvider())
+                                    },
+                                    accent = skipAccent,
+                                    clearLabel = if (rangeState.skipOutroCalibrated) {
+                                        stringResource(PlayerR.string.sheet_action_clear)
+                                    } else {
+                                        null
+                                    },
+                                    onClear = ({ actions.onSaveSkipCalibration(rangeState.skipIntroRange, null) })
+                                        .takeIf { rangeState.skipOutroCalibrated },
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Fixed timecode + frame-step row directly above the progress bar.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = barHorizontalPadding)
-                            .padding(top = 4.dp, bottom = 2.dp),
+                            .heightIn(min = 38.dp)
+                            .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (mode == GalleryRangeMode.SKIP_INTRO || mode == GalleryRangeMode.SKIP_OUTRO) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = tokens.hudFill,
-                                border = BorderStroke(0.5.dp, tokens.hudBorder),
-                                modifier = Modifier.heightIn(min = 36.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    GallerySegmentTab(
-                                        label = stringResource(PlayerR.string.gallery_tool_intro),
-                                        selected = mode == GalleryRangeMode.SKIP_INTRO,
-                                        configured = rangeState.skipIntroCalibrated,
-                                        accent = skipAccent,
-                                        onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_INTRO) },
-                                    )
-                                    GallerySegmentTab(
-                                        label = stringResource(PlayerR.string.gallery_tool_outro),
-                                        selected = mode == GalleryRangeMode.SKIP_OUTRO,
-                                        configured = rangeState.skipOutroCalibrated,
-                                        accent = skipAccent,
-                                        onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_OUTRO) },
-                                    )
-                                }
-                            }
-                        }
+                        GalleryTimecodeText(
+                            effectiveTimeMsProvider = effectiveTimeMsProvider,
+                            durationMs = durationMs,
+                            padHours = padHours,
+                            tokens = tokens,
+                        )
 
-                        Spacer(modifier = Modifier.weight(1f))
+                        GalleryChapterText(
+                            chapters = chapters,
+                            effectiveTimeMsProvider = effectiveTimeMsProvider,
+                            isScrubbingProvider = { listState.isScrollInProgress || scrubState.isActive },
+                            tokens = tokens,
+                            modifier = Modifier.weight(1f),
+                        )
 
-                        when (mode) {
-                            GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
-                                startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
-                                    ?: stringResource(R.string.ab_loop_set_a),
-                                startActive = rangeState.abLoopASeconds >= 0,
-                                onSetStart = { actions.onSetAbLoopA(effectiveTimeMsProvider()) },
-                                endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
-                                    ?: stringResource(R.string.ab_loop_set_b),
-                                endActive = rangeState.abLoopBSeconds >= 0,
-                                onSetEnd = { actions.onSetAbLoopB(effectiveTimeMsProvider()) },
-                                accent = loopAccent,
-                                clearLabel = if (rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0) {
-                                    stringResource(R.string.ab_loop_clear)
-                                } else {
-                                    null
-                                },
-                                onClear = actions.onClearAbLoop.takeIf {
-                                    rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GalleryFrameStepChip(
+                                label = "-1F",
+                                leadingIcon = GyroIcons.FastRewind,
+                                contentDescription = stringResource(PlayerR.string.gallery_action_prev_frame),
+                                tint = tokens.ink,
+                                onClick = {
+                                    timeController.onFrameStep()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onFrameStep(false)
                                 },
                             )
-
-                            GalleryRangeMode.SKIP_INTRO -> GalleryRangeActionRow(
-                                startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
-                                    ?: stringResource(PlayerR.string.skip_point_start),
-                                startActive = displayedIntro != null,
-                                onSetStart = {
-                                    commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMsProvider())
-                                },
-                                endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
-                                    ?: stringResource(PlayerR.string.skip_point_end),
-                                endActive = displayedIntro != null,
-                                onSetEnd = {
-                                    commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMsProvider())
-                                },
-                                accent = skipAccent,
-                                clearLabel = if (rangeState.skipIntroCalibrated) {
-                                    stringResource(PlayerR.string.sheet_action_clear)
-                                } else {
-                                    null
-                                },
-                                onClear = ({ actions.onSaveSkipCalibration(null, rangeState.skipOutroRange) })
-                                    .takeIf { rangeState.skipIntroCalibrated },
+                            GalleryTransportIconButton(
+                                imageVector = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
+                                contentDescription = stringResource(
+                                    if (isPlaying) R.string.cd_pause else R.string.cd_play
+                                ),
+                                iconSize = 22.dp,
+                                tint = tokens.ink,
+                                onClick = actions.onTogglePlayPause,
                             )
-
-                            GalleryRangeMode.SKIP_OUTRO -> GalleryRangeActionRow(
-                                startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
-                                    ?: stringResource(PlayerR.string.skip_point_start),
-                                startActive = displayedOutro != null,
-                                onSetStart = {
-                                    commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMsProvider())
+                            GalleryFrameStepChip(
+                                label = "+1F",
+                                trailingIcon = GyroIcons.FastForward,
+                                contentDescription = stringResource(PlayerR.string.gallery_action_next_frame),
+                                tint = tokens.ink,
+                                onClick = {
+                                    timeController.onFrameStep()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onFrameStep(true)
                                 },
-                                endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
-                                    ?: stringResource(PlayerR.string.skip_point_end),
-                                endActive = displayedOutro != null,
-                                onSetEnd = {
-                                    commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMsProvider())
-                                },
-                                accent = skipAccent,
-                                clearLabel = if (rangeState.skipOutroCalibrated) {
-                                    stringResource(PlayerR.string.sheet_action_clear)
-                                } else {
-                                    null
-                                },
-                                onClear = ({ actions.onSaveSkipCalibration(rangeState.skipIntroRange, null) })
-                                    .takeIf { rangeState.skipOutroCalibrated },
                             )
                         }
                     }
+
+                    // 3. Range overview timeline
+                    GalleryRangeTimeline(
+                        durationMs = durationMs,
+                        playheadMsProvider = effectiveTimeMsProvider,
+                        bufferedMsProvider = bufferedPosMsProvider,
+                        ranges = timelineRanges,
+                        scrubState = scrubState,
+                        markers = timelineMarkers,
+                        chapters = chapters,
+                        enabled = durationMs > 0L,
+                        onSeekFraction = { frac ->
+                            val targetMs = if (durationMs > 0L) (frac * durationMs).toLong() else null
+                            timeController.onTimelineDragEnd(targetMs)
+                            if (targetMs != null) {
+                                actions.onPreciseSeek(targetMs, false)
+                                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
+                                    targetMs,
+                                    durationMs,
+                                    stepMs,
+                                    slotWidthPx,
+                                )
+                                coroutineScope.launch {
+                                    listState.scrollToItem(targetIndex, offsetInsideStep)
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = barHorizontalPadding),
+                    )
                 }
 
-                // 3. 区间时间轴（与上方行统一边距，高频状态仅在绘制阶段读取）
-                GalleryRangeTimeline(
-                    durationMs = durationMs,
-                    playheadMsProvider = effectiveTimeMsProvider,
-                    bufferedMsProvider = bufferedPosMsProvider,
-                    ranges = timelineRanges,
-                    scrubState = scrubState,
-                    markers = timelineMarkers,
-                    chapters = chapters,
-                    enabled = durationMs > 0L,
-                    onSeekFraction = { frac ->
-                        timeController.onTimelineDragEnd()
-                        if (durationMs > 0L) {
-                            actions.onPreciseSeek((frac * durationMs).toLong(), false)
-                        }
-                        if (durationMs > 0L) {
-                            val targetMs = (frac * durationMs).toLong()
-                            val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
-                            coroutineScope.launch {
-                                listState.scrollToItem(targetIndex, offsetInsideStep)
-                            }
-                        }
-                    },
-                    modifier = Modifier.padding(horizontal = barHorizontalPadding),
-                )
-
-                // 3. 连续无缝缩略图胶卷带：全宽平铺到屏幕边缘 + 区间聚光指示 + 中心细针游标
+                // 5. Filmstrip viewport (extra 10dp height prevents clipping the 4dp needle tips)
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(itemHeightDp),
+                        .height(itemHeightDp + 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     val contentPaddingHorizontal = (maxWidth / 2f).coerceAtLeast(0.dp)
@@ -678,7 +727,8 @@ fun PreciseSeekingPanel(
                     LazyRow(
                         state = listState,
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .height(itemHeightDp)
                             .nestedScroll(filmstripNestedScroll),
                         contentPadding = PaddingValues(horizontal = contentPaddingHorizontal),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
@@ -715,6 +765,9 @@ fun PreciseSeekingPanel(
                         centerTimeMsProvider = effectiveTimeMsProvider,
                         stepMs = stepMs,
                         slotWidthPx = slotWidthPx,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(itemHeightDp),
                     )
 
                     // 中心高亮标尺指针线：圆润纯白细针 + 柔和阴影，高对比同时不显生硬
@@ -734,6 +787,58 @@ fun PreciseSeekingPanel(
 }
 
 @Composable
+private fun GalleryFrameStepChip(
+    label: String,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+) {
+    val tokens = GyroPlayer.Tokens
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = tokens.hudFill,
+        border = BorderStroke(0.5.dp, tokens.hudBorder),
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1,
+            )
+            if (trailingIcon != null) {
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun GalleryTransportIconButton(
     imageVector: ImageVector,
     contentDescription: String,
@@ -744,10 +849,10 @@ private fun GalleryTransportIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(width = 40.dp, height = 44.dp)
+            .size(34.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = false, radius = 20.dp),
+                indication = ripple(bounded = false, radius = 17.dp),
                 role = Role.Button,
                 onClick = onClick,
             ),

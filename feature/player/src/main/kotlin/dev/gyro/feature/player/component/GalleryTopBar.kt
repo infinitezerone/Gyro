@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -43,27 +44,26 @@ import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.R as PlayerR
 
 /**
- * 逐帧画廊专属顶栏（单行极简，与 [PlayerTopBar] 视觉一致）：
- * - 左：无边框白色关闭图标
- * - 右：连体分段 HUD 胶囊 `[ A-B | 片头尾 ]` + 无边框白色截屏图标
+ * Minimal top bar for the frame-by-frame Gallery: close on the left, range mode toggles and
+ * screenshot on the right.
  */
 @Composable
 internal fun GalleryTopBar(
-    mode: GalleryRangeMode?,
-    onSelectMode: (GalleryRangeMode?) -> Unit,
-    skipEnabled: Boolean,
+    activeRangeMode: GalleryRangeMode?,
     abConfigured: Boolean,
+    skipToolsAvailable: Boolean,
     skipIntroCalibrated: Boolean,
     skipOutroCalibrated: Boolean,
+    loopAccent: Color,
+    skipAccent: Color,
+    onToggleAbLoop: () -> Unit,
+    onToggleSkip: () -> Unit,
     onScreenshot: () -> Unit,
     onDismiss: () -> Unit,
     windowLayout: PlayerWindowLayout,
     modifier: Modifier = Modifier,
 ) {
     val tokens = GyroPlayer.Tokens
-    val loopAccent = tokens.timelineLoopAccent
-    val skipAccent = tokens.timelineSkipAccent
-    val isSkipMode = mode == GalleryRangeMode.SKIP_INTRO || mode == GalleryRangeMode.SKIP_OUTRO
 
     Box(
         modifier = modifier
@@ -94,7 +94,7 @@ internal fun GalleryTopBar(
                 } else {
                     Modifier
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                        .padding(horizontal = 1.dp, vertical = 4.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                 }
             )
     ) {
@@ -116,66 +116,50 @@ internal fun GalleryTopBar(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val isSkipMode = activeRangeMode == GalleryRangeMode.SKIP_INTRO ||
+                activeRangeMode == GalleryRangeMode.SKIP_OUTRO
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = tokens.hudFill,
+                border = BorderStroke(0.5.dp, tokens.hudBorder),
+                modifier = Modifier.height(32.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = tokens.hudFill,
-                    border = BorderStroke(0.5.dp, tokens.hudBorder),
-                    modifier = Modifier.height(32.dp),
+                Row(
+                    modifier = Modifier.padding(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    GallerySegmentTab(
+                        label = stringResource(PlayerR.string.gallery_tool_ab),
+                        selected = activeRangeMode == GalleryRangeMode.AB_LOOP,
+                        configured = abConfigured,
+                        accent = loopAccent,
+                        onClick = onToggleAbLoop,
+                    )
+                    if (skipToolsAvailable) {
                         GallerySegmentTab(
-                            label = stringResource(PlayerR.string.gallery_tool_ab),
-                            selected = mode == GalleryRangeMode.AB_LOOP,
-                            configured = abConfigured,
-                            accent = loopAccent,
-                            onClick = {
-                                onSelectMode(
-                                    if (mode == GalleryRangeMode.AB_LOOP) null else GalleryRangeMode.AB_LOOP
-                                )
-                            },
+                            label = stringResource(PlayerR.string.gallery_tool_skip),
+                            selected = isSkipMode,
+                            configured = skipIntroCalibrated || skipOutroCalibrated,
+                            accent = skipAccent,
+                            onClick = onToggleSkip,
                         )
-                        if (skipEnabled) {
-                            GallerySegmentTab(
-                                label = stringResource(PlayerR.string.gallery_tool_skip),
-                                selected = isSkipMode,
-                                configured = skipIntroCalibrated || skipOutroCalibrated,
-                                accent = skipAccent,
-                                onClick = {
-                                    if (isSkipMode) {
-                                        onSelectMode(null)
-                                    } else {
-                                        val target = if (!skipIntroCalibrated && skipOutroCalibrated) {
-                                            GalleryRangeMode.SKIP_OUTRO
-                                        } else {
-                                            GalleryRangeMode.SKIP_INTRO
-                                        }
-                                        onSelectMode(target)
-                                    }
-                                },
-                            )
-                        }
                     }
                 }
-
-                GyroCircleActionButton(
-                    onClick = onScreenshot,
-                    icon = GyroIcons.Screenshot,
-                    contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
-                    containerColor = Color.Transparent,
-                    contentColor = tokens.ink,
-                    border = null,
-                    hasDiffuseShadow = false,
-                    size = 40.dp,
-                    iconSize = 22.dp,
-                )
             }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            GyroCircleActionButton(
+                onClick = onScreenshot,
+                icon = GyroIcons.Screenshot,
+                contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
+                containerColor = Color.Transparent,
+                contentColor = tokens.ink,
+                border = null,
+                hasDiffuseShadow = false,
+                size = 40.dp,
+                iconSize = 22.dp,
+            )
         }
     }
 }

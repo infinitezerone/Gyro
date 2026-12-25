@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 
 /**
  * Exclusive owner of the Gallery playhead at any moment.
@@ -35,11 +36,15 @@ internal class GalleryTimeController(
     var interpolatedTimeMs: Long by mutableLongStateOf(initialInterpolatedTimeMs.coerceAtLeast(0L))
         private set
 
+    var pendingSeekTargetMs: Long? by mutableStateOf(null)
+        private set
+
     fun onEnterGallery(
         isScrubActive: Boolean,
         isPlaying: Boolean,
         currentTimeMs: Long = 0L,
     ) {
+        pendingSeekTargetMs = null
         interpolatedTimeMs = currentTimeMs.coerceAtLeast(0L)
         driver = when {
             isScrubActive -> GalleryTimeDriver.TIMELINE_DRAG
@@ -49,31 +54,48 @@ internal class GalleryTimeController(
     }
 
     fun onTimelineDragStart() {
+        pendingSeekTargetMs = null
         driver = GalleryTimeDriver.TIMELINE_DRAG
     }
 
-    fun onTimelineDragEnd() {
+    fun onTimelineDragEnd(targetMs: Long? = null) {
         if (driver == GalleryTimeDriver.TIMELINE_DRAG) {
+            pendingSeekTargetMs = targetMs?.coerceAtLeast(0L)
             driver = GalleryTimeDriver.ENGINE_PAUSED
         }
     }
 
     fun onFilmstripUserInput() {
+        pendingSeekTargetMs = null
         driver = GalleryTimeDriver.FILMSTRIP_DRAG
     }
 
-    fun onFilmstripSettled() {
+    fun onFilmstripSettled(targetMs: Long? = null) {
         if (driver == GalleryTimeDriver.FILMSTRIP_DRAG) {
+            pendingSeekTargetMs = targetMs?.coerceAtLeast(0L)
             driver = GalleryTimeDriver.ENGINE_PAUSED
         }
     }
 
     fun onFrameStep() {
+        pendingSeekTargetMs = null
         driver = GalleryTimeDriver.ENGINE_PAUSED
     }
 
-    fun onProgrammaticJump() {
+    fun onProgrammaticJump(targetMs: Long? = null) {
+        pendingSeekTargetMs = targetMs?.coerceAtLeast(0L)
         driver = GalleryTimeDriver.ENGINE_PAUSED
+    }
+
+    fun clearPendingSeekIfReached(engineTimeMs: Long, toleranceMs: Long = 350L) {
+        val target = pendingSeekTargetMs ?: return
+        if (abs(engineTimeMs - target) <= toleranceMs) {
+            pendingSeekTargetMs = null
+        }
+    }
+
+    fun clearPendingSeek() {
+        pendingSeekTargetMs = null
     }
 
     fun onPlayingChanged(
@@ -81,6 +103,7 @@ internal class GalleryTimeController(
         currentTimeMs: Long = interpolatedTimeMs,
     ) {
         if (isPlaying) {
+            pendingSeekTargetMs = null
             interpolatedTimeMs = currentTimeMs.coerceAtLeast(0L)
             driver = GalleryTimeDriver.ENGINE_PLAYING
         } else if (driver == GalleryTimeDriver.ENGINE_PLAYING) {
@@ -104,7 +127,8 @@ internal class GalleryTimeController(
             0L
         }
         GalleryTimeDriver.ENGINE_PLAYING -> interpolatedTimeMs
-        GalleryTimeDriver.ENGINE_PAUSED -> engineTimeMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        GalleryTimeDriver.ENGINE_PAUSED -> (pendingSeekTargetMs ?: engineTimeMs)
+            .coerceIn(0L, durationMs.coerceAtLeast(0L))
         GalleryTimeDriver.FILMSTRIP_DRAG -> filmstripScrollMs
     }
 }

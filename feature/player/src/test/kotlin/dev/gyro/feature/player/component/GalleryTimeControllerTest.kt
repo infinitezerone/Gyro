@@ -106,4 +106,46 @@ class GalleryTimeControllerTest {
             ),
         )
     }
+
+    @Test
+    fun pendingSeekTarget_preventsStaleEngineJumpBackUntilReachedOrCleared() {
+        val controller = GalleryTimeController()
+
+        controller.onFilmstripUserInput()
+        controller.onFilmstripSettled(targetMs = 45_000L)
+        assertEquals(GalleryTimeDriver.ENGINE_PAUSED, controller.driver)
+        assertEquals(45_000L, controller.pendingSeekTargetMs)
+
+        // While mpv still reports the old 12s position, effective time stays pinned to 45s.
+        controller.clearPendingSeekIfReached(engineTimeMs = 12_000L)
+        assertEquals(45_000L, controller.pendingSeekTargetMs)
+        assertEquals(
+            45_000L,
+            controller.resolveEffectiveTimeMs(
+                durationMs = 100_000L,
+                scrubFraction = 0.45f,
+                engineTimeMs = 12_000L,
+                filmstripScrollMs = 45_000L,
+            ),
+        )
+
+        // Once mpv lands near 45s, the pending guard clears automatically.
+        controller.clearPendingSeekIfReached(engineTimeMs = 44_900L)
+        assertEquals(null, controller.pendingSeekTargetMs)
+        assertEquals(
+            44_900L,
+            controller.resolveEffectiveTimeMs(
+                durationMs = 100_000L,
+                scrubFraction = 0.45f,
+                engineTimeMs = 44_900L,
+                filmstripScrollMs = 45_000L,
+            ),
+        )
+
+        // Safety timeout / explicit clear also releases a programmatic jump hold.
+        controller.onProgrammaticJump(targetMs = 80_000L)
+        assertEquals(80_000L, controller.pendingSeekTargetMs)
+        controller.clearPendingSeek()
+        assertEquals(null, controller.pendingSeekTargetMs)
+    }
 }
