@@ -964,6 +964,17 @@
     <string name="downloads_empty_search_title">No matching downloads</string>
     <string name="downloads_sort_time">Time</string>
     <string name="downloads_storage_summary_fmt">%1$d completed, %2$s used (%3$s free)</string>
+    <string name="downloads_badge_offline">Offline</string>
+    <string name="downloads_badge_downloading">Downloading</string>
+    <string name="downloads_badge_watched">Watched</string>
+    <string name="downloads_action_clear_watched">Clear watched</string>
+    <string name="downloads_clear_watched_title">Clear watched downloads?</string>
+    <string name="downloads_clear_watched_message_fmt">This removes %1$d watched offline videos and their local files.</string>
+    <string name="downloads_action_export_public">Save to Downloads</string>
+    <string name="downloads_export_success_fmt">Saved to Downloads/Gyro/%1$s</string>
+    <string name="downloads_export_failed">Failed to save to Downloads</string>
+    <string name="downloads_manage_action">Manage</string>
+    <string name="search_section_downloads">Offline Downloads</string>
     <string name="downloads_selected_fmt">%1$d selected</string>
     <string name="downloads_select_all">Select all</string>
     <string name="downloads_select_none">Deselect all</string>
@@ -1070,6 +1081,8 @@
     <string name="storage_bucket_ai_models_title">AI offline subtitle models</string>
     <string name="storage_bucket_ai_models_subtitle">Downloaded on-device speech recognition and VAD models</string>
     <string name="storage_clear_ai_models_dialog_msg">All downloaded AI offline subtitle models (%1$s) will be deleted. You can re-download them anytime.</string>
+    <string name="storage_bucket_offline_downloads_title">Offline downloads</string>
+    <string name="storage_bucket_offline_downloads_subtitle">Cached offline video copies from remote sources and direct links</string>
 
     <!-- Debug menu (unlocked by tapping app version) -->
     <string name="settings_debug_menu_title">Advanced</string>

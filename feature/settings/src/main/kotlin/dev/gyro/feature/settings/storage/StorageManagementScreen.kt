@@ -70,6 +70,7 @@ fun StorageManagementScreen(
     viewModel: StorageManagementViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToDownloads: () -> Unit = {},
 ) {
     val report by viewModel.report.collectAsStateWithLifecycle()
     val isClearing by viewModel.isClearing.collectAsStateWithLifecycle()
@@ -83,6 +84,7 @@ fun StorageManagementScreen(
         onBack = onBack,
         onClearAllCache = viewModel::clearAllCache,
         onClearBucket = viewModel::clearBucket,
+        onNavigateToDownloads = onNavigateToDownloads,
         modifier = modifier,
     )
 }
@@ -95,6 +97,7 @@ fun StorageManagementContent(
     onClearAllCache: ((Long) -> Unit) -> Unit,
     onClearBucket: (StorageBucketId, (Long) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToDownloads: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -168,15 +171,36 @@ fun StorageManagementContent(
                             userDataBuckets.forEachIndexed { index, bucket ->
                                 if (index > 0) GyroGroupDivider(insetStart = 38.dp)
                                 val meta = bucketUiMeta(bucket.id)
+                                val isManageOnly = bucket.id == StorageBucketId.OFFLINE_DOWNLOADS
                                 StorageBucketCleanupRow(
                                     bucket = bucket,
                                     title = stringResource(meta.titleRes),
                                     subtitle = stringResource(meta.subtitleRes),
                                     dotColor = meta.color(),
-                                    actionLabel = stringResource(R.string.storage_action_clear_short),
-                                    actionStyle = GyroButtonStyle.Destructive,
-                                    actionEnabled = !isClearing && bucket.clearable && bucket.bytes > 0L,
-                                    onActionClick = { pendingBucketConfirm = bucket },
+                                    actionLabel = stringResource(
+                                        if (isManageOnly) {
+                                            R.string.downloads_manage_action
+                                        } else {
+                                            R.string.storage_action_clear_short
+                                        },
+                                    ),
+                                    actionStyle = if (isManageOnly) {
+                                        GyroButtonStyle.Tonal
+                                    } else {
+                                        GyroButtonStyle.Destructive
+                                    },
+                                    actionEnabled = if (isManageOnly) {
+                                        !isClearing
+                                    } else {
+                                        !isClearing && bucket.clearable && bucket.bytes > 0L
+                                    },
+                                    onActionClick = {
+                                        if (isManageOnly) {
+                                            onNavigateToDownloads()
+                                        } else {
+                                            pendingBucketConfirm = bucket
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -468,5 +492,10 @@ private fun bucketUiMeta(id: StorageBucketId): StorageBucketUiMeta = when (id) {
         titleRes = R.string.storage_bucket_ai_models_title,
         subtitleRes = R.string.storage_bucket_ai_models_subtitle,
         color = { Color(0xFFFB923C) },
+    )
+    StorageBucketId.OFFLINE_DOWNLOADS -> StorageBucketUiMeta(
+        titleRes = R.string.storage_bucket_offline_downloads_title,
+        subtitleRes = R.string.storage_bucket_offline_downloads_subtitle,
+        color = { Color(0xFF2DD4BF) },
     )
 }

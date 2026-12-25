@@ -1,15 +1,19 @@
 package dev.gyro.feature.downloads
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.PlaybackProgress
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -22,6 +26,7 @@ data class DownloadSpeed(
 data class DownloadsUiState(
     val tasks: List<DownloadTask> = emptyList(),
     val speeds: Map<String, DownloadSpeed> = emptyMap(),
+    val progressByTaskId: Map<String, PlaybackProgress> = emptyMap(),
 ) {
     /** Incomplete work in queue order; includes paused and failed tasks so they can be resumed. */
     val activeTasks: List<DownloadTask>
@@ -30,6 +35,12 @@ data class DownloadsUiState(
     val completedTasks: List<DownloadTask>
         get() = tasks.filter { it.status == DownloadStatus.COMPLETED }
             .sortedByDescending { it.completedAtMs ?: it.updatedAtMs }
+
+    val watchedCompletedTasks: List<DownloadTask>
+        get() = completedTasks.filter { progressByTaskId[it.id]?.isCompleted == true }
+
+    val hasWatchedCompleted: Boolean
+        get() = watchedCompletedTasks.isNotEmpty()
 
     val hasRunningTasks: Boolean
         get() = tasks.any {
@@ -45,13 +56,21 @@ data class DownloadsUiState(
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     private val repository: DownloadRepository,
+    private val historyRepository: PlaybackHistoryRepository,
 ) : ViewModel() {
 
     private val speedSamples = mutableMapOf<String, SpeedSample>()
 
-    val uiState: StateFlow<DownloadsUiState> = repository.observeTasks()
-        .map { tasks -> DownloadsUiState(tasks = tasks, speeds = computeSpeeds(tasks)) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
+    val uiState: StateFlow<DownloadsUiState> = combine(
+        repository.observeTasks(),
+        historyRepository.recentHistory,
+    ) { tasks, history ->
+        DownloadsUiState(
+            tasks = tasks,
+            speeds = computeSpeeds(tasks),
+            progressByTaskId = matchProgress(tasks, history),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
 
     init {
         // A process that died mid-transfer leaves DOWNLOADING rows behind. Re-queue them the
@@ -108,6 +127,41 @@ class DownloadsViewModel @Inject constructor(
                 .filter { it.status == DownloadStatus.COMPLETED }
                 .map { it.id },
         )
+    }
+
+    fun removeWatchedCompleted() {
+        removeTasks(uiState.value.watchedCompletedTasks.map { it.id })
+    }
+
+    fun exportToPublicDownloads(id: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.exportToPublicDownloads(id))
+        }
+    }
+
+    private fun matchProgress(
+        tasks: List<DownloadTask>,
+        history: List<PlaybackProgress>,
+    ): Map<String, PlaybackProgress> {
+        if (tasks.isEmpty() || history.isEmpty()) return emptyMap()
+        val byKey = HashMap<String, PlaybackProgress>(history.size * 2)
+        for (record in history) {
+            byKey.putIfAbsent(record.uriString, record)
+            if (record.identity != record.uriString) {
+                byKey.putIfAbsent(record.identity, record)
+            }
+        }
+        val matched = HashMap<String, PlaybackProgress>()
+        for (task in tasks) {
+            val hit = byKey[task.remoteUri]
+                ?: task.localPath?.takeIf { it.isNotBlank() }?.let { local ->
+                    byKey[runCatching { Uri.fromFile(File(local)).toString() }.getOrNull()]
+                }
+            if (hit != null) {
+                matched[task.id] = hit
+            }
+        }
+        return matched
     }
 
     private fun computeSpeeds(tasks: List<DownloadTask>): Map<String, DownloadSpeed> {

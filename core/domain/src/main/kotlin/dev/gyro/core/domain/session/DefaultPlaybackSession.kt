@@ -158,6 +158,7 @@ class DefaultPlaybackSession internal constructor(
         browseRemoteDirectory = browseRemoteDirectory,
         externalSubtitleStore = externalSubtitleStore,
         externalSubtitleHolder = externalSubtitleHolder,
+        downloadRepository = downloadRepository,
     )
 
     private val skipCoordinator = SessionSkipCoordinator(

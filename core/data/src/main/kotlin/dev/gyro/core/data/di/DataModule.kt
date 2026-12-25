@@ -47,6 +47,7 @@ import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.storage.AiSubtitleModelsBucketProvider
 import dev.gyro.core.data.storage.ExternalSubtitlesBucketProvider
+import dev.gyro.core.data.storage.OfflineDownloadsBucketProvider
 import dev.gyro.core.data.storage.ShaderCacheBucketProvider
 import dev.gyro.core.data.storage.StorageBucketProvider
 import dev.gyro.core.data.storage.SubtitleCacheBucketProvider
@@ -251,5 +252,11 @@ interface DataModule {
     @IntoSet
     fun bindAiSubtitleModelsBucketProvider(
         impl: AiSubtitleModelsBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindOfflineDownloadsBucketProvider(
+        impl: OfflineDownloadsBucketProvider,
     ): StorageBucketProvider
 }

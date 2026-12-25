@@ -59,17 +59,21 @@ import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaFolderRow
+import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
 import dev.gyro.core.ui.FavoriteItemRow
 import dev.gyro.core.ui.VideoCard
+import dev.gyro.core.ui.VideoThumbnail
 import dev.gyro.core.ui.handleMediaItemActionOutcome
 import dev.gyro.core.ui.playFavoriteItem
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -370,8 +374,9 @@ private fun LazyListScope.localResults(
     }
 
     val matchingFolders = results.matchingFolders
+    val matchingDownloads = results.matchingDownloads
     val videos = readyFeed.filteredVideos
-    if (matchingFolders.isEmpty() && videos.isEmpty()) {
+    if (matchingFolders.isEmpty() && matchingDownloads.isEmpty() && videos.isEmpty()) {
         item(key = "search_no_result") {
             GyroEmptyState(
                 icon = GyroIcons.Search,
@@ -430,6 +435,49 @@ private fun LazyListScope.localResults(
         onAddFavorite = onAddFavorite,
         coroutineScope = coroutineScope,
     )
+
+    if (matchingDownloads.isNotEmpty()) {
+        item(key = "downloads_header") {
+            SearchSectionHeader(stringResource(R.string.search_section_downloads))
+        }
+        val downloadItems = matchingDownloads.mapNotNull { task ->
+            val path = task.localPath ?: return@mapNotNull null
+            val file = File(path)
+            if (!file.isFile) return@mapNotNull null
+            task to VideoMediaItem(
+                id = task.id.hashCode().toLong(),
+                uriString = Uri.fromFile(file).toString(),
+                displayName = task.fileName,
+                durationMs = 0L,
+                sizeBytes = task.totalBytes.takeIf { it > 0L } ?: file.length(),
+                width = 0,
+                height = 0,
+                dateModified = task.completedAtMs ?: task.updatedAtMs,
+                folderName = "Downloads",
+            )
+        }
+        val downloadQueue = downloadItems.map { it.second }
+        itemsIndexed(
+            items = downloadItems,
+            key = { _, (task, _) -> "download:${task.id}" },
+        ) { _, (task, videoItem) ->
+            MediaItemCard(
+                title = task.fileName,
+                subtitle = videoItem.formattedSize,
+                accentBadge = stringResource(R.string.downloads_badge_offline),
+                onClick = {
+                    onSubmit()
+                    onPlayVideo(videoItem, downloadQueue)
+                },
+                showDivider = false,
+            ) {
+                VideoThumbnail(
+                    uri = remember(videoItem.uriString) { videoItem.uriString.toUri() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
 }
 
 private fun LazyListScope.localVideoItems(

@@ -2,6 +2,7 @@ package dev.gyro.feature.search
 
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -10,6 +11,9 @@ import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.DownloadSourceKind
+import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
@@ -46,6 +50,7 @@ class SearchViewModelTest {
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var observeMediaFeedUseCase: ObserveMediaFeedUseCase
     private lateinit var favoritesRepository: FavoritesRepository
+    private lateinit var downloadRepository: DownloadRepository
 
     @Before
     fun setUp() {
@@ -74,6 +79,9 @@ class SearchViewModelTest {
         favoritesRepository = mockk(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
+        downloadRepository = mockk(relaxed = true) {
+            every { observeTasks() } returns flowOf(emptyList())
+        }
     }
 
     @After
@@ -88,6 +96,7 @@ class SearchViewModelTest {
         mediaRepository = mediaRepository,
         settingsRepository = settingsRepository,
         favoritesRepository = favoritesRepository,
+        downloadRepository = downloadRepository,
         initialFolder = null,
         scope = scope,
     )
@@ -328,4 +337,33 @@ class SearchViewModelTest {
         val playlistVm = createViewModel(SearchScope.PLAYLIST)
         val playlist = playlistVm.uiState.first().results as SearchResults.Playlist
         assertTrue(playlist.nodes.isEmpty())
+    }
+
+    @Test
+    fun localScope_includesMatchingCompletedDownloadsWhenUnfiltered() = runTest(immediateDispatcher) {
+        val matching = DownloadTask(
+            id = "dl-1",
+            sourceId = "src",
+            sourceKind = DownloadSourceKind.WEBDAV,
+            path = "/movies/Interstellar.mkv",
+            totalBytes = 1000L,
+            downloadedBytes = 1000L,
+            status = DownloadStatus.COMPLETED,
+            localPath = "/tmp/Interstellar.mkv",
+            errorMessage = null,
+            createdAtMs = 1L,
+            updatedAtMs = 2L,
+            completedAtMs = 2L,
+        )
+        val incomplete = matching.copy(id = "dl-2", status = DownloadStatus.DOWNLOADING, localPath = null)
+        every { downloadRepository.observeTasks() } returns flowOf(listOf(matching, incomplete))
+
+        val vm = createViewModel(SearchScope.LOCAL)
+        vm.submitSearch("interstellar")
+        val results = vm.uiState.first().results as SearchResults.Local
+        assertEquals(listOf("dl-1"), results.matchingDownloads.map { it.id })
+
+        vm.selectFolder(FolderId("ms:Movies"))
+        val scopedResults = vm.uiState.first().results as SearchResults.Local
+        assertTrue(scopedResults.matchingDownloads.isEmpty())
     }}

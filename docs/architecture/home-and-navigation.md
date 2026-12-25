@@ -113,7 +113,7 @@ flowchart TB
 | `Screen.FolderManagement` | — | Home / Settings detail | — |
 | `Screen.RemoteSourceEditor` | `val sourceId: String? = null, val initialType: RemoteSourceType? = null, val browseAfterSave: Boolean = true` | Home / Settings detail | `RemoteBrowser` |
 | `Screen.Downloads` | — | Home / Settings detail | `Player` |
-| `Screen.StorageManagement` | — | Settings detail | — |
+| `Screen.StorageManagement` | — | Settings detail | `Downloads` |
 | `Screen.BackupRestore` | — | Settings detail | `RemoteSourceEditor` |
 | `Screen.About` | — | Settings detail | `Diagnostics` |
 | `Screen.Diagnostics` | — | Settings detail | — |

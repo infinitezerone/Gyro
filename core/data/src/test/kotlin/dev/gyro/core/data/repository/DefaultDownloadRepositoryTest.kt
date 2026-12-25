@@ -345,6 +345,54 @@ class DefaultDownloadRepositoryTest {
     }
 
     @Test
+    fun findCompletedLocalPath_returnsFileOnlyWhenCompletedAndExists() = runBlocking {
+        val taskDir = File(filesDir, "offline_downloads/task-offline").apply { mkdirs() }
+        val localFile = File(taskDir, "ep1.mkv").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        dao.rows.value = listOf(
+            DownloadTaskEntity(
+                id = "task-offline",
+                sourceId = "nas-1",
+                sourceType = DownloadSourceKind.WEBDAV.name,
+                path = "/anime/ep1.mkv",
+                totalBytes = 4L,
+                downloadedBytes = 4L,
+                status = DownloadStatus.COMPLETED.name,
+                localPath = localFile.absolutePath,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1L,
+                updatedAtMs = 2L,
+                completedAtMs = 2L,
+            ),
+            DownloadTaskEntity(
+                id = "task-direct",
+                sourceId = "",
+                sourceType = DownloadSourceKind.HTTP_URL.name,
+                path = "https://example.test/ep2.mp4",
+                totalBytes = 4L,
+                downloadedBytes = 4L,
+                status = DownloadStatus.COMPLETED.name,
+                localPath = localFile.absolutePath,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1L,
+                updatedAtMs = 2L,
+                completedAtMs = 2L,
+            ),
+        )
+
+        val remoteUri = dev.gyro.core.model.RemoteUri.build(RemoteSourceType.WEBDAV, "nas-1", "/anime/ep1.mkv")
+        assertEquals(localFile.absolutePath, repository.findCompletedLocalPath(remoteUri))
+        assertEquals(localFile.absolutePath, repository.findCompletedLocalPath("https://example.test/ep2.mp4"))
+
+        // Missing file returns null.
+        localFile.delete()
+        assertNull(repository.findCompletedLocalPath(remoteUri))
+    }
+
+    @Test
     fun recoverInterrupted_repairsExtensionlessCompletedFile() = runBlocking {
         val taskDir = File(filesDir, "offline_downloads/task-1").apply { mkdirs() }
         val legacy = File(taskDir, "download")

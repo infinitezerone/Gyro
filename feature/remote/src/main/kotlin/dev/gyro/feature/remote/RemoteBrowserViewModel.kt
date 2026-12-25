@@ -15,6 +15,7 @@ import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -117,6 +119,7 @@ data class RemoteBrowserUiState(
     val nextOffset: Int? = null,
     val isLoadingMore: Boolean = false,
     val totalCount: Int? = null,
+    val downloadStatusByPath: Map<String, DownloadStatus> = emptyMap(),
 ) {
     val filteredEntries: List<RemoteFileEntry>
         get() {
@@ -179,10 +182,16 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     val state: StateFlow<RemoteBrowserUiState> = combine(
         _state,
         persistedSortOrder,
-    ) { ui, sortOrder ->
+        downloadRepository.observeTasks().onStart { emit(emptyList()) },
+    ) { ui, sortOrder, tasks ->
+        val statusMap = tasks
+            .asSequence()
+            .filter { it.sourceId == sourceId }
+            .associate { it.path to it.status }
         ui.copy(
             sortOrder = sortOrder,
             entries = sortEntries(ui.entries, sortOrder),
+            downloadStatusByPath = statusMap,
         )
     }.stateIn(
         scope = viewModelScope,

@@ -95,12 +95,14 @@ internal fun FavoriteItemGridCard(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    accentBadge: String? = null,
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
         node.targetUri.startsWith("file://", ignoreCase = true)
     MediaItemGridCard(
         title = node.title,
         subtitle = favoriteItemSubtitle(node).takeIf { it.isNotBlank() },
+        accentBadge = accentBadge,
         onClick = onClick,
         onMoreClick = onMoreClick,
         modifier = modifier,

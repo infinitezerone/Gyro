@@ -973,6 +973,17 @@
     <string name="downloads_empty_search_title">未找到匹配的下载任务</string>
     <string name="downloads_sort_time">时间</string>
     <string name="downloads_storage_summary_fmt">已完成 %1$d 项，占用 %2$s（可用 %3$s）</string>
+    <string name="downloads_badge_offline">已离线</string>
+    <string name="downloads_badge_downloading">下载中</string>
+    <string name="downloads_badge_watched">已看完</string>
+    <string name="downloads_action_clear_watched">清理已看完</string>
+    <string name="downloads_clear_watched_title">清理已看完的下载？</string>
+    <string name="downloads_clear_watched_message_fmt">将删除 %1$d 个已看完的离线视频及其本地文件。</string>
+    <string name="downloads_action_export_public">保存到系统下载</string>
+    <string name="downloads_export_success_fmt">已保存到下载/Gyro/%1$s</string>
+    <string name="downloads_export_failed">保存到系统下载失败</string>
+    <string name="downloads_manage_action">管理</string>
+    <string name="search_section_downloads">离线下载</string>
     <string name="downloads_selected_fmt">已选择 %1$d 项</string>
     <string name="downloads_select_all">全选</string>
     <string name="downloads_select_none">取消全选</string>
@@ -1079,6 +1090,8 @@
     <string name="storage_bucket_ai_models_title">AI 离线字幕模型</string>
     <string name="storage_bucket_ai_models_subtitle">已下载的本地语音识别与 VAD 模型文件</string>
     <string name="storage_clear_ai_models_dialog_msg">将删除所有已下载的 AI 离线字幕模型，释放 %1$s 空间，之后可随时重新下载。</string>
+    <string name="storage_bucket_offline_downloads_title">离线下载视频</string>
+    <string name="storage_bucket_offline_downloads_subtitle">从远程或网络直链缓存的离线视频副本</string>
 
     <!-- 调试菜单（连点版本号解锁） -->
     <string name="settings_debug_menu_title">高级</string>

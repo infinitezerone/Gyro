@@ -9,6 +9,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -18,6 +19,8 @@ import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
@@ -64,6 +67,7 @@ sealed interface SearchResults {
         val selectedFolderName: String? = null,
         val mediaFeed: MediaFeedState = MediaFeedState.Loading,
         val matchingFolders: List<MediaFolderSummary> = emptyList(),
+        val matchingDownloads: List<DownloadTask> = emptyList(),
         val resultFolderFacets: List<SearchFolderFacet> = emptyList(),
         val totalUnfilteredCount: Int = 0,
     ) : SearchResults
@@ -98,6 +102,7 @@ class SearchViewModel @AssistedInject constructor(
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
+    private val downloadRepository: DownloadRepository,
     @Assisted val initialFolder: FolderId?,
     @Assisted val scope: SearchScope,
 ) : ViewModel() {
@@ -190,7 +195,8 @@ class SearchViewModel @AssistedInject constructor(
             state.flow,
             committedQuery,
             recentSearches,
-        ) { feed, query, committed, recent ->
+            downloadRepository.observeTasks(),
+        ) { feed, query, committed, recent, downloads ->
             val trimmed = committed.trim()
             val ready = feed as? MediaFeedState.Ready
             if (trimmed != cachedFacetQuery) {
@@ -229,6 +235,15 @@ class SearchViewModel @AssistedInject constructor(
             } else {
                 emptyList()
             }
+            val matchingDownloads = if (query.selectedFolder == null && trimmed.isNotEmpty()) {
+                downloads.filter { task ->
+                    task.status == DownloadStatus.COMPLETED &&
+                        !task.localPath.isNullOrBlank() &&
+                        task.fileName.contains(trimmed, ignoreCase = true)
+                }
+            } else {
+                emptyList()
+            }
             SearchUiState(
                 scope = scope,
                 query = committed,
@@ -238,6 +253,7 @@ class SearchViewModel @AssistedInject constructor(
                     selectedFolderName = selectedFolderName,
                     mediaFeed = feed,
                     matchingFolders = matchingFolders,
+                    matchingDownloads = matchingDownloads,
                     resultFolderFacets = cachedFacets,
                     totalUnfilteredCount = cachedUnfilteredTotal,
                 ),

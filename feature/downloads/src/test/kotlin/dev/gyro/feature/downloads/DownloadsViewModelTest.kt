@@ -1,9 +1,11 @@
 package dev.gyro.feature.downloads
 
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.DownloadSourceKind
+import dev.gyro.core.model.PlaybackProgress
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -67,7 +69,10 @@ class DownloadsViewModelTest {
                 task("done-new", DownloadStatus.COMPLETED, createdAtMs = 2L, completedAtMs = 30L),
             )
         )
-        val viewModel = DownloadsViewModel(repository)
+        val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
+            every { recentHistory } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository)
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -81,7 +86,10 @@ class DownloadsViewModelTest {
     fun actions_delegateToRepository() = runTest(testDispatcher) {
         val repository = mockk<DownloadRepository>(relaxed = true)
         every { repository.observeTasks() } returns flowOf(emptyList())
-        val viewModel = DownloadsViewModel(repository)
+        val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
+            every { recentHistory } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository)
 
         viewModel.pause("a")
         viewModel.resume("b")
@@ -105,7 +113,10 @@ class DownloadsViewModelTest {
                 task("done", DownloadStatus.COMPLETED, createdAtMs = 5L, completedAtMs = 6L),
             )
         )
-        val viewModel = DownloadsViewModel(repository)
+        val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
+            every { recentHistory } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository)
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -128,6 +139,43 @@ class DownloadsViewModelTest {
 
         coVerify { repository.remove("done") }
         coVerify(exactly = 0) { repository.remove("running") }
+        job.cancel()
+    }
+
+    @Test
+    fun removeWatchedCompleted_onlyDeletesCompletedTasksMatchedAsWatched() = runTest(testDispatcher) {
+        val watchedTask = task("watched", DownloadStatus.COMPLETED, createdAtMs = 1L, completedAtMs = 10L)
+        val partialTask = task("partial", DownloadStatus.COMPLETED, createdAtMs = 2L, completedAtMs = 20L)
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns flowOf(listOf(watchedTask, partialTask))
+        val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
+            every { recentHistory } returns flowOf(
+                listOf(
+                    PlaybackProgress(
+                        uriString = watchedTask.remoteUri,
+                        positionMs = 98_000L,
+                        durationMs = 100_000L,
+                        lastPlayedTimestamp = 50L,
+                    ),
+                    PlaybackProgress(
+                        uriString = partialTask.remoteUri,
+                        positionMs = 25_000L,
+                        durationMs = 100_000L,
+                        lastPlayedTimestamp = 40L,
+                    ),
+                ),
+            )
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(listOf("watched"), viewModel.uiState.value.watchedCompletedTasks.map { it.id })
+        viewModel.removeWatchedCompleted()
+        advanceUntilIdle()
+
+        coVerify { repository.remove("watched") }
+        coVerify(exactly = 0) { repository.remove("partial") }
         job.cancel()
     }
 }

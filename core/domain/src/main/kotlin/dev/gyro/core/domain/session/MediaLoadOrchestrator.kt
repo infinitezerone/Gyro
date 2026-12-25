@@ -2,6 +2,7 @@ package dev.gyro.core.domain.session
 
 import android.net.Uri
 import androidx.core.net.toUri
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
@@ -48,6 +49,7 @@ internal class MediaLoadOrchestrator(
     private val browseRemoteDirectory: BrowseRemoteDirectoryUseCase? = null,
     private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
     private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
+    private val downloadRepository: DownloadRepository? = null,
 ) {
 
     private data class LoadSourceMetadata(
@@ -208,15 +210,22 @@ internal class MediaLoadOrchestrator(
         if (source is PlaybackSource.Single && metadata.knownTitle == null) {
             playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
         }
+        val offlineLocalPath = downloadRepository?.findCompletedLocalPath(targetUri.toString())
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentLoad()) return
+
         engine.load(
-            uri = targetUri,
-            startPositionMs = resolveStartPosition(metadata.startPosOverrideMs, settings.autoResume, progress),
-            displayTitle = resolvedTitle,
-            initialDurationMs = progress?.durationMs?.takeIf { it > 0L }
-                ?: if (metadata.startPosOverrideMs != null) engine.state.value.durationMs else 0L,
-            initialWidth = if (metadata.width > 0) metadata.width else (progress?.videoWidth ?: 0),
-            initialHeight = if (metadata.height > 0) metadata.height else (progress?.videoHeight ?: 0),
-            httpHeaders = effectiveHeaders,
+            MediaItem(
+                uri = targetUri,
+                title = resolvedTitle,
+                startPositionMs = resolveStartPosition(metadata.startPosOverrideMs, settings.autoResume, progress),
+                initialDurationMs = progress?.durationMs?.takeIf { it > 0L }
+                    ?: if (metadata.startPosOverrideMs != null) engine.state.value.durationMs else 0L,
+                initialWidth = if (metadata.width > 0) metadata.width else (progress?.videoWidth ?: 0),
+                initialHeight = if (metadata.height > 0) metadata.height else (progress?.videoHeight ?: 0),
+                target = offlineLocalPath ?: targetUri.toString(),
+                httpHeaders = if (offlineLocalPath != null) emptyMap() else effectiveHeaders,
+            )
         )
         if (source is PlaybackSource.Single) {
             scope.launch { hydrateSiblingPlaylist(targetUri, isCurrentLoad) }

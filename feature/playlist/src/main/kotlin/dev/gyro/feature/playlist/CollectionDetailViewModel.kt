@@ -16,6 +16,7 @@ import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,6 +50,7 @@ data class CollectionDetailUiState(
     val children: List<FavoriteNode> = emptyList(),
     val allFolders: List<FavoriteNode> = emptyList(),
     val childCounts: Map<String, Int> = emptyMap(),
+    val downloadStatusByUri: Map<String, DownloadStatus> = emptyMap(),
     val isLoading: Boolean = false,
 )
 
@@ -100,13 +103,15 @@ class CollectionDetailViewModel @AssistedInject constructor(
     val state: StateFlow<CollectionDetailUiState> = combine(
         favoritesRepository.observeChildren(folderId),
         favoritesRepository.observeAll(),
-    ) { children, all ->
+        downloadRepository.observeTasks().onStart { emit(emptyList()) },
+    ) { children, all, tasks ->
         val currentTitle = all.firstOrNull { it.id == folderId }?.title ?: initialTitle
         CollectionDetailUiState(
             title = currentTitle,
             children = children,
             allFolders = all.filter { it.isFolder },
             childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
+            downloadStatusByUri = tasks.associate { it.remoteUri to it.status },
             isLoading = false,
         )
     }.stateIn(

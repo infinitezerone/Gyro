@@ -424,10 +424,40 @@ fun GyroNavDisplay(
             ) {
                 DownloadsScreen(
                     onBack = { appState.popBack() },
-                    onPlay = { task ->
-                        task.localPath?.let { path ->
-                            launchUri(Uri.fromFile(File(path)), displayTitle = task.fileName)
+                    onPlay = { task, completedTasks ->
+                        val targetPath = task.localPath ?: return@DownloadsScreen
+                        val targetFile = File(targetPath)
+                        if (!targetFile.isFile) return@DownloadsScreen
+                        val playlist = completedTasks.mapNotNull { entry ->
+                            val path = entry.localPath ?: return@mapNotNull null
+                            val file = File(path)
+                            if (!file.isFile) return@mapNotNull null
+                            VideoMediaItem(
+                                id = entry.id.hashCode().toLong(),
+                                uriString = Uri.fromFile(file).toString(),
+                                displayName = entry.fileName,
+                                durationMs = 0L,
+                                sizeBytes = entry.totalBytes.takeIf { it > 0L } ?: file.length(),
+                                width = 0,
+                                height = 0,
+                                dateModified = entry.completedAtMs ?: entry.updatedAtMs,
+                                folderName = "Downloads",
+                            )
                         }
+                        val targetItem = playlist.firstOrNull {
+                            it.uriString == Uri.fromFile(targetFile).toString()
+                        } ?: VideoMediaItem(
+                            id = task.id.hashCode().toLong(),
+                            uriString = Uri.fromFile(targetFile).toString(),
+                            displayName = task.fileName,
+                            durationMs = 0L,
+                            sizeBytes = task.totalBytes.takeIf { it > 0L } ?: targetFile.length(),
+                            width = 0,
+                            height = 0,
+                            dateModified = task.completedAtMs ?: task.updatedAtMs,
+                            folderName = "Downloads",
+                        )
+                        launchVideo(targetItem, playlist.ifEmpty { listOf(targetItem) })
                     },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
@@ -648,6 +678,9 @@ fun GyroNavDisplay(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()
+                    },
+                    onNavigateToDownloads = {
+                        appState.openSettingsDetail(Screen.Downloads, isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )

@@ -107,6 +107,7 @@ import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.component.localizedMessage
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSourceType
@@ -636,8 +637,10 @@ fun RemoteBrowserScreen(
                             ) {
                                 if (isGridMode) {
                                     items(displayEntries, key = { it.path }) { entry ->
+                                        val entryDownloadStatus = state.downloadStatusByPath[entry.path]
                                         RemoteGridCard(
                                             entry = entry,
+                                            downloadStatus = entryDownloadStatus,
                                             imageLoader = thumbnailImageLoader,
                                             onClick = {
                                                 when {
@@ -673,18 +676,27 @@ fun RemoteBrowserScreen(
                                                 showDivider = false,
                                             )
 
-                                            entry.isPlayableVideo -> MediaItemCard(
-                                                title = entry.displayTitle,
-                                                subtitle = formattedSize(entry.sizeBytes),
-                                                onClick = { playEntry(entry) },
-                                                onMoreClick = { actionTargetEntry = entry },
-                                                showDivider = false,
-                                            ) {
-                                                RemoteVideoThumbnail(
-                                                    thumbnailUrl = entry.thumbnailUrl,
-                                                    imageLoader = thumbnailImageLoader,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
+                                            entry.isPlayableVideo -> {
+                                                val badge = when (state.downloadStatusByPath[entry.path]) {
+                                                    DownloadStatus.COMPLETED -> stringResource(R.string.downloads_badge_offline)
+                                                    DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING ->
+                                                        stringResource(R.string.downloads_badge_downloading)
+                                                    else -> null
+                                                }
+                                                MediaItemCard(
+                                                    title = entry.displayTitle,
+                                                    subtitle = formattedSize(entry.sizeBytes),
+                                                    accentBadge = badge,
+                                                    onClick = { playEntry(entry) },
+                                                    onMoreClick = { actionTargetEntry = entry },
+                                                    showDivider = false,
+                                                ) {
+                                                    RemoteVideoThumbnail(
+                                                        thumbnailUrl = entry.thumbnailUrl,
+                                                        imageLoader = thumbnailImageLoader,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                }
                                             }
 
                                             else -> {
@@ -825,6 +837,7 @@ private fun RemoteGridCard(
     entry: RemoteFileEntry,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadStatus: DownloadStatus? = null,
     onLongClick: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
     imageLoader: ImageLoader? = null,
@@ -848,9 +861,17 @@ private fun RemoteGridCard(
             "${stringResource(R.string.remote_file_type_audio)}  ${formattedSize(entry.sizeBytes)}"
         else -> formattedSize(entry.sizeBytes)
     }
+    val badge = when {
+        kind != RemoteEntryKind.VIDEO -> null
+        downloadStatus == DownloadStatus.COMPLETED -> stringResource(R.string.downloads_badge_offline)
+        downloadStatus == DownloadStatus.QUEUED || downloadStatus == DownloadStatus.DOWNLOADING ->
+            stringResource(R.string.downloads_badge_downloading)
+        else -> null
+    }
     MediaItemGridCard(
         title = entry.displayTitle,
         subtitle = subtitle,
+        accentBadge = badge,
         enabled = enabled,
         onClick = onClick,
         onLongClick = onLongClick,

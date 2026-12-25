@@ -60,6 +60,22 @@ interface DownloadRepository {
 
     suspend fun hasActiveDownloads(): Boolean
 
+    /**
+     * Returns the verified local file path for a completed offline copy matching [uriString]
+     * (either a `remote://` reference or a direct HTTP(S) URL), or `null` if unavailable.
+     */
+    suspend fun findCompletedLocalPath(uriString: String): String? = null
+
+    /**
+     * Copies a completed offline download into the public `Downloads/Gyro` folder so users can
+     * share or manage it outside the app. Returns the exported file name on success.
+     */
+    suspend fun exportToPublicDownloads(id: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Public export not supported"))
+
+    /** Returns `(bytes, fileCount)` occupied under the private offline downloads directory. */
+    fun measureOfflineUsage(): Pair<Long, Int> = 0L to 0
+
     /** Drain QUEUED tasks in FIFO order. Safe to call more than once; concurrent calls serialize. */
     suspend fun runPending()
 

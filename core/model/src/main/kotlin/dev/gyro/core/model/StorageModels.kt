@@ -21,6 +21,7 @@ enum class StorageBucketId {
     EXTERNAL_SUBTITLES,
     CUSTOM_SHADERS,
     AI_SUBTITLE_MODELS,
+    OFFLINE_DOWNLOADS,
 }
 
 /**

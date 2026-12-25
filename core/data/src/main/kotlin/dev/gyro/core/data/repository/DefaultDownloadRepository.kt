@@ -1,6 +1,10 @@
 package dev.gyro.core.data.repository
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -10,12 +14,14 @@ import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadServiceLauncher
 import dev.gyro.core.data.download.RangeReaderSnapshot
+import dev.gyro.core.data.storage.measureDirectoryUsage
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.toDownloadSourceKind
 import dev.gyro.core.network.RemoteCredentialsCipher
 import java.io.File
@@ -251,6 +257,93 @@ class DefaultDownloadRepository @Inject constructor(
     override suspend fun hasActiveDownloads(): Boolean = withContext(ioDispatcher) {
         dao.activeCount() > 0
     }
+
+    override suspend fun findCompletedLocalPath(uriString: String): String? = withContext(ioDispatcher) {
+        val trimmed = uriString.trim()
+        if (trimmed.isEmpty()) return@withContext null
+        val (sourceId, path) = when {
+            RemoteUri.isRemoteUri(trimmed) -> {
+                val sid = RemoteUri.sourceId(trimmed) ?: return@withContext null
+                val remotePath = RemoteUri.path(trimmed) ?: return@withContext null
+                sid to remotePath
+            }
+            trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true) -> "" to trimmed
+            else -> return@withContext null
+        }
+        val task = dao.findByRemote(sourceId, path) ?: return@withContext null
+        val localPath = task.localPath ?: return@withContext null
+        if (task.status == DownloadStatus.COMPLETED.name && localPath.isNotBlank() && File(localPath).isFile) {
+            localPath
+        } else {
+            null
+        }
+    }
+
+    override suspend fun exportToPublicDownloads(id: String): Result<String> = withContext(ioDispatcher) {
+        runCatching {
+            val task = dao.getById(id) ?: throw IOException("Download task not found")
+            if (task.status != DownloadStatus.COMPLETED.name) {
+                throw IOException("Download task is not completed")
+            }
+            val localPath = task.localPath?.takeIf { it.isNotBlank() }
+                ?: throw IOException("Local file path is missing")
+            val sourceFile = File(localPath)
+            if (!sourceFile.isFile) {
+                throw IOException("Local file does not exist")
+            }
+            val exportName = sourceFile.name
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, exportName)
+                    put(MediaStore.Downloads.MIME_TYPE, guessVideoMimeType(exportName))
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Gyro")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("Failed to create MediaStore download entry")
+                try {
+                    val out = resolver.openOutputStream(itemUri)
+                        ?: throw IOException("Failed to open destination stream")
+                    out.use { output ->
+                        sourceFile.inputStream().use { input -> input.copyTo(output) }
+                    }
+                    val done = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    resolver.update(itemUri, done, null, null)
+                } catch (t: Throwable) {
+                    runCatching { resolver.delete(itemUri, null, null) }
+                    throw t
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val targetDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Gyro",
+                ).apply { mkdirs() }
+                val targetFile = File(targetDir, exportName)
+                sourceFile.copyTo(targetFile, overwrite = true)
+            }
+            exportName
+        }
+    }
+
+    override fun measureOfflineUsage(): Pair<Long, Int> = measureDirectoryUsage(downloadsRoot)
+
+    private fun guessVideoMimeType(fileName: String): String =
+        when (fileName.substringAfterLast('.', "").lowercase()) {
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "avi" -> "video/x-msvideo"
+            "mov" -> "video/quicktime"
+            "ts", "m2ts", "mts" -> "video/mp2t"
+            "flv" -> "video/x-flv"
+            "3gp" -> "video/3gpp"
+            else -> "video/*"
+        }
 
     override fun abortActive() {
         activeJob.get()?.cancel()

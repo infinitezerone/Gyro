@@ -85,6 +85,7 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.ui.VideoThumbnail
 import java.io.File
 import java.util.Locale
@@ -113,7 +114,7 @@ private fun sortTasks(
 fun DownloadsScreen(
     viewModel: DownloadsViewModel,
     onBack: () -> Unit,
-    onPlay: (DownloadTask) -> Unit,
+    onPlay: (DownloadTask, List<DownloadTask>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -131,6 +132,7 @@ fun DownloadsScreen(
     val searchQuery = searchQueryState.text.toString()
     var showMoreMenu by remember { mutableStateOf(false) }
     var showClearCompletedConfirm by remember { mutableStateOf(false) }
+    var showClearWatchedConfirm by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var detailTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
@@ -196,7 +198,7 @@ fun DownloadsScreen(
             return
         }
         if (task.status == DownloadStatus.COMPLETED) {
-            onPlay(task)
+            onPlay(task, completedTasks.ifEmpty { state.completedTasks })
         } else {
             actionTarget = task
         }
@@ -218,6 +220,8 @@ fun DownloadsScreen(
     val openWithTitle = stringResource(R.string.downloads_action_open_with)
     val shareTitle = stringResource(R.string.downloads_action_share)
     val noHandlerMessage = stringResource(R.string.downloads_no_handler)
+    val exportFailedMessage = stringResource(R.string.downloads_export_failed)
+    val resources = androidx.compose.ui.platform.LocalResources.current
 
     fun launchOpenWith(task: DownloadTask) {
         val uri = shareableFileUri(context, task)
@@ -421,6 +425,16 @@ fun DownloadsScreen(
                                                 },
                                             )
                                         }
+                                        if (state.hasWatchedCompleted) {
+                                            GyroFloatingMenuItem(
+                                                label = stringResource(R.string.downloads_action_clear_watched),
+                                                leadingIcon = GyroIcons.Delete,
+                                                onClick = {
+                                                    showMoreMenu = false
+                                                    showClearWatchedConfirm = true
+                                                },
+                                            )
+                                        }
                                         if (state.completedTasks.isNotEmpty()) {
                                             GyroFloatingMenuItem(
                                                 label = stringResource(R.string.downloads_action_clear_completed),
@@ -488,6 +502,7 @@ fun DownloadsScreen(
                                 DownloadTaskGridCard(
                                     task = task,
                                     speed = state.speeds[task.id],
+                                    watchProgress = state.progressByTaskId[task.id],
                                     selected = task.id in selectedIds,
                                     selectionMode = isSelectionMode,
                                     onClick = { handleTaskClick(task) },
@@ -527,6 +542,7 @@ fun DownloadsScreen(
                                 DownloadTaskGridCard(
                                     task = task,
                                     speed = state.speeds[task.id],
+                                    watchProgress = null,
                                     selected = task.id in selectedIds,
                                     selectionMode = isSelectionMode,
                                     onClick = { handleTaskClick(task) },
@@ -550,6 +566,7 @@ fun DownloadsScreen(
                                 DownloadTaskGridCard(
                                     task = task,
                                     speed = null,
+                                    watchProgress = state.progressByTaskId[task.id],
                                     selected = task.id in selectedIds,
                                     selectionMode = isSelectionMode,
                                     onClick = { handleTaskClick(task) },
@@ -600,6 +617,7 @@ fun DownloadsScreen(
                                 DownloadTaskRow(
                                     task = task,
                                     speed = state.speeds[task.id],
+                                    watchProgress = state.progressByTaskId[task.id],
                                     selected = task.id in selectedIds,
                                     selectionMode = isSelectionMode,
                                     onClick = { handleTaskClick(task) },
@@ -637,6 +655,7 @@ fun DownloadsScreen(
                                 DownloadTaskRow(
                                     task = task,
                                     speed = state.speeds[task.id],
+                                    watchProgress = null,
                                     selected = task.id in selectedIds,
                                     selectionMode = isSelectionMode,
                                     onClick = { handleTaskClick(task) },
@@ -658,6 +677,7 @@ fun DownloadsScreen(
                                 DownloadTaskRow(
                                     task = task,
                                     speed = null,
+                                    watchProgress = state.progressByTaskId[task.id],
                                     selected = task.id in selectedIds,
                                     selectionMode = isSelectionMode,
                                     onClick = { handleTaskClick(task) },
@@ -700,6 +720,7 @@ fun DownloadsScreen(
         val detailsLabel = stringResource(R.string.downloads_action_details)
         val openWithLabel = stringResource(R.string.downloads_action_open_with)
         val shareLabel = stringResource(R.string.downloads_action_share)
+        val exportPublicLabel = stringResource(R.string.downloads_action_export_public)
         val actions = buildList {
             when (task.status) {
                 DownloadStatus.COMPLETED -> {
@@ -709,7 +730,23 @@ fun DownloadsScreen(
                             icon = GyroIcons.Play,
                             onClick = {
                                 actionTarget = null
-                                onPlay(task)
+                                onPlay(task, completedTasks.ifEmpty { state.completedTasks })
+                            },
+                        ),
+                    )
+                    add(
+                        MediaActionItem(
+                            label = exportPublicLabel,
+                            icon = GyroIcons.Save,
+                            onClick = {
+                                actionTarget = null
+                                viewModel.exportToPublicDownloads(task.id) { result ->
+                                    result.onSuccess { fileName ->
+                                        notify(resources.getString(R.string.downloads_export_success_fmt, fileName))
+                                    }.onFailure {
+                                        notify(exportFailedMessage)
+                                    }
+                                }
                             },
                         ),
                     )
@@ -807,6 +844,23 @@ fun DownloadsScreen(
             onDismiss = { deleteTarget = null },
             isDestructive = true,
             messageMaxLines = 2,
+        )
+    }
+
+    if (showClearWatchedConfirm) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.downloads_clear_watched_title),
+            message = stringResource(
+                R.string.downloads_clear_watched_message_fmt,
+                state.watchedCompletedTasks.size,
+            ),
+            confirmText = stringResource(R.string.downloads_clear_completed_confirm),
+            onConfirm = {
+                showClearWatchedConfirm = false
+                viewModel.removeWatchedCompleted()
+            },
+            onDismiss = { showClearWatchedConfirm = false },
+            isDestructive = true,
         )
     }
 
@@ -976,6 +1030,7 @@ private fun DownloadsStorageSummary(
 private fun DownloadTaskRow(
     task: DownloadTask,
     speed: DownloadSpeed?,
+    watchProgress: PlaybackProgress?,
     selected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
@@ -985,11 +1040,18 @@ private fun DownloadTaskRow(
 ) {
     val context = LocalContext.current
     val percent = task.progressFraction?.let { (it * 100).toInt().coerceIn(0, 100) }
-    val showProgress = task.status == DownloadStatus.DOWNLOADING ||
+    val showDownloadProgress = task.status == DownloadStatus.DOWNLOADING ||
         task.status == DownloadStatus.PAUSED ||
         task.status == DownloadStatus.QUEUED
+    val isWatched = task.status == DownloadStatus.COMPLETED && watchProgress?.isCompleted == true
     val badge = when (task.status) {
         DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> percent?.let { "$it%" }
+        else -> null
+    }
+    val effectiveProgress = when {
+        showDownloadProgress -> task.progressFraction
+        task.status == DownloadStatus.COMPLETED && watchProgress != null && !watchProgress.isCompleted &&
+            watchProgress.progressFraction > 0f -> watchProgress.progressFraction
         else -> null
     }
 
@@ -1005,9 +1067,10 @@ private fun DownloadTaskRow(
         } else {
             Modifier
         },
+        accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
         durationBadge = badge,
-        progressFraction = if (showProgress) task.progressFraction else null,
-        isCompleted = task.status == DownloadStatus.COMPLETED,
+        progressFraction = effectiveProgress,
+        isCompleted = isWatched,
         showDivider = showDivider,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1046,6 +1109,7 @@ private fun DownloadTaskRow(
 private fun DownloadTaskGridCard(
     task: DownloadTask,
     speed: DownloadSpeed?,
+    watchProgress: PlaybackProgress?,
     selected: Boolean,
     selectionMode: Boolean,
     onClick: () -> Unit,
@@ -1055,14 +1119,28 @@ private fun DownloadTaskGridCard(
 ) {
     val context = LocalContext.current
     val percent = task.progressFraction?.let { (it * 100).toInt().coerceIn(0, 100) }
+    val isWatched = task.status == DownloadStatus.COMPLETED && watchProgress?.isCompleted == true
     val badge = when (task.status) {
         DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> percent?.let { "$it%" }
         else -> null
+    }
+    val watchBarFraction = if (
+        task.status == DownloadStatus.COMPLETED &&
+        watchProgress != null &&
+        !watchProgress.isCompleted &&
+        watchProgress.progressFraction > 0f
+    ) {
+        watchProgress.progressFraction
+    } else {
+        null
     }
     val localPath = task.localPath
     MediaItemGridCard(
         title = task.fileName,
         subtitle = downloadTaskSummary(task, speed, context),
+        accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
+        progressFraction = watchBarFraction,
+        isCompleted = isWatched,
         topEndBadge = if (selectionMode) null else badge,
         onClick = onClick,
         onMoreClick = if (selectionMode) null else onMoreClick,

@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.AiSubtitleModelManager
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
@@ -189,4 +190,28 @@ class AiSubtitleModelsBucketProvider @Inject constructor(
     }
 
     override suspend fun clear(): Long = modelManager.clearAll()
+}
+
+@Singleton
+class OfflineDownloadsBucketProvider @Inject constructor(
+    private val downloadRepository: DownloadRepository,
+    @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+) : StorageBucketProvider {
+
+    override val id: StorageBucketId = StorageBucketId.OFFLINE_DOWNLOADS
+    override val group: StorageBucketGroup = StorageBucketGroup.USER_DATA
+    override val clearable: Boolean = false
+
+    override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
+        val (bytes, count) = downloadRepository.measureOfflineUsage()
+        StorageBucketUsage(
+            id = id,
+            group = group,
+            bytes = bytes,
+            itemCount = count,
+            clearable = clearable,
+        )
+    }
+
+    override suspend fun clear(): Long = 0L
 }

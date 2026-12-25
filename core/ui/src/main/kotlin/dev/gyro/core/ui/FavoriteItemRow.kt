@@ -32,6 +32,7 @@ fun FavoriteItemRow(
     onClick: () -> Unit,
     showDivider: Boolean,
     modifier: Modifier = Modifier,
+    accentBadge: String? = null,
     onMoreClick: (() -> Unit)? = null,
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
@@ -42,7 +43,7 @@ fun FavoriteItemRow(
         onClick = onClick,
         modifier = modifier,
         onMoreClick = onMoreClick,
-        accentBadge = null,
+        accentBadge = accentBadge,
         durationBadge = null,
         progressFraction = null,
         showDivider = showDivider,

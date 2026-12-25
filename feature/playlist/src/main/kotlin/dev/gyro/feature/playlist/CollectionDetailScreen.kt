@@ -222,8 +222,17 @@ fun CollectionDetailScreen(
                                         onLongClick = { actionTargetNode = node },
                                     )
                                 } else {
+                                    val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
+                                        dev.gyro.core.model.DownloadStatus.COMPLETED ->
+                                            stringResource(R.string.downloads_badge_offline)
+                                        dev.gyro.core.model.DownloadStatus.QUEUED,
+                                        dev.gyro.core.model.DownloadStatus.DOWNLOADING,
+                                        -> stringResource(R.string.downloads_badge_downloading)
+                                        else -> null
+                                    }
                                     FavoriteItemGridCard(
                                         node = node,
+                                        accentBadge = offlineBadge,
                                         onClick = {
                                             playFavoriteItem(
                                                 node = node,
@@ -254,8 +263,17 @@ fun CollectionDetailScreen(
                                     },
                                 )
                             } else {
+                                val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
+                                    dev.gyro.core.model.DownloadStatus.COMPLETED ->
+                                        stringResource(R.string.downloads_badge_offline)
+                                    dev.gyro.core.model.DownloadStatus.QUEUED,
+                                    dev.gyro.core.model.DownloadStatus.DOWNLOADING,
+                                    -> stringResource(R.string.downloads_badge_downloading)
+                                    else -> null
+                                }
                                 FavoriteItemRow(
                                     node = node,
+                                    accentBadge = offlineBadge,
                                     onClick = {
                                         playFavoriteItem(
                                             node = node,
