@@ -122,13 +122,8 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.buildStreamDetailSections
 import dev.gyro.core.ui.rememberLocalMediaStreamInfo
 import java.io.File
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.Locale
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 
 /**
  * 远程来源目录浏览页：与首页同一套骨架（[GyroFloatingPageScaffold] + [MediaFolderRow] /
@@ -1101,19 +1096,7 @@ private fun rememberRemoteThumbnailImageLoader(enabled: Boolean): ImageLoader {
         return remember(context) { RemoteThumbnailLoader.get(context) }
     }
     val loader = remember(context) {
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-        val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf(trustAll), SecureRandom())
-        }
-        val client = OkHttpClient.Builder()
-            .sslSocketFactory(sslContext.socketFactory, trustAll)
-            .hostnameVerifier { _, _ -> true }
-            .build()
-        RemoteThumbnailLoader.create(context, client)
+        RemoteThumbnailLoader.createSelfSigned(context)
     }
     DisposableEffect(loader) {
         onDispose { loader.shutdown() }

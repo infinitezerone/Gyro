@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.thumbnail.LocalThumbnailLoader
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -53,6 +54,13 @@ class DefaultThumbnailRepository internal constructor(
         @ApplicationContext context: Context,
         @ApplicationScope scope: CoroutineScope,
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
+        @LocalThumbnailLoader localImageLoader: ImageLoader,
+    ) : this(context, scope, ioDispatcher, { localImageLoader })
+
+    constructor(
+        context: Context,
+        scope: CoroutineScope,
+        ioDispatcher: CoroutineDispatcher,
     ) : this(context, scope, ioDispatcher, VideoThumbnailLoader::get)
 
     private val mutex = Mutex()
@@ -135,7 +143,7 @@ class DefaultThumbnailRepository internal constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 null
             }
         }

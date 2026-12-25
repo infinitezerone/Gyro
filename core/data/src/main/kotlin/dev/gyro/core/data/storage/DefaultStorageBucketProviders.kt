@@ -9,8 +9,9 @@ import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
-import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
-import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
+import coil3.ImageLoader
+import dev.gyro.core.data.thumbnail.LocalThumbnailLoader
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoaderQualifier
 import dev.gyro.core.model.StorageBucketGroup
 import dev.gyro.core.model.StorageBucketId
 import dev.gyro.core.model.StorageBucketUsage
@@ -25,6 +26,8 @@ class ThumbnailCacheBucketProvider @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     private val thumbnailRepository: ThumbnailRepository,
+    @LocalThumbnailLoader private val localThumbnailLoader: ImageLoader,
+    @RemoteThumbnailLoaderQualifier private val remoteThumbnailLoader: ImageLoader,
 ) : StorageBucketProvider {
 
     override val id: StorageBucketId = StorageBucketId.THUMBNAIL_CACHE
@@ -53,10 +56,10 @@ class ThumbnailCacheBucketProvider @Inject constructor(
 
     override suspend fun clear(): Long = withContext(ioDispatcher) {
         val before = measure().bytes
-        runCatching { VideoThumbnailLoader.get(context).memoryCache?.clear() }
-        runCatching { VideoThumbnailLoader.get(context).diskCache?.clear() }
-        runCatching { RemoteThumbnailLoader.get(context).memoryCache?.clear() }
-        runCatching { RemoteThumbnailLoader.get(context).diskCache?.clear() }
+        runCatching { localThumbnailLoader.memoryCache?.clear() }
+        runCatching { localThumbnailLoader.diskCache?.clear() }
+        runCatching { remoteThumbnailLoader.memoryCache?.clear() }
+        runCatching { remoteThumbnailLoader.diskCache?.clear() }
         resolveDirs().forEach { clearDirectoryContents(it) }
         runCatching { thumbnailRepository.release() }
         val after = measure().bytes
@@ -66,7 +69,7 @@ class ThumbnailCacheBucketProvider @Inject constructor(
     private fun resolveDirs(): List<File> {
         val cacheDirs = claimedCacheSubdirs.map { File(context.cacheDir, it) }
         val coilDiskDir = runCatching {
-            VideoThumbnailLoader.get(context).diskCache?.directory?.toFile()
+            localThumbnailLoader.diskCache?.directory?.toFile()
         }.getOrNull()
         return if (coilDiskDir != null && cacheDirs.none { it.absolutePath == coilDiskDir.absolutePath }) {
             cacheDirs + coilDiskDir

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.CancellationSignal
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.request.CachePolicy
@@ -19,6 +20,11 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okio.Path.Companion.toOkioPath
 import org.junit.After
@@ -142,5 +148,35 @@ class ContentThumbnailFetcherTest {
             "Expected ContentThumbnailFetcher to intercept Android content:// URIs before VideoFrameDecoder, got $fetcher",
             fetcher is ContentThumbnailFetcher,
         )
+    }
+
+    @Test
+    fun fetch_cancelsCancellationSignalWhenCoroutineIsCancelledDuringLoadThumbnail() = runTest {
+        val contentUri = mockk<Uri> {
+            every { scheme } returns "content"
+        }
+        val entered = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val cancelledWhileBlocked = AtomicBoolean(false)
+        val mockSignal = mockk<CancellationSignal> {
+            every { cancel() } answers {
+                cancelledWhileBlocked.set(true)
+                released.countDown()
+            }
+        }
+        every { options.size } returns Size(Dimension.Pixels(240), Dimension.Pixels(136))
+        every { contentResolver.loadThumbnail(any(), any(), any()) } answers {
+            entered.countDown()
+            released.await(2, TimeUnit.SECONDS)
+            throw RuntimeException("cancelled")
+        }
+
+        val fetcher = ContentThumbnailFetcher(context, contentUri, options) { mockSignal }
+        val job = launch(Dispatchers.IO) { fetcher.fetch() }
+        assertTrue("loadThumbnail was never entered", entered.await(2, TimeUnit.SECONDS))
+        job.cancel()
+        assertTrue("CancellationSignal should cancel while loadThumbnail is blocking", released.await(2, TimeUnit.SECONDS))
+        assertTrue(cancelledWhileBlocked.get())
+        job.join()
     }
 }
