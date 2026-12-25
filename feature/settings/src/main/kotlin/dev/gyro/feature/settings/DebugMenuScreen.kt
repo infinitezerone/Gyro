@@ -92,8 +92,8 @@ fun DebugMenuContent(
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInverseToneMapping: (Boolean) -> Unit,
     onResetExperimentalRendering: () -> Unit,
-    onHideDebugMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    onHideDebugMenu: () -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
 ) {
     val activeVideoMpvKeys = remember(mpvConfOverriddenKeys) {
@@ -127,6 +127,14 @@ fun DebugMenuContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
+            item {
+                Text(
+                    text = stringResource(R.string.settings_debug_menu_intro),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GyroColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
+                )
+            }
             if (activeVideoMpvKeys.isNotEmpty()) {
                 item {
                     GyroMpvConfBanner(
@@ -227,13 +235,6 @@ fun DebugMenuContent(
                             value = mpvConfSummary,
                             valueHighlighted = mpvConfOverriddenKeys.isNotEmpty(),
                             onClick = onNavigateToMpvConfig,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroActionRow(
-                            title = stringResource(R.string.settings_debug_menu_hide),
-                            subtitle = stringResource(R.string.settings_debug_menu_hide_desc),
-                            icon = GyroIcons.VisibilityOff,
-                            onClick = onHideDebugMenu,
                         )
                     }
                 }

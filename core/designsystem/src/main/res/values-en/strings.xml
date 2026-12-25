@@ -1055,7 +1055,8 @@
     <string name="storage_clear_ai_models_dialog_msg">All downloaded AI offline subtitle models (%1$s) will be deleted. You can re-download them anytime.</string>
 
     <!-- Debug menu (unlocked by tapping app version) -->
-    <string name="settings_debug_menu_title">Debug menu</string>
+    <string name="settings_debug_menu_title">Advanced</string>
+    <string name="settings_debug_menu_intro">Defaults work well on most devices. Options below are for advanced tuning and experimental rendering.</string>
     <string name="settings_debug_menu_unlocked_toast">Debug menu unlocked</string>
     <string name="settings_debug_menu_remaining_taps_fmt">Tap %1$d more times to unlock debug menu</string>
     <string name="settings_debug_menu_section_experimental">Experimental Rendering</string>

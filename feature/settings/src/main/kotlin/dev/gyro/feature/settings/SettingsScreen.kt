@@ -57,6 +57,7 @@ fun SettingsScreen(
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToDanmaku: () -> Unit = {},
+    onNavigateToDebugMenu: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -82,6 +83,7 @@ fun SettingsScreen(
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToDanmaku = onNavigateToDanmaku,
+        onNavigateToDebugMenu = onNavigateToDebugMenu,
         onNavigateToAbout = onNavigateToAbout,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
@@ -112,6 +114,7 @@ fun SettingsContent(
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToDanmaku: () -> Unit = {},
+    onNavigateToDebugMenu: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
@@ -337,6 +340,12 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_backup_restore),
                             icon = GyroIcons.Sync,
                             onClick = onNavigateToBackupRestore,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_debug_menu_title),
+                            icon = GyroIcons.Tune,
+                            onClick = onNavigateToDebugMenu,
                         )
                     }
                 }

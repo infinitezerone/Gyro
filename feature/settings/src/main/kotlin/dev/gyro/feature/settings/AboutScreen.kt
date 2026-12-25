@@ -83,8 +83,8 @@ fun AboutScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onNavigateToDiagnostics: () -> Unit,
-    onNavigateToDebugMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToDebugMenu: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val engineCoreInfo by viewModel.engineCoreInfo.collectAsStateWithLifecycle()
@@ -194,45 +194,10 @@ fun AboutContent(
                         onClick = {
                             coroutineScope.launch {
                                 clipboard.setPlainText(copySummary, label = "Gyro Version Info")
-                            }
-                            if (settings.developerOptionsEnabled) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showTransient(
-                                        resources.getString(R.string.about_version_copied_toast),
-                                        SnackbarKind.CONFIRM,
-                                    )
-                                }
-                                return@AboutCardRow
-                            }
-                            val now = SystemClock.elapsedRealtime()
-                            val next = if (now - lastVersionTapMs <= DEBUG_MENU_TAP_WINDOW_MS) {
-                                versionTapCount + 1
-                            } else {
-                                1
-                            }
-                            lastVersionTapMs = now
-                            if (next >= DEBUG_MENU_UNLOCK_TAPS) {
-                                versionTapCount = 0
-                                onUpdateDeveloperOptionsEnabled(true)
-                                coroutineScope.launch {
-                                    snackbarHostState.showTransient(
-                                        resources.getString(R.string.settings_debug_menu_unlocked_toast),
-                                        SnackbarKind.CONFIRM,
-                                    )
-                                }
-                            } else {
-                                versionTapCount = next
-                                val message = if (next == 1) {
-                                    resources.getString(R.string.about_version_copied_toast)
-                                } else {
-                                    resources.getString(
-                                        R.string.settings_debug_menu_remaining_taps_fmt,
-                                        DEBUG_MENU_UNLOCK_TAPS - next,
-                                    )
-                                }
-                                coroutineScope.launch {
-                                    snackbarHostState.showTransient(message, SnackbarKind.CONFIRM)
-                                }
+                                snackbarHostState.showTransient(
+                                    resources.getString(R.string.about_version_copied_toast),
+                                    SnackbarKind.CONFIRM,
+                                )
                             }
                         },
                     )
@@ -263,15 +228,6 @@ fun AboutContent(
                         trailingIcon = GyroIcons.ChevronRight,
                         onClick = onNavigateToDiagnostics,
                     )
-                    if (settings.developerOptionsEnabled) {
-                        AboutCardDivider()
-                        AboutCardRow(
-                            icon = GyroIcons.Tune,
-                            title = stringResource(R.string.settings_debug_menu_title),
-                            trailingIcon = GyroIcons.ChevronRight,
-                            onClick = onNavigateToDebugMenu,
-                        )
-                    }
                 }
             }
 

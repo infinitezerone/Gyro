@@ -32,35 +32,47 @@ class DebugMenuUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun aboutVersionRow_unlocksDebugMenuAfterThreeTaps() {
-        var settings by mutableStateOf(UserSettings())
+    fun settingsMainScreen_showsAlwaysVisibleAdvancedEntry() {
+        var navigated = false
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SettingsContent(
+                    settings = UserSettings(),
+                    onBack = {},
+                    onUpdateAutoResume = {},
+                    onNavigateToDebugMenu = { navigated = true },
+                )
+            }
+        }
+
+        val advancedLabel = composeRule.activity.getString(R.string.settings_debug_menu_title)
+        val list = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        list.performScrollToNode(hasText(advancedLabel))
+        composeRule.onNodeWithText(advancedLabel).assertIsDisplayed().performClick()
+        assertTrue(navigated)
+    }
+
+    @Test
+    fun aboutScreen_hidesDebugMenuEntryEvenAfterRepeatedVersionTaps() {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 AboutContent(
-                    settings = settings,
-                    appVersionName = "1.0.6-rc.1",
+                    settings = UserSettings(developerOptionsEnabled = true),
+                    appVersionName = "1.0.6-rc.2",
                     onBack = {},
-                    onUpdateDeveloperOptionsEnabled = { enabled ->
-                        settings = settings.copy(developerOptionsEnabled = enabled)
-                    },
                 )
             }
         }
 
         val versionLabel = composeRule.activity.getString(R.string.settings_app_version)
-        val debugMenuLabel = composeRule.activity.getString(R.string.settings_debug_menu_title)
+        val advancedLabel = composeRule.activity.getString(R.string.settings_debug_menu_title)
         val list = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
 
         list.performScrollToNode(hasText(versionLabel))
-        composeRule.onNodeWithText(debugMenuLabel).assertDoesNotExist()
-
         repeat(3) {
             composeRule.onNodeWithText(versionLabel).performClick()
         }
-
-        assertTrue(settings.developerOptionsEnabled)
-        list.performScrollToNode(hasText(debugMenuLabel))
-        composeRule.onNodeWithText(debugMenuLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(advancedLabel).assertDoesNotExist()
     }
 
     @Test
@@ -94,9 +106,8 @@ class DebugMenuUiTest {
     }
 
     @Test
-    fun debugMenu_rendersExperimentalAndMpvSectionsAndHandlesResetAndHide() {
+    fun debugMenu_rendersIntroExperimentalAndMpvSectionsWithoutHideAction() {
         var resetClicked = false
-        var hideClicked = false
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 DebugMenuContent(
@@ -111,12 +122,12 @@ class DebugMenuUiTest {
                     onUpdateToneMapping = {},
                     onUpdateInverseToneMapping = {},
                     onResetExperimentalRendering = { resetClicked = true },
-                    onHideDebugMenu = { hideClicked = true },
                 )
             }
         }
 
         val list = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        val introLabel = composeRule.activity.getString(R.string.settings_debug_menu_intro)
         val diagnosticsLabel = composeRule.activity.getString(R.string.settings_diagnostics)
         val verboseLabel = composeRule.activity.getString(R.string.diagnostics_verbose_title)
         val experimentalHeader = composeRule.activity.getString(R.string.settings_debug_menu_section_experimental)
@@ -124,6 +135,7 @@ class DebugMenuUiTest {
         val resetLabel = composeRule.activity.getString(R.string.settings_debug_menu_reset_experimental)
         val hideLabel = composeRule.activity.getString(R.string.settings_debug_menu_hide)
 
+        composeRule.onNodeWithText(introLabel).assertIsDisplayed()
         composeRule.onNodeWithText(diagnosticsLabel).assertDoesNotExist()
         composeRule.onNodeWithText(verboseLabel).assertDoesNotExist()
         composeRule.onNodeWithText(experimentalHeader).assertIsDisplayed()
@@ -133,9 +145,7 @@ class DebugMenuUiTest {
 
         list.performScrollToNode(hasText(mpvHeader))
         composeRule.onNodeWithText(mpvHeader).assertIsDisplayed()
-        list.performScrollToNode(hasText(hideLabel))
-        composeRule.onNodeWithText(hideLabel).performClick()
-        assertTrue(hideClicked)
+        composeRule.onNodeWithText(hideLabel).assertDoesNotExist()
     }
 
     @Test
