@@ -1,6 +1,15 @@
 package dev.gyro.core.model
 
 /**
+ * Runtime rejection reported by libmpv when applying a user-supplied `mpv.conf` option.
+ */
+data class MpvRejectedOption(
+    val key: String,
+    val value: String,
+    val errorCode: Int,
+)
+
+/**
  * Representation of custom mpv configuration and parsed options.
  *
  * @property rawText The raw mpv.conf configuration text.

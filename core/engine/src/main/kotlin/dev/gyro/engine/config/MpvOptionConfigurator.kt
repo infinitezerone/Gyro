@@ -1,6 +1,7 @@
 package dev.gyro.engine.config
 
 import dev.gyro.core.model.HdrOutputMode
+import dev.gyro.core.model.MpvRejectedOption
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
@@ -64,6 +65,13 @@ class MpvOptionConfigurator(
 
     private val _state = AtomicReference(State())
     val currentState: State get() = _state.get()
+
+    @Volatile
+    private var _lastRejectedUserOptions: List<MpvRejectedOption> = emptyList()
+
+    /** User-supplied `mpv.conf` options rejected by libmpv during the most recent apply pass. */
+    val lastRejectedUserOptions: List<MpvRejectedOption>
+        get() = _lastRejectedUserOptions
 
     /**
      * Pure expression: calculates effective mpv options by merging 3 layers into an immutable Map.
@@ -215,9 +223,12 @@ class MpvOptionConfigurator(
      * Dispatches the 3-layer merged effective configuration to the bridge in a single pass.
      */
     fun apply(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
+        val userKeys = userOptions.filterSanitized().keys
+        val rejected = mutableListOf<MpvRejectedOption>()
         resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe()).forEach { (key, value) ->
-            setOptionLogged(bridge, key, value)
+            setOptionLogged(bridge, key, value, recordInto = if (key in userKeys) rejected else null)
         }
+        _lastRejectedUserOptions = rejected.toList()
     }
 
     /**
@@ -227,11 +238,12 @@ class MpvOptionConfigurator(
         val sanitizedUserOptions = userOptions.filterSanitized()
         val effective = resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe())
         val appliedKeys = mutableSetOf<String>()
+        val rejected = mutableListOf<MpvRejectedOption>()
 
         // 1. Hot-apply user options (skip values already overridden by Layer 3 invariants)
         sanitizedUserOptions.forEach { (key, value) ->
             if (!(effective.containsKey(key) && effective[key] != value)) {
-                setOptionLogged(bridge, key, value)
+                setOptionLogged(bridge, key, value, recordInto = rejected)
                 bridge.setPropertyString(key, value)
                 appliedKeys.add(key)
             }
@@ -245,6 +257,7 @@ class MpvOptionConfigurator(
                 bridge.setPropertyString(key, value)
             }
         }
+        _lastRejectedUserOptions = rejected.toList()
     }
 
     /**
@@ -264,11 +277,14 @@ class MpvOptionConfigurator(
 
         val prevSanitized = previousUserOptions.filterSanitized()
         val newSanitized = newUserOptions.filterSanitized()
+        val rejected = _lastRejectedUserOptions
+            .filterTo(mutableListOf()) { it.key in newSanitized && newSanitized[it.key] == it.value }
         newSanitized.forEach { (key, value) ->
             if (prevSanitized[key] != value &&
                 !(newEffective.containsKey(key) && newEffective[key] != value)
             ) {
-                setOptionLogged(bridge, key, value)
+                rejected.removeAll { it.key == key }
+                setOptionLogged(bridge, key, value, recordInto = rejected)
                 bridge.setPropertyString(key, value)
             }
         }
@@ -284,12 +300,19 @@ class MpvOptionConfigurator(
                 bridge.setPropertyString(option.key, option.resetValue)
             }
         }
+        _lastRejectedUserOptions = rejected.toList()
     }
 
-    private fun setOptionLogged(bridge: MpvNativeBridge, key: String, value: String) {
+    private fun setOptionLogged(
+        bridge: MpvNativeBridge,
+        key: String,
+        value: String,
+        recordInto: MutableList<MpvRejectedOption>? = null,
+    ) {
         val code = bridge.setOptionString(key, value)
         if (code != 0) {
             EngineLog.w(TAG, "mpv rejected option '$key=$value' (code=$code)")
+            recordInto?.add(MpvRejectedOption(key = key, value = value, errorCode = code))
         }
     }
 

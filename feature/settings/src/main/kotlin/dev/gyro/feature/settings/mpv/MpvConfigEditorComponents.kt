@@ -41,6 +41,7 @@ import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.MpvRejectedOption
 
 /**
  * Horizontal context-aware autocomplete strip displayed directly above the accessory bar while the
@@ -255,13 +256,16 @@ internal fun EditorDiagnosticsPanel(
     onJumpToLine: (Int) -> Unit,
     onCommentProtected: () -> Unit,
     modifier: Modifier = Modifier,
+    runtimeRejectedOptions: List<MpvRejectedOption> = emptyList(),
 ) {
     val ignoredProtected = parseResult.ignoredProtectedKeys
     val overridingUi = parseResult.overridingUiKeys
     val skippedSections = parseResult.skippedSections
     val repeatedListKeys = parseResult.repeatedListKeys
+    val activeRejected = runtimeRejectedOptions.filter { it.key in parseResult.options }
     if (
         ignoredProtected.isEmpty() &&
+        activeRejected.isEmpty() &&
         overridingUi.isEmpty() &&
         skippedSections.isEmpty() &&
         repeatedListKeys.isEmpty()
@@ -281,6 +285,27 @@ internal fun EditorDiagnosticsPanel(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (activeRejected.isNotEmpty()) {
+                val unknownLabel = stringResource(R.string.mpv_config_reject_unknown)
+                val formatLabel = stringResource(R.string.mpv_config_reject_format)
+                val rangeLabel = stringResource(R.string.mpv_config_reject_range)
+                val codeFmt = stringResource(R.string.mpv_config_reject_code_fmt)
+                val summary = activeRejected.joinToString(", ") { rejected ->
+                    val reason = when (rejected.errorCode) {
+                        -4 -> unknownLabel
+                        -5 -> formatLabel
+                        -6 -> rangeLabel
+                        else -> codeFmt.format(rejected.errorCode)
+                    }
+                    "${rejected.key}=${rejected.value} ($reason)"
+                }
+                DiagnosticRow(
+                    text = stringResource(R.string.mpv_config_editor_rejected_fmt, summary),
+                    color = GyroColors.Error,
+                    line = lineDiagnostics.firstRejectedLine,
+                    onJumpToLine = onJumpToLine,
+                )
+            }
             if (ignoredProtected.isNotEmpty()) {
                 DiagnosticRow(
                     text = stringResource(

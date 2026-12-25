@@ -37,6 +37,7 @@ internal enum class MpvLineSeverity {
 internal data class MpvConfigLineDiagnostics(
     val lineSeverities: Map<Int, MpvLineSeverity> = emptyMap(),
     val firstProtectedLine: Int? = null,
+    val firstRejectedLine: Int? = null,
     val firstSectionLine: Int? = null,
     val firstRepeatedListLine: Int? = null,
     val firstOverridingLine: Int? = null,
@@ -464,12 +465,16 @@ private fun computeValueCompletions(
  * Single-pass line analyzer producing 1-based line severities for gutter indicators and
  * jump-to-line targets for the diagnostics card.
  */
-internal fun analyzeMpvConfigLines(text: String): MpvConfigLineDiagnostics {
+internal fun analyzeMpvConfigLines(
+    text: String,
+    rejectedKeys: Set<String> = emptySet(),
+): MpvConfigLineDiagnostics {
     if (text.isEmpty() || text.length > MAX_HIGHLIGHT_CHARS) return MpvConfigLineDiagnostics()
 
     val severities = linkedMapOf<Int, MpvLineSeverity>()
     val seenKeys = hashSetOf<String>()
     var firstProtectedLine: Int? = null
+    var firstRejectedLine: Int? = null
     var firstSectionLine: Int? = null
     var firstRepeatedListLine: Int? = null
     var firstOverridingLine: Int? = null
@@ -504,6 +509,10 @@ internal fun analyzeMpvConfigLines(text: String): MpvConfigLineDiagnostics {
                                 recordSeverity(lineNumber, MpvLineSeverity.ERROR)
                                 if (firstProtectedLine == null) firstProtectedLine = lineNumber
                             }
+                            if (key in rejectedKeys) {
+                                recordSeverity(lineNumber, MpvLineSeverity.ERROR)
+                                if (firstRejectedLine == null) firstRejectedLine = lineNumber
+                            }
                             if (existed && LIST_OPERATOR_SUFFIXES.any { key.endsWith(it) }) {
                                 recordSeverity(lineNumber, MpvLineSeverity.WARNING)
                                 if (firstRepeatedListLine == null) firstRepeatedListLine = lineNumber
@@ -525,6 +534,10 @@ internal fun analyzeMpvConfigLines(text: String): MpvConfigLineDiagnostics {
                                 recordSeverity(lineNumber, MpvLineSeverity.ERROR)
                                 if (firstProtectedLine == null) firstProtectedLine = lineNumber
                             }
+                            if (normalizedKey in rejectedKeys) {
+                                recordSeverity(lineNumber, MpvLineSeverity.ERROR)
+                                if (firstRejectedLine == null) firstRejectedLine = lineNumber
+                            }
                             if (normalizedKey in MpvConfig.UI_OVERRIDABLE_KEYS) {
                                 recordSeverity(lineNumber, MpvLineSeverity.INFO)
                                 if (firstOverridingLine == null) firstOverridingLine = lineNumber
@@ -542,6 +555,7 @@ internal fun analyzeMpvConfigLines(text: String): MpvConfigLineDiagnostics {
     return MpvConfigLineDiagnostics(
         lineSeverities = severities,
         firstProtectedLine = firstProtectedLine,
+        firstRejectedLine = firstRejectedLine,
         firstSectionLine = firstSectionLine,
         firstRepeatedListLine = firstRepeatedListLine,
         firstOverridingLine = firstOverridingLine,

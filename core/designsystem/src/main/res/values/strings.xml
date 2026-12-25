@@ -254,6 +254,11 @@
     <string name="mpv_config_editor_overriding_fmt">覆盖应用设置：%1$s</string>
     <string name="mpv_config_editor_sections_fmt">配置段将按全局生效：%1$s</string>
     <string name="mpv_config_editor_repeated_list_fmt">重复列表项仅保留末行：%1$s</string>
+    <string name="mpv_config_editor_rejected_fmt">上次播放被 mpv 拒绝：%1$s</string>
+    <string name="mpv_config_reject_unknown">未知选项</string>
+    <string name="mpv_config_reject_format">格式无效</string>
+    <string name="mpv_config_reject_range">参数越界</string>
+    <string name="mpv_config_reject_code_fmt">错误码 %1$d</string>
     <string name="mpv_config_undo">撤销</string>
     <string name="mpv_config_redo">重做</string>
     <string name="mpv_config_toggle_comment">注释</string>

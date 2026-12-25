@@ -6,6 +6,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.repository.DefaultEngineCoreInfoProvider
+import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.designsystem.R
 import kotlinx.coroutines.CancellationException
@@ -13,14 +15,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class MpvConfigEditorViewModel @Inject constructor(
-    private val repository: MpvConfigRepository
+    private val repository: MpvConfigRepository,
+    engineCoreInfoProvider: EngineCoreInfoProvider,
 ) : ViewModel() {
+
+    constructor(repository: MpvConfigRepository) : this(repository, DefaultEngineCoreInfoProvider)
 
     /** Single mutable source of truth bound directly to the editor `BasicTextField`. */
     val contentState: TextFieldState = TextFieldState()
@@ -29,6 +35,14 @@ class MpvConfigEditorViewModel @Inject constructor(
     val uiState: StateFlow<MpvConfigEditorUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            engineCoreInfoProvider.engineCoreInfo
+                .map { it.rejectedMpvOptions }
+                .distinctUntilChanged()
+                .collect { rejected ->
+                    _uiState.update { it.copy(runtimeRejectedOptions = rejected) }
+                }
+        }
         viewModelScope.launch {
             snapshotFlow { contentState.text.toString() }
                 .distinctUntilChanged()

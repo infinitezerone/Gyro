@@ -257,6 +257,7 @@ data class EngineCoreInfo(
     val mpvVersion: String = "",
     val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,
     val isNativeInitialized: Boolean = false,
+    val rejectedMpvOptions: List<MpvRejectedOption> = emptyList(),
 )
 
 /**

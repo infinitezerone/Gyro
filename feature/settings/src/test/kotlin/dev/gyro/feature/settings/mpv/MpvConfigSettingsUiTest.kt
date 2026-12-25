@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.MpvRejectedOption
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.settings.AudioSettingsContent
 import dev.gyro.feature.settings.DebugMenuContent
@@ -286,5 +287,49 @@ class MpvConfigSettingsUiTest {
             assertTrue(uiState.content.contains("demuxer-max-bytes=150MiB"))
             assertTrue(uiState.content.contains("demuxer-readahead-secs=30"))
         }
+    }
+
+    @Test
+    fun mpvConfigEditor_surfacesRuntimeRejectedOptionsAndClearsWhenCommented() {
+        var uiState by mutableStateOf(
+            MpvConfigEditorUiState(
+                content = "deband-thresholds=48\nscale=spline36\n",
+                runtimeRejectedOptions = listOf(
+                    MpvRejectedOption(key = "deband-thresholds", value = "48", errorCode = -4),
+                ),
+            ),
+        )
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                MpvConfigEditorContent(
+                    uiState = uiState,
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {},
+                    onContentChange = { updated -> uiState = uiState.copy(content = updated, isModified = true) },
+                    onSave = {},
+                    onReset = {},
+                    onCopy = {},
+                    onHelp = {},
+                    onInsertPreset = {},
+                    onConfirmReset = {},
+                    onDismissResetDialog = {},
+                    onConfirmDiscard = {},
+                    onDismissDiscardDialog = {},
+                    onDismissHelpDialog = {},
+                )
+            }
+        }
+
+        val unknownReason = composeRule.activity.getString(R.string.mpv_config_reject_unknown)
+        val expectedHint = composeRule.activity.getString(
+            R.string.mpv_config_editor_rejected_fmt,
+            "deband-thresholds=48 ($unknownReason)",
+        )
+        composeRule.onNodeWithText(expectedHint).assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            uiState = uiState.copy(content = "# deband-thresholds=48\nscale=spline36\n")
+        }
+        composeRule.onNodeWithText(expectedHint).assertDoesNotExist()
     }
 }

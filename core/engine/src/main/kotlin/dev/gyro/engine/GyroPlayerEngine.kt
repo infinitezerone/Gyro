@@ -343,6 +343,9 @@ class GyroPlayerEngine(
         }
         if (isInitialized.get()) {
             configurator.applyRuntimeUpdate(bridge, settings, userOptions)
+            _engineCoreInfo.value = _engineCoreInfo.value.copy(
+                rejectedMpvOptions = configurator.lastRejectedUserOptions,
+            )
             subsystems.forEach {
                 it.onConfigChanged(
                     previousSettings = previousState.settings,
@@ -409,6 +412,9 @@ class GyroPlayerEngine(
                 val activeState = configurator.currentState
                 bridge.setRenderBackend(activeState.settings.renderBackendMode.nativeCode)
                 configurator.applyInitial(bridge, activeState.userOptions, activeState.settings)
+                _engineCoreInfo.value = _engineCoreInfo.value.copy(
+                    rejectedMpvOptions = configurator.lastRejectedUserOptions,
+                )
                 displayRefreshRateProvider()?.let { rate ->
                     geometry.updateDisplayRefreshRate(rate)
                 }

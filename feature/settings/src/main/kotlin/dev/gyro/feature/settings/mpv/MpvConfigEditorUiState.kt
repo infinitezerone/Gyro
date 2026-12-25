@@ -3,6 +3,7 @@ package dev.gyro.feature.settings.mpv
 import androidx.annotation.StringRes
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.MpvRejectedOption
 
 /**
  * UI State for the mpv.conf editor screen.
@@ -18,7 +19,8 @@ data class MpvConfigEditorUiState(
     val showDiscardDialog: Boolean = false,
     val showHelpDialog: Boolean = false,
     val userMessageRes: Int? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val runtimeRejectedOptions: List<MpvRejectedOption> = emptyList(),
 ) {
     val lineCount: Int
         get() = if (content.isEmpty()) 0 else content.count { it == '\n' } + 1

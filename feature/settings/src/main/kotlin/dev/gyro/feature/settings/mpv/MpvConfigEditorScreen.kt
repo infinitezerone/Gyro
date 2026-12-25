@@ -227,9 +227,16 @@ fun MpvConfigEditorContent(
     }
     val parseResult = syncParseResult ?: asyncParseResult ?: MpvConfig.Companion.ParseResult(emptyMap())
 
-    val lineDiagnostics = remember(activeContent) {
+    val activeRejectedKeys = remember(uiState.runtimeRejectedOptions, parseResult.options) {
+        uiState.runtimeRejectedOptions
+            .asSequence()
+            .filter { it.key in parseResult.options }
+            .map { it.key }
+            .toSet()
+    }
+    val lineDiagnostics = remember(activeContent, activeRejectedKeys) {
         if (activeContent.length <= MAX_HIGHLIGHT_CHARS) {
-            analyzeMpvConfigLines(activeContent)
+            analyzeMpvConfigLines(activeContent, rejectedKeys = activeRejectedKeys)
         } else {
             MpvConfigLineDiagnostics()
         }
@@ -410,6 +417,7 @@ fun MpvConfigEditorContent(
             EditorDiagnosticsPanel(
                 parseResult = parseResult,
                 lineDiagnostics = lineDiagnostics,
+                runtimeRejectedOptions = uiState.runtimeRejectedOptions,
                 onJumpToLine = { line ->
                     if (!uiState.isLoading) {
                         activeTextFieldState.moveCursorToLine(line)

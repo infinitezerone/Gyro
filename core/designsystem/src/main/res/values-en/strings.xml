@@ -244,6 +244,11 @@
     <string name="mpv_config_editor_overriding_fmt">Overrides App settings: %1$s</string>
     <string name="mpv_config_editor_sections_fmt">Profile sections apply globally: %1$s</string>
     <string name="mpv_config_editor_repeated_list_fmt">Repeated list options keep last line: %1$s</string>
+    <string name="mpv_config_editor_rejected_fmt">Rejected by mpv on last play: %1$s</string>
+    <string name="mpv_config_reject_unknown">unknown option</string>
+    <string name="mpv_config_reject_format">invalid format</string>
+    <string name="mpv_config_reject_range">out of range</string>
+    <string name="mpv_config_reject_code_fmt">error %1$d</string>
     <string name="mpv_config_undo">Undo</string>
     <string name="mpv_config_redo">Redo</string>
     <string name="mpv_config_toggle_comment">Comment</string>

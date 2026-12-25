@@ -121,6 +121,32 @@ class MpvOptionConfiguratorTest {
     }
 
     @Test
+    fun rejectedUserOptions_areRecordedAndClearedOnValidApply() {
+        val configurator = MpvOptionConfigurator()
+        val rejectingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun setOptionString(name: String, value: String): Int {
+                return if (name == "deband-thresholds") -4 else bridge.setOptionString(name, value)
+            }
+        }
+        configurator.applyInitial(
+            rejectingBridge,
+            mapOf("deband-thresholds" to "48", "scale" to "spline36"),
+            UserSettings(),
+        )
+        assertEquals(
+            listOf(dev.gyro.core.model.MpvRejectedOption("deband-thresholds", "48", -4)),
+            configurator.lastRejectedUserOptions,
+        )
+
+        configurator.applyRuntimeUpdate(
+            rejectingBridge,
+            UserSettings(),
+            mapOf("deband-threshold" to "48", "scale" to "spline36"),
+        )
+        assertTrue(configurator.lastRejectedUserOptions.isEmpty())
+    }
+
+    @Test
     fun statefulConfigLifecycle_defaultsThenExplicitUpgrade() {
         val configurator = MpvOptionConfigurator()
         val bridge = FakeMpvNativeBridge()
