@@ -1,6 +1,7 @@
 package dev.gyro.core.designsystem.theme
 
 import android.os.Build
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -297,6 +298,7 @@ fun GyroTheme(
     }
 
     val playerTokens = remember(colorScheme) { GyroPlayerTokens.from(colorScheme) }
+    val overscrollFactory = rememberGyroBounceOverscrollFactory()
 
     CompositionLocalProvider(
         LocalGyroColorScheme provides colorScheme,
@@ -304,6 +306,7 @@ fun GyroTheme(
         LocalGyroShapes provides shapes,
         LocalGyroPlayerTokens provides playerTokens,
         LocalGyroExpressive provides expressive,
+        LocalOverscrollFactory provides overscrollFactory,
     ) {
         MaterialTheme(
             colorScheme = materialColorScheme,
