@@ -463,6 +463,13 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 "dev.gyro.core.domain", "dev.gyro.feature", "dev.gyro.player",
             )
         ),
+        ":core:ai-runtime" to Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.data", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.core.domain", "dev.gyro.core.ui", "dev.gyro.core.designsystem",
+                "dev.gyro.core.navigation", "dev.gyro.feature", "dev.gyro.player",
+            )
+        ),
         // Domain logic sits above the engine contract and data repositories, but below every screen:
         // it may see the api/model packages and nothing else from the concrete mpv implementation,
         // and must never switch coroutine dispatchers directly (main-safety belongs in :core:data/:core:engine).

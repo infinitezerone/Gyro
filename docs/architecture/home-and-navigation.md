@@ -12,6 +12,7 @@ flowchart LR
   end
   subgraph sg_focus["Subsystem Focus"]
     mod_core_navigation[":core:navigation"]
+    mod_feature_downloads[":feature:downloads"]
     mod_feature_history[":feature:history"]
     mod_feature_home[":feature:home"]
     mod_feature_library[":feature:library"]
@@ -27,6 +28,7 @@ flowchart LR
     mod_core_ui[":core:ui"]
   end
   mod_app --> mod_core_navigation
+  mod_app --> mod_feature_downloads
   mod_app --> mod_feature_history
   mod_app --> mod_feature_home
   mod_app --> mod_feature_library
@@ -34,6 +36,10 @@ flowchart LR
   mod_app --> mod_feature_remote
   mod_app --> mod_feature_search
   mod_core_navigation -. api .-> mod_core_model
+  mod_feature_downloads --> mod_core_data
+  mod_feature_downloads --> mod_core_designsystem
+  mod_feature_downloads --> mod_core_model
+  mod_feature_downloads --> mod_core_ui
   mod_feature_history --> mod_core_data
   mod_feature_history --> mod_core_designsystem
   mod_feature_history --> mod_core_domain
