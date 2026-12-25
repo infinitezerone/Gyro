@@ -66,6 +66,7 @@ import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
 import dev.gyro.core.ui.FavoriteItemRow
@@ -335,6 +336,56 @@ private fun LazyListScope.localResults(
 ) {
     val readyFeed = results.mediaFeed as? MediaFeedState.Ready
 
+    searchScopeFilters(results, viewModel)
+
+    if (readyFeed == null) {
+        item(key = "search_loading") { GyroLoadingState() }
+        return
+    }
+
+    val matchingFolders = results.matchingFolders
+    val matchingDownloads = results.matchingDownloads
+    val videos = readyFeed.filteredVideos
+    if (matchingFolders.isEmpty() && matchingDownloads.isEmpty() && videos.isEmpty()) {
+        item(key = "search_no_result") {
+            GyroEmptyState(
+                icon = GyroIcons.Search,
+                title = stringResource(R.string.home_empty_search_title),
+                actions = if (results.selectedFolder != null) {
+                    {
+                        FilledTonalButton(onClick = { viewModel.selectFolder(null) }) {
+                            Text(stringResource(R.string.search_expand_all_videos))
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        return
+    }
+
+    matchingFolderItems(matchingFolders, onSubmit, onOpenFolder)
+
+    localVideoItems(
+        results = results,
+        readyFeed = readyFeed,
+        videos = videos,
+        viewModel = viewModel,
+        onSubmit = onSubmit,
+        onPlayVideo = onPlayVideo,
+        onPlayVideoFromStart = onPlayVideoFromStart,
+        onAddFavorite = onAddFavorite,
+        coroutineScope = coroutineScope,
+    )
+
+    matchingDownloadItems(matchingDownloads, onSubmit, onPlayVideo)
+}
+
+private fun LazyListScope.searchScopeFilters(
+    results: SearchResults.Local,
+    viewModel: SearchViewModel,
+) {
     if (results.resultFolderFacets.size > 1) {
         item(key = "search_scope_facets") {
             LazyRow(
@@ -367,115 +418,86 @@ private fun LazyListScope.localResults(
             )
         }
     }
+}
 
-    if (readyFeed == null) {
-        item(key = "search_loading") { GyroLoadingState() }
-        return
+private fun LazyListScope.matchingFolderItems(
+    matchingFolders: List<MediaFolderSummary>,
+    onSubmit: () -> Unit,
+    onOpenFolder: (FolderId) -> Unit,
+) {
+    if (matchingFolders.isEmpty()) return
+    item(key = "folders_header") {
+        SearchSectionHeader(stringResource(R.string.search_section_folders))
     }
-
-    val matchingFolders = results.matchingFolders
-    val matchingDownloads = results.matchingDownloads
-    val videos = readyFeed.filteredVideos
-    if (matchingFolders.isEmpty() && matchingDownloads.isEmpty() && videos.isEmpty()) {
-        item(key = "search_no_result") {
-            GyroEmptyState(
-                icon = GyroIcons.Search,
-                title = stringResource(R.string.home_empty_search_title),
-                actions = if (results.selectedFolder != null) {
-                    {
-                        FilledTonalButton(onClick = { viewModel.selectFolder(null) }) {
-                            Text(stringResource(R.string.search_expand_all_videos))
-                        }
-                    }
-                } else {
-                    null
-                },
-            )
+    itemsIndexed(
+        items = matchingFolders,
+        key = { _, folder -> "folder:${folder.folderId.value}" },
+    ) { _, folder ->
+        val folderTitle = folder.folderName.ifBlank {
+            stringResource(R.string.home_folder_unknown)
         }
-        return
+        val countText = pluralStringResource(
+            R.plurals.home_video_count,
+            folder.videoCount,
+            folder.videoCount,
+        )
+        MediaFolderRow(
+            name = folderTitle,
+            subtitle = countText,
+            onClick = {
+                onSubmit()
+                onOpenFolder(folder.folderId)
+            },
+            showDivider = false,
+            showChevron = false,
+        )
     }
+}
 
-    if (matchingFolders.isNotEmpty()) {
-        item(key = "folders_header") {
-            SearchSectionHeader(stringResource(R.string.search_section_folders))
-        }
-        itemsIndexed(
-            items = matchingFolders,
-            key = { _, folder -> "folder:${folder.folderId.value}" },
-        ) { _, folder ->
-            val folderTitle = folder.folderName.ifBlank {
-                stringResource(R.string.home_folder_unknown)
-            }
-            val countText = pluralStringResource(
-                R.plurals.home_video_count,
-                folder.videoCount,
-                folder.videoCount,
-            )
-            MediaFolderRow(
-                name = folderTitle,
-                subtitle = countText,
-                onClick = {
-                    onSubmit()
-                    onOpenFolder(folder.folderId)
-                },
-                showDivider = false,
-                showChevron = false,
-            )
-        }
+private fun LazyListScope.matchingDownloadItems(
+    matchingDownloads: List<DownloadTask>,
+    onSubmit: () -> Unit,
+    onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+) {
+    if (matchingDownloads.isEmpty()) return
+    item(key = "downloads_header") {
+        SearchSectionHeader(stringResource(R.string.search_section_downloads))
     }
-
-    localVideoItems(
-        results = results,
-        readyFeed = readyFeed,
-        videos = videos,
-        viewModel = viewModel,
-        onSubmit = onSubmit,
-        onPlayVideo = onPlayVideo,
-        onPlayVideoFromStart = onPlayVideoFromStart,
-        onAddFavorite = onAddFavorite,
-        coroutineScope = coroutineScope,
-    )
-
-    if (matchingDownloads.isNotEmpty()) {
-        item(key = "downloads_header") {
-            SearchSectionHeader(stringResource(R.string.search_section_downloads))
-        }
-        val downloadItems = matchingDownloads.mapNotNull { task ->
-            val path = task.localPath ?: return@mapNotNull null
-            val file = File(path)
-            if (!file.isFile) return@mapNotNull null
-            task to VideoMediaItem(
-                id = task.id.hashCode().toLong(),
-                uriString = Uri.fromFile(file).toString(),
-                displayName = task.fileName,
-                durationMs = 0L,
-                sizeBytes = task.totalBytes.takeIf { it > 0L } ?: file.length(),
-                width = 0,
-                height = 0,
-                dateModified = task.completedAtMs ?: task.updatedAtMs,
-                folderName = "Downloads",
+    val downloadItems = matchingDownloads.mapNotNull { task ->
+        val path = task.localPath ?: return@mapNotNull null
+        val file = File(path)
+        if (!file.isFile) return@mapNotNull null
+        task to VideoMediaItem(
+            id = task.id.hashCode().toLong(),
+            uriString = Uri.fromFile(file).toString(),
+            displayName = task.fileName,
+            durationMs = 0L,
+            sizeBytes = task.totalBytes.takeIf { it > 0L } ?: file.length(),
+            width = 0,
+            height = 0,
+            dateModified = task.completedAtMs ?: task.updatedAtMs,
+            folderName = "Downloads",
+        )
+    }
+    val downloadQueue = downloadItems.map { it.second }
+    itemsIndexed(
+        items = downloadItems,
+        key = { _, (task, _) -> "download:${task.id}" },
+    ) { _, (task, videoItem) ->
+        MediaItemCard(
+            title = task.fileName,
+            subtitle = videoItem.formattedSize,
+            accentBadge = stringResource(R.string.downloads_badge_offline),
+            onClick = {
+                onSubmit()
+                onPlayVideo(videoItem, downloadQueue)
+            },
+            showDivider = false,
+        ) {
+            VideoThumbnail(
+                uri = remember(videoItem.uriString) { videoItem.uriString.toUri() },
+                modifier = Modifier.fillMaxSize(),
             )
-        }
-        val downloadQueue = downloadItems.map { it.second }
-        itemsIndexed(
-            items = downloadItems,
-            key = { _, (task, _) -> "download:${task.id}" },
-        ) { _, (task, videoItem) ->
-            MediaItemCard(
-                title = task.fileName,
-                subtitle = videoItem.formattedSize,
-                accentBadge = stringResource(R.string.downloads_badge_offline),
-                onClick = {
-                    onSubmit()
-                    onPlayVideo(videoItem, downloadQueue)
-                },
-                showDivider = false,
-            ) {
-                VideoThumbnail(
-                    uri = remember(videoItem.uriString) { videoItem.uriString.toUri() },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
         }
     }
 }

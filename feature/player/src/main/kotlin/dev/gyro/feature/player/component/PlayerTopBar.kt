@@ -262,8 +262,8 @@ fun HdrBadge(format: String, modifier: Modifier = Modifier) {
 private fun DecoderModePill(
     hwdecMode: HwdecMode,
     onSelectHwdec: (HwdecMode) -> Unit,
-    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {

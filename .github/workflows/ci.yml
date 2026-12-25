@@ -95,13 +95,25 @@ jobs:
           workspaces: |
             .
 
+      # Android-target clippy compiles bzip2-sys, which needs the NDK clang toolchain.
+      # Pin and export match .github/actions/setup-android-env.
+      - name: Install NDK 29.0.14206865
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" > /dev/null'
+
+      - name: Export NDK path for cargo-ndk
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
       - name: cargo fmt
         run: cargo fmt --check
 
       - name: cargo clippy (host + Android target)
         run: |
           cargo clippy --workspace --all-targets -- -D warnings
-          cargo clippy --workspace --target aarch64-linux-android -- -D warnings
+          cargo ndk -t arm64-v8a --platform 29 clippy --workspace -- -D warnings
 
       - name: cargo check
         run: cargo check --workspace --all-targets

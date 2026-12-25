@@ -411,94 +411,99 @@ internal fun EditorBottomDrawer(
 private fun EditorPresetsDrawerContent(
     onSelectSnippet: (String) -> Unit,
 ) {
-    Text(
-        text = stringResource(R.string.mpv_config_presets_scenarios),
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = GyroColors.TextSecondary,
-    )
-    MPV_SCENARIO_PRESETS.chunked(2).forEach { rowPresets ->
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            rowPresets.forEach { preset ->
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = GyroColors.SurfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, GyroColors.PrimaryLight.copy(alpha = 0.2f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(role = Role.Button) { onSelectSnippet(preset.snippet) },
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(preset.titleRes),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GyroColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(preset.descriptionRes),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            color = GyroColors.TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            if (rowPresets.size == 1) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(2.dp))
-    Text(
-        text = stringResource(R.string.mpv_config_presets_single),
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = GyroColors.TextSecondary,
-    )
-    FlowRow(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        MPV_QUICK_PRESETS.forEach { preset ->
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = GyroColors.SurfaceVariant.copy(alpha = 0.4f),
-                border = BorderStroke(1.dp, GyroColors.SurfaceVariant),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button) { onSelectSnippet(preset.snippet) },
+        Text(
+            text = stringResource(R.string.mpv_config_presets_scenarios),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = GyroColors.TextSecondary,
+        )
+        MPV_SCENARIO_PRESETS.chunked(2).forEach { rowPresets ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                rowPresets.forEach { preset ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = GyroColors.SurfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, GyroColors.PrimaryLight.copy(alpha = 0.2f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) { onSelectSnippet(preset.snippet) },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(preset.titleRes),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GyroColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(preset.descriptionRes),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                color = GyroColors.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (rowPresets.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.mpv_config_presets_single),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = GyroColors.TextSecondary,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MPV_QUICK_PRESETS.forEach { preset ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = GyroColors.SurfaceVariant.copy(alpha = 0.4f),
+                    border = BorderStroke(1.dp, GyroColors.SurfaceVariant),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { onSelectSnippet(preset.snippet) },
                 ) {
-                    Icon(
-                        imageVector = GyroIcons.Add,
-                        contentDescription = null,
-                        tint = GyroColors.PrimaryLight,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = preset.label,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        color = GyroColors.PrimaryLight,
-                        maxLines = 1,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.Add,
+                            contentDescription = null,
+                            tint = GyroColors.PrimaryLight,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = preset.label,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            color = GyroColors.PrimaryLight,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
