@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,7 +22,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -152,6 +156,17 @@ fun SearchScreen(
         keyboardController?.hide()
     }
 
+    val localResultsState = uiState.results as? SearchResults.Local
+    val searchPlaceholder = if (
+        localResultsState != null &&
+        localResultsState.selectedFolder != null &&
+        !localResultsState.selectedFolderName.isNullOrBlank()
+    ) {
+        stringResource(R.string.search_hint_in_folder_fmt, localResultsState.selectedFolderName)
+    } else {
+        stringResource(uiState.scope.searchHintRes())
+    }
+
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
@@ -159,7 +174,7 @@ fun SearchScreen(
         topBar = {
             GyroFloatingSearchTopBar(
                 state = viewModel.searchQueryState,
-                placeholder = stringResource(uiState.scope.searchHintRes()),
+                placeholder = searchPlaceholder,
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.action_back),
                 onSubmit = submitAndHideKeyboard,
@@ -174,6 +189,15 @@ fun SearchScreen(
         ) {
             // 历史面板看「已提交」而不是草稿：打了字没提交时结果仍是全量，页面不该假装在搜。
             if (uiState.query.isBlank()) {
+                if (localResultsState != null && localResultsState.selectedFolder != null) {
+                    item(key = "search_folder_context") {
+                        SearchFolderContextPill(
+                            folderName = localResultsState.selectedFolderName.orEmpty()
+                                .ifBlank { stringResource(R.string.home_folder_unknown) },
+                            onClear = { viewModel.selectFolder(null) },
+                        )
+                    }
+                }
                 recentSearchesSection(
                     recentSearches = uiState.recentSearches,
                     scope = uiState.scope,
@@ -306,29 +330,37 @@ private fun LazyListScope.localResults(
     coroutineScope: CoroutineScope,
 ) {
     val readyFeed = results.mediaFeed as? MediaFeedState.Ready
-    val folders = readyFeed?.folderSummaries.orEmpty()
 
-    if (folders.size > 1) {
-        item(key = "search_scope_chips") {
+    if (results.resultFolderFacets.size > 1) {
+        item(key = "search_scope_facets") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "scope_all") {
                     GyroChip(
-                        label = stringResource(R.string.search_scope_all),
+                        label = "${stringResource(R.string.search_scope_all)} ${results.totalUnfilteredCount}",
                         selected = results.selectedFolder == null,
                         onClick = { viewModel.selectFolder(null) },
                     )
                 }
-                items(folders, key = { "scope:${it.folderId.value}" }) { folder ->
+                items(results.resultFolderFacets, key = { "scope:${it.folderId.value}" }) { facet ->
+                    val folderLabel = facet.folderName.ifBlank { stringResource(R.string.home_folder_unknown) }
                     GyroChip(
-                        label = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) },
-                        selected = results.selectedFolder == folder.folderId,
-                        onClick = { viewModel.selectFolder(folder.folderId) },
+                        label = "$folderLabel ${facet.matchCount}",
+                        selected = results.selectedFolder == facet.folderId,
+                        onClick = { viewModel.selectFolder(facet.folderId) },
                     )
                 }
             }
+        }
+    } else if (results.selectedFolder != null) {
+        item(key = "search_folder_context") {
+            SearchFolderContextPill(
+                folderName = results.selectedFolderName.orEmpty()
+                    .ifBlank { stringResource(R.string.home_folder_unknown) },
+                onClear = { viewModel.selectFolder(null) },
+            )
         }
     }
 
@@ -344,6 +376,15 @@ private fun LazyListScope.localResults(
             GyroEmptyState(
                 icon = GyroIcons.Search,
                 title = stringResource(R.string.home_empty_search_title),
+                actions = if (results.selectedFolder != null) {
+                    {
+                        FilledTonalButton(onClick = { viewModel.selectFolder(null) }) {
+                            Text(stringResource(R.string.search_expand_all_videos))
+                        }
+                    }
+                } else {
+                    null
+                },
             )
         }
         return
@@ -491,6 +532,52 @@ private fun LazyListScope.playlistResults(
                 },
                 showDivider = index < results.nodes.lastIndex,
             )
+        }
+    }
+}
+
+@Composable
+private fun SearchFolderContextPill(
+    folderName: String,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = GyroColors.SurfaceVariant,
+            modifier = Modifier.clickable(onClick = onClear),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Folder,
+                    contentDescription = null,
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = stringResource(R.string.search_scope_in_folder_fmt, folderName),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 1,
+                )
+                Icon(
+                    imageVector = GyroIcons.Close,
+                    contentDescription = stringResource(R.string.action_clear),
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
     }
 }

@@ -23,6 +23,7 @@ import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +32,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -46,12 +51,21 @@ sealed interface SearchUiEvent {
  * 搜索域由进入时的入口决定（首页本地 / 网络 / 播单 / 文件夹内部），页面内不提供切换，
  * 因此不需要一个能把多源结果揉在一起的通用模型。
  */
+data class SearchFolderFacet(
+    val folderId: FolderId,
+    val folderName: String,
+    val matchCount: Int,
+)
+
 sealed interface SearchResults {
     /** 本地片库：目录命中 + 视频命中（沿用 `MediaFeedState` 的分页与播放进度）。 */
     data class Local(
         val selectedFolder: FolderId? = null,
+        val selectedFolderName: String? = null,
         val mediaFeed: MediaFeedState = MediaFeedState.Loading,
         val matchingFolders: List<MediaFolderSummary> = emptyList(),
+        val resultFolderFacets: List<SearchFolderFacet> = emptyList(),
+        val totalUnfilteredCount: Int = 0,
     ) : SearchResults
 
     /** 播单域：收藏夹/播单里命中的目录与条目；[allNodes] 用于构造同目录播放队列。 */
@@ -145,25 +159,71 @@ class SearchViewModel @AssistedInject constructor(
         started = SharingStarted.Eagerly,
         initialValue = SearchUiState(
             scope = scope,
-            results = SearchResults.Local(selectedFolder = initialFolder),
+            results = SearchResults.Local(
+                selectedFolder = initialFolder,
+                selectedFolderName = initialFolder?.let { resolveFolderLabel(it, null) },
+            ),
         ),
     )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun localStateFlow(
         observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     ): Flow<SearchUiState> {
         val state = requireNotNull(queryState) { "local search requires a MediaFeedQueryState" }
+        var cachedFacetQuery = ""
+        var cachedFacets: List<SearchFolderFacet> = emptyList()
+        var cachedUnfilteredTotal = 0
+
+        val feedFlow: Flow<MediaFeedState> = committedQuery.flatMapLatest { committed ->
+            if (committed.isBlank()) {
+                flowOf(MediaFeedState.Loading)
+            } else {
+                observeMediaFeedUseCase(
+                    state.flow.filter { it.searchQuery == committed },
+                    includeFolderSummaries = true,
+                ).onStart { emit(MediaFeedState.Loading) }
+            }
+        }
         return combine(
-            observeMediaFeedUseCase(
-                state.flow,
-                includeFolderSummaries = (initialFolder == null),
-            ),
+            feedFlow,
             state.flow,
             committedQuery,
             recentSearches,
         ) { feed, query, committed, recent ->
             val trimmed = committed.trim()
             val ready = feed as? MediaFeedState.Ready
+            if (trimmed != cachedFacetQuery) {
+                cachedFacetQuery = trimmed
+                cachedFacets = emptyList()
+                cachedUnfilteredTotal = 0
+            }
+            if (trimmed.isNotEmpty() && query.selectedFolder == null && ready != null) {
+                val sampleNames = HashMap<FolderId, String>()
+                val counts = HashMap<FolderId, Int>()
+                for (video in ready.filteredVideos) {
+                    val fid = video.typedFolderId
+                    counts[fid] = (counts[fid] ?: 0) + 1
+                    if (!sampleNames.containsKey(fid) && video.folderName.isNotBlank()) {
+                        sampleNames[fid] = video.folderName
+                    }
+                }
+                cachedFacets = counts.entries
+                    .map { (fid, count) ->
+                        SearchFolderFacet(
+                            folderId = fid,
+                            folderName = resolveFolderLabel(fid, sampleNames[fid]),
+                            matchCount = count,
+                        )
+                    }
+                    .sortedByDescending { it.matchCount }
+                cachedUnfilteredTotal = ready.totalCount
+            }
+            val selectedFolderName = query.selectedFolder?.let { folder ->
+                val hint = cachedFacets.firstOrNull { it.folderId == folder }?.folderName
+                    ?: ready?.filteredVideos?.firstOrNull()?.folderName
+                resolveFolderLabel(folder, hint)
+            }
             val matchingFolders = if (query.selectedFolder == null && trimmed.isNotEmpty() && ready != null) {
                 ready.folderSummaries.filter { it.folderName.contains(trimmed, ignoreCase = true) }
             } else {
@@ -175,8 +235,11 @@ class SearchViewModel @AssistedInject constructor(
                 recentSearches = recent,
                 results = SearchResults.Local(
                     selectedFolder = query.selectedFolder,
+                    selectedFolderName = selectedFolderName,
                     mediaFeed = feed,
                     matchingFolders = matchingFolders,
+                    resultFolderFacets = cachedFacets,
+                    totalUnfilteredCount = cachedUnfilteredTotal,
                 ),
             )
         }
@@ -228,8 +291,8 @@ class SearchViewModel @AssistedInject constructor(
     fun submitSearch(keyword: String = searchQueryState.text.toString()) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return
-        committedQuery.value = trimmed
         queryState?.setSearchQuery(trimmed)
+        committedQuery.value = trimmed
         viewModelScope.launch {
             settingsRepository.addSearchHistory(trimmed)
         }
@@ -293,4 +356,14 @@ class SearchViewModel @AssistedInject constructor(
             _events.send(SearchUiEvent.ActionFeedback(outcome))
         }
     }
+}
+
+private fun resolveFolderLabel(folderId: FolderId, sampleName: String?): String {
+    if (!sampleName.isNullOrBlank()) return sampleName
+    val stripped = folderId.value
+        .removePrefix("ms:")
+        .removePrefix("legacy:")
+        .removePrefix("saf:")
+        .trimEnd('/')
+    return stripped.split('/', ':').lastOrNull { it.isNotBlank() } ?: stripped
 }

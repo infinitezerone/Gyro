@@ -731,6 +731,9 @@
     <string name="search_section_videos_fmt">视频 (%1$d)</string>
     <string name="search_scope_all">全部</string>
     <string name="search_hint_local">搜索本地视频与文件夹</string>
+    <string name="search_hint_in_folder_fmt">在「%1$s」中搜索</string>
+    <string name="search_scope_in_folder_fmt">仅在「%1$s」中搜索</string>
+    <string name="search_expand_all_videos">在全部视频中搜索</string>
     <string name="search_hint_playlist">搜索收藏与播单</string>
     <string name="search_section_playlist_fmt">收藏与播单 (%1$d)</string>
     <string name="search_prompt_playlist_title">搜索收藏与播单</string>

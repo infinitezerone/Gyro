@@ -722,6 +722,9 @@
     <string name="search_section_videos_fmt">Videos (%1$d)</string>
     <string name="search_scope_all">All</string>
     <string name="search_hint_local">Search local videos &amp; folders</string>
+    <string name="search_hint_in_folder_fmt">Search in %1$s</string>
+    <string name="search_scope_in_folder_fmt">Searching in %1$s</string>
+    <string name="search_expand_all_videos">Search all videos</string>
     <string name="search_hint_playlist">Search favorites &amp; playlists</string>
     <string name="search_section_playlist_fmt">Favorites &amp; playlists (%1$d)</string>
     <string name="search_prompt_playlist_title">Search favorites &amp; playlists</string>

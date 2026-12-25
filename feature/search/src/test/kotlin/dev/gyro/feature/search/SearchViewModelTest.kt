@@ -11,12 +11,15 @@ import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
+import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -92,6 +95,7 @@ class SearchViewModelTest {
     @Test
     fun localScope_initializesWithoutNpe_andSyncsRecentSearchesAndPermissionReset() = runTest(immediateDispatcher) {
         val vm = createViewModel(SearchScope.LOCAL)
+        vm.submitSearch("anime")
 
         vm.loadMore()
         assertEquals(2, capturedQueries.last().loadedPages)
@@ -105,6 +109,35 @@ class SearchViewModelTest {
             isPermanentlyDenied = false,
         )
         assertEquals(1, capturedQueries.last().loadedPages)
+    }
+
+    @Test
+    fun blankQuery_doesNotQueryMediaFeedUntilSubmitted() = runTest(immediateDispatcher) {
+        val pendingFeed = MutableSharedFlow<MediaFeedState>()
+        var invokeCount = 0
+        observeMediaFeedUseCase = mockk {
+            every { this@mockk.invoke(any(), any()) } answers {
+                invokeCount++
+                pendingFeed
+            }
+        }
+        val vm = createViewModel(SearchScope.LOCAL)
+
+        // Blank search screen must not subscribe to the media feed at all.
+        assertEquals(0, invokeCount)
+        val initialLocal = vm.uiState.first().results as SearchResults.Local
+        assertTrue(initialLocal.mediaFeed is MediaFeedState.Loading)
+
+        // While the new query's feed is still pending, UI stays Loading instead of flashing all videos.
+        vm.submitSearch("anime")
+        assertEquals(1, invokeCount)
+        val pendingLocal = vm.uiState.first().results as SearchResults.Local
+        assertEquals("anime", vm.uiState.first().query)
+        assertTrue(pendingLocal.mediaFeed is MediaFeedState.Loading)
+
+        pendingFeed.emit(MediaFeedState.Ready(totalCount = 1))
+        val readyLocal = vm.uiState.first().results as SearchResults.Local
+        assertEquals(1, (readyLocal.mediaFeed as MediaFeedState.Ready).totalCount)
     }
 
     @Test
@@ -211,6 +244,83 @@ class SearchViewModelTest {
 
         vm.submitSearch()
         assertEquals("ani", capturedQueries.last().searchQuery)
+    }
+
+    @Test
+    fun localScope_buildsResultFolderFacetsAndRetainsThemWhileNarrowed() = runTest(immediateDispatcher) {
+        val sampleVideos = listOf(
+            VideoMediaItem(
+                id = 1L,
+                uriString = "content://media/1",
+                displayName = "ep1.mkv",
+                durationMs = 1_000L,
+                sizeBytes = 100L,
+                width = 1920,
+                height = 1080,
+                dateModified = 10L,
+                folderName = "Anime",
+                folderKey = "ms:Anime",
+            ),
+            VideoMediaItem(
+                id = 2L,
+                uriString = "content://media/2",
+                displayName = "ep2.mkv",
+                durationMs = 1_000L,
+                sizeBytes = 100L,
+                width = 1920,
+                height = 1080,
+                dateModified = 20L,
+                folderName = "Anime",
+                folderKey = "ms:Anime",
+            ),
+            VideoMediaItem(
+                id = 3L,
+                uriString = "content://media/3",
+                displayName = "movie.mkv",
+                durationMs = 1_000L,
+                sizeBytes = 100L,
+                width = 1920,
+                height = 1080,
+                dateModified = 30L,
+                folderName = "Movies",
+                folderKey = "ms:Movies",
+            ),
+        )
+        observeMediaFeedUseCase = mockk {
+            every { this@mockk.invoke(any(), any()) } answers {
+                val queryFlow = firstArg<kotlinx.coroutines.flow.Flow<MediaFeedQuery>>()
+                kotlinx.coroutines.flow.flow {
+                    queryFlow.collect { q ->
+                        capturedQueries += q
+                        val rows = if (q.selectedFolder == null) {
+                            sampleVideos
+                        } else {
+                            sampleVideos.filter { it.typedFolderId == q.selectedFolder }
+                        }
+                        emit(MediaFeedState.Ready(filteredVideos = rows, totalCount = rows.size))
+                    }
+                }
+            }
+        }
+        val vm = createViewModel(SearchScope.LOCAL)
+
+        vm.submitSearch("ep")
+        val globalLocal = vm.uiState.first().results as SearchResults.Local
+        assertEquals(3, globalLocal.totalUnfilteredCount)
+        assertEquals(
+            listOf(
+                SearchFolderFacet(FolderId("ms:Anime"), "Anime", 2),
+                SearchFolderFacet(FolderId("ms:Movies"), "Movies", 1),
+            ),
+            globalLocal.resultFolderFacets,
+        )
+
+        vm.selectFolder(FolderId("ms:Anime"))
+        val narrowedLocal = vm.uiState.first().results as SearchResults.Local
+        assertEquals(FolderId("ms:Anime"), narrowedLocal.selectedFolder)
+        assertEquals("Anime", narrowedLocal.selectedFolderName)
+        assertEquals(2, narrowedLocal.resultFolderFacets.size)
+        assertEquals(3, narrowedLocal.totalUnfilteredCount)
     }
 
     @Test
