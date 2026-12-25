@@ -386,6 +386,13 @@ class PlayerViewModel @Inject constructor(
     )
     val danmakuState: StateFlow<DanmakuUiState> get() = danmakuCoordinator.state
 
+    private val aiSubtitleModelVersion: StateFlow<Int> =
+        aiSubtitleController?.let { controller ->
+            combine(controller.modelStates, controller.translationModelStates) { asr, tr ->
+                asr.hashCode() * 31 + tr.hashCode()
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+        } ?: MutableStateFlow(0)
+
     /** 面板状态持有者：按面板拆分投影，UI 只采集当前可见面板对应的 flow。 */
     private val sheetStateHolder = PlayerSheetStateHolder(
         scope = viewModelScope,
@@ -404,6 +411,7 @@ class PlayerViewModel @Inject constructor(
         mpvVersion = bundledMpvVersion,
         aiSubtitlesAvailable = appEdition.aiSubtitlesEnabled,
         isAiSubtitleConfigured = { aiSettings -> aiSubtitleController?.isConfigured(aiSettings) == true },
+        aiSubtitleModelVersion = aiSubtitleModelVersion,
     )
 
     val sheetStates: PlayerSheetPanelStates get() = sheetStateHolder.states

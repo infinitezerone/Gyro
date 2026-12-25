@@ -63,6 +63,7 @@ internal class PlayerSheetStateHolder(
     mpvVersion: String,
     aiSubtitlesAvailable: Boolean = true,
     isAiSubtitleConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
+    aiSubtitleModelVersion: StateFlow<Int> = MutableStateFlow(0),
 ) {
     private val queuePanels = PlayerQueuePanelStateHolder(
         scope = scope,
@@ -92,6 +93,7 @@ internal class PlayerSheetStateHolder(
         onlineSubtitleState = onlineSubtitleState,
         aiSubtitlesAvailable = aiSubtitlesAvailable,
         isAiSubtitleConfigured = isAiSubtitleConfigured,
+        aiSubtitleModelVersion = aiSubtitleModelVersion,
     )
 
     val states: PlayerSheetPanelStates = PlayerSheetPanelStates(

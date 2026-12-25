@@ -1003,7 +1003,7 @@
     <string name="ai_subtitle_section_title">AI 实时字幕</string>
     <string name="ai_subtitle_toggle_title">启用 AI 实时字幕</string>
     <string name="ai_subtitle_toggle_summary_ready">超前分析音轨并实时生成字幕</string>
-    <string name="ai_subtitle_toggle_summary_unconfigured">请先在设置中配置 API Key</string>
+    <string name="ai_subtitle_toggle_summary_unconfigured">请先配置本地模型或云端服务</string>
     <string name="ai_subtitle_status_running">已预热至 %1$s，已识别 %2$d 句</string>
     <string name="ai_subtitle_status_error">识别异常：%1$s</string>
     <string name="ai_subtitle_export_srt">导出为外挂字幕 (.srt)</string>

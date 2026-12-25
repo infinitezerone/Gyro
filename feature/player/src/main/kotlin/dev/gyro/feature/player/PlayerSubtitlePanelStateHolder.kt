@@ -8,6 +8,7 @@ import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,12 +27,13 @@ internal class PlayerSubtitlePanelStateHolder(
     onlineSubtitleState: StateFlow<OnlineSubtitleUiState>,
     aiSubtitlesAvailable: Boolean = true,
     isAiSubtitleConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
+    aiSubtitleModelVersion: StateFlow<Int> = MutableStateFlow(0),
 ) {
     private val started = SharingStarted.WhileSubscribed(5_000)
 
     val subtitleSettings: StateFlow<PlayerSubtitleSettingsPanelUiState?> = combine(
         playback,
-        settings,
+        combine(settings, aiSubtitleModelVersion) { currentSettings, _ -> currentSettings },
         subtitleFolderCoverage,
         subtitleFonts,
         aiSubtitleState,

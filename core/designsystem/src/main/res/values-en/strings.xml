@@ -994,7 +994,7 @@
     <string name="ai_subtitle_section_title">AI live subtitles</string>
     <string name="ai_subtitle_toggle_title">Enable AI live subtitles</string>
     <string name="ai_subtitle_toggle_summary_ready">Pre-analyze audio and generate live subtitles</string>
-    <string name="ai_subtitle_toggle_summary_unconfigured">Configure API key in Settings first</string>
+    <string name="ai_subtitle_toggle_summary_unconfigured">Configure local model or cloud API first</string>
     <string name="ai_subtitle_status_running">Buffered to %1$s, %2$d cues</string>
     <string name="ai_subtitle_status_error">Error: %1$s</string>
     <string name="ai_subtitle_export_srt">Export as external subtitle (.srt)</string>

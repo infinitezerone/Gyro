@@ -155,6 +155,16 @@ class GyroAppState(
     }
 
     /**
+     * Player -> AI subtitle settings. Keeps [Screen.Settings] underneath in two-pane mode.
+     */
+    fun openAiSubtitleSettingsFromPlayer(isTwoPane: Boolean) {
+        if (isTwoPane && Screen.Settings !in backStack) {
+            backStack.add(Screen.Settings)
+        }
+        backStack.add(Screen.AiSubtitleSettings)
+    }
+
+    /**
      * Player → Diagnostics & bug report. Keeps [Screen.Settings] underneath in two-pane mode.
      */
     fun openDiagnosticsFromPlayer(isTwoPane: Boolean) {
