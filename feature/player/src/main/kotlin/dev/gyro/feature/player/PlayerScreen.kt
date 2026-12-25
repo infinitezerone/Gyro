@@ -233,10 +233,8 @@ fun PlayerScreen(
         pendingAutoSkipUndo = null
         playerState.scrubState.resetSeekThrottle()
         playerState.scrubState.clearPendingSeek()
-        if (liveSettings.playbackOrientationMode == dev.gyro.core.model.PlaybackOrientation.BY_VIDEO) {
-            playerState.hasManualOrientationOverride = false
-        }
     }
+    val manualOrientationOverride by viewModel.manualOrientationOverride.collectAsStateWithLifecycle()
     val skipProfile = uiState.skipProfile
     // 片头/片尾设定按剧集保存；识别不到所在文件夹时画廊里不提供这两组工具。
     val skipCalibrationAvailable = remember(activeUri, playlist) {
@@ -458,6 +456,8 @@ fun PlayerScreen(
         mediaTitleProvider = { uiState.snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
         lastSubTrackId = lastSubTrackId,
+        activeUri = activeUri?.toString().orEmpty(),
+        orientationPolicy = liveSettings.playbackOrientationMode,
         hasSubtitleTracks = hasSubtitleTracks,
         onEnterPiP = { pipState.enterPip() },
         onCast = handleCast,
@@ -559,6 +559,8 @@ fun PlayerScreen(
         isLargeScreen = isLargeScreen,
         isHdr = uiState.snapshot.isHdr,
         orientationPolicy = liveSettings.playbackOrientationMode,
+        activeUri = activeUri?.toString().orEmpty(),
+        manualOrientationOverride = manualOrientationOverride,
         videoWidth = videoDimensions.width,
         videoHeight = videoDimensions.height,
         videoFrameRate = uiState.snapshot.videoFrameRate,

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -34,6 +35,8 @@ fun rememberPlayerScreenActions(
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
     hasSubtitleTracks: Boolean = true,
+    activeUri: String = "",
+    orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
     onEnterPiP: () -> Unit = {},
     onCast: () -> Unit = {},
 ): PlayerOverlayActions {
@@ -54,6 +57,8 @@ fun rememberPlayerScreenActions(
         subtitleEnabled,
         lastSubTrackId,
         hasSubtitleTracks,
+        activeUri,
+        orientationPolicy,
     ) {
         createPlayerOverlayActions(
             viewModel = viewModel,
@@ -69,6 +74,8 @@ fun rememberPlayerScreenActions(
             subtitleEnabled = subtitleEnabled,
             lastSubTrackId = lastSubTrackId,
             hasSubtitleTracks = hasSubtitleTracks,
+            activeUri = activeUri,
+            orientationPolicy = orientationPolicy,
             onEnterPiP = { onEnterPiPState.value() },
             onCast = { onCastState.value() },
         )
@@ -93,6 +100,8 @@ fun createPlayerOverlayActions(
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
     hasSubtitleTracks: Boolean = true,
+    activeUri: String = "",
+    orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
     onEnterPiP: () -> Unit = {},
     onCast: () -> Unit = {},
     onResetControlsTimeout: () -> Unit = { playerState.resetControlsTimeout() },
@@ -126,7 +135,7 @@ fun createPlayerOverlayActions(
         },
         onToggleOrientation = {
             onResetControlsTimeout()
-            toggleScreenOrientation(playerState, activity, configuration)
+            toggleScreenOrientation(viewModel, activity, configuration, activeUri, orientationPolicy)
         },
         onBack = {
             onResetControlsTimeout()
@@ -191,19 +200,24 @@ fun createPlayerOverlayActions(
 }
 
 private fun toggleScreenOrientation(
-    playerState: PlayerState,
+    viewModel: PlayerViewModel,
     activity: Activity?,
     configuration: Configuration,
+    activeUri: String,
+    orientationPolicy: PlaybackOrientation,
 ) {
-    playerState.hasManualOrientationOverride = true
-    activity?.let { act ->
-        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        act.requestedOrientation = if (isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val targetOrientation = if (isLandscape) {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
+    viewModel.setManualOrientationOverride(
+        uri = activeUri,
+        policy = orientationPolicy,
+        requestedOrientation = targetOrientation,
+    )
+    activity?.requestedOrientation = targetOrientation
 }
 
 private fun toggleSubtitleTrack(

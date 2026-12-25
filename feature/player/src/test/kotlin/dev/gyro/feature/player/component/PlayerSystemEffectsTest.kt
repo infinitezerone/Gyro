@@ -3,6 +3,7 @@ package dev.gyro.feature.player.component
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import dev.gyro.core.model.PlaybackOrientation
+import dev.gyro.feature.player.ManualOrientationOverride
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -180,6 +181,156 @@ class PlayerSystemEffectsTest {
                 geometryReady = true,
                 autoRotateEnabled = true,
                 entryOrientation = Configuration.ORIENTATION_PORTRAIT,
+            ),
+        )
+    }
+
+    @Test
+    fun `manual portrait override persists for same uri in BY_VIDEO mode`() {
+        val override = ManualOrientationOverride(
+            uri = "content://video/1",
+            policy = PlaybackOrientation.BY_VIDEO,
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.BY_VIDEO,
+                activeUri = "content://video/1",
+                manualOverride = override,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `manual override is ignored when uri changes in BY_VIDEO mode`() {
+        val override = ManualOrientationOverride(
+            uri = "content://video/1",
+            policy = PlaybackOrientation.BY_VIDEO,
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.BY_VIDEO,
+                activeUri = "content://video/2",
+                manualOverride = override,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `manual override is invalidated when orientation policy changes`() {
+        val override = ManualOrientationOverride(
+            uri = "content://video/1",
+            policy = PlaybackOrientation.BY_VIDEO,
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.LANDSCAPE,
+                activeUri = "content://video/1",
+                manualOverride = override,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `manual override persists across uri changes in SYSTEM and LANDSCAPE modes`() {
+        val systemOverride = ManualOrientationOverride(
+            uri = "content://video/1",
+            policy = PlaybackOrientation.SYSTEM,
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.SYSTEM,
+                activeUri = "content://video/2",
+                manualOverride = systemOverride,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+            ),
+        )
+
+        val landscapeOverride = ManualOrientationOverride(
+            uri = "content://video/1",
+            policy = PlaybackOrientation.LANDSCAPE,
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.LANDSCAPE,
+                activeUri = "content://video/2",
+                manualOverride = landscapeOverride,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `screen lock freezes orientation regardless of policy or manual override`() {
+        val manualOverride = ManualOrientationOverride(
+            uri = "content://video/1",
+            policy = PlaybackOrientation.BY_VIDEO,
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        )
+        listOf(
+            PlaybackOrientation.BY_VIDEO,
+            PlaybackOrientation.SYSTEM,
+            PlaybackOrientation.LANDSCAPE,
+        ).forEach { policy ->
+            assertEquals(
+                ActivityInfo.SCREEN_ORIENTATION_LOCKED,
+                resolveEffectiveRequestedOrientation(
+                    policy = policy,
+                    activeUri = "content://video/1",
+                    manualOverride = manualOverride,
+                    videoWidth = 1920,
+                    videoHeight = 1080,
+                    geometryReady = true,
+                    isLocked = true,
+                ),
+            )
+        }
+
+        // Unlocking restores the manual override / policy orientation.
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.BY_VIDEO,
+                activeUri = "content://video/1",
+                manualOverride = manualOverride,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+                isLocked = false,
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolveEffectiveRequestedOrientation(
+                policy = PlaybackOrientation.LANDSCAPE,
+                activeUri = "content://video/1",
+                manualOverride = manualOverride,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+                isLocked = false,
             ),
         )
     }

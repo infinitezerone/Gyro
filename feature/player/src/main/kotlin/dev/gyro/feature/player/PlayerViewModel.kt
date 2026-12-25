@@ -41,6 +41,7 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
+import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.RenderBackendMode
@@ -81,6 +82,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
+
+/**
+ * Tracks a user's manual portrait/landscape toggle across navigation re-entry (e.g. Settings).
+ * Cleared automatically when the orientation policy changes or, under `BY_VIDEO`, when switching
+ * to a different video URI.
+ */
+data class ManualOrientationOverride(
+    val uri: String,
+    val policy: PlaybackOrientation,
+    val requestedOrientation: Int,
+) {
+    fun appliesTo(activeUri: String, policy: PlaybackOrientation): Boolean {
+        if (this.policy != policy) return false
+        return policy != PlaybackOrientation.BY_VIDEO || this.uri == activeUri
+    }
+}
 
 /** 渲染后端相关的独立 UI 状态，不与播放错误状态合并。 */
 sealed interface RenderBackendNotice {
@@ -177,6 +194,22 @@ class PlayerViewModel @Inject constructor(
     )
 
     val bundledMpvVersion: String = settingsDelegate.bundledMpvVersion
+
+    private val _manualOrientationOverride = MutableStateFlow<ManualOrientationOverride?>(null)
+    val manualOrientationOverride: StateFlow<ManualOrientationOverride?> =
+        _manualOrientationOverride.asStateFlow()
+
+    fun setManualOrientationOverride(
+        uri: String,
+        policy: PlaybackOrientation,
+        requestedOrientation: Int,
+    ) {
+        _manualOrientationOverride.value = ManualOrientationOverride(
+            uri = uri,
+            policy = policy,
+            requestedOrientation = requestedOrientation,
+        )
+    }
 
     fun startCastDiscovery() = session.cast.startDiscovery()
     fun stopCastDiscovery() = session.cast.stopDiscovery()

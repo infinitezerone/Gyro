@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.gyro.core.model.PlaybackOrientation
+import dev.gyro.feature.player.ManualOrientationOverride
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerState
 import kotlin.math.abs
@@ -46,6 +47,8 @@ internal fun PlayerSystemEffects(
     isLargeScreen: Boolean = false,
     isHdr: Boolean,
     orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
+    activeUri: String = "",
+    manualOrientationOverride: ManualOrientationOverride? = null,
     videoWidth: Int = 0,
     videoHeight: Int = 0,
     videoFrameRate: Float = 0f,
@@ -227,7 +230,9 @@ internal fun PlayerSystemEffects(
         geometryReady,
         isPipLayout,
         isLargeScreen,
-        playerState.hasManualOrientationOverride,
+        playerState.isLocked,
+        activeUri,
+        manualOrientationOverride,
     ) {
         val act = activity ?: return@LaunchedEffect
         if (isPipLayout || act.isChangingConfigurations) {
@@ -239,14 +244,14 @@ internal fun PlayerSystemEffects(
             }
             return@LaunchedEffect
         }
-        if (playerState.hasManualOrientationOverride) {
-            return@LaunchedEffect
-        }
-        val targetOrientation = resolveRequestedOrientation(
+        val targetOrientation = resolveEffectiveRequestedOrientation(
             policy = orientationPolicy,
+            activeUri = activeUri,
+            manualOverride = manualOrientationOverride,
             videoWidth = videoWidth,
             videoHeight = videoHeight,
             geometryReady = geometryReady,
+            isLocked = playerState.isLocked,
             autoRotateEnabled = isAutoRotateEnabled(act),
             entryOrientation = playerState.orientationOnEntry,
         ) ?: return@LaunchedEffect
@@ -379,6 +384,33 @@ private fun applyWindowRefreshRequest(
         params.preferredRefreshRate = refreshRate
         window.attributes = params
     }
+}
+
+internal fun resolveEffectiveRequestedOrientation(
+    policy: PlaybackOrientation,
+    activeUri: String,
+    manualOverride: ManualOrientationOverride?,
+    videoWidth: Int,
+    videoHeight: Int,
+    geometryReady: Boolean,
+    isLocked: Boolean = false,
+    autoRotateEnabled: Boolean = true,
+    entryOrientation: Int = Configuration.ORIENTATION_PORTRAIT,
+): Int? {
+    if (isLocked) {
+        return ActivityInfo.SCREEN_ORIENTATION_LOCKED
+    }
+    if (manualOverride != null && manualOverride.appliesTo(activeUri, policy)) {
+        return manualOverride.requestedOrientation
+    }
+    return resolveRequestedOrientation(
+        policy = policy,
+        videoWidth = videoWidth,
+        videoHeight = videoHeight,
+        geometryReady = geometryReady,
+        autoRotateEnabled = autoRotateEnabled,
+        entryOrientation = entryOrientation,
+    )
 }
 
 internal fun resolveRequestedOrientation(

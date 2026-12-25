@@ -83,10 +83,6 @@ class PlayerState(
     /** Persistent stats readout, toggled from the STATS tab; survives a track change by design. */
     var statsOverlayEnabled by mutableStateOf(false)
 
-    /** 本次播放会话内用户手动点过旋转按钮；置位后不再被自动方向策略覆盖。 */
-    var hasManualOrientationOverride by mutableStateOf(false)
-        internal set
-
     /** Orientation when the player opened; used to restore the pre-player lock on exit. */
     val orientationOnEntry: Int =
         activity?.resources?.configuration?.orientation ?: Configuration.ORIENTATION_PORTRAIT
