@@ -4,6 +4,12 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.feature.player.ManualOrientationOverride
+import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.PlayerState
+import dev.gyro.feature.player.gesture.GestureHudStateHolder
+import dev.gyro.feature.player.gesture.PlayerZoomState
+import kotlinx.coroutines.CoroutineScope
+import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -333,6 +339,24 @@ class PlayerSystemEffectsTest {
                 isLocked = false,
             ),
         )
+    }
+
+    @Test
+    fun `canAutoHide pauses while top bar menu is open and resumes when closed`() {
+        val state = PlayerState(
+            scrubState = PlayerScrubState(),
+            zoomState = PlayerZoomState(),
+            gestureHud = GestureHudStateHolder(CoroutineScope(EmptyCoroutineContext)),
+            activity = null,
+        )
+        state.showControls = true
+        assertTrue(state.canAutoHide(isScrubbing = false, isPipLayout = false))
+
+        state.isTopBarMenuOpen = true
+        assertFalse(state.canAutoHide(isScrubbing = false, isPipLayout = false))
+
+        state.isTopBarMenuOpen = false
+        assertTrue(state.canAutoHide(isScrubbing = false, isPipLayout = false))
     }
 
     @Test

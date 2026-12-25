@@ -143,6 +143,8 @@ fun PlayerBottomBar(
     onResetScreenTransform: () -> Unit = {},
     showOrientationToggle: Boolean = true,
     showPlaylistButton: Boolean = true,
+    showNextButton: Boolean = false,
+    onPlayNext: () -> Unit = {},
     editions: List<EditionInfo> = emptyList(),
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
@@ -414,6 +416,22 @@ fun PlayerBottomBar(
                     border = null,
                     hasDiffuseShadow = false
                 )
+
+                // 下一个（仅存在下一集或开启列表循环时显示）
+                if (showNextButton) {
+                    Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
+                    GyroCircleActionButton(
+                        onClick = onPlayNext,
+                        icon = GyroIcons.SkipNext,
+                        contentDescription = stringResource(R.string.cd_next_video),
+                        size = actionSize,
+                        iconSize = actionIconSize,
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        border = null,
+                        hasDiffuseShadow = false,
+                    )
+                }
 
                 Spacer(modifier = Modifier.weight(1f))
 

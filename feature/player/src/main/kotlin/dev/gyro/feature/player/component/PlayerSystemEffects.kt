@@ -202,6 +202,7 @@ internal fun PlayerSystemEffects(
         playerState.isLocked,
         isPipLayout,
         playerState.activeSheetTab,
+        playerState.isTopBarMenuOpen,
         playerState.lastInteractionTrigger
     ) {
         if (playerState.canAutoHide(

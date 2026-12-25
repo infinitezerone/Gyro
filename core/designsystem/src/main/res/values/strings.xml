@@ -123,6 +123,7 @@
     <string name="cd_rewind_10s">快退 10 秒</string>
     <string name="cd_forward_10s">快进 10 秒</string>
     <string name="cd_playlist">播放列表</string>
+    <string name="cd_next_video">下一个</string>
     <string name="cd_exit_fullscreen">退出全屏</string>
     <string name="cd_lock">锁定屏幕</string>
     <string name="cd_unlock">解锁屏幕</string>

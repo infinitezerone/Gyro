@@ -4,6 +4,7 @@ import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.rememberPlayerWindowLayout
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -124,6 +125,7 @@ fun BoxScope.PlayerControlsOverlay(
     onResetScreenTransform: () -> Unit = {},
     isCasting: Boolean = false,
     showPlaylistButton: Boolean = true,
+    showNextButton: Boolean = false,
     editions: List<EditionInfo> = emptyList(),
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
@@ -211,9 +213,9 @@ fun BoxScope.PlayerControlsOverlay(
                         onClick = onToggleLock,
                         icon = if (isLocked) GyroIcons.Lock else GyroIcons.LockOpen,
                         contentDescription = if (isLocked) stringResource(R.string.cd_unlock) else stringResource(R.string.cd_lock),
-                        containerColor = Color.Transparent,
+                        containerColor = if (isLocked) Color.Black.copy(alpha = 0.42f) else Color.Transparent,
                         contentColor = Color.White,
-                        border = null,
+                        border = if (isLocked) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)) else null,
                         hasDiffuseShadow = false,
                         size = LandscapeActionButtonSize,
                         iconSize = 25.dp
@@ -265,9 +267,9 @@ fun BoxScope.PlayerControlsOverlay(
                     onClick = onToggleLock,
                     icon = GyroIcons.Lock,
                     contentDescription = stringResource(R.string.cd_unlock),
-                    containerColor = Color.Transparent,
+                    containerColor = Color.Black.copy(alpha = 0.42f),
                     contentColor = Color.White,
-                    border = null,
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
                     hasDiffuseShadow = false,
                     size = PortraitActionButtonSize,
                     iconSize = 25.dp
@@ -296,6 +298,7 @@ fun BoxScope.PlayerControlsOverlay(
                     hwdecMode = hwdecMode,
                     showDecoderBadge = showDecoderBadge,
                     onSelectHwdec = actions.onSelectHwdec,
+                    onDecoderMenuExpandedChange = actions.onTopBarMenuExpandedChange,
                     onCast = actions.onCast,
                     isCasting = isCasting,
                 )
@@ -326,6 +329,7 @@ fun BoxScope.PlayerControlsOverlay(
                     resizeMode = resizeMode,
                     scrubState = scrubState,
                     onTogglePlayPause = onTogglePlayPause,
+                    onPlayNext = actions.onPlayNext,
                     onToggleLock = onToggleLock,
                     onScreenshot = onScreenshot,
                     onSeekToFraction = onSeekToFraction,
@@ -343,6 +347,7 @@ fun BoxScope.PlayerControlsOverlay(
                     onResetScreenTransform = onResetScreenTransform,
                     showOrientationToggle = showOrientationToggle,
                     showPlaylistButton = showPlaylistButton,
+                    showNextButton = showNextButton,
                     editions = editions,
                     onEnterPreciseSeeking = { originMs ->
                         scrubState.enterPreciseSeeking(originMs, isPlaying)

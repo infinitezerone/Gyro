@@ -816,6 +816,7 @@ fun PlayerScreen(
                 windowLayout = windowLayout,
                 isCasting = isCasting,
                 showPlaylistButton = playlist.size > 1,
+                showNextButton = hasNext,
                 editions = uiState.snapshot.editions,
             )
         }

@@ -12,6 +12,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
  */
 data class PlayerOverlayActions(
     val onTogglePlayPause: () -> Unit,
+    val onPlayNext: () -> Unit = {},
     val onToggleLock: () -> Unit,
     val onSeekToFraction: (Float) -> Unit,
     val onEnterPiP: () -> Unit,
@@ -29,5 +30,6 @@ data class PlayerOverlayActions(
     val onPreciseSeek: (Long, Boolean) -> Unit = { _, _ -> },
     val onFrameStep: (Boolean) -> Unit = {},
     val onSelectHwdec: (HwdecMode) -> Unit = {},
+    val onTopBarMenuExpandedChange: (Boolean) -> Unit = {},
     val onCast: () -> Unit = {},
 )

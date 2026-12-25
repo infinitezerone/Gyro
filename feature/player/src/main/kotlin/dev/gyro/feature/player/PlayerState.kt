@@ -80,6 +80,9 @@ class PlayerState(
     var isSheetMotionActive by mutableStateOf(false)
         internal set
 
+    /** True while a top-bar dropdown (e.g. decoder mode menu) is expanded. */
+    var isTopBarMenuOpen by mutableStateOf(false)
+
     /** Persistent stats readout, toggled from the STATS tab; survives a track change by design. */
     var statsOverlayEnabled by mutableStateOf(false)
 
@@ -143,7 +146,7 @@ class PlayerState(
         isPipLayout: Boolean,
         isPreciseSeeking: Boolean = false
     ): Boolean =
-        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null
+        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null && !isTopBarMenuOpen
 
     /** Sleeps out the idle window, then hides the controls. Call only when [canAutoHide] holds. */
     suspend fun autoHideAfter(delayMs: Long = AUTO_HIDE_DELAY_MS) {

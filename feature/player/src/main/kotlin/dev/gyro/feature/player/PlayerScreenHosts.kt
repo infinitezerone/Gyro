@@ -247,6 +247,7 @@ internal fun BoxScope.PlayerControlsHost(
     windowLayout: PlayerWindowLayout,
     isCasting: Boolean = false,
     showPlaylistButton: Boolean = true,
+    showNextButton: Boolean = false,
     editions: List<EditionInfo> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
@@ -300,6 +301,7 @@ internal fun BoxScope.PlayerControlsHost(
         onResetScreenTransform = onResetScreenTransform,
         isCasting = isCasting,
         showPlaylistButton = showPlaylistButton,
+        showNextButton = showNextButton,
         editions = editions,
         windowLayout = windowLayout,
     )

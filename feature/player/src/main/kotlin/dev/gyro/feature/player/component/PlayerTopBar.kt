@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +77,7 @@ fun PlayerTopBar(
     hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
     showDecoderBadge: Boolean = true,
     onSelectHwdec: (HwdecMode) -> Unit = {},
+    onDecoderMenuExpandedChange: (Boolean) -> Unit = {},
     onCast: () -> Unit = {},
     isCasting: Boolean = false,
 ) {
@@ -172,6 +174,7 @@ fun PlayerTopBar(
                     DecoderModePill(
                         hwdecMode = hwdecMode,
                         onSelectHwdec = onSelectHwdec,
+                        onMenuExpandedChange = onDecoderMenuExpandedChange,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
@@ -259,9 +262,15 @@ fun HdrBadge(format: String, modifier: Modifier = Modifier) {
 private fun DecoderModePill(
     hwdecMode: HwdecMode,
     onSelectHwdec: (HwdecMode) -> Unit,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onMenuExpandedChange(false)
+        }
+    }
     val switchCd = stringResource(R.string.cd_decoder_mode)
     val badgeLabel = when (hwdecMode) {
         HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.hwdec_badge_hw)
@@ -275,7 +284,10 @@ private fun DecoderModePill(
 
     Box(modifier = modifier) {
         Surface(
-            onClick = { menuExpanded = true },
+            onClick = {
+                menuExpanded = true
+                onMenuExpandedChange(true)
+            },
             shape = RoundedCornerShape(6.dp),
             color = bgColor,
             border = BorderStroke(0.6.dp, borderColor),
@@ -298,7 +310,10 @@ private fun DecoderModePill(
 
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
+            onDismissRequest = {
+                menuExpanded = false
+                onMenuExpandedChange(false)
+            },
             containerColor = GyroPlayer.Tokens.sheetBackgroundTranslucent,
             border = BorderStroke(0.5.dp, GyroColors.OverlayStroke),
             modifier = Modifier.widthIn(min = 216.dp, max = 272.dp),
@@ -322,6 +337,7 @@ private fun DecoderModePill(
                 DropdownMenuItem(
                     onClick = {
                         menuExpanded = false
+                        onMenuExpandedChange(false)
                         onSelectHwdec(mode)
                     },
                     text = {

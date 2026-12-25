@@ -111,6 +111,10 @@ fun createPlayerOverlayActions(
             onResetControlsTimeout()
             viewModel.togglePlayPause()
         },
+        onPlayNext = {
+            onResetControlsTimeout()
+            viewModel.playNext()
+        },
         onToggleLock = {
             onResetControlsTimeout()
             playerState.isLocked = !playerState.isLocked
@@ -195,6 +199,12 @@ fun createPlayerOverlayActions(
         onSelectHwdec = { mode ->
             onResetControlsTimeout()
             viewModel.setHwdec(mode)
+        },
+        onTopBarMenuExpandedChange = { expanded ->
+            playerState.isTopBarMenuOpen = expanded
+            if (!expanded) {
+                onResetControlsTimeout()
+            }
         },
     )
 }
