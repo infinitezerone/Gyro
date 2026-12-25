@@ -289,10 +289,12 @@ fun PreciseSeekingPanel(
         val externalTimeMs = latestTimePosProvider()
         LaunchedEffect(externalTimeMs, timeController.driver) {
             timeController.clearPendingSeekIfReached(externalTimeMs)
-            if (timeController.driver == GalleryTimeDriver.ENGINE_PAUSED &&
+            val shouldSyncPausedFilmstrip = timeController.driver == GalleryTimeDriver.ENGINE_PAUSED &&
                 timeController.pendingSeekTargetMs == null &&
-                !listState.isScrollInProgress && scrubState.isPreciseSeeking && durationMs > 0L
-            ) {
+                !listState.isScrollInProgress &&
+                scrubState.isPreciseSeeking &&
+                durationMs > 0L
+            if (shouldSyncPausedFilmstrip) {
                 val clampedMs = externalTimeMs.coerceIn(0L, durationMs)
                 scrubState.update((clampedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
                 val (targetIndex, offsetInsideStep) = filmstripScrollTarget(

@@ -193,8 +193,6 @@
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
     <string name="hud_speed_indicator">%1$sx</string>
-    <string name="hud_rewind_seconds">-%1$d秒</string>
-    <string name="hud_forward_seconds">+%1$d秒</string>
     <string name="hud_double_tap_seconds">%1$ds</string>
 
     <!-- R1: GLSL Shaders Management -->
@@ -202,7 +200,6 @@
     <!-- R2: Custom mpv.conf Configuration -->
     <string name="settings_mpv_conf">mpv.conf</string>
     <string name="mpv_config_title">mpv.conf</string>
-    <string name="mpv_config_save">保存并应用</string>
     <string name="mpv_config_reset_default">恢复默认配置</string>
     <string name="mpv_config_saved_toast">配置已保存并生效</string>
     <string name="mpv_config_reset_dialog_title">恢复默认 mpv.conf？</string>
@@ -267,7 +264,6 @@
     <string name="mpv_config_fix_comment_protected">一键注释保护项</string>
     <string name="mpv_config_save_short">保存</string>
     <string name="mpv_config_diagnostics_badge_cd" tools:ignore="PluralsCandidate">配置诊断（%1$d 项）</string>
-    <string name="mpv_config_presets_title">配置预设</string>
     <string name="mpv_config_presets_scenarios">场景模板</string>
     <string name="mpv_config_presets_single">常用单项</string>
     <string name="mpv_config_badge_live">实时</string>
@@ -1013,7 +1009,6 @@
     <string name="download_enqueue_failed_message">无法加入下载列表</string>
     <string name="download_current_action">下载当前视频</string>
 
-    <string name="ai_subtitle_section_title">AI 实时字幕</string>
     <string name="ai_subtitle_toggle_title">启用 AI 实时字幕</string>
     <string name="ai_subtitle_toggle_summary_ready">超前分析音轨并实时生成字幕</string>
     <string name="ai_subtitle_toggle_summary_unconfigured">请先配置本地模型或云端服务</string>
@@ -1028,7 +1023,6 @@
     <string name="ai_subtitle_settings_subtitle">配置语音识别与上下文翻译服务</string>
     <string name="ai_subtitle_bilingual_title">双语显示（译文 + 原文）</string>
     <string name="ai_subtitle_presets_section">常用服务商预设</string>
-    <string name="ai_subtitle_translation_enable">启用实时翻译</string>
     <string name="ai_subtitle_base_url_label">API Base URL</string>
     <string name="ai_subtitle_api_key_label">API Key</string>
     <string name="ai_subtitle_model_label">模型名称</string>
@@ -1061,7 +1055,6 @@
     <string name="ai_subtitle_backend_local_short">端侧离线</string>
     <string name="ai_subtitle_backend_cloud_short">云端 API</string>
     <string name="ai_subtitle_source_lang_row">源语言</string>
-    <string name="ai_subtitle_target_lang_row">目标语言</string>
     <string name="ai_subtitle_translate_to_row">翻译为</string>
     <string name="ai_subtitle_lang_none">不翻译</string>
     <string name="ai_subtitle_lang_none_subtitle">仅显示语音识别出的原文字幕</string>
@@ -1076,7 +1069,6 @@
     <string name="ai_subtitle_lang_zh_cn">简体中文</string>
     <string name="ai_subtitle_lang_zh_tw">繁體中文</string>
     <string name="ai_subtitle_lang_ko">한국어</string>
-    <string name="ai_subtitle_mode_section">运行方式</string>
     <string name="ai_subtitle_backend_hybrid_short">混合</string>
     <string name="ai_subtitle_mode_desc_local">本地识别与翻译，无需联网</string>
     <string name="ai_subtitle_mode_desc_hybrid">本地识别语音，云端翻译文本</string>
@@ -1084,13 +1076,9 @@
     <string name="ai_subtitle_mode_desc_local_asr_only">本地识别原文字幕，无需联网</string>
     <string name="ai_subtitle_mode_desc_cloud_asr_only">云端识别原文字幕，免下载模型</string>
     <string name="ai_subtitle_language_display_section">语言与显示</string>
-    <string name="ai_subtitle_models_service_section">模型与服务</string>
     <string name="ai_subtitle_ready_local">已就绪</string>
     <string name="ai_subtitle_ready_cloud">已就绪</string>
     <string name="ai_subtitle_ready_mixed">已就绪</string>
-    <string name="ai_subtitle_missing_local_asr">请先下载离线语音模型</string>
-    <string name="ai_subtitle_missing_local_translation">请先下载离线翻译模型</string>
-    <string name="ai_subtitle_missing_cloud_key">请先配置云端 API</string>
     <string name="ai_subtitle_device_unsupported_local">当前设备不支持端侧推理</string>
     <string name="ai_subtitle_action_setup_now">去配置</string>
     <string name="ai_subtitle_model_group_recommended">常用与推荐模型</string>
@@ -1109,15 +1097,12 @@
     <!-- 调试菜单（连点版本号解锁） -->
     <string name="settings_debug_menu_title">高级</string>
     <string name="settings_debug_menu_intro">默认设置已适配大多数设备，以下选项面向进阶调优与实验性渲染。</string>
-    <string name="settings_debug_menu_unlocked_toast">已开启调试菜单</string>
-    <string name="settings_debug_menu_remaining_taps_fmt">再点击 %1$d 次开启调试菜单</string>
     <string name="settings_debug_menu_section_experimental">实验性渲染</string>
     <string name="settings_debug_menu_section_mpv">mpv 直通</string>
     <string name="settings_debug_menu_reset_experimental">恢复默认渲染参数</string>
     <string name="settings_debug_menu_reset_experimental_desc">将渲染后端、Tone Mapping 与逆色调映射重置为默认值</string>
     <string name="settings_debug_menu_reset_done_toast">已恢复默认渲染参数</string>
     <string name="settings_debug_menu_hide">隐藏调试菜单</string>
-    <string name="settings_debug_menu_hide_desc">可在「关于」页面连点版本号 3 次重新开启</string>
 
     <!-- 关于 Gyro -->
     <string name="about_title">关于</string>

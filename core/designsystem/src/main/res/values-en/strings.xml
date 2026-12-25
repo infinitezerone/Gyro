@@ -183,8 +183,6 @@
     <string name="cd_brightness">Brightness</string>
     <string name="cd_volume">Volume</string>
     <string name="hud_speed_indicator">%1$sx</string>
-    <string name="hud_rewind_seconds">-%1$ds</string>
-    <string name="hud_forward_seconds">+%1$ds</string>
     <string name="hud_double_tap_seconds">%1$ds</string>
 
     <!-- R1: GLSL Shaders Management -->
@@ -192,7 +190,6 @@
     <!-- R2: Custom mpv.conf Configuration -->
     <string name="settings_mpv_conf">mpv.conf</string>
     <string name="mpv_config_title">mpv.conf</string>
-    <string name="mpv_config_save">Save &amp; apply</string>
     <string name="mpv_config_reset_default">Reset to default</string>
     <string name="mpv_config_saved_toast">Configuration saved successfully</string>
     <string name="mpv_config_reset_dialog_title">Reset mpv.conf to default?</string>
@@ -257,7 +254,6 @@
     <string name="mpv_config_fix_comment_protected">Comment protected</string>
     <string name="mpv_config_save_short">Save</string>
     <string name="mpv_config_diagnostics_badge_cd" tools:ignore="PluralsCandidate">Diagnostics (%1$d)</string>
-    <string name="mpv_config_presets_title">Config presets</string>
     <string name="mpv_config_presets_scenarios">Scenario templates</string>
     <string name="mpv_config_presets_single">Quick options</string>
     <string name="mpv_config_badge_live">Live</string>
@@ -1004,7 +1000,6 @@
     <string name="download_enqueue_failed_message">Couldn\'t add to downloads</string>
     <string name="download_current_action">Download current video</string>
 
-    <string name="ai_subtitle_section_title">AI live subtitles</string>
     <string name="ai_subtitle_toggle_title">Enable AI live subtitles</string>
     <string name="ai_subtitle_toggle_summary_ready">Pre-analyze audio and generate live subtitles</string>
     <string name="ai_subtitle_toggle_summary_unconfigured">Configure local model or cloud API first</string>
@@ -1019,7 +1014,6 @@
     <string name="ai_subtitle_settings_subtitle">Configure speech recognition and translation</string>
     <string name="ai_subtitle_bilingual_title">Bilingual display (translated + original)</string>
     <string name="ai_subtitle_presets_section">Provider presets</string>
-    <string name="ai_subtitle_translation_enable">Enable live translation</string>
     <string name="ai_subtitle_base_url_label">API Base URL</string>
     <string name="ai_subtitle_api_key_label">API Key</string>
     <string name="ai_subtitle_model_label">Model name</string>
@@ -1052,7 +1046,6 @@
     <string name="ai_subtitle_backend_local_short">On-device</string>
     <string name="ai_subtitle_backend_cloud_short">Cloud API</string>
     <string name="ai_subtitle_source_lang_row">Source Language</string>
-    <string name="ai_subtitle_target_lang_row">Target Language</string>
     <string name="ai_subtitle_translate_to_row">Translate to</string>
     <string name="ai_subtitle_lang_none">Off (Original only)</string>
     <string name="ai_subtitle_lang_none_subtitle">Show recognized original subtitles only</string>
@@ -1067,7 +1060,6 @@
     <string name="ai_subtitle_lang_zh_cn">Simplified Chinese</string>
     <string name="ai_subtitle_lang_zh_tw">Traditional Chinese</string>
     <string name="ai_subtitle_lang_ko">Korean</string>
-    <string name="ai_subtitle_mode_section">Mode</string>
     <string name="ai_subtitle_backend_hybrid_short">Hybrid</string>
     <string name="ai_subtitle_mode_desc_local">On-device speech and translation, fully offline</string>
     <string name="ai_subtitle_mode_desc_hybrid">On-device speech recognition with cloud translation</string>
@@ -1075,13 +1067,9 @@
     <string name="ai_subtitle_mode_desc_local_asr_only">On-device original subtitles, fully offline</string>
     <string name="ai_subtitle_mode_desc_cloud_asr_only">Cloud original subtitles, no downloads needed</string>
     <string name="ai_subtitle_language_display_section">Language &amp; Display</string>
-    <string name="ai_subtitle_models_service_section">Models &amp; Service</string>
     <string name="ai_subtitle_ready_local">Ready</string>
     <string name="ai_subtitle_ready_cloud">Ready</string>
     <string name="ai_subtitle_ready_mixed">Ready</string>
-    <string name="ai_subtitle_missing_local_asr">Download an offline speech model</string>
-    <string name="ai_subtitle_missing_local_translation">Download an offline translation model</string>
-    <string name="ai_subtitle_missing_cloud_key">Configure Cloud API</string>
     <string name="ai_subtitle_device_unsupported_local">On-device inference unsupported</string>
     <string name="ai_subtitle_action_setup_now">Set up</string>
     <string name="ai_subtitle_model_group_recommended">Recommended &amp; Everyday Models</string>
@@ -1100,15 +1088,12 @@
     <!-- Debug menu (unlocked by tapping app version) -->
     <string name="settings_debug_menu_title">Advanced</string>
     <string name="settings_debug_menu_intro">Defaults work well on most devices. Options below are for advanced tuning and experimental rendering.</string>
-    <string name="settings_debug_menu_unlocked_toast">Debug menu unlocked</string>
-    <string name="settings_debug_menu_remaining_taps_fmt">Tap %1$d more times to unlock debug menu</string>
     <string name="settings_debug_menu_section_experimental">Experimental Rendering</string>
     <string name="settings_debug_menu_section_mpv">mpv Pass-through</string>
     <string name="settings_debug_menu_reset_experimental">Reset experimental rendering</string>
     <string name="settings_debug_menu_reset_experimental_desc">Reset render backend, tone mapping, and inverse tone mapping to defaults</string>
     <string name="settings_debug_menu_reset_done_toast">Experimental rendering reset to defaults</string>
     <string name="settings_debug_menu_hide">Hide debug menu</string>
-    <string name="settings_debug_menu_hide_desc">Tap the app version 3 times in About to reopen</string>
 
     <!-- About Gyro -->
     <string name="about_title">About</string>

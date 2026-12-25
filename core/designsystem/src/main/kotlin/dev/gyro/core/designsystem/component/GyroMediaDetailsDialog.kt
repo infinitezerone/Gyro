@@ -90,9 +90,9 @@ fun GyroMediaDetailsDialog(
 fun GyroMediaDetailsDialog(
     title: String,
     sections: List<MediaDetailSection>,
-    isLoadingExtra: Boolean = false,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    isLoadingExtra: Boolean = false,
 ) {
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()

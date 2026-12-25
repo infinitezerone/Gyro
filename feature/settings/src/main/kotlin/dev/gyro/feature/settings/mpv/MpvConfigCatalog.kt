@@ -471,88 +471,48 @@ internal fun analyzeMpvConfigLines(
 ): MpvConfigLineDiagnostics {
     if (text.isEmpty() || text.length > MAX_HIGHLIGHT_CHARS) return MpvConfigLineDiagnostics()
 
-    val severities = linkedMapOf<Int, MpvLineSeverity>()
-    val seenKeys = hashSetOf<String>()
-    var firstProtectedLine: Int? = null
-    var firstRejectedLine: Int? = null
-    var firstSectionLine: Int? = null
-    var firstRepeatedListLine: Int? = null
-    var firstOverridingLine: Int? = null
-
-    fun recordSeverity(line: Int, severity: MpvLineSeverity) {
-        val current = severities[line]
-        if (current == null || severity.ordinal < current.ordinal) {
-            severities[line] = severity
-        }
-    }
-
+    val builder = MpvLineDiagnosticsBuilder()
     var lineNumber = 1
     var lineStart = 0
     val len = text.length
     while (lineStart <= len) {
         val newlineIdx = text.indexOf('\n', lineStart)
         val lineEnd = if (newlineIdx >= 0) newlineIdx else len
-        val trimmed = text.substring(lineStart, lineEnd).trim()
-        if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                recordSeverity(lineNumber, MpvLineSeverity.WARNING)
-                if (firstSectionLine == null) firstSectionLine = lineNumber
-            } else {
-                val clean = trimmed.removePrefix("--").trim()
-                if (clean.isNotEmpty() && !clean.startsWith("=") && !clean.startsWith("#")) {
-                    val eqIdx = clean.indexOf('=')
-                    if (eqIdx > 0) {
-                        val key = clean.substring(0, eqIdx).trim().lowercase(Locale.ROOT)
-                        if (key.isNotEmpty()) {
-                            val existed = !seenKeys.add(key)
-                            if (key in MpvConfig.PROTECTED_KEYS) {
-                                recordSeverity(lineNumber, MpvLineSeverity.ERROR)
-                                if (firstProtectedLine == null) firstProtectedLine = lineNumber
-                            }
-                            if (key in rejectedKeys) {
-                                recordSeverity(lineNumber, MpvLineSeverity.ERROR)
-                                if (firstRejectedLine == null) firstRejectedLine = lineNumber
-                            }
-                            if (existed && LIST_OPERATOR_SUFFIXES.any { key.endsWith(it) }) {
-                                recordSeverity(lineNumber, MpvLineSeverity.WARNING)
-                                if (firstRepeatedListLine == null) firstRepeatedListLine = lineNumber
-                            }
-                            if (key in MpvConfig.UI_OVERRIDABLE_KEYS) {
-                                recordSeverity(lineNumber, MpvLineSeverity.INFO)
-                                if (firstOverridingLine == null) firstOverridingLine = lineNumber
-                            }
-                        }
-                    } else {
-                        val commentIdx = findInlineCommentOffset(clean, 0, clean.length)
-                        val flagToken = (if (commentIdx >= 0) clean.substring(0, commentIdx) else clean)
-                            .trim()
-                            .lowercase(Locale.ROOT)
-                        val normalizedKey = if (flagToken.startsWith("no-")) flagToken.drop(3).trim() else flagToken
-                        if (normalizedKey.isNotEmpty()) {
-                            seenKeys.add(normalizedKey)
-                            if (normalizedKey in MpvConfig.PROTECTED_KEYS) {
-                                recordSeverity(lineNumber, MpvLineSeverity.ERROR)
-                                if (firstProtectedLine == null) firstProtectedLine = lineNumber
-                            }
-                            if (normalizedKey in rejectedKeys) {
-                                recordSeverity(lineNumber, MpvLineSeverity.ERROR)
-                                if (firstRejectedLine == null) firstRejectedLine = lineNumber
-                            }
-                            if (normalizedKey in MpvConfig.UI_OVERRIDABLE_KEYS) {
-                                recordSeverity(lineNumber, MpvLineSeverity.INFO)
-                                if (firstOverridingLine == null) firstOverridingLine = lineNumber
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        builder.analyzeLine(lineNumber, text.substring(lineStart, lineEnd).trim(), rejectedKeys)
         if (newlineIdx < 0) break
         lineStart = newlineIdx + 1
         lineNumber++
     }
+    return builder.build()
+}
 
-    return MpvConfigLineDiagnostics(
+private class MpvLineDiagnosticsBuilder {
+    private val severities = linkedMapOf<Int, MpvLineSeverity>()
+    private val seenKeys = hashSetOf<String>()
+    private var firstProtectedLine: Int? = null
+    private var firstRejectedLine: Int? = null
+    private var firstSectionLine: Int? = null
+    private var firstRepeatedListLine: Int? = null
+    private var firstOverridingLine: Int? = null
+
+    fun analyzeLine(lineNumber: Int, trimmed: String, rejectedKeys: Set<String>) {
+        if (trimmed.isEmpty() || trimmed.startsWith("#")) return
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            recordSeverity(lineNumber, MpvLineSeverity.WARNING)
+            if (firstSectionLine == null) firstSectionLine = lineNumber
+            return
+        }
+        val clean = trimmed.removePrefix("--").trim()
+        if (clean.isEmpty() || clean.startsWith("=") || clean.startsWith("#")) return
+        val eqIdx = clean.indexOf('=')
+        if (eqIdx > 0) {
+            analyzeAssignment(lineNumber, clean.substring(0, eqIdx), rejectedKeys)
+        } else {
+            analyzeFlag(lineNumber, clean, rejectedKeys)
+        }
+    }
+
+    fun build(): MpvConfigLineDiagnostics = MpvConfigLineDiagnostics(
         lineSeverities = severities,
         firstProtectedLine = firstProtectedLine,
         firstRejectedLine = firstRejectedLine,
@@ -560,6 +520,50 @@ internal fun analyzeMpvConfigLines(
         firstRepeatedListLine = firstRepeatedListLine,
         firstOverridingLine = firstOverridingLine,
     )
+
+    private fun analyzeAssignment(lineNumber: Int, rawKey: String, rejectedKeys: Set<String>) {
+        val key = rawKey.trim().lowercase(Locale.ROOT)
+        if (key.isEmpty()) return
+        val existed = !seenKeys.add(key)
+        recordKeyDiagnostics(lineNumber, key, rejectedKeys)
+        if (existed && LIST_OPERATOR_SUFFIXES.any { key.endsWith(it) }) {
+            recordSeverity(lineNumber, MpvLineSeverity.WARNING)
+            if (firstRepeatedListLine == null) firstRepeatedListLine = lineNumber
+        }
+    }
+
+    private fun analyzeFlag(lineNumber: Int, clean: String, rejectedKeys: Set<String>) {
+        val commentIdx = findInlineCommentOffset(clean, 0, clean.length)
+        val flagToken = (if (commentIdx >= 0) clean.substring(0, commentIdx) else clean)
+            .trim()
+            .lowercase(Locale.ROOT)
+        val normalizedKey = if (flagToken.startsWith("no-")) flagToken.drop(3).trim() else flagToken
+        if (normalizedKey.isEmpty()) return
+        seenKeys.add(normalizedKey)
+        recordKeyDiagnostics(lineNumber, normalizedKey, rejectedKeys)
+    }
+
+    private fun recordKeyDiagnostics(lineNumber: Int, key: String, rejectedKeys: Set<String>) {
+        if (key in MpvConfig.PROTECTED_KEYS) {
+            recordSeverity(lineNumber, MpvLineSeverity.ERROR)
+            if (firstProtectedLine == null) firstProtectedLine = lineNumber
+        }
+        if (key in rejectedKeys) {
+            recordSeverity(lineNumber, MpvLineSeverity.ERROR)
+            if (firstRejectedLine == null) firstRejectedLine = lineNumber
+        }
+        if (key in MpvConfig.UI_OVERRIDABLE_KEYS) {
+            recordSeverity(lineNumber, MpvLineSeverity.INFO)
+            if (firstOverridingLine == null) firstOverridingLine = lineNumber
+        }
+    }
+
+    private fun recordSeverity(line: Int, severity: MpvLineSeverity) {
+        val current = severities[line]
+        if (current == null || severity.ordinal < current.ordinal) {
+            severities[line] = severity
+        }
+    }
 }
 
 internal fun extractNormalizedActiveKey(line: CharSequence): String? {
