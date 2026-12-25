@@ -2,6 +2,7 @@ package dev.gyro.feature.player
 
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.model.AiSubtitleSessionState
+import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.SubtitleFont
@@ -61,6 +62,7 @@ internal class PlayerSheetStateHolder(
     sleepTimerState: StateFlow<PlayerSleepTimerUiState>,
     mpvVersion: String,
     aiSubtitlesAvailable: Boolean = true,
+    isAiSubtitleConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
 ) {
     private val queuePanels = PlayerQueuePanelStateHolder(
         scope = scope,
@@ -89,6 +91,7 @@ internal class PlayerSheetStateHolder(
         mediaInfo = mediaInfo,
         onlineSubtitleState = onlineSubtitleState,
         aiSubtitlesAvailable = aiSubtitlesAvailable,
+        isAiSubtitleConfigured = isAiSubtitleConfigured,
     )
 
     val states: PlayerSheetPanelStates = PlayerSheetPanelStates(

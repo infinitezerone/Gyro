@@ -100,6 +100,7 @@ fun PlayerScreen(
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = onOpenSettings,
+    onOpenAiSubtitleSettings: () -> Unit = onOpenSettings,
     onOpenDiagnostics: () -> Unit = onOpenSettings,
 ) {
     val context = LocalContext.current
@@ -835,6 +836,7 @@ fun PlayerScreen(
             filePickers = filePickers,
             onOpenSettings = onOpenSettings,
             onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
+            onOpenAiSubtitleSettings = onOpenAiSubtitleSettings,
             onEnterPip = { pipState.enterPip() },
             onEnterBackgroundPlayback = {
                 viewModel.requestBackgroundPlayback()

@@ -45,6 +45,7 @@ internal fun PlayerSheetsHost(
     onPickDanmakuXml: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
     onOpenOnlineSubtitleSources: () -> Unit = onOpenFullSettings,
+    onOpenAiSubtitleSettings: () -> Unit = onOpenFullSettings,
     onEnterPip: () -> Unit,
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
@@ -102,6 +103,7 @@ internal fun PlayerSheetsHost(
         onPickDanmakuXml,
         onOpenFullSettings,
         onOpenOnlineSubtitleSources,
+        onOpenAiSubtitleSettings,
         onEnterPip,
         onEnterBackgroundPlayback,
         onCast,
@@ -162,6 +164,7 @@ internal fun PlayerSheetsHost(
             onPickDanmakuXml = onPickDanmakuXml,
             onOpenFullSettings = onOpenFullSettings,
             onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
+            onOpenAiSubtitleSettings = onOpenAiSubtitleSettings,
             onEnterPip = onEnterPip,
             onEnterBackgroundPlayback = onEnterBackgroundPlayback,
             onCast = onCast,
@@ -248,6 +251,7 @@ internal fun createPlayerSheetCallbacks(
     onPickDanmakuXml: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = onOpenFullSettings,
+    onOpenAiSubtitleSettings: () -> Unit = onOpenFullSettings,
     onEnterPip: () -> Unit = {},
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
@@ -316,6 +320,7 @@ internal fun createPlayerSheetCallbacks(
         // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
         onOpenFullSettings = pauseCloseAndRun(onOpenFullSettings),
         onOpenOnlineSubtitleSources = pauseCloseAndRun(onOpenOnlineSubtitleSources),
+        onOpenAiSubtitleSettings = pauseCloseAndRun(onOpenAiSubtitleSettings),
         // Close the sheet first: otherwise it is still open inside the floating window, which
         // makes the PiP preview a picture of the settings panel.
         onEnterPip = closeAndRun(onEnterPip),

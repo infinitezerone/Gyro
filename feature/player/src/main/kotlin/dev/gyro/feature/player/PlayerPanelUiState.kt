@@ -334,6 +334,7 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     subtitleFonts: List<SubtitleFont>,
     aiSubtitleState: AiSubtitleSessionState = AiSubtitleSessionState.Idle,
     aiSubtitlesAvailable: Boolean = true,
+    aiSubtitleConfigured: Boolean? = null,
 ): PlayerSubtitleSettingsPanelUiState = PlayerSubtitleSettingsPanelUiState(
     tracks = playback.snapshot.tracks,
     secondarySubId = playback.snapshot.secondarySubId,
@@ -355,8 +356,9 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     subtitleFonts = subtitleFonts,
     aiSubtitleState = aiSubtitleState,
     aiSubtitleEnabled = aiSubtitlesAvailable && settings.aiSubtitle.enabled,
-    aiSubtitleConfigured = settings.aiSubtitle.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
-        (settings.aiSubtitle.asrApiKey.isNotBlank() && settings.aiSubtitle.asrBaseUrl.isNotBlank()),
+    aiSubtitleConfigured = aiSubtitleConfigured
+        ?: (settings.aiSubtitle.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
+            (settings.aiSubtitle.asrApiKey.isNotBlank() && settings.aiSubtitle.asrBaseUrl.isNotBlank())),
     aiSubtitlesAvailable = aiSubtitlesAvailable,
 )
 

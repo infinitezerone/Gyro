@@ -49,8 +49,9 @@ import kotlin.math.roundToLong
 
 /**
  * 「字幕」领域二级页：
- * 分块平铺展示字幕轨道、获取字幕、次字幕、字幕延迟、样式与位置、字体与编码，
- * 不再折叠也不再进入三级子页（除在线搜索流程外）。
+ * 按「选字幕 → 补字幕（外挂 / 在线 / AI）→ 调当前字幕」渐进式分层展示：
+ * - 主/次字幕收在同卡内，次字幕改用单行弹层选择，避免多轨视频列表翻倍拉长；
+ * - 未选中字幕轨时隐藏无效的延迟/样式/字体块；选中位图轨时隐藏字体与编码块。
  */
 @Composable
 internal fun SubtitleSettingsPanelContent(
@@ -81,98 +82,33 @@ internal fun SubtitleSettingsPanelContent(
                 subtitle = stringResource(R.string.mpv_config_banner_player_hint),
             )
         }
-        if (state.subtitleTracks.isEmpty()) {
-            SubtitleAcquireSection(state = state, callbacks = callbacks)
-        } else {
-            PrimarySubtitlesSection(state = state, callbacks = callbacks)
-            SubtitleAcquireSection(state = state, callbacks = callbacks)
-        }
 
-        if (state.aiSubtitlesAvailable) {
-            AiSubtitleSection(state = state, callbacks = callbacks)
-        }
-
-        if (secondaryCandidates.isNotEmpty()) {
-            SecondarySubtitleSection(
+        if (state.subtitleTracks.isNotEmpty()) {
+            PrimarySubtitlesSection(
                 state = state,
-                candidates = secondaryCandidates,
+                secondaryCandidates = secondaryCandidates,
                 callbacks = callbacks,
             )
         }
 
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SheetSectionHeader(title = stringResource(R.string.sync_sub_delay))
-            GyroSettingsGroup {
-                DelayCalibrationBlock(
-                    label = stringResource(R.string.sync_sub_delay),
-                    currentSec = state.subDelaySec,
-                    onValueChange = callbacks.onSetSubDelay,
-                )
-            }
-        }
+        SubtitleAcquireAndAiSection(state = state, callbacks = callbacks)
 
-        SubtitleStyleSection(state = state, callbacks = callbacks)
-        SubtitleFontsEncodingSection(state = state, callbacks = callbacks)
-    }
-}
-
-@Composable
-private fun SecondarySubtitleSection(
-    state: PlayerSubtitleSettingsPanelUiState,
-    candidates: List<TrackInfo>,
-    callbacks: PlayerSheetCallbacks,
-) {
-    val secondarySubId = state.effectiveSecondarySubId
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.track_secondary_subtitle))
-        GyroSettingsGroup {
-            GyroRadioRow(
-                title = stringResource(R.string.track_secondary_none),
-                selected = secondarySubId <= 0,
-                onClick = { callbacks.onSelectSecondarySubtitle(0) },
-            )
-            candidates.forEach { track ->
-                // mpv 的次字幕只渲染文本轨，位图轨选了也不会显示，直接置灰并说明。
-                val isBitmap = track.subtitleKind == SubtitleTrackKind.BITMAP
-                GyroGroupDivider()
-                GyroRadioRow(
-                    title = track.title ?: stringResource(R.string.track_builtin_subtitle_fmt, track.id),
-                    subtitle = if (isBitmap) {
-                        stringResource(R.string.sub_secondary_bitmap_hint)
-                    } else {
-                        listOfNotNull(
-                            subtitleKindLabel(track.subtitleKind),
-                            track.lang?.uppercase(),
-                        ).joinToString(" · ").takeIf { it.isNotBlank() }
-                    },
-                    selected = secondarySubId == track.id,
-                    enabled = !isBitmap,
-                    onClick = { callbacks.onSelectSecondarySubtitle(track.id) },
-                )
-            }
-            if (secondarySubId > 0) {
-                GyroGroupDivider()
-                val posLabel = if (state.secondarySubPos == 0L) {
-                    stringResource(R.string.sub_secondary_pos_top)
-                } else {
-                    stringResource(R.string.sub_secondary_pos_pct_fmt, state.secondarySubPos.toInt())
+        if (primaryTrack != null) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SheetSectionHeader(title = stringResource(R.string.sync_sub_delay))
+                GyroSettingsGroup {
+                    DelayCalibrationBlock(
+                        label = stringResource(R.string.sync_sub_delay),
+                        currentSec = state.subDelaySec,
+                        onValueChange = callbacks.onSetSubDelay,
+                    )
                 }
-                GyroFineTuneSliderRow(
-                    label = stringResource(R.string.sub_secondary_pos_label),
-                    valueText = posLabel,
-                    value = state.secondarySubPos.toFloat(),
-                    valueRange = 0f..100f,
-                    isModified = state.secondarySubPos != 0L,
-                    onValueChange = { callbacks.onPreviewSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
-                    onValueChangeFinished = { callbacks.onSetSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
-                )
-                GyroGroupDivider()
-                DelayCalibrationBlock(
-                    label = stringResource(R.string.sub_secondary_delay_label),
-                    currentSec = state.secondarySubDelaySec,
-                    onValueChange = callbacks.onSetSecondarySubDelay,
-                )
+            }
+
+            SubtitleStyleSection(state = state, callbacks = callbacks)
+
+            if (state.selectedSubtitleKind != SubtitleTrackKind.BITMAP) {
+                SubtitleFontsEncodingSection(state = state, callbacks = callbacks)
             }
         }
     }
@@ -181,8 +117,16 @@ private fun SecondarySubtitleSection(
 @Composable
 private fun PrimarySubtitlesSection(
     state: PlayerSubtitleSettingsPanelUiState,
+    secondaryCandidates: List<TrackInfo>,
     callbacks: PlayerSheetCallbacks,
 ) {
+    var showSecondaryPicker by remember { mutableStateOf(false) }
+    val secondarySubId = state.effectiveSecondarySubId
+    val selectedSecondary = secondaryCandidates.firstOrNull { it.id == secondarySubId }
+    val secondaryValue = selectedSecondary?.let {
+        it.title ?: stringResource(R.string.track_builtin_subtitle_fmt, it.id)
+    } ?: stringResource(R.string.track_secondary_none)
+
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(title = stringResource(R.string.settings_subtitle_track))
         GyroSettingsGroup {
@@ -205,12 +149,84 @@ private fun PrimarySubtitlesSection(
                     onClick = { callbacks.onSelectTrack(TrackType.SUBTITLE, track.id) },
                 )
             }
+
+            if (secondaryCandidates.isNotEmpty()) {
+                GyroGroupDivider()
+                GyroNavigationRow(
+                    title = stringResource(R.string.track_secondary_subtitle),
+                    value = secondaryValue,
+                    valueHighlighted = secondarySubId > 0,
+                    onClick = { showSecondaryPicker = true },
+                )
+
+                if (secondarySubId > 0) {
+                    GyroGroupDivider()
+                    val posLabel = if (state.secondarySubPos == 0L) {
+                        stringResource(R.string.sub_secondary_pos_top)
+                    } else {
+                        stringResource(R.string.sub_secondary_pos_pct_fmt, state.secondarySubPos.toInt())
+                    }
+                    GyroFineTuneSliderRow(
+                        label = stringResource(R.string.sub_secondary_pos_label),
+                        valueText = posLabel,
+                        value = state.secondarySubPos.toFloat(),
+                        valueRange = 0f..100f,
+                        isModified = state.secondarySubPos != 0L,
+                        onValueChange = { callbacks.onPreviewSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
+                        onValueChangeFinished = { callbacks.onSetSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
+                    )
+                    GyroGroupDivider()
+                    DelayCalibrationBlock(
+                        label = stringResource(R.string.sub_secondary_delay_label),
+                        currentSec = state.secondarySubDelaySec,
+                        onValueChange = callbacks.onSetSecondarySubDelay,
+                    )
+                }
+            }
         }
+    }
+
+    if (showSecondaryPicker) {
+        val noneOption = GyroOptionItem(
+            title = stringResource(R.string.track_secondary_none),
+            selected = secondarySubId <= 0,
+        )
+        val candidateOptions = secondaryCandidates.map { track ->
+            val isBitmap = track.subtitleKind == SubtitleTrackKind.BITMAP
+            GyroOptionItem(
+                title = track.title ?: stringResource(R.string.track_builtin_subtitle_fmt, track.id),
+                subtitle = if (isBitmap) {
+                    stringResource(R.string.sub_secondary_bitmap_hint)
+                } else {
+                    listOfNotNull(
+                        subtitleKindLabel(track.subtitleKind),
+                        track.lang?.uppercase(),
+                    ).joinToString(" · ").takeIf { it.isNotBlank() }
+                },
+                selected = secondarySubId == track.id,
+                enabled = !isBitmap,
+            )
+        }
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.track_secondary_subtitle),
+            options = listOf(noneOption) + candidateOptions,
+            onSelect = { index ->
+                if (index == 0) {
+                    callbacks.onSelectSecondarySubtitle(0)
+                } else {
+                    secondaryCandidates.getOrNull(index - 1)?.let { track ->
+                        callbacks.onSelectSecondarySubtitle(track.id)
+                    }
+                }
+                showSecondaryPicker = false
+            },
+            onDismiss = { showSecondaryPicker = false },
+        )
     }
 }
 
 @Composable
-private fun SubtitleAcquireSection(
+private fun SubtitleAcquireAndAiSection(
     state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -230,6 +246,69 @@ private fun SubtitleAcquireSection(
                 onClick = callbacks.onOpenOnlineSubtitleSearch,
             )
 
+            if (state.aiSubtitlesAvailable) {
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                if (!state.aiSubtitleConfigured) {
+                    GyroNavigationRow(
+                        title = stringResource(R.string.ai_subtitle_toggle_title),
+                        subtitle = stringResource(R.string.ai_subtitle_toggle_summary_unconfigured),
+                        value = stringResource(R.string.ai_subtitle_action_setup_now),
+                        icon = GyroIcons.AutoAwesome,
+                        onClick = callbacks.onOpenAiSubtitleSettings,
+                    )
+                } else {
+                    GyroSwitchRow(
+                        title = stringResource(R.string.ai_subtitle_toggle_title),
+                        subtitle = stringResource(R.string.ai_subtitle_toggle_summary_ready),
+                        icon = GyroIcons.AutoAwesome,
+                        checked = state.aiSubtitleEnabled,
+                        onCheckedChange = callbacks.onToggleAiSubtitle,
+                    )
+
+                    val aiState = state.aiSubtitleState
+                    if (state.aiSubtitleEnabled || aiState !is AiSubtitleSessionState.Idle) {
+                        when (aiState) {
+                            is AiSubtitleSessionState.Running -> {
+                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                                GyroInfoRow(
+                                    title = stringResource(
+                                        R.string.ai_subtitle_status_running,
+                                        formatDuration(aiState.bufferedUntilMs),
+                                        aiState.processedCuesCount,
+                                    ),
+                                    value = "",
+                                    icon = GyroIcons.Info,
+                                )
+                                if (aiState.processedCuesCount > 0) {
+                                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                                    GyroActionRow(
+                                        title = stringResource(R.string.ai_subtitle_export_srt),
+                                        icon = GyroIcons.Save,
+                                        onClick = callbacks.onExportAiSubtitles,
+                                    )
+                                }
+                            }
+                            is AiSubtitleSessionState.Error -> {
+                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                                GyroInfoRow(
+                                    title = stringResource(R.string.ai_subtitle_status_error, aiState.reason),
+                                    value = "",
+                                    icon = GyroIcons.Info,
+                                )
+                            }
+                            AiSubtitleSessionState.Idle -> Unit
+                        }
+
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.ai_subtitle_open_settings),
+                            icon = GyroIcons.Settings,
+                            onClick = callbacks.onOpenAiSubtitleSettings,
+                        )
+                    }
+                }
+            }
+
             if (!state.isSubtitleFolderCovered) {
                 GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                 GyroActionRow(
@@ -238,70 +317,6 @@ private fun SubtitleAcquireSection(
                     onClick = callbacks.onGrantSubtitleFolder,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AiSubtitleSection(
-    state: PlayerSubtitleSettingsPanelUiState,
-    callbacks: PlayerSheetCallbacks,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.ai_subtitle_section_title))
-        GyroSettingsGroup {
-            GyroSwitchRow(
-                title = stringResource(R.string.ai_subtitle_toggle_title),
-                subtitle = stringResource(
-                    if (state.aiSubtitleConfigured) {
-                        R.string.ai_subtitle_toggle_summary_ready
-                    } else {
-                        R.string.ai_subtitle_toggle_summary_unconfigured
-                    },
-                ),
-                icon = GyroIcons.AutoAwesome,
-                checked = state.aiSubtitleEnabled,
-                onCheckedChange = callbacks.onToggleAiSubtitle,
-            )
-
-            when (val aiState = state.aiSubtitleState) {
-                is AiSubtitleSessionState.Running -> {
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroInfoRow(
-                        title = stringResource(
-                            R.string.ai_subtitle_status_running,
-                            formatDuration(aiState.bufferedUntilMs),
-                            aiState.processedCuesCount,
-                        ),
-                        value = "",
-                        icon = GyroIcons.Info,
-                    )
-                    if (aiState.processedCuesCount > 0) {
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroActionRow(
-                            title = stringResource(R.string.ai_subtitle_export_srt),
-                            icon = GyroIcons.Save,
-                            onClick = callbacks.onExportAiSubtitles,
-                        )
-                    }
-                }
-                is AiSubtitleSessionState.Error -> {
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroInfoRow(
-                        title = stringResource(R.string.ai_subtitle_status_error, aiState.reason),
-                        value = "",
-                        icon = GyroIcons.Info,
-                    )
-                }
-                AiSubtitleSessionState.Idle -> Unit
-            }
-
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.ai_subtitle_open_settings),
-                icon = GyroIcons.Settings,
-                onClick = callbacks.onOpenFullSettings,
-            )
         }
     }
 }

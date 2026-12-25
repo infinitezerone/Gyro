@@ -2,6 +2,7 @@ package dev.gyro.feature.player
 
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.model.AiSubtitleSessionState
+import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.UserSettings
@@ -24,6 +25,7 @@ internal class PlayerSubtitlePanelStateHolder(
     mediaInfo: StateFlow<MediaInfo?>,
     onlineSubtitleState: StateFlow<OnlineSubtitleUiState>,
     aiSubtitlesAvailable: Boolean = true,
+    isAiSubtitleConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
 ) {
     private val started = SharingStarted.WhileSubscribed(5_000)
 
@@ -41,6 +43,7 @@ internal class PlayerSubtitlePanelStateHolder(
             subtitleFonts = fonts,
             aiSubtitleState = aiState,
             aiSubtitlesAvailable = aiSubtitlesAvailable,
+            aiSubtitleConfigured = isAiSubtitleConfigured?.invoke(settings.aiSubtitle),
         )
     }.stateIn<PlayerSubtitleSettingsPanelUiState?>(scope, started, null)
 

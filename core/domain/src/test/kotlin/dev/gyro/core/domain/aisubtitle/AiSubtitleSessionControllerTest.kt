@@ -236,4 +236,52 @@ class AiSubtitleSessionControllerTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun unconfiguredEngine_isConfiguredFalse_andSyncStaysIdleWithoutError() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val feeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            }
+            val unavailableAsr = object : SpeechTranscriptionEngine {
+                override val id: String = "unavailable-asr"
+                override val backendKind: AiSubtitleBackendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+                override fun isAvailable(): Boolean = false
+                override suspend fun transcribe(
+                    segment: AudioPcmSegment,
+                    sourceLanguage: String,
+                ): List<LiveSubtitleCue> = emptyList()
+            }
+            val logs = CopyOnWriteArrayList<String>()
+            val controller = AiSubtitleSessionController(
+                audioFeeder = feeder,
+                vad = PassThroughVad,
+                cloudTranscriptionEngine = unavailableAsr,
+                onDeviceTranscriptionEngine = unavailableAsr,
+                translationEngine = null,
+                scope = scope,
+                workerDispatcher = Dispatchers.Default,
+                onLog = logs::add,
+            )
+            val settings = AiSubtitleSettings(
+                enabled = true,
+                backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                translationEnabled = false,
+            )
+
+            assertFalse(controller.isConfigured(settings))
+            controller.syncPlayback("file:///movie.mp4", 1, 0L, true, settings)
+            delay(100)
+            assertEquals(AiSubtitleSessionState.Idle, controller.state.value)
+            assertTrue(logs.any { it.contains("session skipped (asr_unavailable)") })
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -80,6 +80,7 @@ class PlayerSheetCallbacks(
     val onToggleAudioPassthrough: (Boolean) -> Unit = {},
     val onOpenFullSettings: () -> Unit = {},
     val onOpenOnlineSubtitleSources: () -> Unit = {},
+    val onOpenAiSubtitleSettings: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
     val onEnterBackgroundPlayback: () -> Unit = {},
     val onCast: () -> Unit = {},

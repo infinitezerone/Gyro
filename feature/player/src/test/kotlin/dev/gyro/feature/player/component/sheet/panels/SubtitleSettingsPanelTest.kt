@@ -80,26 +80,38 @@ class SubtitleSettingsPanelTest {
         composeRule.onAllNodesWithText("English (SRT)").onFirst().performClick()
         assertEquals(TrackType.SUBTITLE to 2, selectedTrack)
 
-        val secondaryHeader = composeRule.activity.getString(R.string.track_secondary_subtitle)
-        composeRule.onNodeWithText(secondaryHeader).performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("English (SRT)").onLast().performScrollTo().performClick()
+        val secondaryRowLabel = composeRule.activity.getString(R.string.track_secondary_subtitle)
+        composeRule.onNodeWithText(secondaryRowLabel).performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onAllNodesWithText("English (SRT)").onLast().performClick()
         assertEquals(2, selectedSecondaryId)
 
+        composeRule.onNodeWithText(secondaryRowLabel).performScrollTo().performClick()
         val secondaryNone = composeRule.activity.getString(R.string.track_secondary_none)
         composeRule.onNode(
             hasText(secondaryNone) and
                 SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
-        ).performScrollTo().assertIsDisplayed().performClick()
+        ).assertIsDisplayed().performClick()
         assertEquals(0, selectedSecondaryId)
     }
 
     @Test
     fun fontsAndEncodingCard_offersFontSelectionInsteadOfGrid() {
         var pickedFamily: String? = null
+        val tracks = listOf(
+            TrackInfo(
+                id = 1,
+                type = TrackType.SUBTITLE,
+                title = "English (SRT)",
+                lang = "eng",
+                isSelected = true,
+                subtitleKind = SubtitleTrackKind.TEXT_PLAIN,
+            ),
+        )
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 SubtitleSettingsPanelContent(
                     state = PlayerSubtitleSettingsPanelUiState(
+                        tracks = tracks,
                         subtitleFonts = listOf(
                             dev.gyro.core.model.SubtitleFont("Arial.ttf", 1024L, null, "Arial"),
                         ),
@@ -130,6 +142,22 @@ class SubtitleSettingsPanelTest {
     }
 
     @Test
+    fun noSelectedTrack_hidesDelayStyleAndFontsSections() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(),
+                    callbacks = PlayerSheetCallbacks(),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.sync_sub_delay)).assertDoesNotExist()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.sheet_section_sub_style)).assertDoesNotExist()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.sheet_section_sub_fonts_encoding)).assertDoesNotExist()
+    }
+
+    @Test
     fun folderGrantAction_visibilityFollowsCoverageState() {
         var isCovered by mutableStateOf(false)
         var grantClicked = false
@@ -151,5 +179,28 @@ class SubtitleSettingsPanelTest {
 
         composeRule.runOnIdle { isCovered = true }
         composeRule.onNodeWithText(grantLabel).assertDoesNotExist()
+    }
+
+    @Test
+    fun unconfiguredAiSubtitle_routesDirectlyToAiSettings() {
+        var openedAiSettings = false
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
+                        aiSubtitlesAvailable = true,
+                        aiSubtitleConfigured = false,
+                        aiSubtitleEnabled = false,
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onOpenAiSubtitleSettings = { openedAiSettings = true },
+                    ),
+                )
+            }
+        }
+
+        val setupLabel = composeRule.activity.getString(R.string.ai_subtitle_action_setup_now)
+        composeRule.onNodeWithText(setupLabel).performScrollTo().assertIsDisplayed().performClick()
+        assertTrue(openedAiSettings)
     }
 }

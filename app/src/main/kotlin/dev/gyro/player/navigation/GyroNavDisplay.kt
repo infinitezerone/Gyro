@@ -465,6 +465,9 @@ fun GyroNavDisplay(
                     onOpenOnlineSubtitleSources = {
                         appState.openOnlineSubtitleSourcesFromPlayer(isTwoPane)
                     },
+                    onOpenAiSubtitleSettings = {
+                        appState.navigateToAiSubtitleSettings()
+                    },
                     onOpenDiagnostics = {
                         appState.openDiagnosticsFromPlayer(isTwoPane)
                     },

@@ -190,6 +190,26 @@ class AiSubtitleSessionController internal constructor(
     val state: StateFlow<AiSubtitleSessionState>
         get() = orchestrator.state
 
+    /**
+     * Checks whether the currently selected ASR engine (and translation engine, when translation
+     * is enabled with a target language) is ready to run.
+     */
+    fun isConfigured(settings: AiSubtitleSettings): Boolean {
+        val clean = settings.sanitized()
+        val activeAsr = when (clean.backendKind) {
+            AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
+            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
+        }
+        if (!activeAsr.isAvailable()) return false
+        val needsTranslation = clean.translationEnabled && clean.targetLanguage.isNotBlank()
+        if (!needsTranslation) return true
+        val activeTranslation = when (clean.translationBackendKind) {
+            AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranslationEngine
+            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> translationEngine
+        }
+        return activeTranslation?.isAvailable() == true
+    }
+
     fun syncPlayback(
         mediaUri: String?,
         audioTrackIndex: Int?,
@@ -315,6 +335,14 @@ class AiSubtitleSessionController internal constructor(
         }
         val translationConfigured = clean.translationEnabled && clean.targetLanguage.isNotBlank()
         val asrAvailable = activeTranscriptionEngine.isAvailable()
+        if (!asrAvailable) {
+            onLog(
+                "session skipped (asr_unavailable) track=${nextKey.audioTrackIndex} " +
+                    "backend=${clean.backendKind} model=$modelLabel asr=${activeTranscriptionEngine.id}",
+            )
+            stop(owner)
+            return
+        }
         val profile = SubtitlePipelineProfileResolver.resolve(
             mediaUri = nextKey.mediaUri,
             settings = clean,

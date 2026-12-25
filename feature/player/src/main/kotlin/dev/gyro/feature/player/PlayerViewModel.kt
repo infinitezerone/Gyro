@@ -403,6 +403,7 @@ class PlayerViewModel @Inject constructor(
         sleepTimerState = sleepTimerUiState,
         mpvVersion = bundledMpvVersion,
         aiSubtitlesAvailable = appEdition.aiSubtitlesEnabled,
+        isAiSubtitleConfigured = { aiSettings -> aiSubtitleController?.isConfigured(aiSettings) == true },
     )
 
     val sheetStates: PlayerSheetPanelStates get() = sheetStateHolder.states
