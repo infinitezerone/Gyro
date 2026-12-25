@@ -1,0 +1,142 @@
+package dev.gyro.feature.downloads
+
+import android.content.Context
+import android.net.Uri
+import android.text.format.Formatter
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.model.DownloadSourceKind
+import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadTask
+import java.io.File
+import java.util.Locale
+
+internal enum class DownloadsFilter { ALL, ACTIVE, COMPLETED }
+
+internal enum class DownloadsViewMode { LIST, GRID }
+
+internal enum class DownloadsSortField { TIME, NAME, SIZE }
+
+internal fun sortTasks(
+    tasks: List<DownloadTask>,
+    field: DownloadsSortField,
+    ascending: Boolean,
+): List<DownloadTask> {
+    val comparator = when (field) {
+        DownloadsSortField.TIME -> compareBy<DownloadTask> { it.createdAtMs }
+        DownloadsSortField.NAME -> compareBy { it.fileName.lowercase(Locale.ROOT) }
+        DownloadsSortField.SIZE -> compareBy { it.totalBytes }
+    }
+    return tasks.sortedWith(if (ascending) comparator else comparator.reversed())
+}
+
+internal fun downloadStatusRes(status: DownloadStatus): Int = when (status) {
+    DownloadStatus.QUEUED -> R.string.downloads_status_queued
+    DownloadStatus.DOWNLOADING -> R.string.downloads_status_downloading
+    DownloadStatus.PAUSED -> R.string.downloads_status_paused
+    DownloadStatus.COMPLETED -> R.string.downloads_status_completed
+    DownloadStatus.FAILED -> R.string.downloads_status_failed
+}
+
+@Composable
+internal fun downloadTaskSummary(
+    task: DownloadTask,
+    speed: DownloadSpeed?,
+    context: Context = LocalContext.current,
+): String {
+    val sourceLabel = downloadSourceLabel(task.sourceKind)
+    val detail = downloadTaskDetail(task, speed, context)
+    return if (detail.isBlank()) sourceLabel else "$detail · $sourceLabel"
+}
+
+@Composable
+internal fun downloadSourceLabel(kind: DownloadSourceKind): String = stringResource(
+    when (kind) {
+        DownloadSourceKind.SMB -> R.string.remote_type_smb
+        DownloadSourceKind.WEBDAV -> R.string.remote_type_webdav
+        DownloadSourceKind.OPENLIST -> R.string.remote_type_openlist
+        DownloadSourceKind.HTTP_URL -> R.string.downloads_source_direct
+    },
+)
+
+@Composable
+private fun downloadTaskDetail(task: DownloadTask, speed: DownloadSpeed?, context: Context): String {
+    val downloadedLabel = remember(task.downloadedBytes) {
+        Formatter.formatShortFileSize(context, task.downloadedBytes.coerceAtLeast(0L))
+    }
+    val totalLabel = remember(task.totalBytes) {
+        task.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+    }
+    val percent = task.progressFraction?.let { (it * 100).toInt().coerceIn(0, 100) }
+    val progressLine = if (percent != null && totalLabel != null) {
+        stringResource(R.string.downloads_progress_fmt, downloadedLabel, totalLabel, percent)
+    } else {
+        stringResource(R.string.downloads_progress_unknown_fmt, downloadedLabel)
+    }
+    return when (task.status) {
+        DownloadStatus.QUEUED -> stringResource(R.string.downloads_status_queued)
+        DownloadStatus.DOWNLOADING -> {
+            val speedLabel = speed?.let {
+                stringResource(
+                    R.string.downloads_speed_fmt,
+                    Formatter.formatShortFileSize(context, it.bytesPerSecond.coerceAtLeast(0L)),
+                )
+            }
+            if (speedLabel != null) {
+                val etaLabel = speed.etaSeconds?.let {
+                    stringResource(R.string.downloads_eta_fmt, formatEta(it))
+                }
+                listOfNotNull(speedLabel, etaLabel, percent?.let { "$it%" }).joinToString(" · ")
+            } else {
+                progressLine
+            }
+        }
+        DownloadStatus.PAUSED -> "${stringResource(R.string.downloads_status_paused)} · $progressLine"
+        DownloadStatus.COMPLETED -> listOfNotNull(
+            stringResource(R.string.downloads_status_completed),
+            totalLabel,
+        ).joinToString(" · ")
+        DownloadStatus.FAILED -> listOfNotNull(
+            stringResource(R.string.downloads_status_failed),
+            task.errorMessage?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    }
+}
+
+private fun formatEta(seconds: Long): String {
+    val total = seconds.coerceAtLeast(0L)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val secs = total % 60
+    return if (hours > 0) {
+        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, secs)
+    } else {
+        String.format(Locale.getDefault(), "%d:%02d", minutes, secs)
+    }
+}
+
+internal fun localVideoMimeType(fileName: String): String =
+    when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+        "mp4", "m4v" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"
+        "avi" -> "video/x-msvideo"
+        "mov" -> "video/quicktime"
+        "flv" -> "video/x-flv"
+        "ts", "m2ts" -> "video/mp2t"
+        "3gp" -> "video/3gpp"
+        else -> "video/*"
+    }
+
+internal fun shareableFileUri(context: Context, task: DownloadTask): Uri? {
+    val path = task.localPath ?: return null
+    val file = File(path)
+    if (!file.isFile) return null
+    return runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }.getOrNull()
+}
