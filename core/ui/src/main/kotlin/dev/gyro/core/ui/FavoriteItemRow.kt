@@ -3,21 +3,18 @@ package dev.gyro.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroSelectionCheckBadge
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -55,45 +52,27 @@ fun FavoriteItemRow(
         durationBadge = null,
         progressFraction = null,
         showDivider = showDivider,
+        trailing = if (selectionMode) {
+            {
+                GyroSelectionCheckBadge(
+                    selected = selected,
+                    onThumbnail = false,
+                )
+            }
+        } else {
+            null
+        },
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (isLocalVideo) {
-                VideoThumbnail(
-                    uri = remember(node.targetUri) { node.targetUri.toUri() },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                FavoriteThumbnailBox(
-                    node = node,
-                    iconSize = 28.dp,
-                )
-            }
-            if (selectionMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) {
-                                GyroColors.Primary
-                            } else {
-                                Color.Black.copy(alpha = 0.45f)
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = GyroIcons.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
+        if (isLocalVideo) {
+            VideoThumbnail(
+                uri = remember(node.targetUri) { node.targetUri.toUri() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            FavoriteThumbnailBox(
+                node = node,
+                iconSize = 28.dp,
+            )
         }
     }
 }

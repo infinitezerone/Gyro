@@ -68,6 +68,7 @@ fun MediaItemCard(
     progressFraction: Float? = null,
     isCompleted: Boolean = false,
     showDivider: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     thumbnail: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -94,7 +95,7 @@ fun MediaItemCard(
                 .fillMaxWidth()
                 .padding(
                     start = 16.dp,
-                    end = if (onMoreClick != null) 4.dp else 16.dp,
+                    end = if (onMoreClick != null && trailing == null) 8.dp else 16.dp,
                     top = 10.dp,
                     bottom = 10.dp,
                 ),
@@ -165,18 +166,13 @@ fun MediaItemCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // 2. 中部与封面等高：主标题顶对齐，元数据底对齐（大字体下自动撑高不裁切）
+            // 2. 中部文字块垂直居中，主标题与元数据保持紧凑间距（接近性原则）
             val hasMetaRow = !accentBadge.isNullOrBlank() || subtitle.isNotBlank()
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = thumbnailHeight)
-                    .padding(vertical = 1.dp),
-                verticalArrangement = if (hasMetaRow) {
-                    Arrangement.SpaceBetween
-                } else {
-                    Arrangement.Top
-                },
+                    .heightIn(min = thumbnailHeight),
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
             ) {
                 Text(
                     text = title,
@@ -188,7 +184,6 @@ fun MediaItemCard(
 
                 if (hasMetaRow) {
                     Row(
-                        modifier = Modifier.padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -220,8 +215,11 @@ fun MediaItemCard(
                 }
             }
 
-            // 3. 右侧更多操作入口
-            if (onMoreClick != null) {
+            // 3. 右侧操作/选择槽
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailing()
+            } else if (onMoreClick != null) {
                 IconButton(
                     onClick = onMoreClick,
                     modifier = Modifier.size(36.dp),

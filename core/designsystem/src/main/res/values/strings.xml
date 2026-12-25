@@ -11,6 +11,8 @@
     <string name="action_clear">清空</string>
     <string name="action_close">关闭</string>
     <string name="action_more_info">查看说明</string>
+    <string name="action_select">选择</string>
+    <string name="action_more">更多</string>
     <string name="action_back">返回</string>
     <string name="action_confirm">确认</string>
     <string name="action_cancel">取消</string>
@@ -703,6 +705,8 @@
     <string name="playlist_empty_desc">创建合集整理视频与直链</string>
     <string name="playlist_folder_empty_title">暂无内容</string>
     <string name="playlist_folder_empty_desc">点右下角「+」从文件或链接添加</string>
+    <string name="collection_search_hint">搜索合集内容</string>
+    <string name="collection_empty_search_title">未找到匹配的内容</string>
     <string name="playlist_item_count_fmt">%1$d 项</string>
     <string name="playlist_new_hint">合集名称</string>
     <string name="home_history_title">播放历史</string>
@@ -970,6 +974,7 @@
     <string name="downloads_empty_search_title">未找到匹配的下载任务</string>
     <string name="downloads_sort_time">时间</string>
     <string name="downloads_storage_summary_fmt">已完成 %1$d 项，占用 %2$s（可用 %3$s）</string>
+    <string name="downloads_storage_footer_fmt">已用 %1$s · 可用 %2$s</string>
     <string name="downloads_badge_offline">已离线</string>
     <string name="downloads_badge_downloading">下载中</string>
     <string name="downloads_badge_watched">已看完</string>
@@ -981,7 +986,11 @@
     <string name="downloads_export_failed">保存到系统下载失败</string>
     <string name="downloads_manage_action">管理</string>
     <string name="downloads_action_view">查看下载</string>
+    <string name="downloads_action_play_online">在线播放</string>
+    <string name="downloads_action_change_quality">切换清晰度下载</string>
     <string name="downloads_action_view_short">查看</string>
+    <string name="downloads_action_export_short">保存</string>
+    <string name="downloads_action_open_short">打开</string>
     <string name="downloads_action_download_all_videos">下载全部视频</string>
     <string name="downloads_batch_confirm_title">批量下载视频？</string>
     <string name="downloads_batch_confirm_msg_fmt">将加入 %1$d 个视频到下载队列。</string>
