@@ -9,4 +9,21 @@
     <string name="media_details_last_played">最近观看</string>
     <string name="media_details_created_time">创建时间</string>
     <string name="media_details_item_count">包含项目</string>
+    <string name="media_details_section_file">文件信息</string>
+    <string name="media_details_section_task">任务与文件</string>
+    <string name="media_details_section_video">视频流</string>
+    <string name="media_details_section_audio">音频流</string>
+    <string name="media_details_section_subtitles">字幕</string>
+    <string name="media_details_section_playback">播放记录</string>
+    <string name="media_details_video_codec">视频编码</string>
+    <string name="media_details_frame_rate">帧率</string>
+    <string name="media_details_bitrate">码率</string>
+    <string name="media_details_hdr">动态范围</string>
+    <string name="media_details_audio_tracks">音轨</string>
+    <string name="media_details_audio_track_fmt">音轨 %1$d</string>
+    <string name="media_details_subtitle_count">内嵌字幕</string>
+    <string name="media_details_subtitle_count_fmt">%1$d 条</string>
+    <string name="media_details_watch_progress">观看进度</string>
+    <string name="media_details_watch_completed">已看完</string>
+    <string name="media_details_probing">正在读取流信息…</string>
 </resources>

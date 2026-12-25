@@ -61,6 +61,7 @@ flowchart LR
   mod_feature_remote --> mod_core_designsystem
   mod_feature_remote --> mod_core_domain
   mod_feature_remote --> mod_core_model
+  mod_feature_remote --> mod_core_ui
   mod_feature_search --> mod_core_data
   mod_feature_search --> mod_core_designsystem
   mod_feature_search --> mod_core_domain

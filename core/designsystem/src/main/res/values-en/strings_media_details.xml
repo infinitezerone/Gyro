@@ -9,4 +9,21 @@
     <string name="media_details_last_played">Last played</string>
     <string name="media_details_created_time">Created</string>
     <string name="media_details_item_count">Items</string>
+    <string name="media_details_section_file">File Info</string>
+    <string name="media_details_section_task">Task &amp; File</string>
+    <string name="media_details_section_video">Video Stream</string>
+    <string name="media_details_section_audio">Audio Stream</string>
+    <string name="media_details_section_subtitles">Subtitles</string>
+    <string name="media_details_section_playback">Playback</string>
+    <string name="media_details_video_codec">Video codec</string>
+    <string name="media_details_frame_rate">Frame rate</string>
+    <string name="media_details_bitrate">Bitrate</string>
+    <string name="media_details_hdr">Dynamic range</string>
+    <string name="media_details_audio_tracks">Audio tracks</string>
+    <string name="media_details_audio_track_fmt">Audio %1$d</string>
+    <string name="media_details_subtitle_count">Embedded subtitles</string>
+    <string name="media_details_subtitle_count_fmt">%1$d tracks</string>
+    <string name="media_details_watch_progress">Watch progress</string>
+    <string name="media_details_watch_completed">Watched</string>
+    <string name="media_details_probing">Reading stream info…</string>
 </resources>

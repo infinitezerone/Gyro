@@ -36,14 +36,14 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `:feature:home` | ⚠ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
 | `:feature:library` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
-| `:feature:remote` | ✓ | ✓ | ✓ |  | ✓ |  |  |
+| `:feature:remote` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:playlist` | ✓ | ✓ |  |  | ✓ |  | ✓ |
 | `:feature:history` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:search` | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
 | `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `:feature:settings` | ✓ | ✓ | ✓ |  | ✓ |  |  |
 | `:feature:downloads` | ✓ | ✓ |  |  | ✓ |  | ✓ |
-| **dependents** | 9 | 9 | 7 | 1 | 9 | 2 | 6 |
+| **dependents** | 9 | 9 | 7 | 1 | 9 | 2 | 7 |
 
 `✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
 

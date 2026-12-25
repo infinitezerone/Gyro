@@ -2,17 +2,36 @@ package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.setPlainText
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.RENDER_BACKEND_GPU_NEXT
 import dev.gyro.core.model.time.formatDuration
@@ -21,6 +40,8 @@ import dev.gyro.feature.player.PlayerMediaInfoStatsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.MediaInfoRow
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 媒体信息面板 (MediaInfoPanel)：仅展示片源容器、视频流、色彩与音频流规格。
@@ -46,8 +67,102 @@ internal fun MediaInfoStatsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val displayPath = sanitizePathForDisplay(resolvedInfo.pathOrUri)
+        if (resolvedInfo.title.isNotBlank() || displayPath.isNotBlank()) {
+            FileInfoSection(
+                title = resolvedInfo.title,
+                path = displayPath,
+            )
+        }
         MediaInfoSection(state = state, resolvedInfo = resolvedInfo)
     }
+}
+
+@Composable
+private fun FileInfoSection(
+    title: String,
+    path: String,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        GyroSectionHeader(title = stringResource(R.string.media_details_section_file))
+        GyroSettingsGroup {
+            if (title.isNotBlank()) {
+                CopyableMediaInfoRow(
+                    label = stringResource(R.string.video_details_filename),
+                    value = title,
+                )
+            }
+            if (title.isNotBlank() && path.isNotBlank()) {
+                GyroGroupDivider()
+            }
+            if (path.isNotBlank()) {
+                CopyableMediaInfoRow(
+                    label = stringResource(R.string.media_details_path),
+                    value = path,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CopyableMediaInfoRow(
+    label: String,
+    value: String,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(value) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (!copied) return@LaunchedEffect
+        delay(1_200L)
+        copied = false
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                color = GyroColors.TextSecondary,
+            )
+            Text(
+                text = value,
+                fontSize = 13.sp,
+                color = GyroColors.TextPrimary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = {
+                scope.launch { clipboard.setPlainText(value, label = label) }
+                copied = true
+            },
+            modifier = Modifier.size(32.dp),
+        ) {
+            Icon(
+                imageVector = if (copied) GyroIcons.Check else GyroIcons.ContentCopy,
+                contentDescription = stringResource(
+                    if (copied) R.string.media_details_copied else R.string.action_copy,
+                ),
+                tint = if (copied) GyroColors.AccentGreenStrong else GyroColors.TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+private fun sanitizePathForDisplay(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    // Strip user:pass@ credentials from HTTP/RTSP/SMB URIs before displaying or copying.
+    return trimmed.replace(Regex("""^(https?|rtsp|rtmp|smb|ftp)://[^/@\s]+@""", RegexOption.IGNORE_CASE), "$1://")
 }
 
 @Composable

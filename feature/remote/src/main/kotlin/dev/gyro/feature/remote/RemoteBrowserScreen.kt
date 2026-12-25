@@ -98,6 +98,7 @@ import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaDetailSection
 import dev.gyro.core.designsystem.component.MediaFolderGridCard
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
@@ -114,6 +115,9 @@ import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.SubtitleFileTypes
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.ui.buildStreamDetailSections
+import dev.gyro.core.ui.rememberLocalMediaStreamInfo
+import java.io.File
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Locale
@@ -281,7 +285,8 @@ fun RemoteBrowserScreen(
         } else {
             null
         }
-        val detailRows = listOfNotNull(
+        val offlinePath = if (entry.isPlayableVideo) state.completedLocalPathByPath[entry.path] else null
+        val fileRows = listOfNotNull(
             MediaDetailRow(
                 label = stringResource(R.string.video_details_filename),
                 value = entry.name,
@@ -292,6 +297,12 @@ fun RemoteBrowserScreen(
                 value = entry.path.ifBlank { "/" },
                 copyable = true,
             ),
+            offlinePath?.let {
+                MediaDetailRow(
+                    label = stringResource(R.string.downloads_detail_status),
+                    value = stringResource(R.string.downloads_badge_offline),
+                )
+            },
             formattedSize(entry.sizeBytes).takeIf { !entry.isDirectory && entry.sizeBytes > 0L }?.let {
                 MediaDetailRow(
                     label = stringResource(R.string.video_details_size),
@@ -311,13 +322,28 @@ fun RemoteBrowserScreen(
                 )
             },
         )
-        GyroMediaDetailsDialog(
-            title = stringResource(
-                if (entry.isPlayableVideo) R.string.video_details_title else R.string.media_details_title,
-            ),
-            rows = detailRows,
-            onDismiss = { detailTargetEntry = null },
-        )
+        if (!entry.isPlayableVideo) {
+            GyroMediaDetailsDialog(
+                title = stringResource(R.string.media_details_title),
+                rows = fileRows,
+                onDismiss = { detailTargetEntry = null },
+            )
+        } else {
+            val probeUri = offlinePath?.let { path ->
+                remember(path) { android.net.Uri.fromFile(File(path)).toString() }
+            }
+            val (streamInfo, isProbing) = rememberLocalMediaStreamInfo(probeUri)
+            val streamSections = buildStreamDetailSections(streamInfo = streamInfo)
+            GyroMediaDetailsDialog(
+                title = stringResource(R.string.video_details_title),
+                sections = buildList {
+                    add(MediaDetailSection(stringResource(R.string.media_details_section_file), fileRows))
+                    addAll(streamSections)
+                },
+                isLoadingExtra = isProbing,
+                onDismiss = { detailTargetEntry = null },
+            )
+        }
     }
 
     favoriteRequest?.let { (uri, title) ->

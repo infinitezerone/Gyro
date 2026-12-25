@@ -51,6 +51,7 @@ data class CollectionDetailUiState(
     val allFolders: List<FavoriteNode> = emptyList(),
     val childCounts: Map<String, Int> = emptyMap(),
     val downloadStatusByUri: Map<String, DownloadStatus> = emptyMap(),
+    val completedLocalPathByUri: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
 )
 
@@ -106,12 +107,21 @@ class CollectionDetailViewModel @AssistedInject constructor(
         downloadRepository.observeTasks().onStart { emit(emptyList()) },
     ) { children, all, tasks ->
         val currentTitle = all.firstOrNull { it.id == folderId }?.title ?: initialTitle
+        val completedLocalPathMap = tasks
+            .mapNotNull { task ->
+                val localPath = task.localPath?.takeIf {
+                    task.status == DownloadStatus.COMPLETED && it.isNotBlank()
+                } ?: return@mapNotNull null
+                task.remoteUri to localPath
+            }
+            .toMap()
         CollectionDetailUiState(
             title = currentTitle,
             children = children,
             allFolders = all.filter { it.isFolder },
             childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
             downloadStatusByUri = tasks.associate { it.remoteUri to it.status },
+            completedLocalPathByUri = completedLocalPathMap,
             isLoading = false,
         )
     }.stateIn(

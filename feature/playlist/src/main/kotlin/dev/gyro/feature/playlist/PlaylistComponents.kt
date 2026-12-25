@@ -38,6 +38,7 @@ import dev.gyro.core.designsystem.component.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroSortPill
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaDetailSection
 import dev.gyro.core.designsystem.component.MediaFolderGridCard
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.MediaItemGridCard
@@ -48,6 +49,9 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.UserSettings
+import dev.gyro.core.ui.buildStreamDetailSections
+import dev.gyro.core.ui.rememberLocalMediaStreamInfo
+import java.io.File
 import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FavoriteThumbnailBox
@@ -275,6 +279,7 @@ internal fun FavoriteNodeDetailsDialog(
     node: FavoriteNode,
     childCount: Int,
     onDismiss: () -> Unit,
+    offlineLocalPath: String? = null,
 ) {
     if (node.isFolder) {
         val rows = listOfNotNull(
@@ -313,19 +318,46 @@ internal fun FavoriteNodeDetailsDialog(
             }
         else -> null
     }
+    val effectiveOfflinePath = offlineLocalPath?.takeIf { it.isNotBlank() }
     val rows = listOfNotNull(
         MediaDetailRow(stringResource(R.string.video_details_filename), node.title, copyable = true),
         pathOrLinkRow,
         MediaDetailRow(stringResource(R.string.media_details_source), favoriteItemSubtitle(node)),
+        effectiveOfflinePath?.let {
+            MediaDetailRow(
+                stringResource(R.string.downloads_detail_status),
+                stringResource(R.string.downloads_badge_offline),
+            )
+        },
         formatMediaDateTime(node.createdAtEpochMs)?.let {
             MediaDetailRow(stringResource(R.string.media_details_created_time), it)
         },
     )
+    if (isDirectory) {
+        GyroMediaDetailsDialog(
+            title = stringResource(R.string.media_details_title),
+            rows = rows,
+            onDismiss = onDismiss,
+        )
+        return
+    }
+    val probeUri = remember(node.targetUri, effectiveOfflinePath) {
+        when {
+            effectiveOfflinePath != null -> Uri.fromFile(File(effectiveOfflinePath)).toString()
+            node.targetUri.startsWith("content://", ignoreCase = true) ||
+                node.targetUri.startsWith("file://", ignoreCase = true) -> node.targetUri
+            else -> null
+        }
+    }
+    val (streamInfo, isProbing) = rememberLocalMediaStreamInfo(probeUri)
+    val streamSections = buildStreamDetailSections(streamInfo = streamInfo)
     GyroMediaDetailsDialog(
-        title = stringResource(
-            if (isDirectory) R.string.media_details_title else R.string.video_details_title,
-        ),
-        rows = rows,
+        title = stringResource(R.string.video_details_title),
+        sections = buildList {
+            add(MediaDetailSection(stringResource(R.string.media_details_section_file), rows))
+            addAll(streamSections)
+        },
+        isLoadingExtra = isProbing,
         onDismiss = onDismiss,
     )
 }

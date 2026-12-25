@@ -15,6 +15,7 @@ import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaDetailSection
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.MediaItemGridCard
 import dev.gyro.core.designsystem.component.formatMediaDateTime
@@ -202,6 +203,7 @@ fun VideoItemActionOverlays(
         VideoDetailsDialog(
             item = item,
             formatBadge = formatBadge,
+            playbackProgress = playbackProgress,
             onDismiss = onDismissDetails,
         )
     }
@@ -227,15 +229,12 @@ internal fun VideoDetailsDialog(
     item: VideoMediaItem,
     formatBadge: String?,
     onDismiss: () -> Unit,
+    playbackProgress: PlaybackProgress? = null,
 ) {
-    val resolutionText = if (item.width > 0 && item.height > 0) {
-        "${item.width} × ${item.height}"
-    } else {
-        "--"
-    }
     val localDisplayPath = resolveLocalDisplayPath(item)
+    val (streamInfo, isProbing) = rememberLocalMediaStreamInfo(item.uriString)
 
-    val detailRows = listOfNotNull(
+    val fileRows = listOfNotNull(
         MediaDetailRow(
             label = stringResource(R.string.video_details_filename),
             value = item.displayName,
@@ -246,16 +245,6 @@ internal fun VideoDetailsDialog(
                 label = stringResource(R.string.media_details_path),
                 value = it,
                 copyable = true,
-            )
-        },
-        MediaDetailRow(
-            label = stringResource(R.string.video_details_resolution),
-            value = resolutionText,
-        ),
-        item.formattedDuration.takeIf { item.durationMs > 0L }?.let {
-            MediaDetailRow(
-                label = stringResource(R.string.video_details_duration),
-                value = it,
             )
         },
         MediaDetailRow(
@@ -275,10 +264,22 @@ internal fun VideoDetailsDialog(
             )
         },
     )
+    val streamSections = buildStreamDetailSections(
+        streamInfo = streamInfo,
+        width = item.width,
+        height = item.height,
+        durationMs = item.durationMs,
+    )
+    val playbackSection = buildPlaybackDetailSection(playbackProgress)
 
     GyroMediaDetailsDialog(
         title = stringResource(R.string.video_details_title),
-        rows = detailRows,
+        sections = buildList {
+            add(MediaDetailSection(stringResource(R.string.media_details_section_file), fileRows))
+            addAll(streamSections)
+            playbackSection?.let(::add)
+        },
+        isLoadingExtra = isProbing,
         onDismiss = onDismiss,
     )
 }

@@ -27,6 +27,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaDetailSection
 import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -35,8 +36,11 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.ui.buildPlaybackDetailSection
+import dev.gyro.core.ui.buildStreamDetailSections
 import dev.gyro.core.ui.formatStreamSubtitle
 import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.core.ui.rememberLocalMediaStreamInfo
 import dev.gyro.core.ui.resolveLocalDisplayPath
 
 /**
@@ -233,35 +237,38 @@ fun HistoryScreen(
             it.mimeType?.substringAfterLast('/')?.uppercase()
                 ?: it.displayName.substringAfterLast('.', "").takeIf { ext -> ext.isNotBlank() }?.uppercase()
         }
-        val detailRows = listOfNotNull(
+        val probeUri = when {
+            localMatch != null -> localMatch.uriString
+            record.uriString.startsWith("file:", ignoreCase = true) ||
+                record.uriString.startsWith("content:", ignoreCase = true) -> record.uriString
+            else -> null
+        }
+        val (streamInfo, isProbing) = rememberLocalMediaStreamInfo(probeUri)
+        val fileRows = listOfNotNull(
             MediaDetailRow(stringResource(R.string.video_details_filename), displayTitle, copyable = true),
             pathOrLinkRow,
             MediaDetailRow(stringResource(R.string.media_details_source), sourceLabel),
-            if (width > 0 && height > 0) {
-                MediaDetailRow(stringResource(R.string.video_details_resolution), "$width × $height")
-            } else {
-                null
-            },
-            if (durationMs > 0L) {
-                MediaDetailRow(
-                    stringResource(R.string.video_details_duration),
-                    dev.gyro.core.model.time.formatDuration(durationMs),
-                )
-            } else {
-                null
-            },
             localMatch?.let { MediaDetailRow(stringResource(R.string.video_details_size), it.formattedSize) },
             formatBadge?.let { MediaDetailRow(stringResource(R.string.video_details_format), it) },
             localMatch?.let { formatMediaDateTime(it.dateModified) }?.let {
                 MediaDetailRow(stringResource(R.string.media_details_modified_time), it)
             },
-            formatMediaDateTime(record.lastPlayedTimestamp)?.let {
-                MediaDetailRow(stringResource(R.string.media_details_last_played), it)
-            },
         )
+        val streamSections = buildStreamDetailSections(
+            streamInfo = streamInfo,
+            width = width,
+            height = height,
+            durationMs = durationMs,
+        )
+        val playbackSection = buildPlaybackDetailSection(record)
         GyroMediaDetailsDialog(
             title = stringResource(R.string.video_details_title),
-            rows = detailRows,
+            sections = buildList {
+                add(MediaDetailSection(stringResource(R.string.media_details_section_file), fileRows))
+                addAll(streamSections)
+                playbackSection?.let(::add)
+            },
+            isLoadingExtra = isProbing,
             onDismiss = { detailTargetRecord = null },
         )
     }

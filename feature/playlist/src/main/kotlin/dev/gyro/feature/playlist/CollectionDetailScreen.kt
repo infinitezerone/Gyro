@@ -491,6 +491,7 @@ fun CollectionDetailScreen(
         FavoriteNodeDetailsDialog(
             node = node,
             childCount = state.childCounts[node.id] ?: 0,
+            offlineLocalPath = state.completedLocalPathByUri[node.targetUri],
             onDismiss = { detailTargetNode = null },
         )
     }

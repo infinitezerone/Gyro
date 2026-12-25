@@ -75,6 +75,7 @@ import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaDetailSection
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.MediaItemGridCard
 import dev.gyro.core.designsystem.component.formatMediaDateTime
@@ -87,6 +88,9 @@ import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.ui.VideoThumbnail
+import dev.gyro.core.ui.buildPlaybackDetailSection
+import dev.gyro.core.ui.buildStreamDetailSections
+import dev.gyro.core.ui.rememberLocalMediaStreamInfo
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -916,7 +920,7 @@ fun DownloadsScreen(
                 Formatter.formatShortFileSize(context, task.downloadedBytes.coerceAtLeast(0L)),
             )
         }
-        val rows = buildList {
+        val taskRows = buildList {
             add(MediaDetailRow(stringResource(R.string.video_details_filename), task.fileName, copyable = true))
             add(
                 MediaDetailRow(
@@ -955,9 +959,23 @@ fun DownloadsScreen(
                 add(MediaDetailRow(stringResource(R.string.downloads_detail_error), it))
             }
         }
+        val completedPath = task.localPath
+        val probeUri = if (task.status == DownloadStatus.COMPLETED && !completedPath.isNullOrBlank()) {
+            remember(completedPath) { Uri.fromFile(File(completedPath)).toString() }
+        } else {
+            null
+        }
+        val (streamInfo, isProbing) = rememberLocalMediaStreamInfo(probeUri)
+        val streamSections = buildStreamDetailSections(streamInfo = streamInfo)
+        val playbackSection = buildPlaybackDetailSection(state.progressByTaskId[task.id])
         GyroMediaDetailsDialog(
             title = stringResource(R.string.video_details_title),
-            rows = rows,
+            sections = buildList {
+                add(MediaDetailSection(stringResource(R.string.media_details_section_task), taskRows))
+                addAll(streamSections)
+                playbackSection?.let(::add)
+            },
+            isLoadingExtra = isProbing,
             onDismiss = { detailTarget = null },
         )
     }

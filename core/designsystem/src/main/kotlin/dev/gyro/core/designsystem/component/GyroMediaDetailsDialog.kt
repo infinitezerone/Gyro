@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -25,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
@@ -43,6 +47,11 @@ data class MediaDetailRow(
     val copyable: Boolean = false,
 )
 
+data class MediaDetailSection(
+    val title: String,
+    val rows: List<MediaDetailRow>,
+)
+
 /**
  * 将 Unix 秒或毫秒时间戳格式化为本地 `yyyy-MM-dd HH:mm`；非正数返回 `null`。
  */
@@ -53,10 +62,7 @@ fun formatMediaDateTime(timestamp: Long): String? {
 }
 
 /**
- * 统一媒体详情弹窗。
- *
- * 仅对标记了 [MediaDetailRow.copyable] 的行（如文件名与路径）开启长按划选高亮与末尾一键复制按钮，
- * 其余只读元数据保持纯净展示。
+ * 统一媒体详情弹窗（单列平铺重载）。
  */
 @Composable
 fun GyroMediaDetailsDialog(
@@ -65,16 +71,42 @@ fun GyroMediaDetailsDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    GyroMediaDetailsDialog(
+        title = title,
+        sections = listOf(MediaDetailSection(title = "", rows = rows)),
+        isLoadingExtra = false,
+        onDismiss = onDismiss,
+        modifier = modifier,
+    )
+}
+
+/**
+ * 统一媒体详情弹窗（分组重载）。
+ *
+ * 仅对标记了 [MediaDetailRow.copyable] 的行（如文件名与路径）开启长按划选高亮与末尾一键复制按钮，
+ * 其余只读元数据保持纯净展示。
+ */
+@Composable
+fun GyroMediaDetailsDialog(
+    title: String,
+    sections: List<MediaDetailSection>,
+    isLoadingExtra: Boolean = false,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val copiedMessage = stringResource(R.string.media_details_copied)
     // 复制反馈落在被点的那一行上，1.2s 后自动复原：比 Toast 更能说明"复制了哪一条"。
-    var copiedLabel by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(copiedLabel) {
-        if (copiedLabel == null) return@LaunchedEffect
+    var copiedKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(copiedKey) {
+        if (copiedKey == null) return@LaunchedEffect
         delay(1_200)
-        copiedLabel = null
+        copiedKey = null
+    }
+    val visibleSections = remember(sections) {
+        sections.filter { it.rows.isNotEmpty() }
     }
 
     GyroAlertDialog(
@@ -92,58 +124,106 @@ fun GyroMediaDetailsDialog(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    rows.forEach { row ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    visibleSections.forEachIndexed { sectionIndex, section ->
+                        if (sectionIndex > 0) {
                             DisableSelection {
-                                Text(
-                                    text = row.label,
-                                    fontSize = 11.5.sp,
-                                    color = GyroColors.TextSecondary,
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = GyroColors.PanelDivider,
                                 )
                             }
-                            if (row.copyable) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = row.value,
-                                        fontSize = 13.5.sp,
-                                        color = GyroColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    val isCopied = copiedLabel == row.label
-                                    IconButton(
-                                        onClick = {
-                                            focusManager.clearFocus()
-                                            coroutineScope.launch {
-                                                clipboard.setPlainText(row.value, label = row.label)
-                                            }
-                                            copiedLabel = row.label
-                                        },
-                                        modifier = Modifier.size(28.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isCopied) GyroIcons.Check else GyroIcons.ContentCopy,
-                                            contentDescription = if (isCopied) {
-                                                copiedMessage
-                                            } else {
-                                                stringResource(R.string.action_copy)
-                                            },
-                                            tint = if (isCopied) GyroColors.AccentGreenStrong else GyroColors.TextMuted,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                    }
-                                }
-                            } else {
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (section.title.isNotBlank()) {
                                 DisableSelection {
                                     Text(
-                                        text = row.value,
-                                        fontSize = 13.5.sp,
-                                        color = GyroColors.TextPrimary,
+                                        text = section.title,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = GyroColors.PrimaryLight,
+                                        modifier = Modifier.padding(top = if (sectionIndex > 0) 2.dp else 0.dp),
                                     )
                                 }
+                            }
+                            section.rows.forEach { row ->
+                                val rowKey = "${sectionIndex}:${row.label}"
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    DisableSelection {
+                                        Text(
+                                            text = row.label,
+                                            fontSize = 11.5.sp,
+                                            color = GyroColors.TextSecondary,
+                                        )
+                                    }
+                                    if (row.copyable) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = row.value,
+                                                fontSize = 13.5.sp,
+                                                color = GyroColors.TextPrimary,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            val isCopied = copiedKey == rowKey
+                                            IconButton(
+                                                onClick = {
+                                                    focusManager.clearFocus()
+                                                    coroutineScope.launch {
+                                                        clipboard.setPlainText(row.value, label = row.label)
+                                                    }
+                                                    copiedKey = rowKey
+                                                },
+                                                modifier = Modifier.size(28.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isCopied) GyroIcons.Check else GyroIcons.ContentCopy,
+                                                    contentDescription = if (isCopied) {
+                                                        copiedMessage
+                                                    } else {
+                                                        stringResource(R.string.action_copy)
+                                                    },
+                                                    tint = if (isCopied) {
+                                                        GyroColors.AccentGreenStrong
+                                                    } else {
+                                                        GyroColors.TextMuted
+                                                    },
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        DisableSelection {
+                                            Text(
+                                                text = row.value,
+                                                fontSize = 13.5.sp,
+                                                color = GyroColors.TextPrimary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (isLoadingExtra) {
+                        DisableSelection {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = GyroColors.PrimaryLight,
+                                )
+                                Text(
+                                    text = stringResource(R.string.media_details_probing),
+                                    fontSize = 12.sp,
+                                    color = GyroColors.TextMuted,
+                                )
                             }
                         }
                     }

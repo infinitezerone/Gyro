@@ -120,6 +120,7 @@ data class RemoteBrowserUiState(
     val isLoadingMore: Boolean = false,
     val totalCount: Int? = null,
     val downloadStatusByPath: Map<String, DownloadStatus> = emptyMap(),
+    val completedLocalPathByPath: Map<String, String> = emptyMap(),
 ) {
     val filteredEntries: List<RemoteFileEntry>
         get() {
@@ -184,14 +185,21 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         persistedSortOrder,
         downloadRepository.observeTasks().onStart { emit(emptyList()) },
     ) { ui, sortOrder, tasks ->
-        val statusMap = tasks
-            .asSequence()
-            .filter { it.sourceId == sourceId }
-            .associate { it.path to it.status }
+        val sourceTasks = tasks.filter { it.sourceId == sourceId }
+        val statusMap = sourceTasks.associate { it.path to it.status }
+        val localPathMap = sourceTasks
+            .mapNotNull { task ->
+                val localPath = task.localPath?.takeIf {
+                    task.status == DownloadStatus.COMPLETED && it.isNotBlank()
+                } ?: return@mapNotNull null
+                task.path to localPath
+            }
+            .toMap()
         ui.copy(
             sortOrder = sortOrder,
             entries = sortEntries(ui.entries, sortOrder),
             downloadStatusByPath = statusMap,
+            completedLocalPathByPath = localPathMap,
         )
     }.stateIn(
         scope = viewModelScope,
