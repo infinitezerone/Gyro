@@ -146,7 +146,11 @@ baselineProfile {
 // running `assembleRelease` on a clean environment (e.g. R8 smoke CI) fails before R8 even runs.
 if (providers.environmentVariable("GYRO_KEYSTORE_PATH").orNull == null) {
     tasks.matching { it.name.startsWith("validateSigning") && it.name.endsWith("Release") }.configureEach {
-        dependsOn(name.removeSuffix("Release") + "Debug")
+        val flavorPrefix = name
+            .removeSuffix("NonMinifiedRelease")
+            .removeSuffix("BenchmarkRelease")
+            .removeSuffix("Release")
+        dependsOn("${flavorPrefix}Debug")
     }
 }
 
