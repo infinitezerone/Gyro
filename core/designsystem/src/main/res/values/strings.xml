@@ -263,6 +263,8 @@
     <string name="mpv_config_redo">重做</string>
     <string name="mpv_config_toggle_comment">注释</string>
     <string name="mpv_config_fix_comment_protected">一键注释保护项</string>
+    <string name="mpv_config_save_short">保存</string>
+    <string name="mpv_config_diagnostics_badge_cd" tools:ignore="PluralsCandidate">配置诊断（%1$d 项）</string>
     <string name="mpv_config_presets_title">配置预设</string>
     <string name="mpv_config_presets_scenarios">场景模板</string>
     <string name="mpv_config_presets_single">常用单项</string>

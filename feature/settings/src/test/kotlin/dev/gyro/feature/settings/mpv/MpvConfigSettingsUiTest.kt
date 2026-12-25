@@ -10,8 +10,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
@@ -196,25 +198,34 @@ class MpvConfigSettingsUiTest {
 
         val ignoredPrefix = composeRule.activity.getString(R.string.mpv_config_editor_ignored_fmt, "vo")
         val overridingPrefix = composeRule.activity.getString(R.string.mpv_config_editor_overriding_fmt, "hwdec, scale")
+        composeRule.onNodeWithContentDescription(
+            composeRule.activity.getString(R.string.mpv_config_diagnostics_badge_cd, 1),
+        ).assertDoesNotExist()
         composeRule.onNodeWithText(ignoredPrefix).assertDoesNotExist()
         composeRule.onNodeWithText(overridingPrefix).assertDoesNotExist()
 
         composeRule.runOnIdle {
             uiState = uiState.copy(
                 content = "[hdr]\nvo=gpu\nscale=ewa_lanczos\nhwdec=no\nglsl-shaders-append=a.glsl\nglsl-shaders-append=b.glsl\n",
-                showHelpDialog = true,
             )
         }
+
+        val diagnosticsBadge = composeRule.activity.getString(R.string.mpv_config_diagnostics_badge_cd, 5)
+        composeRule.onNodeWithContentDescription(diagnosticsBadge).assertIsDisplayed().performClick()
 
         val sectionsHint = composeRule.activity.getString(R.string.mpv_config_editor_sections_fmt, "[hdr]")
         val repeatedListHint = composeRule.activity.getString(
             R.string.mpv_config_editor_repeated_list_fmt,
             "glsl-shaders-append",
         )
-        composeRule.onNodeWithText(ignoredPrefix).assertIsDisplayed()
-        composeRule.onNodeWithText(overridingPrefix).assertIsDisplayed()
-        composeRule.onNodeWithText(sectionsHint).assertIsDisplayed()
-        composeRule.onNodeWithText(repeatedListHint).assertIsDisplayed()
+        composeRule.onNodeWithText(ignoredPrefix).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(overridingPrefix).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(sectionsHint).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(repeatedListHint).performScrollTo().assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            uiState = uiState.copy(showHelpDialog = true)
+        }
         val helpDesc = composeRule.activity.getString(R.string.mpv_config_help_desc)
         composeRule.onNodeWithText(helpDesc).assertIsDisplayed()
     }
@@ -243,8 +254,10 @@ class MpvConfigSettingsUiTest {
             }
         }
 
+        val diagnosticsBadge = composeRule.activity.getString(R.string.mpv_config_diagnostics_badge_cd, 2)
         val ignoredHint = composeRule.activity.getString(R.string.mpv_config_editor_ignored_fmt, "vo")
         val fixButton = composeRule.activity.getString(R.string.mpv_config_fix_comment_protected)
+        composeRule.onNodeWithContentDescription(diagnosticsBadge).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(ignoredHint).assertIsDisplayed()
         composeRule.onNodeWithText(fixButton).assertIsDisplayed().performClick()
 
@@ -280,8 +293,8 @@ class MpvConfigSettingsUiTest {
 
         val presetsButton = composeRule.activity.getString(R.string.mpv_config_quick_presets)
         val nasTitle = composeRule.activity.getString(R.string.mpv_config_preset_nas_title)
-        composeRule.onNodeWithText(presetsButton).assertIsDisplayed().performClick()
-        composeRule.onNodeWithText(nasTitle).assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription(presetsButton).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(nasTitle).performScrollTo().assertIsDisplayed().performClick()
 
         composeRule.runOnIdle {
             assertTrue(uiState.content.contains("demuxer-max-bytes=150MiB"))
@@ -320,16 +333,21 @@ class MpvConfigSettingsUiTest {
             }
         }
 
+        val diagnosticsBadge2 = composeRule.activity.getString(R.string.mpv_config_diagnostics_badge_cd, 2)
+        val diagnosticsBadge1 = composeRule.activity.getString(R.string.mpv_config_diagnostics_badge_cd, 1)
         val unknownReason = composeRule.activity.getString(R.string.mpv_config_reject_unknown)
         val expectedHint = composeRule.activity.getString(
             R.string.mpv_config_editor_rejected_fmt,
             "deband-thresholds=48 ($unknownReason)",
         )
+        composeRule.onNodeWithContentDescription(diagnosticsBadge2).assertIsDisplayed().performClick()
         composeRule.onNodeWithText(expectedHint).assertIsDisplayed()
 
         composeRule.runOnIdle {
-            uiState = uiState.copy(content = "# deband-thresholds=48\nscale=spline36\n")
+            uiState = uiState.copy(content = "# deband-thresholds=48\n# scale=spline36\n")
         }
         composeRule.onNodeWithText(expectedHint).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(diagnosticsBadge2).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(diagnosticsBadge1).assertDoesNotExist()
     }
 }

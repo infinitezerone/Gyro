@@ -121,6 +121,10 @@ class MpvConfigTest {
 
         val parsed = MpvConfig.parse(template)
         assertTrue("Default template must be comments-only so UI settings stay clean", parsed.isEmpty())
+        assertTrue(
+            "Default template should end with a single blank line ready for input",
+            template.endsWith("\n") && !template.endsWith("\n\n"),
+        )
     }
 
     @Test

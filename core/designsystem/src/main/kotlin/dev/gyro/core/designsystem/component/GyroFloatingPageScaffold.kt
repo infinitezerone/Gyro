@@ -89,6 +89,7 @@ fun GyroFloatingPageScaffold(
     floatingBottomBar: (@Composable () -> Unit)? = null,
     floatingBottomBarSink: Dp = GyroFloatingPageScaffoldDefaults.FloatingChromeSink,
     floatingActionButton: (@Composable () -> Unit)? = null,
+    applyImePadding: Boolean = true,
     content: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
     val windowMetrics = rememberGyroWindowMetrics()
@@ -110,7 +111,7 @@ fun GyroFloatingPageScaffold(
 
     val statusBarTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val imeBottom = if (floatingBottomBar == null) {
+    val imeBottom = if (floatingBottomBar == null && applyImePadding) {
         WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     } else {
         0.dp
@@ -135,7 +136,7 @@ fun GyroFloatingPageScaffold(
             end = safeEnd + extraHorizontal,
             bottom = effectiveBottomInset + bottomClearance,
         )
-        if (floatingBottomBar == null) {
+        if (floatingBottomBar == null && applyImePadding) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

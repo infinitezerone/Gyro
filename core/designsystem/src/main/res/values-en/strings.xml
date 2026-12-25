@@ -253,6 +253,8 @@
     <string name="mpv_config_redo">Redo</string>
     <string name="mpv_config_toggle_comment">Comment</string>
     <string name="mpv_config_fix_comment_protected">Comment protected</string>
+    <string name="mpv_config_save_short">Save</string>
+    <string name="mpv_config_diagnostics_badge_cd" tools:ignore="PluralsCandidate">Diagnostics (%1$d)</string>
     <string name="mpv_config_presets_title">Config presets</string>
     <string name="mpv_config_presets_scenarios">Scenario templates</string>
     <string name="mpv_config_presets_single">Quick options</string>

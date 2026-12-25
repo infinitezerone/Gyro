@@ -1,6 +1,9 @@
 package dev.gyro.feature.settings.mpv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,13 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -54,9 +58,12 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -83,8 +90,10 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.MpvConfig
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun MpvConfigEditorScreen(
@@ -177,8 +186,52 @@ fun MpvConfigEditorContent(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val focusRequester = remember { FocusRequester() }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var showPresetDialog by remember { mutableStateOf(false) }
+    var activePanel by remember { mutableStateOf(EditorBottomPanel.None) }
+    var displayedPanel by remember { mutableStateOf(EditorBottomPanel.None) }
+    var waitingForImeHide by remember { mutableStateOf(false) }
+    val panelHeightPx = remember { Animatable(0f) }
     val textMeasurer = rememberTextMeasurer(cacheSize = 128)
+    val density = LocalDensity.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val imeInsets = WindowInsets.ime
+    val navBarInsets = WindowInsets.navigationBars
+    val defaultImeHeightPx = with(density) { 280.dp.toPx() }
+    var rememberedImeHeightPx by remember { mutableStateOf(defaultImeHeightPx) }
+
+    // Observe IME insets inside a coroutine so keyboard animation frames never recompose the editor.
+    LaunchedEffect(density) {
+        snapshotFlow { imeInsets.getBottom(density) to navBarInsets.getBottom(density) }
+            .distinctUntilChanged()
+            .collectLatest { (imePx, navPx) ->
+                val imeOpen = imePx > navPx
+                if (!imeOpen) {
+                    waitingForImeHide = false
+                } else {
+                    val minImePx = with(density) { 180.dp.toPx() }
+                    val maxImePx = with(density) { 460.dp.toPx() }
+                    val clampMinPx = with(density) { 220.dp.toPx() }
+                    if (!waitingForImeHide && activePanel == EditorBottomPanel.None && imePx >= minImePx) {
+                        delay(120L)
+                        rememberedImeHeightPx = imePx.toFloat().coerceIn(clampMinPx, maxImePx)
+                    } else if (!waitingForImeHide && activePanel != EditorBottomPanel.None) {
+                        // Drawer is open and user opened the keyboard: keep drawer behind IME
+                        // until IME catches up, then silently dismiss drawer with zero movement.
+                        if (imePx >= rememberedImeHeightPx - with(density) { 4.dp.toPx() }) {
+                            activePanel = EditorBottomPanel.None
+                        } else {
+                            delay(260L)
+                            if (imePx >= minImePx) {
+                                rememberedImeHeightPx = imePx.toFloat().coerceIn(clampMinPx, maxImePx)
+                            }
+                            activePanel = EditorBottomPanel.None
+                        }
+                    }
+                }
+            }
+    }
+    BackHandler(enabled = activePanel != EditorBottomPanel.None) {
+        activePanel = EditorBottomPanel.None
+    }
 
     // Stateless preview/test fallback: production passes viewModel.contentState directly with zero sync.
     if (textFieldState == null) {
@@ -227,12 +280,57 @@ fun MpvConfigEditorContent(
     }
     val parseResult = syncParseResult ?: asyncParseResult ?: MpvConfig.Companion.ParseResult(emptyMap())
 
-    val activeRejectedKeys = remember(uiState.runtimeRejectedOptions, parseResult.options) {
-        uiState.runtimeRejectedOptions
-            .asSequence()
-            .filter { it.key in parseResult.options }
-            .map { it.key }
-            .toSet()
+    val activeRejected = remember(uiState.runtimeRejectedOptions, parseResult.options) {
+        uiState.runtimeRejectedOptions.filter { it.key in parseResult.options }
+    }
+    val activeRejectedKeys = remember(activeRejected) {
+        activeRejected.map { it.key }.toSet()
+    }
+    val diagnosticCount = activeRejected.size +
+        parseResult.ignoredProtectedKeys.size +
+        parseResult.skippedSections.size +
+        parseResult.repeatedListKeys.size +
+        parseResult.overridingUiKeys.size
+    val hasErrorDiagnostics = activeRejected.isNotEmpty() || parseResult.ignoredProtectedKeys.isNotEmpty()
+
+    LaunchedEffect(diagnosticCount) {
+        if (activePanel == EditorBottomPanel.Diagnostics && diagnosticCount == 0) {
+            activePanel = EditorBottomPanel.None
+        }
+    }
+
+    LaunchedEffect(activePanel) {
+        val imePx = imeInsets.getBottom(density)
+        val navPx = navBarInsets.getBottom(density)
+        val imeOpen = imePx > navPx
+        if (activePanel != EditorBottomPanel.None) {
+            displayedPanel = activePanel
+            if (imeOpen) {
+                // Switching IME -> Drawer: hold slot at keyboard height on every frame while IME exits.
+                panelHeightPx.snapTo(imePx.toFloat().coerceAtLeast(rememberedImeHeightPx))
+            } else {
+                if (panelHeightPx.value < navPx.toFloat()) {
+                    panelHeightPx.snapTo(navPx.toFloat())
+                }
+                panelHeightPx.animateTo(
+                    targetValue = rememberedImeHeightPx,
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                )
+            }
+        } else {
+            if (imeOpen) {
+                panelHeightPx.snapTo(0f)
+            } else if (panelHeightPx.value > navPx.toFloat()) {
+                panelHeightPx.animateTo(
+                    targetValue = navPx.toFloat(),
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                )
+                panelHeightPx.snapTo(0f)
+            } else {
+                panelHeightPx.snapTo(0f)
+            }
+            displayedPanel = EditorBottomPanel.None
+        }
     }
     val lineDiagnostics = remember(activeContent, activeRejectedKeys) {
         if (activeContent.length <= MAX_HIGHLIGHT_CHARS) {
@@ -272,14 +370,14 @@ fun MpvConfigEditorContent(
     }
 
     GyroFloatingPageScaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding(),
+        modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
+        applyImePadding = false,
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.mpv_config_title),
+                subtitle = stringResource(R.string.mpv_config_stats_format, activeLineCount, activeCharCount),
                 onBack = onBack,
                 titleTrailing = {
                     if (uiState.isModified) {
@@ -323,12 +421,10 @@ fun MpvConfigEditorContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                    end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
                     top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding() + 8.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Monospace Editor Area with synchronized line numbers, severity dots, and syntax colors
             val borderColor = if (isFocused) {
@@ -340,7 +436,8 @@ fun MpvConfigEditorContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(color = GyroColors.PrimaryLight)
@@ -350,6 +447,7 @@ fun MpvConfigEditorContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                         .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
                         .onPreviewKeyEvent { keyEvent ->
                             val isSaveShortcut = keyEvent.type == KeyEventType.KeyDown &&
@@ -414,23 +512,6 @@ fun MpvConfigEditorContent(
                 }
             }
 
-            EditorDiagnosticsPanel(
-                parseResult = parseResult,
-                lineDiagnostics = lineDiagnostics,
-                runtimeRejectedOptions = uiState.runtimeRejectedOptions,
-                onJumpToLine = { line ->
-                    if (!uiState.isLoading) {
-                        activeTextFieldState.moveCursorToLine(line)
-                        focusRequester.requestFocus()
-                    }
-                },
-                onCommentProtected = {
-                    if (!uiState.isLoading) {
-                        activeTextFieldState.commentProtectedLines()
-                    }
-                },
-            )
-
             EditorCompletionStrip(
                 candidates = completionCandidates,
                 onSelect = { candidate ->
@@ -438,40 +519,96 @@ fun MpvConfigEditorContent(
                         activeTextFieldState.applyCompletion(candidate)
                     }
                 },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
 
-            EditorAccessoryBar(
+            EditorChatDockBar(
                 enabled = !uiState.isLoading,
                 canUndo = activeTextFieldState.undoState.canUndo,
                 canRedo = activeTextFieldState.undoState.canRedo,
-                onToggleComment = { activeTextFieldState.toggleCommentAtSelection() },
-                onInsertSymbol = { symbol -> activeTextFieldState.insertTextAtCursor(symbol) },
-                onOpenPresets = { showPresetDialog = true },
-                onUndo = { activeTextFieldState.undoState.undo() },
-                onRedo = { activeTextFieldState.undoState.redo() },
-            )
-
-            EditorFooterBar(
-                lineCount = activeLineCount,
-                charCount = activeCharCount,
                 isModified = uiState.isModified,
                 isSaving = uiState.isSaving,
+                diagnosticCount = diagnosticCount,
+                hasErrorDiagnostics = hasErrorDiagnostics,
+                activePanel = activePanel,
+                onToggleComment = { activeTextFieldState.toggleCommentAtSelection() },
+                onInsertSymbol = { symbol -> activeTextFieldState.insertTextAtCursor(symbol) },
+                onUndo = { activeTextFieldState.undoState.undo() },
+                onRedo = { activeTextFieldState.undoState.redo() },
+                onToggleDiagnostics = {
+                    if (activePanel == EditorBottomPanel.Diagnostics) {
+                        activePanel = EditorBottomPanel.None
+                    } else {
+                        if (imeInsets.getBottom(density) > navBarInsets.getBottom(density)) {
+                            waitingForImeHide = true
+                            keyboardController?.hide()
+                        }
+                        activePanel = EditorBottomPanel.Diagnostics
+                    }
+                },
+                onTogglePresets = {
+                    if (activePanel == EditorBottomPanel.Presets) {
+                        activePanel = EditorBottomPanel.None
+                    } else {
+                        if (imeInsets.getBottom(density) > navBarInsets.getBottom(density)) {
+                            waitingForImeHide = true
+                            keyboardController?.hide()
+                        }
+                        activePanel = EditorBottomPanel.Presets
+                    }
+                },
                 onSave = onSave,
             )
-        }
-    }
 
-    if (showPresetDialog) {
-        EditorPresetDialog(
-            onSelectSnippet = { snippet ->
-                if (!uiState.isLoading) {
-                    activeTextFieldState.insertSnippetAtCursor(snippet)
-                    onInsertPreset(snippet)
+            // Single layout-phase slot holding max(IME, drawer, navBar) so animations never recompose.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GyroColors.Surface)
+                    .layout { measurable, constraints ->
+                        val imePx = imeInsets.getBottom(this)
+                        val navPx = navBarInsets.getBottom(this)
+                        val panelPx = panelHeightPx.value.roundToInt()
+                        val slotHeight = maxOf(imePx, panelPx, navPx)
+                            .coerceIn(0, constraints.maxHeight)
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = slotHeight, maxHeight = slotHeight),
+                        )
+                        layout(placeable.width, slotHeight) {
+                            placeable.place(0, 0)
+                        }
+                    },
+            ) {
+                if (displayedPanel != EditorBottomPanel.None) {
+                    EditorBottomDrawer(
+                        activePanel = displayedPanel,
+                        parseResult = parseResult,
+                        lineDiagnostics = lineDiagnostics,
+                        runtimeRejectedOptions = uiState.runtimeRejectedOptions,
+                        onSelectSnippet = { snippet ->
+                            if (!uiState.isLoading) {
+                                activeTextFieldState.insertSnippetAtCursor(snippet)
+                                onInsertPreset(snippet)
+                            }
+                            activePanel = EditorBottomPanel.None
+                        },
+                        onJumpToLine = { line ->
+                            if (!uiState.isLoading) {
+                                activeTextFieldState.moveCursorToLine(line)
+                                activePanel = EditorBottomPanel.None
+                                focusRequester.requestFocus()
+                                keyboardController?.show()
+                            }
+                        },
+                        onCommentProtected = {
+                            if (!uiState.isLoading) {
+                                activeTextFieldState.commentProtectedLines()
+                            }
+                        },
+                    )
                 }
-                showPresetDialog = false
-            },
-            onDismiss = { showPresetDialog = false },
-        )
+            }
+        }
     }
 
     // Reset Confirmation Dialog

@@ -56,6 +56,26 @@ class MpvConfigRepositoryTest {
     }
 
     @Test
+    fun testUpgradesUntouchedLegacyDefaultTemplateToIncludeBlankLine() = runTest(testDispatcher) {
+        val configFile = File(tempFolder.root, "mpv.conf")
+        val repository = DefaultMpvConfigRepository(FakeContext(tempFolder.root), testDispatcher)
+
+        val elevenLineTemplate = MpvConfig.DEFAULT_TEMPLATE.trimEnd()
+        configFile.writeText(elevenLineTemplate, Charsets.UTF_8)
+        val loadedFromEleven = repository.loadConfig()
+        assertEquals(MpvConfig.DEFAULT_TEMPLATE, loadedFromEleven)
+        assertTrue(loadedFromEleven.endsWith("\n") && !loadedFromEleven.endsWith("\n\n"))
+        assertEquals(MpvConfig.DEFAULT_TEMPLATE, configFile.readText(Charsets.UTF_8))
+
+        val thirteenLineTemplate = MpvConfig.DEFAULT_TEMPLATE + "\n"
+        configFile.writeText(thirteenLineTemplate, Charsets.UTF_8)
+        val loadedFromThirteen = repository.loadConfig()
+        assertEquals(MpvConfig.DEFAULT_TEMPLATE, loadedFromThirteen)
+        assertTrue(loadedFromThirteen.endsWith("\n") && !loadedFromThirteen.endsWith("\n\n"))
+        assertEquals(MpvConfig.DEFAULT_TEMPLATE, configFile.readText(Charsets.UTF_8))
+    }
+
+    @Test
     fun testSaveConfigUpdatesDisk() = runTest(testDispatcher) {
         val configFile = File(tempFolder.root, "mpv.conf")
         val tmpFile = File(tempFolder.root, "mpv.conf.tmp")

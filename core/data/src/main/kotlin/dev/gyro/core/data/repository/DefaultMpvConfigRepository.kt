@@ -51,11 +51,20 @@ class DefaultMpvConfigRepository @Inject constructor(
         .distinctUntilChanged()
 
     override suspend fun loadConfig(): String = withContext(ioDispatcher) {
-        readFile() ?: writeMutex.withLock {
-            readFile() ?: run {
+        val existing = readFile()
+        when {
+            existing == null -> writeMutex.withLock {
+                readFile() ?: run {
+                    writeDefaultTemplate()
+                    MpvConfig.DEFAULT_TEMPLATE
+                }
+            }
+            existing == MpvConfig.DEFAULT_TEMPLATE.trimEnd() ||
+                existing == MpvConfig.DEFAULT_TEMPLATE + "\n" -> writeMutex.withLock {
                 writeDefaultTemplate()
                 MpvConfig.DEFAULT_TEMPLATE
             }
+            else -> existing
         }
     }
 

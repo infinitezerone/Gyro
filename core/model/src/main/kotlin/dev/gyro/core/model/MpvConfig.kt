@@ -32,7 +32,7 @@ data class MpvConfig(
             # Protected engine keys (vo, wid, idle, keep-open, gpu-context, gpu-api, fbo-format,
             # gpu-shader-cache-dir, ao, volume-max, hdr-output, hdr-capable, ytdl, tls-ca-file,
             # hwdec-codecs, hwdec-software-fallback, framedrop) are always ignored here.
-        """.trimIndent()
+        """.trimIndent() + "\n"
 
         /**
          * Engine lifecycle & safety invariants that user `mpv.conf` entries must never override.
