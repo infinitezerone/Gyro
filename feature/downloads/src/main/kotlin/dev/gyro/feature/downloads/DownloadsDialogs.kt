@@ -8,12 +8,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
-import dev.gyro.core.designsystem.component.MediaActionBottomSheet
-import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaDetailRow
 import dev.gyro.core.designsystem.component.MediaDetailSection
 import dev.gyro.core.designsystem.component.formatMediaDateTime
-import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
@@ -22,70 +19,6 @@ import dev.gyro.core.ui.buildPlaybackDetailSection
 import dev.gyro.core.ui.buildStreamDetailSections
 import dev.gyro.core.ui.rememberLocalMediaStreamInfo
 import java.io.File
-
-@Composable
-internal fun DownloadTaskActionSheet(
-    task: DownloadTask,
-    speed: DownloadSpeed?,
-    onPlay: () -> Unit,
-    onFavorite: () -> Unit,
-    onExportPublic: () -> Unit,
-    onOpenWith: () -> Unit,
-    onShare: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onDetails: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val playLabel = stringResource(R.string.downloads_action_play)
-    val favoriteLabel = stringResource(R.string.action_add_favorite)
-    val exportPublicLabel = stringResource(R.string.downloads_action_export_public)
-    val openWithLabel = stringResource(R.string.downloads_action_open_with)
-    val shareLabel = stringResource(R.string.downloads_action_share)
-    val pauseLabel = stringResource(R.string.downloads_action_pause)
-    val resumeLabel = stringResource(R.string.downloads_action_resume)
-    val retryLabel = stringResource(R.string.downloads_action_retry)
-    val detailsLabel = stringResource(R.string.downloads_action_details)
-    val deleteLabel = stringResource(R.string.downloads_action_delete)
-
-    val actions = buildList {
-        when (task.status) {
-            DownloadStatus.COMPLETED -> {
-                add(MediaActionItem(label = playLabel, icon = GyroIcons.Play, onClick = onPlay))
-                add(MediaActionItem(label = favoriteLabel, icon = GyroIcons.Star, onClick = onFavorite))
-                add(MediaActionItem(label = exportPublicLabel, icon = GyroIcons.Save, onClick = onExportPublic))
-                add(MediaActionItem(label = openWithLabel, icon = GyroIcons.OpenInNew, onClick = onOpenWith))
-                add(MediaActionItem(label = shareLabel, icon = GyroIcons.Share, onClick = onShare))
-            }
-            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> add(
-                MediaActionItem(label = pauseLabel, icon = GyroIcons.Pause, onClick = onPause),
-            )
-            DownloadStatus.PAUSED -> add(
-                MediaActionItem(label = resumeLabel, icon = GyroIcons.Refresh, onClick = onResume),
-            )
-            DownloadStatus.FAILED -> add(
-                MediaActionItem(label = retryLabel, icon = GyroIcons.Refresh, onClick = onResume),
-            )
-        }
-        add(MediaActionItem(label = detailsLabel, icon = GyroIcons.Info, onClick = onDetails))
-        add(
-            MediaActionItem(
-                label = deleteLabel,
-                icon = GyroIcons.Delete,
-                isDestructive = true,
-                onClick = onDelete,
-            ),
-        )
-    }
-
-    MediaActionBottomSheet(
-        title = task.fileName,
-        subtitle = downloadTaskSummary(task, speed),
-        actions = actions,
-        onDismiss = onDismiss,
-    )
-}
 
 @Composable
 internal fun DownloadTaskDetailsDialog(

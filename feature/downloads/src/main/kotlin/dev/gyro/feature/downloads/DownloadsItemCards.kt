@@ -2,18 +2,30 @@ package dev.gyro.feature.downloads
 
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,13 +33,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroChip
+import dev.gyro.core.designsystem.component.GyroSelectionCheckBadge
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.MediaItemGridCard
+import dev.gyro.core.designsystem.component.expressivePress
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -38,58 +54,60 @@ import dev.gyro.core.ui.VideoThumbnail
 import java.io.File
 
 @Composable
-internal fun DownloadsFilterRow(
-    filter: DownloadsFilter,
-    activeCount: Int,
-    completedCount: Int,
-    onSelect: (DownloadsFilter) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        GyroChip(
-            label = stringResource(R.string.downloads_filter_all),
-            selected = filter == DownloadsFilter.ALL,
-            onClick = { onSelect(DownloadsFilter.ALL) },
-        )
-        GyroChip(
-            label = stringResource(R.string.downloads_filter_active_fmt, activeCount),
-            selected = filter == DownloadsFilter.ACTIVE,
-            onClick = { onSelect(DownloadsFilter.ACTIVE) },
-        )
-        GyroChip(
-            label = stringResource(R.string.downloads_filter_completed_fmt, completedCount),
-            selected = filter == DownloadsFilter.COMPLETED,
-            onClick = { onSelect(DownloadsFilter.COMPLETED) },
-        )
-    }
-}
-
-@Composable
 internal fun DownloadsStorageSummary(
-    completedCount: Int,
     usedBytes: Long,
     availableBytes: Long,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    Text(
-        text = stringResource(
-            R.string.downloads_storage_summary_fmt,
-            completedCount,
-            Formatter.formatShortFileSize(context, usedBytes.coerceAtLeast(0L)),
-            Formatter.formatShortFileSize(context, availableBytes.coerceAtLeast(0L)),
-        ),
-        style = GyroTypography.Caption,
-        color = GyroColors.TextMuted,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-    )
+    val safeUsed = usedBytes.coerceAtLeast(0L)
+    val safeAvailable = availableBytes.coerceAtLeast(0L)
+    val total = (safeUsed + safeAvailable).coerceAtLeast(1L)
+    val usedFraction = (safeUsed.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = GyroColors.Background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = GyroColors.PanelDivider,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LinearProgressIndicator(
+                    progress = { usedFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape),
+                    color = GyroColors.Primary.copy(alpha = 0.78f),
+                    trackColor = GyroColors.SurfaceVariant,
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+                Text(
+                    text = stringResource(
+                        R.string.downloads_storage_footer_fmt,
+                        Formatter.formatShortFileSize(context, safeUsed),
+                        Formatter.formatShortFileSize(context, safeAvailable),
+                    ),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextMuted,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -101,75 +119,329 @@ internal fun DownloadTaskRow(
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onMoreClick: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    showDivider: Boolean,
+) {
+    if (task.status == DownloadStatus.COMPLETED) {
+        CompletedDownloadTaskRow(
+            task = task,
+            watchProgress = watchProgress,
+            selected = selected,
+            selectionMode = selectionMode,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            showDivider = showDivider,
+        )
+    } else {
+        ActiveDownloadTaskRow(
+            task = task,
+            speed = speed,
+            selected = selected,
+            selectionMode = selectionMode,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onPause = onPause,
+            onResume = onResume,
+            showDivider = showDivider,
+        )
+    }
+}
+
+@Composable
+private fun CompletedDownloadTaskRow(
+    task: DownloadTask,
+    watchProgress: PlaybackProgress?,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     showDivider: Boolean,
 ) {
     val context = LocalContext.current
-    val percent = task.progressFraction?.let { (it * 100).toInt().coerceIn(0, 100) }
-    val showDownloadProgress = task.status == DownloadStatus.DOWNLOADING ||
-        task.status == DownloadStatus.PAUSED ||
-        task.status == DownloadStatus.QUEUED
-    val isWatched = task.status == DownloadStatus.COMPLETED && watchProgress?.isCompleted == true
-    val badge = when (task.status) {
-        DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> percent?.let { "$it%" }
-        else -> null
-    }
-    val effectiveProgress = when {
-        showDownloadProgress -> task.progressFraction
-        task.status == DownloadStatus.COMPLETED && watchProgress != null && !watchProgress.isCompleted &&
-            watchProgress.progressFraction > 0f -> watchProgress.progressFraction
-        else -> null
-    }
-
+    val isWatched = watchProgress?.isCompleted == true
+    val watchBar = watchProgress?.takeIf { !it.isCompleted && it.progressFraction > 0f }?.progressFraction
     val localPath = task.localPath
+
     MediaItemCard(
         title = task.fileName,
-        subtitle = downloadTaskSummary(task, speed, context),
+        subtitle = downloadCompactSubtitle(task, speed = null, context = context),
         onClick = onClick,
-        onMoreClick = if (selectionMode) null else onMoreClick,
+        onMoreClick = null,
         onLongClick = onLongClick,
-        modifier = if (selected) {
-            Modifier.background(GyroColors.Primary.copy(alpha = 0.10f))
-        } else {
-            Modifier
-        },
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
-        durationBadge = badge,
-        progressFraction = effectiveProgress,
+        progressFraction = watchBar,
         isCompleted = isWatched,
         showDivider = showDivider,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             DownloadThumbnailOrIcon(task = task, localPath = localPath)
             if (selectionMode) {
-                Box(
+                SelectionBadgeOverlay(
+                    selected = selected,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) {
-                                GyroColors.Primary
-                            } else {
-                                Color.Black.copy(alpha = 0.45f)
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = GyroIcons.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
+                        .padding(4.dp),
+                )
             }
         }
     }
 }
+
+/**
+ * Dedicated task-progress row for QUEUED / DOWNLOADING / PAUSED / FAILED items.
+ * Replaces the oversized 16:9 gray placeholder card and repeated `⋮` ellipsis with a compact
+ * status icon, wider title block, and single trailing primary control (progress+pause / resume / retry).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActiveDownloadTaskRow(
+    task: DownloadTask,
+    speed: DownloadSpeed?,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    showDivider: Boolean,
+) {
+    val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFailed = task.status == DownloadStatus.FAILED
+    val isDownloading = task.status == DownloadStatus.DOWNLOADING
+    val isPaused = task.status == DownloadStatus.PAUSED
+    val fraction = task.progressFraction
+
+    val leadingTint = if (isFailed) GyroColors.Error else GyroColors.Primary
+    val leadingBg = when {
+        isFailed -> GyroColors.Error.copy(alpha = 0.12f)
+        isPaused -> GyroColors.SurfaceVariant
+        else -> GyroColors.Primary.copy(alpha = 0.12f)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .expressivePress(interactionSource = interactionSource, pressedScale = 0.985f)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 1. Compact 48dp status icon slot
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(leadingBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = when (task.status) {
+                        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> GyroIcons.ArrowDownward
+                        DownloadStatus.PAUSED -> GyroIcons.Pause
+                        DownloadStatus.FAILED -> GyroIcons.Error
+                        DownloadStatus.COMPLETED -> GyroIcons.Play
+                    },
+                    contentDescription = null,
+                    tint = if (isPaused) GyroColors.TextSecondary else leadingTint,
+                    modifier = Modifier.size(22.dp),
+                )
+                if (selectionMode) {
+                    SelectionBadgeOverlay(
+                        selected = selected,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            // 2. Vertically centered title + compact subtitle + slim bar
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = task.fileName,
+                    style = GyroTypography.CardTitle,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = downloadCompactSubtitle(task, speed = speed, context = context),
+                    style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
+                    color = if (isFailed) GyroColors.Error else GyroColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isDownloading || isPaused) {
+                    val barColor = if (isDownloading) GyroColors.Primary else GyroColors.TextMuted.copy(alpha = 0.55f)
+                    val trackColor = GyroColors.SurfaceVariant
+                    val barModifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 3.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                    if (fraction != null) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = barModifier,
+                            color = barColor,
+                            trackColor = trackColor,
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    } else if (isDownloading) {
+                        LinearProgressIndicator(
+                            modifier = barModifier,
+                            color = barColor,
+                            trackColor = trackColor,
+                            strokeCap = StrokeCap.Round,
+                        )
+                    }
+                }
+            }
+
+            // 3. Single primary action control (hidden in multi-select mode)
+            if (!selectionMode) {
+                Spacer(modifier = Modifier.width(12.dp))
+                ActiveTaskPrimaryAction(
+                    status = task.status,
+                    fraction = fraction,
+                    onPause = onPause,
+                    onResume = onResume,
+                )
+            }
+        }
+
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 78.dp, end = 16.dp),
+                thickness = 0.5.dp,
+                color = GyroColors.PanelDivider,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveTaskPrimaryAction(
+    status: DownloadStatus,
+    fraction: Float?,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+) {
+    when (status) {
+        DownloadStatus.DOWNLOADING -> {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (fraction != null) {
+                    CircularProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.size(34.dp),
+                        color = GyroColors.Primary,
+                        trackColor = GyroColors.SurfaceVariant,
+                        strokeWidth = 2.5.dp,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(34.dp),
+                        color = GyroColors.Primary,
+                        trackColor = GyroColors.SurfaceVariant,
+                        strokeWidth = 2.5.dp,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+                Icon(
+                    imageVector = GyroIcons.Pause,
+                    contentDescription = stringResource(R.string.downloads_action_pause),
+                    tint = GyroColors.Primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        DownloadStatus.QUEUED -> {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(GyroColors.SurfaceVariant)
+                    .clickable(role = Role.Button, onClick = onPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Pause,
+                    contentDescription = stringResource(R.string.downloads_action_pause),
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        DownloadStatus.PAUSED -> {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(GyroColors.Primary.copy(alpha = 0.12f))
+                    .clickable(role = Role.Button, onClick = onResume),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Play,
+                    contentDescription = stringResource(R.string.downloads_action_resume),
+                    tint = GyroColors.Primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        DownloadStatus.FAILED -> {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(GyroColors.Error.copy(alpha = 0.12f))
+                    .clickable(role = Role.Button, onClick = onResume),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Refresh,
+                    contentDescription = stringResource(R.string.downloads_action_retry),
+                    tint = GyroColors.Error,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        DownloadStatus.COMPLETED -> Unit
+    }
+}
+
+@Composable
+private fun SelectionBadgeOverlay(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) = GyroSelectionCheckBadge(selected = selected, modifier = modifier)
 
 @Composable
 internal fun DownloadTaskGridCard(
@@ -180,7 +452,6 @@ internal fun DownloadTaskGridCard(
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -203,13 +474,13 @@ internal fun DownloadTaskGridCard(
     val localPath = task.localPath
     MediaItemGridCard(
         title = task.fileName,
-        subtitle = downloadTaskSummary(task, speed, context),
+        subtitle = downloadCompactSubtitle(task, speed, context),
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
         progressFraction = watchBarFraction,
         isCompleted = isWatched,
         topEndBadge = if (selectionMode) null else badge,
         onClick = onClick,
-        onMoreClick = if (selectionMode) null else onMoreClick,
+        onMoreClick = null,
         onLongClick = onLongClick,
         thumbnailBackground = if (task.status == DownloadStatus.FAILED) {
             GyroColors.Error.copy(alpha = 0.12f)
@@ -220,41 +491,12 @@ internal fun DownloadTaskGridCard(
     ) {
         DownloadThumbnailOrIcon(task = task, localPath = localPath)
         if (selectionMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (selected) {
-                            GyroColors.Primary.copy(alpha = 0.22f)
-                        } else {
-                            Color.Black.copy(alpha = 0.12f)
-                        },
-                    ),
-            )
-            Box(
+            SelectionBadgeOverlay(
+                selected = selected,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) {
-                            GyroColors.Primary
-                        } else {
-                            Color.Black.copy(alpha = 0.45f)
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Icon(
-                        imageVector = GyroIcons.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
+                    .padding(8.dp),
+            )
         }
         val showProgress = task.status == DownloadStatus.DOWNLOADING ||
             task.status == DownloadStatus.PAUSED
@@ -301,7 +543,7 @@ private fun DownloadThumbnailOrIcon(
                 imageVector = when (task.status) {
                     DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> GyroIcons.ArrowDownward
                     DownloadStatus.PAUSED -> GyroIcons.Pause
-                    DownloadStatus.FAILED -> GyroIcons.Info
+                    DownloadStatus.FAILED -> GyroIcons.Error
                     DownloadStatus.COMPLETED -> GyroIcons.Play
                 },
                 contentDescription = null,

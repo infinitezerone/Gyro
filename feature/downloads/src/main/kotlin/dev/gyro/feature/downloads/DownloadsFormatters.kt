@@ -16,8 +16,6 @@ import dev.gyro.core.model.VideoFileTypes
 import java.io.File
 import java.util.Locale
 
-internal enum class DownloadsFilter { ALL, ACTIVE, COMPLETED }
-
 internal enum class DownloadsViewMode { LIST, GRID }
 
 internal enum class DownloadsSortField { TIME, NAME, SIZE }
@@ -52,6 +50,53 @@ internal fun downloadTaskSummary(
     val sourceLabel = downloadSourceLabel(task.sourceKind)
     val detail = downloadTaskDetail(task, speed, context)
     return if (detail.isBlank()) sourceLabel else "$detail · $sourceLabel"
+}
+
+/**
+ * Compact subtitle for list rows (at most 2 key pieces of info to avoid truncation).
+ */
+@Composable
+internal fun downloadCompactSubtitle(
+    task: DownloadTask,
+    speed: DownloadSpeed?,
+    context: Context = LocalContext.current,
+): String {
+    val downloadedLabel = remember(task.downloadedBytes) {
+        Formatter.formatShortFileSize(context, task.downloadedBytes.coerceAtLeast(0L))
+    }
+    val totalLabel = remember(task.totalBytes) {
+        task.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+    }
+    val sizeProgress = if (totalLabel != null) "$downloadedLabel / $totalLabel" else downloadedLabel
+    return when (task.status) {
+        DownloadStatus.QUEUED -> listOf(
+            stringResource(R.string.downloads_status_queued),
+            downloadSourceLabel(task.sourceKind),
+        ).joinToString(" · ")
+        DownloadStatus.DOWNLOADING -> {
+            val speedLabel = speed?.let {
+                stringResource(
+                    R.string.downloads_speed_fmt,
+                    Formatter.formatShortFileSize(context, it.bytesPerSecond.coerceAtLeast(0L)),
+                )
+            }
+            if (speedLabel != null) {
+                "$sizeProgress · $speedLabel"
+            } else {
+                listOf(stringResource(R.string.downloads_status_downloading), sizeProgress).joinToString(" · ")
+            }
+        }
+        DownloadStatus.PAUSED -> listOf(
+            stringResource(R.string.downloads_status_paused),
+            sizeProgress,
+        ).joinToString(" · ")
+        DownloadStatus.COMPLETED -> listOfNotNull(
+            totalLabel,
+            downloadSourceLabel(task.sourceKind),
+        ).joinToString(" · ")
+        DownloadStatus.FAILED -> task.errorMessage?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.downloads_status_failed)
+    }
 }
 
 @Composable
