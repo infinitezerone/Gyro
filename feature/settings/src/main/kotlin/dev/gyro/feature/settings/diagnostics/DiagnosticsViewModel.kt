@@ -53,7 +53,7 @@ class DiagnosticsViewModel @Inject constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _uiState.update { it.copy(isLoading = false) }
                 _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
             }
@@ -67,7 +67,7 @@ class DiagnosticsViewModel @Inject constructor(
                 repository.setVerboseLogging(enabled)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
             }
         }
@@ -113,7 +113,7 @@ class DiagnosticsViewModel @Inject constructor(
                 _notices.tryEmit(DiagnosticsNotice.ExportSuccess(bytes))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _uiState.update { it.copy(isBusy = false) }
                 _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
             }
@@ -135,7 +135,7 @@ class DiagnosticsViewModel @Inject constructor(
                 onReady(fresh.toExportText())
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _uiState.update { it.copy(isBusy = false) }
                 _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
             }
@@ -158,7 +158,7 @@ class DiagnosticsViewModel @Inject constructor(
                 onReady(file, fresh)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _uiState.update { it.copy(isBusy = false) }
                 _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
             }

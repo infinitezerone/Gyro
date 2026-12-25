@@ -76,7 +76,7 @@ class DefaultSubtitleRepository @Inject constructor(
                 SubtitleFolderCoverage(isCovered = false, initialDocumentUri = initialDocUri)
             } catch (e: CancellationException) {
                 throw e
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Log.w(TAG, "Failed inspecting subtitle folder coverage for $videoUri", t)
                 SubtitleFolderCoverage(isCovered = true)
             }
@@ -105,7 +105,7 @@ class DefaultSubtitleRepository @Inject constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             Log.w(TAG, "Failed scanning companion subtitles for uri=$videoUri: ${t.message}")
         }
         results.distinct()
@@ -452,7 +452,7 @@ class DefaultSubtitleRepository @Inject constructor(
                 context.contentResolver.openFileDescriptor(uri, "r")
             } catch (e: CancellationException) {
                 throw e
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Log.w(TAG, "Failed opening descriptor for $uri: ${t.message}")
                 null
             }

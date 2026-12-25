@@ -146,7 +146,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 Result.success(ensureSileroVadLocked())
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Result.failure(t)
             }
         }
@@ -203,7 +203,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 stagingDir.deleteRecursively()
                 updateState(id, OnDeviceModelInstallState.NotInstalled)
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 stagingDir.deleteRecursively()
                 if (isCancelled(id)) {
                     updateState(id, OnDeviceModelInstallState.NotInstalled)
@@ -258,7 +258,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 stagingDir.deleteRecursively()
                 updateState(id, OnDeviceModelInstallState.NotInstalled)
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 tempArchive.delete()
                 stagingDir.deleteRecursively()
                 val reason = t.message ?: t::class.simpleName ?: "Import failed"
@@ -333,7 +333,7 @@ class DefaultAiSubtitleModelManager internal constructor(
             } catch (ce: CancellationException) {
                 updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (isTranslationCancelled(id)) {
                     updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
                     Result.failure(CancellationException("Download cancelled"))
@@ -383,7 +383,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 tempFile.delete()
                 updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 tempFile.delete()
                 val reason = t.message ?: t::class.simpleName ?: "Import failed"
                 updateTranslationState(id, OnDeviceModelInstallState.Failed(reason))
@@ -459,7 +459,7 @@ class DefaultAiSubtitleModelManager internal constructor(
             if (!completed) throw CancellationException("Extraction cancelled")
         } catch (ce: CancellationException) {
             throw ce
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             // 归档损坏时清理坏包，避免后续断点续传继续踩到损坏数据
             archiveFile.delete()
             throw t
@@ -528,7 +528,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 return
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (modelId != null && isCancelled(modelId)) {
                     throw CancellationException("Download cancelled")
                 }
@@ -593,7 +593,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 return
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (isTranslationCancelled(id)) {
                     throw CancellationException("Download cancelled")
                 }

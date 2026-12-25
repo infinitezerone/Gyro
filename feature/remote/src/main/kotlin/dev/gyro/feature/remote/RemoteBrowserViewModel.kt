@@ -409,7 +409,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 _events.send(RemoteBrowserEvent.DownloadQueued)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _events.send(RemoteBrowserEvent.ShowMessage(t.message ?: "Failed to add download"))
             }
         }
@@ -432,7 +432,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 _events.send(RemoteBrowserEvent.ShowMessage(t.message ?: "Failed to add downloads"))
             }
         }
@@ -511,7 +511,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (_state.value.currentPath != targetPath) return@launch
                 val remoteError = (t as? RemoteOperationException)?.error
                     ?: RemoteError.Unknown(t.message ?: t.javaClass.simpleName)
@@ -555,7 +555,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             if (_state.value.currentPath != targetPath) return
             val remoteError = (t as? RemoteOperationException)?.error
                 ?: RemoteError.Unknown(t.message ?: t.javaClass.simpleName)
