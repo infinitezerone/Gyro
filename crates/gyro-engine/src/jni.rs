@@ -1065,10 +1065,11 @@ jni_fn! {
     }
 }
 
-static OBSERVED_PROPERTY_IDS: OnceLock<Mutex<(u64, HashMap<String, (u64, jint)>)>> =
-    OnceLock::new();
+type ObservedPropertyMap = (u64, HashMap<String, (u64, jint)>);
 
-fn observed_property_ids() -> &'static Mutex<(u64, HashMap<String, (u64, jint)>)> {
+static OBSERVED_PROPERTY_IDS: OnceLock<Mutex<ObservedPropertyMap>> = OnceLock::new();
+
+fn observed_property_ids() -> &'static Mutex<ObservedPropertyMap> {
     OBSERVED_PROPERTY_IDS.get_or_init(|| Mutex::new((1, HashMap::new())))
 }
 
