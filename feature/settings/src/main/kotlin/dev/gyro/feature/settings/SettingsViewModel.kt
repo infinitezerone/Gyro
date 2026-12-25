@@ -137,6 +137,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setExpressiveUi(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setExpressiveUi(enabled)
+        }
+    }
+
     fun setAutoResume(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoResume(enabled)

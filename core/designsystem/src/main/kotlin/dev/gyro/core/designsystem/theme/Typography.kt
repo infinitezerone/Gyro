@@ -116,6 +116,47 @@ data class GyroTypographySpec(
 
 val DefaultGyroTypographySpec = GyroTypographySpec()
 
+val ExpressiveGyroTypographySpec = GyroTypographySpec(
+    displayTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.3).sp,
+    ),
+    topBarTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.2).sp,
+    ),
+    dialogTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        fontWeight = FontWeight.ExtraBold,
+    ),
+    sheetTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.ExtraBold,
+    ),
+    cardTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.Bold,
+    ),
+    sectionHeader = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Bold,
+    ),
+)
+
 val LocalGyroTypography = staticCompositionLocalOf { DefaultGyroTypographySpec }
 
 object GyroTypography {

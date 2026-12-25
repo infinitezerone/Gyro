@@ -9,11 +9,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
+import dev.gyro.core.designsystem.theme.LocalGyroExpressive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.merge
@@ -46,6 +49,13 @@ object ExpressiveMotionDefaults {
         spring<Float>(
             dampingRatio = 0.35f,
             stiffness = 450f,
+            visibilityThreshold = PHYSICAL_VISIBILITY_THRESHOLD,
+        )
+
+    val StandardReleaseSpring =
+        spring<Float>(
+            dampingRatio = 1.0f,
+            stiffness = 900f,
             visibilityThreshold = PHYSICAL_VISIBILITY_THRESHOLD,
         )
 }
@@ -103,7 +113,7 @@ internal data class ExpressivePressNodeElement(
 internal class ExpressivePressNode(
     private var interactionSource: InteractionSource,
     private var pressedScale: Float,
-) : Modifier.Node(), LayoutModifierNode {
+) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
     val scaleAnimatable =
         Animatable(
             initialValue = 1f,
@@ -141,10 +151,16 @@ internal class ExpressivePressNode(
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
                     is PressInteraction.Press -> {
+                        val isExpressive = currentValueOf(LocalGyroExpressive)
+                        val targetScale = if (isExpressive) {
+                            pressedScale
+                        } else {
+                            1f - (1f - pressedScale) * 0.5f
+                        }
                         animJob?.cancel()
                         animJob = launch {
                             scaleAnimatable.animateTo(
-                                targetValue = pressedScale,
+                                targetValue = targetScale,
                                 animationSpec = ExpressiveMotionDefaults.PressDownSpring,
                             ) {
                                 invalidatePlacement()
@@ -153,11 +169,17 @@ internal class ExpressivePressNode(
                     }
 
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        val isExpressive = currentValueOf(LocalGyroExpressive)
+                        val releaseSpec = if (isExpressive) {
+                            ExpressiveMotionDefaults.ReleaseReboundSpring
+                        } else {
+                            ExpressiveMotionDefaults.StandardReleaseSpring
+                        }
                         animJob?.cancel()
                         animJob = launch {
                             scaleAnimatable.animateTo(
                                 targetValue = 1f,
-                                animationSpec = ExpressiveMotionDefaults.ReleaseReboundSpring,
+                                animationSpec = releaseSpec,
                             ) {
                                 invalidatePlacement()
                             }

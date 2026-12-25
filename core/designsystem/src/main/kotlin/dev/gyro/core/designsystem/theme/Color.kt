@@ -218,10 +218,11 @@ fun GyroTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     monochrome: Boolean = false,
     dynamicColor: Boolean = false,
+    expressive: Boolean = false,
     customColorScheme: GyroColorScheme? = null,
-    typography: GyroTypographySpec = DefaultGyroTypographySpec,
-    shapes: GyroShapeSpec = DefaultGyroShapeSpec,
-    motionScheme: MotionScheme = GyroMotion.scheme,
+    typography: GyroTypographySpec = if (expressive) ExpressiveGyroTypographySpec else DefaultGyroTypographySpec,
+    shapes: GyroShapeSpec = if (expressive) ExpressiveGyroShapeSpec else DefaultGyroShapeSpec,
+    motionScheme: MotionScheme = if (expressive) GyroMotion.expressiveScheme else GyroMotion.scheme,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -302,6 +303,7 @@ fun GyroTheme(
         LocalGyroTypography provides typography,
         LocalGyroShapes provides shapes,
         LocalGyroPlayerTokens provides playerTokens,
+        LocalGyroExpressive provides expressive,
     ) {
         MaterialTheme(
             colorScheme = materialColorScheme,

@@ -7,13 +7,17 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.IntOffset
+
+val LocalGyroExpressive = staticCompositionLocalOf { false }
 
 /**
  * Centralized Material 3-aligned motion tokens for Gyro, backed by official [MotionScheme.standard].
  */
 object GyroMotion {
     val scheme: MotionScheme = MotionScheme.standard()
+    val expressiveScheme: MotionScheme = MotionScheme.expressive()
 
     // M3 Standard Spatial Springs in pixel-space (0.5px stop threshold).
     val fastSpatialPxSpring = spring<Float>(
@@ -46,6 +50,14 @@ object GyroMotion {
     ): FiniteAnimationSpec<T> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 700f,
+        visibilityThreshold = visibilityThreshold,
+    )
+
+    fun <T> expressiveSpatialSpec(
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> = spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = 520f,
         visibilityThreshold = visibilityThreshold,
     )
 

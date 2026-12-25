@@ -578,6 +578,7 @@
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_dark">深色模式</string>
     <string name="settings_dynamic_color">动态取色</string>
+    <string name="settings_expressive_ui">Expressive 风格</string>
     <string name="settings_rendering_entry_title">视频</string>
     <string name="settings_group_subtitle_source">字幕来源</string>
     <string name="settings_sub_default_style">字幕外观</string>

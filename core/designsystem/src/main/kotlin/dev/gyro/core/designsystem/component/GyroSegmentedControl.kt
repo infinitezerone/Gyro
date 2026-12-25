@@ -46,6 +46,7 @@ import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.designsystem.theme.LocalGyroExpressive
 
 /**
  * Gyro 风格分段选择器（凹槽轨道 + 弹簧滑动高亮块 + [expressivePress] 物理微缩放）。
@@ -90,9 +91,10 @@ fun GyroSegmentedControl(
             .padding(GyroDimens.SegmentedTrackPadding),
     ) {
         val segmentWidth = maxWidth / options.size
+        val isExpressive = LocalGyroExpressive.current
         val thumbOffsetX by animateDpAsState(
             targetValue = segmentWidth * safeIndex,
-            animationSpec = GyroMotion.defaultSpatialSpec(),
+            animationSpec = if (isExpressive) GyroMotion.expressiveSpatialSpec() else GyroMotion.defaultSpatialSpec(),
             label = "segmentedThumbOffset",
         )
 

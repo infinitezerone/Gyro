@@ -32,6 +32,15 @@ data class GyroShapeSpec(
 
 val DefaultGyroShapeSpec = GyroShapeSpec()
 
+val ExpressiveGyroShapeSpec = GyroShapeSpec(
+    badge = RoundedCornerShape(8.dp),
+    chip = RoundedCornerShape(14.dp),
+    group = RoundedCornerShape(20.dp),
+    card = RoundedCornerShape(24.dp),
+    dialog = RoundedCornerShape(28.dp),
+    sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+)
+
 val LocalGyroShapes = staticCompositionLocalOf { DefaultGyroShapeSpec }
 
 object GyroShapes {

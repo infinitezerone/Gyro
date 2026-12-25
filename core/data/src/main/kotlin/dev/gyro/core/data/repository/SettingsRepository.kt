@@ -43,6 +43,8 @@ interface SettingsRepository {
     suspend fun setThemeMode(themeMode: ThemeMode): UserSettings
     suspend fun setDynamicColor(enabled: Boolean): UserSettings =
         updateSettings { it.copy(dynamicColor = enabled) }
+    suspend fun setExpressiveUi(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(expressiveUi = enabled) }
     suspend fun setAutoResume(enabled: Boolean): UserSettings
     suspend fun setAutoPip(enabled: Boolean): UserSettings
     suspend fun setPlaybackOrientation(mode: PlaybackOrientation): UserSettings =

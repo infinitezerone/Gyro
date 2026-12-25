@@ -5,8 +5,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import dev.gyro.core.designsystem.theme.GyroMotion
+import dev.gyro.core.designsystem.theme.LocalGyroExpressive
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -162,11 +164,21 @@ private fun GyroFloatingNavItem(
         verticalArrangement = Arrangement.Center,
         modifier = itemModifier,
     ) {
+        val isExpressive = LocalGyroExpressive.current
         AnimatedContent(
             targetState = isSelected,
             transitionSpec = {
-                fadeIn(animationSpec = tween(durationMillis = 150))
-                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 150)))
+                if (isExpressive) {
+                    (fadeIn(animationSpec = tween(durationMillis = 150)) +
+                        scaleIn(
+                            initialScale = 0.82f,
+                            animationSpec = GyroMotion.expressiveSpatialSpec(),
+                        ))
+                        .togetherWith(fadeOut(animationSpec = tween(durationMillis = 120)))
+                } else {
+                    fadeIn(animationSpec = tween(durationMillis = 150))
+                        .togetherWith(fadeOut(animationSpec = tween(durationMillis = 150)))
+                }
             },
             label = "nav_icon_fade",
             modifier = Modifier.size(26.dp),

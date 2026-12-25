@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity() {
                     ThemeSettings(
                         darkTheme = darkTheme,
                         dynamicColor = settings?.dynamicColor ?: false,
+                        expressiveUi = settings?.expressiveUi ?: false,
                     )
                 }
                     .distinctUntilChanged()
@@ -185,6 +186,7 @@ class MainActivity : AppCompatActivity() {
             GyroTheme(
                 darkTheme = themeSettings.darkTheme,
                 dynamicColor = themeSettings.dynamicColor,
+                expressive = themeSettings.expressiveUi,
             ) {
                 GyroBottomSheetHost {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -263,6 +265,7 @@ class MainActivity : AppCompatActivity() {
 private data class ThemeSettings(
     val darkTheme: Boolean,
     val dynamicColor: Boolean,
+    val expressiveUi: Boolean = false,
 )
 
 /** 全局轻提示的位置：屏幕正中偏上，避开底部手势区与播放器控制条。 */

@@ -569,6 +569,7 @@
     <string name="settings_theme_system">Follow System</string>
     <string name="settings_theme_dark">Dark Mode</string>
     <string name="settings_dynamic_color">Dynamic Color</string>
+    <string name="settings_expressive_ui">Expressive style</string>
     <string name="settings_rendering_entry_title">Video</string>
     <string name="settings_group_subtitle_source">Subtitle source</string>
     <string name="settings_sub_default_style">Subtitle Appearance</string>

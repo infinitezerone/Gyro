@@ -59,6 +59,7 @@ enum class ThemeMode {
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    val expressiveUi: Boolean = false,
     val autoResume: Boolean = true,
     val autoPip: Boolean = true,
     val playbackOrientation: String = "by_video",

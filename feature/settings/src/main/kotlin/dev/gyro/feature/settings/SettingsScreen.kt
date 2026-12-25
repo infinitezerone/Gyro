@@ -87,6 +87,7 @@ fun SettingsScreen(
         onNavigateToAbout = onNavigateToAbout,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
+        onUpdateExpressiveUi = { viewModel.setExpressiveUi(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdatePlaybackOrientation = { viewModel.setPlaybackOrientation(it) },
@@ -121,6 +122,7 @@ fun SettingsContent(
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
     onUpdateDynamicColor: (Boolean) -> Unit = {},
+    onUpdateExpressiveUi: (Boolean) -> Unit = {},
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val followSystem = settings.themeMode == ThemeMode.SYSTEM
@@ -295,6 +297,13 @@ fun SettingsContent(
                                 onCheckedChange = onUpdateDynamicColor,
                             )
                         }
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_expressive_ui),
+                            icon = GyroIcons.AutoAwesome,
+                            checked = settings.expressiveUi,
+                            onCheckedChange = onUpdateExpressiveUi,
+                        )
                     }
                 }
             }

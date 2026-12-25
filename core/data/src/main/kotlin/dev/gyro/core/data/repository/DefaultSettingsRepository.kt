@@ -59,6 +59,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setDynamicColor(enabled: Boolean) =
         updateSettings { it.copy(dynamicColor = enabled) }
 
+    override suspend fun setExpressiveUi(enabled: Boolean) =
+        updateSettings { it.copy(expressiveUi = enabled) }
+
     override suspend fun setAutoResume(enabled: Boolean) =
         updateSettings { it.copy(autoResume = enabled) }
 
