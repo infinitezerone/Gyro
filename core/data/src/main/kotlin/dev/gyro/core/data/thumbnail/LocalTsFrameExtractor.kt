@@ -31,6 +31,7 @@ internal object LocalTsFrameExtractor {
     private const val CODEC_TIMEOUT_US = 10_000L
     private const val FRAME_WIDTH = 320
     private const val FRAME_HEIGHT = 180
+    private const val STREAM_CHUNK_BYTES = 64 * 1024
     private const val STREAM_TYPE_HEVC = 0x24
 
     private data class VideoTrack(val pid: Int, val streamType: Int)
@@ -39,11 +40,7 @@ internal object LocalTsFrameExtractor {
 
     fun extract(file: File): Bitmap? {
         if (!looksLikeTs(file)) return null
-        val data = readHead(file) ?: return null
-        if (data.size < TS_PACKET_SIZE || data[0] != SYNC_BYTE.toByte()) return null
-        val track = findVideoTrack(data) ?: return null
-        if (track.streamType != STREAM_TYPE_HEVC) return null
-        val annexB = extractVideoAnnexB(data, track.pid) ?: return null
+        val annexB = streamVideoAnnexB(file) ?: return null
         val dimensions = parseHevcSpsDimensions(annexB) ?: return null
         val accessUnits = splitHevcAccessUnits(annexB)
         if (accessUnits.isEmpty()) return null
@@ -70,42 +67,100 @@ internal object LocalTsFrameExtractor {
         }
     }.getOrDefault(false)
 
-    private fun readHead(file: File): ByteArray? = runCatching {
+    /**
+     * Single-pass streaming TS demuxer that discovers the HEVC video PID from PAT/PMT and collects
+     * Annex-B PES payloads in a fixed 64 KB buffer instead of loading up to 24 MB into memory.
+     */
+    internal fun streamVideoAnnexB(file: File): ByteArray? = try {
         file.inputStream().use { input ->
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            var remaining = MAX_SCAN_BYTES
-            while (remaining > 0) {
-                val read = input.read(buffer, 0, min(buffer.size, remaining))
-                if (read < 0) break
-                out.write(buffer, 0, read)
-                remaining -= read
-            }
-            out.toByteArray()
-        }
-    }.getOrNull()
+            val buf = ByteArray(STREAM_CHUNK_BYTES + TS_PACKET_SIZE)
+            val demuxer = TsStreamDemuxer()
+            var buffered = 0
+            var scanned = 0
 
-    private fun findVideoTrack(data: ByteArray): VideoTrack? {
-        var pmtPid = -1
-        var offset = 0
-        while (offset + TS_PACKET_SIZE <= data.size) {
-            val packet = offset
-            if (data[packet] != SYNC_BYTE.toByte()) {
-                offset++
-                continue
-            }
-            val pid = packetPid(data, packet)
-            val payloadStart = payloadOffset(data, packet)
-            if (payloadStart >= 0 && isPayloadUnitStart(data, packet)) {
-                if (pid == 0 && pmtPid < 0) {
-                    pmtPid = parsePat(data, payloadStart)
-                } else if (pmtPid >= 0 && pid == pmtPid) {
-                    parsePmt(data, payloadStart)?.let { return it }
+            while (scanned < MAX_SCAN_BYTES && !demuxer.isFull) {
+                val read = input.read(buf, buffered, min(buf.size - buffered, MAX_SCAN_BYTES - scanned))
+                if (read <= 0) break
+                scanned += read
+                val end = buffered + read
+                val consumed = demuxer.consume(buf, end)
+                buffered = end - consumed
+                if (buffered > 0) {
+                    System.arraycopy(buf, consumed, buf, 0, buffered)
                 }
             }
-            offset += TS_PACKET_SIZE
+            demuxer.toByteArrayOrNull()
         }
-        return null
+    } catch (_: Exception) {
+        null
+    }
+
+    private class TsStreamDemuxer {
+        private val annexB = ByteArrayOutputStream()
+        private var pmtPid = -1
+        private var videoPid = -1
+
+        val isFull: Boolean get() = annexB.size() >= MAX_VIDEO_BYTES
+
+        fun consume(buf: ByteArray, end: Int): Int {
+            var pos = 0
+            while (pos + TS_PACKET_SIZE <= end && !isFull) {
+                if (buf[pos] != SYNC_BYTE.toByte()) {
+                    pos++
+                    continue
+                }
+                processPacket(buf, pos, end)
+                pos += TS_PACKET_SIZE
+            }
+            return pos
+        }
+
+        private fun processPacket(buf: ByteArray, pos: Int, end: Int) {
+            val payloadStart = payloadOffset(buf, pos)
+            if (payloadStart < 0) return
+            val pid = packetPid(buf, pos)
+            if (videoPid < 0 && isPayloadUnitStart(buf, pos)) {
+                updatePids(buf, pid, payloadStart, end)
+            }
+            if (videoPid >= 0 && pid == videoPid) {
+                appendVideoPesPayload(buf, pos, payloadStart, annexB)
+            }
+        }
+
+        private fun updatePids(buf: ByteArray, pid: Int, payloadStart: Int, end: Int) {
+            if (pid == 0 && pmtPid < 0) {
+                pmtPid = parsePat(buf, payloadStart, end)
+            } else if (pmtPid >= 0 && pid == pmtPid) {
+                parsePmt(buf, payloadStart, end)?.let { videoPid = it.pid }
+            }
+        }
+
+        fun toByteArrayOrNull(): ByteArray? = annexB.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
+    private fun appendVideoPesPayload(
+        data: ByteArray,
+        packet: Int,
+        payloadStart: Int,
+        out: ByteArrayOutputStream,
+    ) {
+        val packetEnd = packet + TS_PACKET_SIZE
+        var dataStart = payloadStart
+        if (isPayloadUnitStart(data, packet)) {
+            if (payloadStart + 9 > packetEnd) return
+            if (data[payloadStart] != 0.toByte() ||
+                data[payloadStart + 1] != 0.toByte() ||
+                data[payloadStart + 2] != 1.toByte()
+            ) {
+                return
+            }
+            val pesHeaderLength = data[payloadStart + 8].toInt() and 0xFF
+            dataStart = payloadStart + 9 + pesHeaderLength
+        }
+        if (dataStart >= packetEnd) return
+        val remaining = MAX_VIDEO_BYTES - out.size()
+        val length = min(packetEnd - dataStart, remaining)
+        if (length > 0) out.write(data, dataStart, length)
     }
 
     private fun packetPid(data: ByteArray, packet: Int): Int =
@@ -130,12 +185,12 @@ internal object LocalTsFrameExtractor {
         return payloadStart + 1 + pointer
     }
 
-    private fun parsePat(data: ByteArray, payloadStart: Int): Int {
+    private fun parsePat(data: ByteArray, payloadStart: Int, limit: Int): Int {
         val start = sectionStart(data, payloadStart)
-        if (start + 8 > data.size || data[start].toInt() and 0xFF != 0x00) return -1
+        if (start + 8 > limit || data[start].toInt() and 0xFF != 0x00) return -1
         val sectionLength = ((data[start + 1].toInt() and 0x0F) shl 8) or
             (data[start + 2].toInt() and 0xFF)
-        val end = min(start + 3 + sectionLength, data.size)
+        val end = min(start + 3 + sectionLength, limit)
         var position = start + 8
         while (position + 4 <= end) {
             val programNumber = ((data[position].toInt() and 0xFF) shl 8) or
@@ -148,12 +203,12 @@ internal object LocalTsFrameExtractor {
         return -1
     }
 
-    private fun parsePmt(data: ByteArray, payloadStart: Int): VideoTrack? {
+    private fun parsePmt(data: ByteArray, payloadStart: Int, limit: Int): VideoTrack? {
         val start = sectionStart(data, payloadStart)
-        if (start + 12 > data.size || data[start].toInt() and 0xFF != 0x02) return null
+        if (start + 12 > limit || data[start].toInt() and 0xFF != 0x02) return null
         val sectionLength = ((data[start + 1].toInt() and 0x0F) shl 8) or
             (data[start + 2].toInt() and 0xFF)
-        val end = min(start + 3 + sectionLength, data.size)
+        val end = min(start + 3 + sectionLength, limit)
         val programInfoLength = ((data[start + 10].toInt() and 0x0F) shl 8) or
             (data[start + 11].toInt() and 0xFF)
         var position = start + 12 + programInfoLength
@@ -167,37 +222,6 @@ internal object LocalTsFrameExtractor {
             position += 5 + esInfoLength
         }
         return null
-    }
-
-    private fun extractVideoAnnexB(data: ByteArray, videoPid: Int): ByteArray? {
-        val out = ByteArrayOutputStream()
-        var offset = 0
-        while (offset + TS_PACKET_SIZE <= data.size && out.size() < MAX_VIDEO_BYTES) {
-            val packet = offset
-            offset += TS_PACKET_SIZE
-            if (data[packet] != SYNC_BYTE.toByte()) continue
-            if (packetPid(data, packet) != videoPid) continue
-            val payloadStart = payloadOffset(data, packet)
-            if (payloadStart < 0) continue
-            val packetEnd = packet + TS_PACKET_SIZE
-            var dataStart = payloadStart
-            if (isPayloadUnitStart(data, packet)) {
-                if (payloadStart + 9 > packetEnd) continue
-                if (data[payloadStart] != 0.toByte() ||
-                    data[payloadStart + 1] != 0.toByte() ||
-                    data[payloadStart + 2] != 1.toByte()
-                ) {
-                    continue
-                }
-                val pesHeaderLength = data[payloadStart + 8].toInt() and 0xFF
-                dataStart = payloadStart + 9 + pesHeaderLength
-            }
-            if (dataStart >= packetEnd) continue
-            val remaining = MAX_VIDEO_BYTES - out.size()
-            val length = min(packetEnd - dataStart, remaining)
-            if (length > 0) out.write(data, dataStart, length)
-        }
-        return out.toByteArray().takeIf { it.isNotEmpty() }
     }
 
     private fun findNalUnits(data: ByteArray): List<NalRange> {
