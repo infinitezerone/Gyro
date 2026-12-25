@@ -679,6 +679,7 @@
     <string name="favorite_move_to">移动到…</string>
     <string name="favorite_remove">移除</string>
     <string name="favorite_remove_folder_confirm">移除合集「%1$s」及其条目，源文件不受影响。</string>
+    <string name="playlist_remove_selected_confirm_fmt">确定要移除所选的 %1$d 项吗？包含子合集时会一并移除。</string>
     <string name="favorite_open_dir">打开目录</string>
     <string name="favorite_pick_target_title">添加到合集</string>
     <string name="favorite_pick_empty_hint">暂无合集，先新建一个</string>

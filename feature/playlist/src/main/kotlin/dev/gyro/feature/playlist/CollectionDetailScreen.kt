@@ -1,8 +1,14 @@
 package dev.gyro.feature.playlist
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -82,18 +89,33 @@ fun CollectionDetailScreen(
     var addMenuExpanded by remember { mutableStateOf(false) }
     var showAddLinkDialog by remember { mutableStateOf(false) }
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
+    var createThenMoveIds by remember { mutableStateOf<List<String>?>(null) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var moveTargetIds by remember { mutableStateOf<List<String>?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var deleteTargetNodes by remember { mutableStateOf<List<FavoriteNode>?>(null) }
     var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var pendingBatchDownload by remember { mutableStateOf<Pair<List<FavoriteNode>, Int>?>(null) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
 
     val sortedChildren = remember(state.children, state.childCounts, sortOrder) {
         sortFavoriteNodes(state.children, state.childCounts, sortOrder)
     }
-    val downloadableChildren = remember(state.children) {
-        state.children.filter { viewModel.canDownload(it) }
+    val selectedNodes = remember(state.children, selectedIds) {
+        state.children.filter { it.id in selectedIds }
+    }
+    val isSelectionMode = selectedNodes.isNotEmpty()
+    val allSelected = sortedChildren.isNotEmpty() && sortedChildren.all { it.id in selectedIds }
+    val canDownloadSelected = selectedNodes.any { viewModel.canDownload(it) }
+
+    fun toggleSelection(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedIds = emptySet()
     }
 
     val snackbarHostState = LocalSnackbarHostState.current
@@ -127,102 +149,106 @@ fun CollectionDetailScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) viewModel.addFiles(uris) }
 
-    GyroFloatingPageScaffold(
-        modifier = modifier.fillMaxSize(),
-        topBarMode = GyroTopBarMode.Immersive,
-        contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
-        topBar = {
-            GyroFloatingTopBar(
-                title = state.title,
-                onBack = onBack,
-                actions = {
-                    if (downloadableChildren.isNotEmpty()) {
-                        GyroFloatingTopBarActionButton(
-                            onClick = {
-                                val candidates = downloadableChildren.filter { node ->
-                                    val st = state.downloadStatusByUri[node.targetUri]
-                                    st != DownloadStatus.COMPLETED &&
-                                        st != DownloadStatus.QUEUED &&
-                                        st != DownloadStatus.DOWNLOADING
-                                }
-                                val skipped = downloadableChildren.size - candidates.size
-                                when {
-                                    candidates.isEmpty() -> scope.launch {
-                                        snackbarHostState.showTransient(allSkippedMessage)
+    Box(modifier = modifier.fillMaxSize()) {
+        GyroFloatingPageScaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBarMode = GyroTopBarMode.Immersive,
+            contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+            topBar = {
+                if (isSelectionMode) {
+                    GyroFloatingTopBar(
+                        title = stringResource(R.string.downloads_selected_fmt, selectedNodes.size),
+                        onBack = { selectedIds = emptySet() },
+                        backContentDescription = stringResource(R.string.action_cancel),
+                        actions = {
+                            GyroFloatingTopBarActionButton(
+                                onClick = {
+                                    selectedIds = if (allSelected) {
+                                        emptySet()
+                                    } else {
+                                        sortedChildren.map { it.id }.toSet()
                                     }
-                                    candidates.size == 1 -> viewModel.downloadAll(candidates)
-                                    else -> pendingBatchDownload = candidates to skipped
-                                }
-                            },
-                            icon = GyroIcons.ArrowDownward,
-                            contentDescription = stringResource(R.string.downloads_action_download_all_videos),
-                        )
-                    }
-                    GyroFloatingTopBarActionButton(
-                        onClick = { showCreateDialog = true },
-                        icon = GyroIcons.CreateNewFolder,
-                        contentDescription = stringResource(R.string.playlist_new),
-                    )
-                },
-            )
-        },
-        floatingActionButton = {
-            Box {
-                GyroCircleActionButton(
-                    onClick = { addMenuExpanded = true },
-                    icon = GyroIcons.Add,
-                    contentDescription = stringResource(R.string.collection_add_content),
-                    size = 56.dp,
-                    iconSize = 26.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface,
-                    contentColor = GyroColors.Primary,
-                    border = null,
-                )
-                DropdownMenu(
-                    expanded = addMenuExpanded,
-                    onDismissRequest = { addMenuExpanded = false },
-                    containerColor = GyroColors.PanelCardElevated,
-                    border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
-                    shape = GyroShapes.Card,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.collection_add_files),
-                                fontSize = 14.sp,
-                                color = GyroColors.TextPrimary,
+                                },
+                                icon = GyroIcons.Check,
+                                contentDescription = stringResource(
+                                    if (allSelected) R.string.downloads_select_none else R.string.downloads_select_all,
+                                ),
                             )
                         },
-                        onClick = {
-                            addMenuExpanded = false
-                            addFilesLauncher.launch(arrayOf("*/*"))
-                        },
                     )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.collection_add_link),
-                                fontSize = 14.sp,
-                                color = GyroColors.TextPrimary,
+                } else {
+                    GyroFloatingTopBar(
+                        title = state.title,
+                        onBack = onBack,
+                        actions = {
+                            GyroFloatingTopBarActionButton(
+                                onClick = { showCreateDialog = true },
+                                icon = GyroIcons.CreateNewFolder,
+                                contentDescription = stringResource(R.string.playlist_new),
                             )
-                        },
-                        onClick = {
-                            addMenuExpanded = false
-                            showAddLinkDialog = true
                         },
                     )
                 }
-            }
-        },
-        content = { contentPadding ->
-            val isGrid = viewMode == PlaylistViewMode.GRID
-            val layoutDirection = LocalLayoutDirection.current
-            val resolvedPadding = PaddingValues(
-                start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-                top = contentPadding.calculateTopPadding(),
-                end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-                bottom = contentPadding.calculateBottomPadding(),
-            )
+            },
+            floatingActionButton = {
+                if (!isSelectionMode) {
+                    Box {
+                        GyroCircleActionButton(
+                            onClick = { addMenuExpanded = true },
+                            icon = GyroIcons.Add,
+                            contentDescription = stringResource(R.string.collection_add_content),
+                            size = 56.dp,
+                            iconSize = 26.dp,
+                            containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface,
+                            contentColor = GyroColors.Primary,
+                            border = null,
+                        )
+                        DropdownMenu(
+                            expanded = addMenuExpanded,
+                            onDismissRequest = { addMenuExpanded = false },
+                            containerColor = GyroColors.PanelCardElevated,
+                            border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
+                            shape = GyroShapes.Card,
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.collection_add_files),
+                                        fontSize = 14.sp,
+                                        color = GyroColors.TextPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    addMenuExpanded = false
+                                    addFilesLauncher.launch(arrayOf("*/*"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.collection_add_link),
+                                        fontSize = 14.sp,
+                                        color = GyroColors.TextPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    addMenuExpanded = false
+                                    showAddLinkDialog = true
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            content = { contentPadding ->
+                val isGrid = viewMode == PlaylistViewMode.GRID
+                val layoutDirection = LocalLayoutDirection.current
+                val resolvedPadding = PaddingValues(
+                    start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
+                    top = contentPadding.calculateTopPadding(),
+                    end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
+                    bottom = contentPadding.calculateBottomPadding() + if (isSelectionMode) 96.dp else 0.dp,
+                )
             LazyVerticalGrid(
                 columns = if (isGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize(),
@@ -267,8 +293,18 @@ fun CollectionDetailScreen(
                                     FavoriteFolderGridCard(
                                         node = node,
                                         childCount = childCount,
-                                        onClick = { onOpenCollection(node.id, node.title) },
-                                        onLongClick = { actionTargetNode = node },
+                                        selected = node.id in selectedIds,
+                                        selectionMode = isSelectionMode,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                toggleSelection(node.id)
+                                            } else {
+                                                onOpenCollection(node.id, node.title)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                        },
                                     )
                                 } else {
                                     val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
@@ -282,33 +318,60 @@ fun CollectionDetailScreen(
                                     FavoriteItemGridCard(
                                         node = node,
                                         accentBadge = offlineBadge,
+                                        selected = node.id in selectedIds,
+                                        selectionMode = isSelectionMode,
                                         onClick = {
-                                            playFavoriteItem(
-                                                node = node,
-                                                onPlayVideo = onPlayVideo,
-                                                onOpenUri = onOpenUri,
-                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                                siblings = sortedChildren,
-                                            )
+                                            if (isSelectionMode) {
+                                                toggleSelection(node.id)
+                                            } else {
+                                                playFavoriteItem(
+                                                    node = node,
+                                                    onPlayVideo = onPlayVideo,
+                                                    onOpenUri = onOpenUri,
+                                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                                    siblings = sortedChildren,
+                                                )
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
                                         },
                                         onMoreClick = { actionTargetNode = node },
                                     )
                                 }
                             } else if (node.isFolder) {
                                 val childCount = state.childCounts[node.id] ?: 0
+                                val isSelected = node.id in selectedIds
                                 MediaFolderRow(
                                     name = node.title,
                                     subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
-                                    onClick = { onOpenCollection(node.id, node.title) },
-                                    onLongClick = { actionTargetNode = node },
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleSelection(node.id)
+                                        } else {
+                                            onOpenCollection(node.id, node.title)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                    },
                                     showDivider = false,
+                                    showChevron = !isSelectionMode,
                                     leading = {
-                                        Icon(
-                                            imageVector = GyroIcons.PlaylistPlay,
-                                            contentDescription = null,
-                                            tint = GyroColors.Primary,
-                                            modifier = Modifier.size(30.dp),
-                                        )
+                                        Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = GyroIcons.PlaylistPlay,
+                                                contentDescription = null,
+                                                tint = GyroColors.Primary,
+                                                modifier = Modifier.size(30.dp),
+                                            )
+                                            if (isSelectionMode) {
+                                                SelectionCheckBadge(
+                                                    selected = isSelected,
+                                                    modifier = Modifier.align(Alignment.TopEnd),
+                                                )
+                                            }
+                                        }
                                     },
                                 )
                             } else {
@@ -323,14 +386,23 @@ fun CollectionDetailScreen(
                                 FavoriteItemRow(
                                     node = node,
                                     accentBadge = offlineBadge,
+                                    selected = node.id in selectedIds,
+                                    selectionMode = isSelectionMode,
                                     onClick = {
-                                        playFavoriteItem(
-                                            node = node,
-                                            onPlayVideo = onPlayVideo,
-                                            onOpenUri = onOpenUri,
-                                            onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                            siblings = sortedChildren,
-                                        )
+                                        if (isSelectionMode) {
+                                            toggleSelection(node.id)
+                                        } else {
+                                            playFavoriteItem(
+                                                node = node,
+                                                onPlayVideo = onPlayVideo,
+                                                onOpenUri = onOpenUri,
+                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                                siblings = sortedChildren,
+                                            )
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
                                     },
                                     onMoreClick = { actionTargetNode = node },
                                     showDivider = false,
@@ -339,11 +411,53 @@ fun CollectionDetailScreen(
                         }
                     }
                 }
-            }
-        },
-    )
+                }
+            },
+        )
 
-    if (showCreateDialog || createThenMoveTarget != null) {
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            CollectionFloatingEditBar(
+                selectedCount = selectedNodes.size,
+                canDownload = canDownloadSelected,
+                onMove = {
+                    moveTargetIds = selectedNodes.map { it.id }
+                },
+                onDownload = {
+                    val downloadable = selectedNodes.filter { viewModel.canDownload(it) }
+                    val candidates = downloadable.filter { node ->
+                        val st = state.downloadStatusByUri[node.targetUri]
+                        st != DownloadStatus.COMPLETED &&
+                            st != DownloadStatus.QUEUED &&
+                            st != DownloadStatus.DOWNLOADING
+                    }
+                    val skipped = downloadable.size - candidates.size
+                    when {
+                        candidates.isEmpty() -> scope.launch {
+                            snackbarHostState.showTransient(allSkippedMessage)
+                        }
+                        candidates.size == 1 -> {
+                            viewModel.downloadAll(candidates)
+                            selectedIds = emptySet()
+                        }
+                        else -> pendingBatchDownload = candidates to skipped
+                    }
+                },
+                onRename = {
+                    selectedNodes.singleOrNull()?.let { renameTargetNode = it }
+                },
+                onDelete = {
+                    deleteTargetNodes = selectedNodes
+                },
+            )
+        }
+    }
+
+    if (showCreateDialog || createThenMoveTarget != null || createThenMoveIds != null) {
         val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         NameInputDialog(
             title = stringResource(R.string.playlist_new),
@@ -357,14 +471,21 @@ fun CollectionDetailScreen(
             onConfirm = { title ->
                 showCreateDialog = false
                 val moveAfterCreate = createThenMoveTarget
+                val moveIdsAfterCreate = createThenMoveIds
                 createThenMoveTarget = null
+                createThenMoveIds = null
                 viewModel.createFolder(title) { created ->
                     moveAfterCreate?.let { viewModel.move(it.id, created.id) }
+                    moveIdsAfterCreate?.let {
+                        viewModel.moveNodes(it, created.id)
+                        selectedIds = emptySet()
+                    }
                 }
             },
             onDismiss = {
                 showCreateDialog = false
                 createThenMoveTarget = null
+                createThenMoveIds = null
             },
         )
     }
@@ -388,6 +509,7 @@ fun CollectionDetailScreen(
             onConfirm = { title ->
                 renameTargetNode = null
                 viewModel.rename(node.id, title)
+                selectedIds = emptySet()
             },
             onDismiss = { renameTargetNode = null },
         )
@@ -525,6 +647,53 @@ fun CollectionDetailScreen(
         )
     }
 
+    moveTargetIds?.let { ids ->
+        val candidateFolders = viewModel.movableFoldersFor(ids, state.allFolders)
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.favorite_move_to),
+            options = buildList {
+                add(GyroOptionItem(title = stringResource(R.string.home_tab_playlist)))
+                candidateFolders.forEach { folder ->
+                    add(GyroOptionItem(title = folder.title))
+                }
+                add(GyroOptionItem(title = "＋ " + stringResource(R.string.playlist_new)))
+            },
+            onSelect = { index ->
+                moveTargetIds = null
+                when {
+                    index < 1 + candidateFolders.size -> {
+                        val newParent = if (index == 0) null else candidateFolders[index - 1].id
+                        viewModel.moveNodes(ids, newParent)
+                        selectedIds = emptySet()
+                    }
+                    else -> createThenMoveIds = ids
+                }
+            },
+            onDismiss = { moveTargetIds = null },
+        )
+    }
+
+    deleteTargetNodes?.let { targets ->
+        val singleFolder = targets.singleOrNull()?.takeIf { it.isFolder }
+        val message = if (singleFolder != null) {
+            stringResource(R.string.favorite_remove_folder_confirm, singleFolder.title)
+        } else {
+            stringResource(R.string.playlist_remove_selected_confirm_fmt, targets.size)
+        }
+        GyroConfirmDialog(
+            title = stringResource(R.string.favorite_remove),
+            message = message,
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                deleteTargetNodes = null
+                viewModel.deleteNodes(targets.map { it.id })
+                selectedIds = emptySet()
+            },
+            onDismiss = { deleteTargetNodes = null },
+            isDestructive = true,
+        )
+    }
+
     deleteTargetNode?.let { node ->
         GyroConfirmDialog(
             title = stringResource(R.string.favorite_remove),
@@ -574,6 +743,7 @@ fun CollectionDetailScreen(
             onConfirm = {
                 pendingBatchDownload = null
                 viewModel.downloadAll(candidates)
+                selectedIds = emptySet()
             },
             onDismiss = { pendingBatchDownload = null },
         )

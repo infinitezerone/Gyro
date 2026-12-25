@@ -3,12 +3,16 @@ package dev.gyro.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,6 +37,9 @@ fun FavoriteItemRow(
     showDivider: Boolean,
     modifier: Modifier = Modifier,
     accentBadge: String? = null,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
@@ -42,22 +49,51 @@ fun FavoriteItemRow(
         subtitle = favoriteItemSubtitle(node),
         onClick = onClick,
         modifier = modifier,
-        onMoreClick = onMoreClick,
+        onLongClick = onLongClick,
+        onMoreClick = if (selectionMode) null else onMoreClick,
         accentBadge = accentBadge,
         durationBadge = null,
         progressFraction = null,
         showDivider = showDivider,
     ) {
-        if (isLocalVideo) {
-            VideoThumbnail(
-                uri = remember(node.targetUri) { node.targetUri.toUri() },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            FavoriteThumbnailBox(
-                node = node,
-                iconSize = 28.dp,
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isLocalVideo) {
+                VideoThumbnail(
+                    uri = remember(node.targetUri) { node.targetUri.toUri() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                FavoriteThumbnailBox(
+                    node = node,
+                    iconSize = 28.dp,
+                )
+            }
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) {
+                                GyroColors.Primary
+                            } else {
+                                Color.Black.copy(alpha = 0.45f)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = GyroIcons.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

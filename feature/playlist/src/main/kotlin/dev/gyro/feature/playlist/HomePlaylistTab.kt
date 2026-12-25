@@ -1,11 +1,21 @@
 package dev.gyro.feature.playlist
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -14,16 +24,23 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroButton
@@ -60,13 +77,18 @@ fun HomePlaylistTab(
     onDismissCreatePlaylistDialog: () -> Unit = {},
     gridState: LazyGridState = rememberLazyGridState(),
     collapseProgressProvider: () -> Float = { 0f },
+    onSelectionModeChanged: (Boolean) -> Unit = {},
 ) {
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
+    var createThenMoveIds by remember { mutableStateOf<List<String>?>(null) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var moveTargetIds by remember { mutableStateOf<List<String>?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var deleteTargetNodes by remember { mutableStateOf<List<FavoriteNode>?>(null) }
     var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var fallbackSortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
     var fallbackSortAscending by rememberSaveable { mutableStateOf(false) }
     var fallbackViewMode by rememberSaveable { mutableStateOf(PlaylistViewMode.LIST) }
@@ -96,6 +118,25 @@ fun HomePlaylistTab(
     ) {
         sortFavoriteNodes(favoritesState.children, favoritesState.childCounts, sortOrder)
     }
+    val selectedNodes = remember(favoritesState.children, selectedIds) {
+        favoritesState.children.filter { it.id in selectedIds }
+    }
+    val isSelectionMode = selectedNodes.isNotEmpty()
+    val allSelected = displayedNodes.isNotEmpty() && displayedNodes.all { it.id in selectedIds }
+
+    fun toggleSelection(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    LaunchedEffect(isSelectionMode) {
+        onSelectionModeChanged(isSelectionMode)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionModeChanged(false) }
+    }
+    BackHandler(enabled = isSelectionMode) {
+        selectedIds = emptySet()
+    }
 
     val isGrid = viewMode == PlaylistViewMode.GRID
     val layoutDirection = LocalLayoutDirection.current
@@ -103,128 +144,241 @@ fun HomePlaylistTab(
         start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
         top = contentPadding.calculateTopPadding(),
         end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-        bottom = contentPadding.calculateBottomPadding(),
+        bottom = contentPadding.calculateBottomPadding() + if (isSelectionMode) 24.dp else 0.dp,
     )
 
-    LazyVerticalGrid(
-        state = gridState,
-        columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = resolvedPadding,
-        horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
-    ) {
-        item(key = "playlist_large_title", span = { GridItemSpan(maxLineSpan) }) {
-            GyroLargePageHeader(
-                title = stringResource(R.string.home_tab_playlist),
-                collapseProgressProvider = collapseProgressProvider,
-                horizontalPadding = if (isGrid) 0.dp else 16.dp,
-            )
-        }
-        when {
-            favoritesState.isLoading -> {
-                item(key = "playlist_loading", span = { GridItemSpan(maxLineSpan) }) {
-                    GyroLoadingState()
-                }
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = resolvedPadding,
+            horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
+        ) {
+            item(key = "playlist_large_title", span = { GridItemSpan(maxLineSpan) }) {
+                GyroLargePageHeader(
+                    title = stringResource(R.string.home_tab_playlist),
+                    collapseProgressProvider = collapseProgressProvider,
+                    horizontalPadding = if (isGrid) 0.dp else 16.dp,
+                )
             }
-            favoritesState.children.isEmpty() -> {
-                item(key = "playlist_empty", span = { GridItemSpan(maxLineSpan) }) {
-                    GyroEmptyState(
-                        icon = GyroIcons.PlaylistPlay,
-                        title = stringResource(R.string.playlist_empty_title),
-                        description = stringResource(R.string.playlist_empty_desc),
-                        actions = {
-                            GyroButton(
-                                text = stringResource(R.string.playlist_new),
-                                onClick = onOpenCreatePlaylistDialog,
-                                icon = GyroIcons.Add,
+            when {
+                favoritesState.isLoading -> {
+                    item(key = "playlist_loading", span = { GridItemSpan(maxLineSpan) }) {
+                        GyroLoadingState()
+                    }
+                }
+                favoritesState.children.isEmpty() -> {
+                    item(key = "playlist_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        GyroEmptyState(
+                            icon = GyroIcons.PlaylistPlay,
+                            title = stringResource(R.string.playlist_empty_title),
+                            description = stringResource(R.string.playlist_empty_desc),
+                            actions = {
+                                GyroButton(
+                                    text = stringResource(R.string.playlist_new),
+                                    onClick = onOpenCreatePlaylistDialog,
+                                    icon = GyroIcons.Add,
+                                )
+                            },
+                        )
+                    }
+                }
+                else -> {
+                    item(key = "playlist_header", span = { GridItemSpan(maxLineSpan) }) {
+                        if (isSelectionMode) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = if (isGrid) 0.dp else 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { selectedIds = emptySet() }) {
+                                        Icon(
+                                            imageVector = GyroIcons.Close,
+                                            contentDescription = stringResource(R.string.action_cancel),
+                                            tint = GyroColors.TextPrimary,
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.downloads_selected_fmt, selectedNodes.size),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = GyroColors.TextPrimary,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        selectedIds = if (allSelected) {
+                                            emptySet()
+                                        } else {
+                                            displayedNodes.map { it.id }.toSet()
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = GyroIcons.Check,
+                                        contentDescription = stringResource(
+                                            if (allSelected) R.string.downloads_select_none else R.string.downloads_select_all,
+                                        ),
+                                        tint = if (allSelected) GyroColors.Primary else GyroColors.TextPrimary,
+                                    )
+                                }
+                            }
+                        } else {
+                            PlaylistSortToolbar(
+                                itemCount = displayedNodes.size,
+                                sortOrder = sortOrder,
+                                onSelectSortOrder = onSelectSortOrder,
+                                viewMode = viewMode,
+                                onSelectViewMode = onSelectViewMode,
+                                showItemCountOption = displayedNodes.any { it.isFolder },
+                                horizontalPadding = if (isGrid) 0.dp else 16.dp,
                             )
-                        },
-                    )
-                }
-            }
-            else -> {
-                item(key = "playlist_header", span = { GridItemSpan(maxLineSpan) }) {
-                    PlaylistSortToolbar(
-                        itemCount = displayedNodes.size,
-                        sortOrder = sortOrder,
-                        onSelectSortOrder = onSelectSortOrder,
-                        viewMode = viewMode,
-                        onSelectViewMode = onSelectViewMode,
-                        showItemCountOption = displayedNodes.any { it.isFolder },
-                        horizontalPadding = if (isGrid) 0.dp else 16.dp,
-                    )
-                }
+                        }
+                    }
 
-                items(
-                    items = displayedNodes,
-                    key = { node -> "playlist:${node.id}" },
-                ) { node ->
-                    if (isGrid) {
-                        if (node.isFolder) {
+                    items(
+                        items = displayedNodes,
+                        key = { node -> "playlist:${node.id}" },
+                    ) { node ->
+                        if (isGrid) {
+                            if (node.isFolder) {
+                                val childCount = favoritesState.childCounts[node.id] ?: 0
+                                FavoriteFolderGridCard(
+                                    node = node,
+                                    childCount = childCount,
+                                    selected = node.id in selectedIds,
+                                    selectionMode = isSelectionMode,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleSelection(node.id)
+                                        } else {
+                                            onOpenCollection(node.id, node.title)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                    },
+                                )
+                            } else {
+                                val siblingsForNode = displayedNodes
+                                FavoriteItemGridCard(
+                                    node = node,
+                                    selected = node.id in selectedIds,
+                                    selectionMode = isSelectionMode,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleSelection(node.id)
+                                        } else {
+                                            playFavoriteItem(
+                                                node = node,
+                                                onPlayVideo = onPlayVideo,
+                                                onOpenUri = onOpenUri,
+                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                                siblings = siblingsForNode,
+                                            )
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                    },
+                                    onMoreClick = { actionTargetNode = node },
+                                )
+                            }
+                        } else if (node.isFolder) {
                             val childCount = favoritesState.childCounts[node.id] ?: 0
-                            FavoriteFolderGridCard(
-                                node = node,
-                                childCount = childCount,
-                                onClick = { onOpenCollection(node.id, node.title) },
-                                onLongClick = { actionTargetNode = node },
+                            val isSelected = node.id in selectedIds
+                            MediaFolderRow(
+                                name = node.title,
+                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        toggleSelection(node.id)
+                                    } else {
+                                        onOpenCollection(node.id, node.title)
+                                    }
+                                },
+                                onLongClick = {
+                                    if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                },
+                                showDivider = false,
+                                showChevron = !isSelectionMode,
+                                leading = {
+                                    Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = GyroIcons.PlaylistPlay,
+                                            contentDescription = null,
+                                            tint = GyroColors.Primary,
+                                            modifier = Modifier.size(30.dp),
+                                        )
+                                        if (isSelectionMode) {
+                                            SelectionCheckBadge(
+                                                selected = isSelected,
+                                                modifier = Modifier.align(Alignment.TopEnd),
+                                            )
+                                        }
+                                    }
+                                },
                             )
                         } else {
                             val siblingsForNode = displayedNodes
-                            FavoriteItemGridCard(
+                            FavoriteItemRow(
                                 node = node,
+                                selected = node.id in selectedIds,
+                                selectionMode = isSelectionMode,
                                 onClick = {
-                                    playFavoriteItem(
-                                        node = node,
-                                        onPlayVideo = onPlayVideo,
-                                        onOpenUri = onOpenUri,
-                                        onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                        siblings = siblingsForNode,
-                                    )
+                                    if (isSelectionMode) {
+                                        toggleSelection(node.id)
+                                    } else {
+                                        playFavoriteItem(
+                                            node = node,
+                                            onPlayVideo = onPlayVideo,
+                                            onOpenUri = onOpenUri,
+                                            onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                            siblings = siblingsForNode,
+                                        )
+                                    }
+                                },
+                                onLongClick = {
+                                    if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
                                 },
                                 onMoreClick = { actionTargetNode = node },
+                                showDivider = false,
                             )
                         }
-                    } else if (node.isFolder) {
-                        val childCount = favoritesState.childCounts[node.id] ?: 0
-                        MediaFolderRow(
-                            name = node.title,
-                            subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
-                            onClick = { onOpenCollection(node.id, node.title) },
-                            onLongClick = { actionTargetNode = node },
-                            showDivider = false,
-                            leading = {
-                                Icon(
-                                    imageVector = GyroIcons.PlaylistPlay,
-                                    contentDescription = null,
-                                    tint = GyroColors.Primary,
-                                    modifier = Modifier.size(30.dp),
-                                )
-                            },
-                        )
-                    } else {
-                        val siblingsForNode = displayedNodes
-                        FavoriteItemRow(
-                            node = node,
-                            onClick = {
-                                playFavoriteItem(
-                                    node = node,
-                                    onPlayVideo = onPlayVideo,
-                                    onOpenUri = onOpenUri,
-                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                    siblings = siblingsForNode,
-                                )
-                            },
-                            onMoreClick = { actionTargetNode = node },
-                            showDivider = false,
-                        )
                     }
                 }
             }
         }
+
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            CollectionFloatingEditBar(
+                selectedCount = selectedNodes.size,
+                canDownload = false,
+                onMove = {
+                    moveTargetIds = selectedNodes.map { it.id }
+                },
+                onDownload = null,
+                onRename = {
+                    selectedNodes.singleOrNull()?.let { renameTargetNode = it }
+                },
+                onDelete = {
+                    deleteTargetNodes = selectedNodes
+                },
+            )
+        }
     }
 
-    if (showCreatePlaylistDialog || createThenMoveTarget != null) {
+    if (showCreatePlaylistDialog || createThenMoveTarget != null || createThenMoveIds != null) {
         val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         NameInputDialog(
             title = stringResource(R.string.playlist_new),
@@ -238,14 +392,21 @@ fun HomePlaylistTab(
             onConfirm = { title ->
                 onDismissCreatePlaylistDialog()
                 val moveAfterCreate = createThenMoveTarget
+                val moveIdsAfterCreate = createThenMoveIds
                 createThenMoveTarget = null
+                createThenMoveIds = null
                 favoritesViewModel?.createFolder(title) { created ->
                     moveAfterCreate?.let { favoritesViewModel.move(it.id, created.id) }
+                    moveIdsAfterCreate?.let {
+                        favoritesViewModel.moveNodes(it, created.id)
+                        selectedIds = emptySet()
+                    }
                 }
             },
             onDismiss = {
                 onDismissCreatePlaylistDialog()
                 createThenMoveTarget = null
+                createThenMoveIds = null
             },
         )
     }
@@ -269,6 +430,7 @@ fun HomePlaylistTab(
             onConfirm = { title ->
                 renameTargetNode = null
                 favoritesViewModel?.rename(node.id, title)
+                selectedIds = emptySet()
             },
             onDismiss = { renameTargetNode = null },
         )
@@ -376,6 +538,53 @@ fun HomePlaylistTab(
                 }
             },
             onDismiss = { moveTargetNode = null },
+        )
+    }
+
+    moveTargetIds?.let { ids ->
+        val candidateFolders = favoritesViewModel?.movableFoldersFor(ids, favoritesState.allFolders).orEmpty()
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.favorite_move_to),
+            options = buildList {
+                add(GyroOptionItem(title = stringResource(R.string.home_tab_playlist)))
+                candidateFolders.forEach { folder ->
+                    add(GyroOptionItem(title = folder.title))
+                }
+                add(GyroOptionItem(title = "＋ " + stringResource(R.string.playlist_new)))
+            },
+            onSelect = { index ->
+                moveTargetIds = null
+                when {
+                    index < 1 + candidateFolders.size -> {
+                        val newParent = if (index == 0) null else candidateFolders[index - 1].id
+                        favoritesViewModel?.moveNodes(ids, newParent)
+                        selectedIds = emptySet()
+                    }
+                    else -> createThenMoveIds = ids
+                }
+            },
+            onDismiss = { moveTargetIds = null },
+        )
+    }
+
+    deleteTargetNodes?.let { targets ->
+        val singleFolder = targets.singleOrNull()?.takeIf { it.isFolder }
+        val message = if (singleFolder != null) {
+            stringResource(R.string.favorite_remove_folder_confirm, singleFolder.title)
+        } else {
+            stringResource(R.string.playlist_remove_selected_confirm_fmt, targets.size)
+        }
+        GyroConfirmDialog(
+            title = stringResource(R.string.favorite_remove),
+            message = message,
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                deleteTargetNodes = null
+                favoritesViewModel?.deleteNodes(targets.map { it.id })
+                selectedIds = emptySet()
+            },
+            onDismiss = { deleteTargetNodes = null },
+            isDestructive = true,
         )
     }
 

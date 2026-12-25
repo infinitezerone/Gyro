@@ -1,19 +1,27 @@
 package dev.gyro.feature.playlist
 
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,10 +31,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroButton
@@ -83,14 +97,25 @@ internal fun FavoriteFolderGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
 ) {
-    MediaFolderGridCard(
-        name = node.title,
-        subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
-        onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = modifier,
-    )
+    Box(modifier = modifier) {
+        MediaFolderGridCard(
+            name = node.title,
+            subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+        if (selectionMode) {
+            SelectionCheckBadge(
+                selected = selected,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -100,6 +125,9 @@ internal fun FavoriteItemGridCard(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
     accentBadge: String? = null,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
         node.targetUri.startsWith("file://", ignoreCase = true)
@@ -108,7 +136,8 @@ internal fun FavoriteItemGridCard(
         subtitle = favoriteItemSubtitle(node).takeIf { it.isNotBlank() },
         accentBadge = accentBadge,
         onClick = onClick,
-        onMoreClick = onMoreClick,
+        onLongClick = onLongClick,
+        onMoreClick = if (selectionMode) null else onMoreClick,
         modifier = modifier,
     ) {
         if (isLocalVideo) {
@@ -122,6 +151,145 @@ internal fun FavoriteItemGridCard(
                 iconSize = 32.dp,
             )
         }
+        if (selectionMode) {
+            SelectionCheckBadge(
+                selected = selected,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SelectionCheckBadge(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(
+                if (selected) {
+                    GyroColors.Primary
+                } else {
+                    Color.Black.copy(alpha = 0.45f)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = GyroIcons.Check,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CollectionFloatingEditBar(
+    selectedCount: Int,
+    canDownload: Boolean,
+    onMove: () -> Unit,
+    onDownload: (() -> Unit)?,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasSelection = selectedCount > 0
+    Surface(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .widthIn(max = 420.dp)
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = GyroColors.PanelCardElevated,
+        border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
+        shadowElevation = 8.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EditBarActionButton(
+                icon = GyroIcons.FolderOpen,
+                label = stringResource(R.string.favorite_move_to),
+                enabled = hasSelection,
+                onClick = onMove,
+                modifier = Modifier.weight(1f),
+            )
+            if (onDownload != null) {
+                EditBarActionButton(
+                    icon = GyroIcons.ArrowDownward,
+                    label = stringResource(R.string.download_action),
+                    enabled = canDownload,
+                    onClick = onDownload,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            EditBarActionButton(
+                icon = GyroIcons.Edit,
+                label = stringResource(R.string.favorite_rename),
+                enabled = selectedCount == 1,
+                onClick = onRename,
+                modifier = Modifier.weight(1f),
+            )
+            EditBarActionButton(
+                icon = GyroIcons.Delete,
+                label = stringResource(R.string.favorite_remove),
+                enabled = hasSelection,
+                isDestructive = true,
+                onClick = onDelete,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditBarActionButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isDestructive: Boolean = false,
+) {
+    val contentColor = when {
+        isDestructive -> GyroColors.Error
+        else -> GyroColors.TextPrimary
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .alpha(if (enabled) 1f else 0.38f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+        )
     }
 }
 

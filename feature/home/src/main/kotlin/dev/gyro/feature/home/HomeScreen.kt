@@ -345,6 +345,8 @@ fun HomeContent(
     var currentTab by rememberSaveable { mutableStateOf(HomeTab.LOCAL) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var isPlaylistSelectionMode by remember { mutableStateOf(false) }
+    val hideBottomChrome = currentTab == HomeTab.PLAYLIST && isPlaylistSelectionMode
 
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
 
@@ -393,77 +395,82 @@ fun HomeContent(
             )
         },
         floatingBottomBar = {
-            GyroFloatingNavigationBar(
-                currentTab = currentTab,
-                onTabSelected = { tab ->
-                    val changed = tab != currentTab
-                    currentTab = tab
-                    if (changed) {
-                        onTabChanged(tab)
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
-            val fabIcon = when (currentTab) {
-                HomeTab.LOCAL -> GyroIcons.Play
-                HomeTab.NETWORK -> GyroIcons.Link
-                HomeTab.PLAYLIST -> GyroIcons.Add
-            }
-            val fabDescription = when (currentTab) {
-                HomeTab.LOCAL -> stringResource(R.string.home_continue_watching)
-                HomeTab.NETWORK -> stringResource(R.string.action_open_network_stream)
-                HomeTab.PLAYLIST -> stringResource(R.string.playlist_new)
-            }
-            Box(
-                modifier = Modifier.size(60.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                GyroCircleActionButton(
-                    onClick = {
-                        when (currentTab) {
-                            HomeTab.LOCAL -> {
-                                val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
-                                val firstLocalVideo = readyFeed?.rawVideos?.firstOrNull()
-                                when {
-                                    resumeRecord != null -> {
-                                        val matched = readyFeed?.rawVideos?.firstOrNull {
-                                            it.uriString == resumeRecord.uriString
-                                        }
-                                        if (matched != null) {
-                                            coroutineScope.launch {
-                                                val folderQueue = onResolveFolderQueue(matched.typedFolderId)
-                                                onPlayVideo(matched, folderQueue.ifEmpty { listOf(matched) })
-                                            }
-                                        } else {
-                                            onOpenUriWithTitle(
-                                                resumeRecord.uriString.toUri(),
-                                                resumeRecord.title.takeIf { it.isNotBlank() },
-                                            )
-                                        }
-                                    }
-                                    firstLocalVideo != null -> {
-                                        coroutineScope.launch {
-                                            val queue = onResolveFolderQueue(null)
-                                            onPlayVideo(firstLocalVideo, queue.ifEmpty { listOf(firstLocalVideo) })
-                                        }
-                                    }
-                                    else -> onPickVideoToPlay()
-                                }
-                            }
-                            HomeTab.NETWORK -> showStreamDialog = true
-                            HomeTab.PLAYLIST -> showCreatePlaylistDialog = true
+            if (!hideBottomChrome) {
+                GyroFloatingNavigationBar(
+                    currentTab = currentTab,
+                    onTabSelected = { tab ->
+                        val changed = tab != currentTab
+                        currentTab = tab
+                        if (changed) {
+                            isPlaylistSelectionMode = false
+                            onTabChanged(tab)
                         }
                     },
-                    icon = fabIcon,
-                    contentDescription = fabDescription,
-                    size = 60.dp,
-                    iconSize = 26.dp,
-                    containerColor = baseContainer,
-                    contentColor = GyroColors.Primary,
-                    border = null,
                 )
+            }
+        },
+        floatingActionButton = {
+            if (!hideBottomChrome) {
+                val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
+                val fabIcon = when (currentTab) {
+                    HomeTab.LOCAL -> GyroIcons.Play
+                    HomeTab.NETWORK -> GyroIcons.Link
+                    HomeTab.PLAYLIST -> GyroIcons.Add
+                }
+                val fabDescription = when (currentTab) {
+                    HomeTab.LOCAL -> stringResource(R.string.home_continue_watching)
+                    HomeTab.NETWORK -> stringResource(R.string.action_open_network_stream)
+                    HomeTab.PLAYLIST -> stringResource(R.string.playlist_new)
+                }
+                Box(
+                    modifier = Modifier.size(60.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GyroCircleActionButton(
+                        onClick = {
+                            when (currentTab) {
+                                HomeTab.LOCAL -> {
+                                    val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
+                                    val firstLocalVideo = readyFeed?.rawVideos?.firstOrNull()
+                                    when {
+                                        resumeRecord != null -> {
+                                            val matched = readyFeed?.rawVideos?.firstOrNull {
+                                                it.uriString == resumeRecord.uriString
+                                            }
+                                            if (matched != null) {
+                                                coroutineScope.launch {
+                                                    val folderQueue = onResolveFolderQueue(matched.typedFolderId)
+                                                    onPlayVideo(matched, folderQueue.ifEmpty { listOf(matched) })
+                                                }
+                                            } else {
+                                                onOpenUriWithTitle(
+                                                    resumeRecord.uriString.toUri(),
+                                                    resumeRecord.title.takeIf { it.isNotBlank() },
+                                                )
+                                            }
+                                        }
+                                        firstLocalVideo != null -> {
+                                            coroutineScope.launch {
+                                                val queue = onResolveFolderQueue(null)
+                                                onPlayVideo(firstLocalVideo, queue.ifEmpty { listOf(firstLocalVideo) })
+                                            }
+                                        }
+                                        else -> onPickVideoToPlay()
+                                    }
+                                }
+                                HomeTab.NETWORK -> showStreamDialog = true
+                                HomeTab.PLAYLIST -> showCreatePlaylistDialog = true
+                            }
+                        },
+                        icon = fabIcon,
+                        contentDescription = fabDescription,
+                        size = 60.dp,
+                        iconSize = 26.dp,
+                        containerColor = baseContainer,
+                        contentColor = GyroColors.Primary,
+                        border = null,
+                    )
+                }
             }
         },
     ) { contentPadding ->
@@ -533,6 +540,7 @@ fun HomeContent(
                     onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
                     gridState = playlistGridState,
                     collapseProgressProvider = collapseProgressProvider,
+                    onSelectionModeChanged = { isPlaylistSelectionMode = it },
                     contentPadding = contentPadding,
                 )
             }

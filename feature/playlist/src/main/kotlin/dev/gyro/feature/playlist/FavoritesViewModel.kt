@@ -121,15 +121,36 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch { favoritesRepository.move(id, newParentId) }
     }
 
+    fun moveNodes(ids: Collection<String>, newParentId: String?) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            for (id in ids) {
+                favoritesRepository.move(id, newParentId)
+            }
+        }
+    }
+
     fun delete(id: String) {
         viewModelScope.launch { favoritesRepository.delete(id) }
     }
 
+    fun deleteNodes(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            for (id in ids) {
+                favoritesRepository.delete(id)
+            }
+        }
+    }
+
     /** 「移动到」候选文件夹：排除自身与其整棵子树（仓库层也有环兜底，这里只管展示）。 */
-    fun movableFoldersFor(nodeId: String, allFolders: List<FavoriteNode>): List<FavoriteNode> {
+    fun movableFoldersFor(nodeId: String, allFolders: List<FavoriteNode>): List<FavoriteNode> =
+        movableFoldersFor(listOf(nodeId), allFolders)
+
+    fun movableFoldersFor(nodeIds: Collection<String>, allFolders: List<FavoriteNode>): List<FavoriteNode> {
         val childrenMap = allFolders.groupBy { it.parentId }
-        val excluded = mutableSetOf(nodeId)
-        val queue = ArrayDeque(listOf(nodeId))
+        val excluded = nodeIds.toMutableSet()
+        val queue = ArrayDeque(nodeIds)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             childrenMap[current].orEmpty().forEach { child ->
