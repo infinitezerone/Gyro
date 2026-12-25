@@ -12,7 +12,16 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
-use crate::ffmpeg_audio::ReadChunk;
+/// Decoded PCM16 chunk or end-of-stream marker returned by [`read_tap`].
+pub enum ReadChunk {
+    Samples {
+        pcm_le: Vec<u8>,
+        start_ms: i64,
+        end_ms: i64,
+    },
+    Eof,
+}
+
 #[cfg(gyro_ffmpeg_stream)]
 use crate::mpv::{
     self, MpvAudioTapPacket, MPV_AUDIO_TAP_EVENT_EOF, MPV_AUDIO_TAP_EVENT_PACKET,

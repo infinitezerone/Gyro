@@ -141,17 +141,10 @@ class GyroPlayerEngine(
     private val _engineCoreInfo = MutableStateFlow(EngineCoreInfo())
     override val engineCoreInfo: StateFlow<EngineCoreInfo> = _engineCoreInfo.asStateFlow()
 
-    override val audioPcmExtractor: dev.gyro.engine.api.AudioPcmExtractor? by lazy {
-        context?.let { MpvAudioPcmExtractor(it) }
-    }
+    override val audioPcmExtractor: dev.gyro.engine.api.AudioPcmExtractor? = null
 
     override val audioPcmStreamFactory: dev.gyro.engine.api.AudioPcmStreamFactory? by lazy {
-        context?.let {
-            CompositeAudioPcmStreamFactory(
-                primary = MpvAudioTapPcmStreamFactory(),
-                fallback = FfmpegAudioPcmStreamFactory(it),
-            )
-        }
+        context?.let { MpvAudioTapPcmStreamFactory() }
     }
 
     override val onDeviceSpeechRuntime: dev.gyro.engine.api.OnDeviceSpeechRuntime? by lazy {

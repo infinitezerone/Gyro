@@ -48,7 +48,6 @@ internal object GyroMpvAudioTapBridge : MpvAudioTapBridge {
  * 基于主 `libmpv` demuxer 音频压缩包分流（Packet Tap）的 [AudioPcmStreamFactory]。
  *
  * 复用主播放器单一网络连接与预读缓冲，不二次拉流、不翻倍消耗流量。
- * 若当前打包的 `libmpv.so` 尚未导出 `mpv_set_audio_packet_tap`，返回 `null` 由上层回退到旁路 FFmpeg。
  */
 class MpvAudioTapPcmStreamFactory internal constructor(
     private val bridge: MpvAudioTapBridge = GyroMpvAudioTapBridge,
@@ -79,27 +78,18 @@ class MpvAudioTapPcmStreamFactory internal constructor(
             )
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         }
     }
 }
 
-/**
- * 组合式 [AudioPcmStreamFactory]：优先尝试主播放器 Demuxer Packet Tap，不可用时自动回退到旁路 FFmpeg。
- */
-class CompositeAudioPcmStreamFactory(
-    private val primary: AudioPcmStreamFactory,
-    private val fallback: AudioPcmStreamFactory,
-) : AudioPcmStreamFactory {
-    override suspend fun openStream(
-        mediaUri: String,
-        audioTrackIndex: Int?,
-        startMs: Long,
-        httpHeadersRaw: String?,
-    ): AudioPcmStream? {
-        primary.openStream(mediaUri, audioTrackIndex, startMs, httpHeadersRaw)?.let { return it }
-        return fallback.openStream(mediaUri, audioTrackIndex, startMs, httpHeadersRaw)
+internal fun normalizePcmS16LeBytes(bytes: ByteArray): ByteArray {
+    val alignedLen = bytes.size and 1.inv()
+    return when {
+        alignedLen == 0 -> ByteArray(0)
+        alignedLen == bytes.size -> bytes
+        else -> bytes.copyOf(alignedLen)
     }
 }
 

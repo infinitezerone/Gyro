@@ -345,41 +345,6 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_current_epoch as *mut c_void,
         },
         jni::NativeMethod {
-            name: "extractAudioPcmToFile".into(),
-            sig: "(Ljava/lang/String;Ljava/lang/String;IJJLjava/lang/String;)Z".into(),
-            fn_ptr: native_extract_audio_pcm_to_file as *mut c_void,
-        },
-        jni::NativeMethod {
-            name: "cancelAudioExtraction".into(),
-            sig: "()V".into(),
-            fn_ptr: native_cancel_audio_extraction as *mut c_void,
-        },
-        jni::NativeMethod {
-            name: "openFfmpegAudioStream".into(),
-            sig: "(Ljava/lang/String;IIJLjava/lang/String;)J".into(),
-            fn_ptr: native_open_ffmpeg_audio_stream as *mut c_void,
-        },
-        jni::NativeMethod {
-            name: "readFfmpegAudioStream".into(),
-            sig: "(JI)[B".into(),
-            fn_ptr: native_read_ffmpeg_audio_stream as *mut c_void,
-        },
-        jni::NativeMethod {
-            name: "seekFfmpegAudioStream".into(),
-            sig: "(JJ)Z".into(),
-            fn_ptr: native_seek_ffmpeg_audio_stream as *mut c_void,
-        },
-        jni::NativeMethod {
-            name: "cancelFfmpegAudioStream".into(),
-            sig: "(J)V".into(),
-            fn_ptr: native_cancel_ffmpeg_audio_stream as *mut c_void,
-        },
-        jni::NativeMethod {
-            name: "closeFfmpegAudioStream".into(),
-            sig: "(J)V".into(),
-            fn_ptr: native_close_ffmpeg_audio_stream as *mut c_void,
-        },
-        jni::NativeMethod {
             name: "isMpvAudioTapAvailable".into(),
             sig: "()Z".into(),
             fn_ptr: native_is_mpv_audio_tap_available as *mut c_void,
@@ -1277,170 +1242,6 @@ jni_fn! {
 }
 
 jni_fn! {
-    fn native_extract_audio_pcm_to_file(
-        env: JNIEnv,
-        _class: JClass,
-        uri: JString,
-        output_path: JString,
-        audio_track_index: jint,
-        from_ms: jlong,
-        max_duration_ms: jlong,
-        http_headers: JString
-    ) -> jboolean, default = 0; {
-        let mut env = env;
-        let uri_str = match jstr_to_cstring(&mut env, &uri) {
-            Ok(c) => c.to_string_lossy().into_owned(),
-            Err(_) => return 0,
-        };
-        let path_str = match jstr_to_cstring(&mut env, &output_path) {
-            Ok(c) => c.to_string_lossy().into_owned(),
-            Err(_) => return 0,
-        };
-        let headers_str = if http_headers.is_null() {
-            None
-        } else {
-            jstr_to_cstring(&mut env, &http_headers)
-                .ok()
-                .map(|c| c.to_string_lossy().into_owned())
-        };
-        match crate::audio_extract::extract_pcm_to_file(
-            &uri_str,
-            &path_str,
-            audio_track_index,
-            from_ms,
-            max_duration_ms,
-            headers_str.as_deref(),
-        ) {
-            Ok(()) => 1,
-            Err(err) => {
-                nlog(&format!("audio_extract: {err}"));
-                0
-            }
-        }
-    }
-}
-
-jni_fn! {
-    fn native_cancel_audio_extraction(
-        _env: JNIEnv,
-        _class: JClass
-    ) {
-        crate::audio_extract::cancel_audio_extraction();
-    }
-}
-
-jni_fn! {
-    fn native_open_ffmpeg_audio_stream(
-        env: JNIEnv,
-        _class: JClass,
-        uri: JString,
-        fd: jint,
-        audio_track_index: jint,
-        start_ms: jlong,
-        http_headers: JString
-    ) -> jlong, default = 0; {
-        let mut env = env;
-        let uri_str = match jstr_to_cstring(&mut env, &uri) {
-            Ok(c) => c.to_string_lossy().into_owned(),
-            Err(_) => return 0,
-        };
-        let headers_str = if http_headers.is_null() {
-            None
-        } else {
-            jstr_to_cstring(&mut env, &http_headers)
-                .ok()
-                .map(|c| c.to_string_lossy().into_owned())
-        };
-        match crate::ffmpeg_audio::open_stream(
-            &uri_str,
-            fd,
-            audio_track_index,
-            start_ms,
-            headers_str.as_deref(),
-        ) {
-            Ok(handle) => handle,
-            Err(err) => {
-                nlog(&format!("ffmpeg_audio open: {err}"));
-                0
-            }
-        }
-    }
-}
-
-jni_fn! {
-    fn native_read_ffmpeg_audio_stream(
-        env: JNIEnv,
-        _class: JClass,
-        handle: jlong,
-        max_samples: jint
-    ) -> jni::sys::jbyteArray, default = std::ptr::null_mut(); {
-        match crate::ffmpeg_audio::read_stream(handle, max_samples) {
-            Ok(crate::ffmpeg_audio::ReadChunk::Samples {
-                pcm_le,
-                start_ms,
-                end_ms,
-            }) => {
-                let mut framed = Vec::with_capacity(16 + pcm_le.len());
-                framed.extend_from_slice(&start_ms.to_le_bytes());
-                framed.extend_from_slice(&end_ms.to_le_bytes());
-                framed.extend_from_slice(&pcm_le);
-                match env.byte_array_from_slice(&framed) {
-                    Ok(arr) => arr.into_raw(),
-                    Err(_) => std::ptr::null_mut(),
-                }
-            }
-            Ok(crate::ffmpeg_audio::ReadChunk::Eof) => {
-                match env.new_byte_array(0) {
-                    Ok(arr) => arr.into_raw(),
-                    Err(_) => std::ptr::null_mut(),
-                }
-            }
-            Err(err) => {
-                nlog(&format!("ffmpeg_audio read: {err}"));
-                std::ptr::null_mut()
-            }
-        }
-    }
-}
-
-jni_fn! {
-    fn native_seek_ffmpeg_audio_stream(
-        _env: JNIEnv,
-        _class: JClass,
-        handle: jlong,
-        position_ms: jlong
-    ) -> jboolean, default = 0; {
-        match crate::ffmpeg_audio::seek_stream(handle, position_ms) {
-            Ok(()) => 1,
-            Err(err) => {
-                nlog(&format!("ffmpeg_audio seek: {err}"));
-                0
-            }
-        }
-    }
-}
-
-jni_fn! {
-    fn native_cancel_ffmpeg_audio_stream(
-        _env: JNIEnv,
-        _class: JClass,
-        handle: jlong
-    ) {
-        crate::ffmpeg_audio::cancel_stream(handle);
-    }
-}
-
-jni_fn! {
-    fn native_close_ffmpeg_audio_stream(
-        _env: JNIEnv,
-        _class: JClass,
-        handle: jlong
-    ) {
-        crate::ffmpeg_audio::close_stream(handle);
-    }
-}
-
-jni_fn! {
     fn native_is_mpv_audio_tap_available(
         _env: JNIEnv,
         _class: JClass
@@ -1473,7 +1274,7 @@ jni_fn! {
         max_samples: jint
     ) -> jni::sys::jbyteArray, default = std::ptr::null_mut(); {
         match crate::audio_tap::read_tap(handle, max_samples) {
-            Ok(crate::ffmpeg_audio::ReadChunk::Samples {
+            Ok(crate::audio_tap::ReadChunk::Samples {
                 pcm_le,
                 start_ms,
                 end_ms,
@@ -1487,7 +1288,7 @@ jni_fn! {
                     Err(_) => std::ptr::null_mut(),
                 }
             }
-            Ok(crate::ffmpeg_audio::ReadChunk::Eof) => {
+            Ok(crate::audio_tap::ReadChunk::Eof) => {
                 match env.new_byte_array(0) {
                     Ok(arr) => arr.into_raw(),
                     Err(_) => std::ptr::null_mut(),

@@ -7,10 +7,8 @@
 //! - `events`: Kotlin 回调与 mpv 事件泵线程
 //! - `jni`: 对外导出的 JNI 原生方法 (`GyroNative`)
 
-pub mod audio_extract;
 pub mod audio_tap;
 pub mod events;
-pub mod ffmpeg_audio;
 pub mod jni;
 pub mod log_buffer;
 pub mod logic;

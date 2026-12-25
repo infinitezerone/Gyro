@@ -110,36 +110,6 @@ internal object GyroNative {
     external fun isZeroCopySafe(): Boolean
     external fun getGpuRenderer(): String
 
-    // ---------- Headless Lookahead Audio Extraction ----------
-    external fun extractAudioPcmToFile(
-        uri: String,
-        outputPath: String,
-        audioTrackIndex: Int,
-        fromMs: Long,
-        maxDurationMs: Long,
-        httpHeaders: String?
-    ): Boolean
-
-    external fun cancelAudioExtraction()
-
-    // ---------- Persistent FFmpeg Audio Stream (AI Subtitles) ----------
-    external fun openFfmpegAudioStream(
-        uri: String,
-        fd: Int,
-        audioTrackIndex: Int,
-        startMs: Long,
-        httpHeaders: String?
-    ): Long
-
-    external fun readFfmpegAudioStream(
-        handle: Long,
-        maxSamples: Int
-    ): ByteArray?
-
-    external fun seekFfmpegAudioStream(handle: Long, positionMs: Long): Boolean
-    external fun cancelFfmpegAudioStream(handle: Long)
-    external fun closeFfmpegAudioStream(handle: Long)
-
     // ---------- Demuxer Audio Packet Tap (AI Subtitles) ----------
     external fun isMpvAudioTapAvailable(): Boolean
     external fun openMpvAudioTap(startMs: Long): Long
