@@ -1,6 +1,7 @@
 package dev.gyro.core.designsystem.component
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
@@ -17,7 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 val LocalSnackbarHostState = staticCompositionLocalOf { SnackbarHostState() }
 
 /**
- * 中央轻提示的三档驻留时长。
+ * 底部轻提示的三档驻留时长。
  *
  * M3 只提供 4s / 10s / 无限三档，这里用定时器收到更短的读数：一眼就懂的结果不该占屏幕 4 秒。
  */
@@ -33,21 +34,24 @@ enum class SnackbarKind(val durationMs: Long) {
 }
 
 /**
- * 显示一条纯信息提示并按时长自动收起。
- *
- * 之所以不用 [androidx.compose.material3.SnackbarDuration.Short]：那是固定 4 秒，在屏幕中央
- * 停留太久会挡住内容。这里用 Indefinite 起播、定时器负责收起，时长可调。
+ * 显示一条轻提示并按时长自动收起。带操作按钮时自动延长驻留以便点击。
  */
 suspend fun SnackbarHostState.showTransient(
     message: String,
     kind: SnackbarKind = SnackbarKind.RESULT,
-) = coroutineScope {
+    actionLabel: String? = null,
+): SnackbarResult = coroutineScope {
+    val durationMs = if (actionLabel != null) maxOf(kind.durationMs, 3_200L) else kind.durationMs
     val dismisser = launch {
-        delay(kind.durationMs)
+        delay(durationMs)
         currentSnackbarData?.dismiss()
     }
     try {
-        showSnackbar(message = message, duration = SnackbarDuration.Indefinite)
+        showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = SnackbarDuration.Indefinite,
+        )
     } finally {
         dismisser.cancel()
     }

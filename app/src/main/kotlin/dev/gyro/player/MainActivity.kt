@@ -4,9 +4,10 @@ import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import dev.gyro.core.navigation.Screen
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -218,11 +219,14 @@ class MainActivity : AppCompatActivity() {
                                 Box(modifier = Modifier.fillMaxSize())
                             }
                         }
+                        val snackbarBottomPadding = if (appState.currentScreen is Screen.Home) 84.dp else 16.dp
                         GyroSnackbarHost(
                             hostState = LocalSnackbarHostState.current,
                             modifier = Modifier
-                                .align(Alignment.Center)
-                                .offset(y = SnackbarCenterOffset),
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(bottom = snackbarBottomPadding),
                         )
                     }
                 }
@@ -267,6 +271,3 @@ private data class ThemeSettings(
     val dynamicColor: Boolean,
     val expressiveUi: Boolean = false,
 )
-
-/** 全局轻提示的位置：屏幕正中偏上，避开底部手势区与播放器控制条。 */
-private val SnackbarCenterOffset = (-96).dp
