@@ -1,7 +1,9 @@
 package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ProvideTextStyle
@@ -9,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -38,9 +41,25 @@ fun GyroAlertDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
+        confirmButton = {
+            Box(
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                confirmButton()
+            }
+        },
         modifier = modifier,
-        dismissButton = dismissButton,
+        dismissButton = dismissButton?.let { button ->
+            {
+                Box(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    button()
+                }
+            }
+        },
         icon = icon,
         title = title?.let { { ProvideTextStyle(GyroTypography.DialogTitle, it) } },
         text = text?.let { { ProvideTextStyle(GyroTypography.Body, it) } },
