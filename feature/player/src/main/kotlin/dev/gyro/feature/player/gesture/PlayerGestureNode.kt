@@ -89,6 +89,7 @@ class PlayerGestureNode(
     private var accumulatedSeconds: Int = 0
     private var doubleTapSide: DoubleTapSide? = null
     private var doubleTapToken: Long = 0L
+    private var doubleTapBasePosMs: Long = 0L
     private var lastTapTimestamp: Long = 0L
     private var lastTapPosition: Offset = Offset.Zero
 
@@ -579,11 +580,13 @@ class PlayerGestureNode(
             isLeftSide && config.isDoubleTapSeekEnabled -> {
                 accumulatedSeconds = config.doubleTapSeekSeconds
                 doubleTapSide = DoubleTapSide.LEFT
+                doubleTapBasePosMs = callbacks.getCurrentPositionMs()
                 scheduleDoubleTapSeek(DoubleTapSide.LEFT)
             }
             isRightSide && config.isDoubleTapSeekEnabled -> {
                 accumulatedSeconds = config.doubleTapSeekSeconds
                 doubleTapSide = DoubleTapSide.RIGHT
+                doubleTapBasePosMs = callbacks.getCurrentPositionMs()
                 scheduleDoubleTapSeek(DoubleTapSide.RIGHT)
             }
             config.isDoubleTapPlayPauseEnabled -> callbacks.onDoubleTapPlayPause()
@@ -591,7 +594,17 @@ class PlayerGestureNode(
     }
 
     private fun scheduleDoubleTapSeek(side: DoubleTapSide) {
-        callbacks.hud?.flash(GestureHudState.DoubleTap(side, accumulatedSeconds, ++doubleTapToken), DOUBLE_TAP_HUD_MS)
+        val deltaMs = if (side == DoubleTapSide.LEFT) -accumulatedSeconds * 1000L else accumulatedSeconds * 1000L
+        val duration = callbacks.getDurationMs()
+        val targetMs = if (duration > 0L) {
+            (doubleTapBasePosMs + deltaMs).coerceIn(0L, duration)
+        } else {
+            (doubleTapBasePosMs + deltaMs).coerceAtLeast(0L)
+        }
+        callbacks.hud?.flash(
+            GestureHudState.DoubleTap(side, accumulatedSeconds, ++doubleTapToken, targetMs),
+            DOUBLE_TAP_HUD_MS,
+        )
         doubleTapJob?.cancel()
         doubleTapJob = coroutineScope.launch {
             delay(DOUBLE_TAP_COMMIT_DELAY_MS)

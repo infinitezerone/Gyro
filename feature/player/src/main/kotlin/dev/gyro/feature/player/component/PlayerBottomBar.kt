@@ -125,6 +125,7 @@ fun PlayerBottomBar(
     onOpenSheetTab: (PlayerSheetRoute) -> Unit,
     onToggleOrientation: () -> Unit,
     modifier: Modifier = Modifier,
+    previewPosMs: Long? = null,
     isLandscape: Boolean = false,
     landscapeHorizontalInset: Dp = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp,
     isEnded: Boolean = false,
@@ -177,12 +178,12 @@ fun PlayerBottomBar(
     ) {
         val totalMs = durationMs()
         val activeOrPendingFraction = scrubState.displayFraction
-        val rawPos = if (activeOrPendingFraction != null) {
-            if (totalMs > 0L) (activeOrPendingFraction * totalMs).toLong() else 0L
-        } else {
-            timePosMs()
+        val rawPos = when {
+            activeOrPendingFraction != null -> if (totalMs > 0L) (activeOrPendingFraction * totalMs).toLong() else 0L
+            previewPosMs != null -> previewPosMs.coerceIn(0L, totalMs.coerceAtLeast(0L))
+            else -> timePosMs()
         }
-        val displayPos = if (activeOrPendingFraction == null && isEnded && totalMs > 0L) totalMs else rawPos
+        val displayPos = if (activeOrPendingFraction == null && previewPosMs == null && isEnded && totalMs > 0L) totalMs else rawPos
 
         // 1. 竖屏先放临时胶囊（还原画面 / A-B 清除），再放锁屏/截图行，避免窄屏下与左右按钮挤压重叠。
         if (!isLandscape) {
@@ -286,72 +287,74 @@ fun PlayerBottomBar(
                 .padding(horizontal = rowHorizontalPadding),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val timeText = remember(currentText, totalOrRemainingText) {
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
-                            append(currentText)
-                        }
-                        withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.70f))) {
-                            append(" / $totalOrRemainingText")
+            if (isVisible) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val timeText = remember(currentText, totalOrRemainingText) {
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                                append(currentText)
+                            }
+                            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.70f))) {
+                                append(" / $totalOrRemainingText")
+                            }
                         }
                     }
-                }
-                Text(
-                    text = timeText,
-                    style = baseTextStyle.copy(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    modifier = Modifier
-                        .alignByBaseline()
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable(enabled = isVisible) { showRemainingTime = !showRemainingTime },
-                )
-
-                if (activeChapter != null && isVisible) {
-                    val chapterInteraction = remember { MutableInteractionSource() }
                     Text(
-                        text = " · ",
-                        style = baseTextStyle.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.55f),
-                        ),
+                        text = timeText,
+                        style = baseTextStyle.copy(fontFeatureSettings = "tnum"),
                         maxLines = 1,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Text(
-                        text = activeChapter.title.ifBlank { stringResource(R.string.sheet_tab_chapters) },
-                        style = baseTextStyle.copy(
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.88f),
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .weight(1f, fill = false)
                             .alignByBaseline()
-                            .clickable(
-                                interactionSource = chapterInteraction,
-                                indication = null,
-                            ) { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) },
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(enabled = isVisible) { showRemainingTime = !showRemainingTime },
                     )
-                    Icon(
-                        imageVector = GyroIcons.ChevronRight,
-                        contentDescription = stringResource(R.string.sheet_tab_chapters),
-                        tint = Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier
-                            .padding(start = 1.dp)
-                            .size(15.dp)
-                            .alignBy { (it.measuredHeight * 0.86f).roundToInt() }
-                            .clickable(
-                                interactionSource = chapterInteraction,
-                                indication = null,
-                            ) { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) },
-                    )
+
+                    if (activeChapter != null) {
+                        val chapterInteraction = remember { MutableInteractionSource() }
+                        Text(
+                            text = " · ",
+                            style = baseTextStyle.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White.copy(alpha = 0.55f),
+                            ),
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                        Text(
+                            text = activeChapter.title.ifBlank { stringResource(R.string.sheet_tab_chapters) },
+                            style = baseTextStyle.copy(
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.88f),
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .alignByBaseline()
+                                .clickable(
+                                    interactionSource = chapterInteraction,
+                                    indication = null,
+                                ) { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) },
+                        )
+                        Icon(
+                            imageVector = GyroIcons.ChevronRight,
+                            contentDescription = stringResource(R.string.sheet_tab_chapters),
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .padding(start = 1.dp)
+                                .size(15.dp)
+                                .alignBy { (it.measuredHeight * 0.86f).roundToInt() }
+                                .clickable(
+                                    interactionSource = chapterInteraction,
+                                    indication = null,
+                                ) { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) },
+                        )
+                    }
                 }
             }
         }

@@ -13,6 +13,7 @@ import dev.gyro.feature.player.rememberPlayerWindowLayout
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -147,14 +148,24 @@ fun BoxScope.PlayerHudOverlay(
     val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 0. Top-Center Scrub & Gesture Seek Time Preview（拖拽进度条或屏幕水平滑动快进/快退，屏幕正上方显示目标时间与偏差）
-        // 顶部时间只跟随 scrub 的 begin/end：gesture 层不写 Seek，也就不存在"谁负责让它消失"。
+        // 0. Top-Center Scrub & Double-Tap Seek Time Preview（拖拽进度条、屏幕横滑或双击快进/快退，统一在顶部居中显示目标时间）
+        // 顶部时间只跟随 scrub 或 DoubleTap HUD 的生命周期，避免出现两套时间提示。
+        val doubleTapState = hudState as? GestureHudState.DoubleTap
         val isSeeking = scrubState.isActive && !scrubState.isPreciseSeeking
+        val isDoubleTapSeeking = doubleTapState != null && doubleTapState.targetMs >= 0L && !scrubState.isPreciseSeeking
         val total = durationMs()
-        val seekTargetMs = (scrubState.fraction * total).toLong().coerceIn(0L, total)
+        val currentPreviewMs: Long? = when {
+            isSeeking && total > 0L -> (scrubState.fraction * total).toLong().coerceIn(0L, total)
+            isDoubleTapSeeking && total > 0L -> doubleTapState.targetMs.coerceIn(0L, total)
+            else -> null
+        }
+        var lastPreviewMs by remember { mutableLongStateOf(0L) }
+        if (currentPreviewMs != null) {
+            lastPreviewMs = currentPreviewMs
+        }
 
         AnimatedVisibility(
-            visible = isSeeking && total > 0L,
+            visible = currentPreviewMs != null,
             enter = fadeIn(animationSpec = tween(100)),
             exit = fadeOut(animationSpec = tween(200)),
             modifier = Modifier
@@ -165,7 +176,7 @@ fun BoxScope.PlayerHudOverlay(
         ) {
             if (total > 0L) {
                 ScrubTimePreview(
-                    targetMs = seekTargetMs,
+                    targetMs = lastPreviewMs,
                     totalMs = total
                 )
             }
@@ -278,7 +289,6 @@ fun BoxScope.PlayerHudOverlay(
         }
 
         // 3. 现代极简双击快进/快退指示（参考 MiniBGM：无底座纯净设计 + 方向箭头微冲击 + 弹簧数字跳动）
-        val doubleTapState = hudState as? GestureHudState.DoubleTap
         var lastDoubleTap by remember { mutableStateOf<GestureHudState.DoubleTap?>(null) }
         if (doubleTapState != null) {
             lastDoubleTap = doubleTapState

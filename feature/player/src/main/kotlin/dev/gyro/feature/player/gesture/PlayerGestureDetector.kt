@@ -33,7 +33,12 @@ sealed class GestureHudState {
         val volumeRatio: Float
     ) : GestureHudState()
     data class Brightness(val percent: Int, val brightnessRatio: Float) : GestureHudState()
-    data class DoubleTap(val side: DoubleTapSide, val seconds: Int, val token: Long = 0L) : GestureHudState()
+    data class DoubleTap(
+        val side: DoubleTapSide,
+        val seconds: Int,
+        val token: Long = 0L,
+        val targetMs: Long = -1L,
+    ) : GestureHudState()
     data class Speed(val speed: Float) : GestureHudState()
 }
 

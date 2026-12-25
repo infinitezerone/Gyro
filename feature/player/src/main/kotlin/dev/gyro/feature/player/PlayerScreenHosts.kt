@@ -63,6 +63,7 @@ import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.panels.SleepTimerCustomWheelSheet
 import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerInitialMinutes
+import dev.gyro.feature.player.gesture.GestureHudState
 import dev.gyro.feature.player.gesture.PlayerZoomState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -266,6 +267,9 @@ internal fun BoxScope.PlayerControlsHost(
             Unit
         }
     }
+    val doubleTapPreviewMs = (playerState.gestureHud.current as? GestureHudState.DoubleTap)
+        ?.targetMs
+        ?.takeIf { it >= 0L }
     PlayerControlsOverlay(
         isVisible = playerState.showControls,
         isLocked = playerState.isLocked,
@@ -278,6 +282,7 @@ internal fun BoxScope.PlayerControlsHost(
         speed = speed,
         scrubState = scrubState,
         actions = overlayActions,
+        doubleTapPreviewMs = doubleTapPreviewMs,
         isEnded = isEnded,
         subtitleEnabled = subtitleEnabled,
         abLoopASeconds = abLoopASeconds,

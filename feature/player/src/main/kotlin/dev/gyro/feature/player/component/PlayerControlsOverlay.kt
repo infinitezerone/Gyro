@@ -102,6 +102,7 @@ fun BoxScope.PlayerControlsOverlay(
     scrubState: PlayerScrubState,
     actions: PlayerOverlayActions,
     modifier: Modifier = Modifier,
+    doubleTapPreviewMs: Long? = null,
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     abLoopASeconds: Double = -1.0,
@@ -150,9 +151,11 @@ fun BoxScope.PlayerControlsOverlay(
     val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
     val showOrientationToggle = windowLayout.showOrientationToggle
     val isScrubbing = scrubState.isActive
+    val isDoubleTapSeeking = doubleTapPreviewMs != null
+    val isTransientSeeking = isScrubbing || isDoubleTapSeeking
     val isPreciseSeeking = scrubState.isPreciseSeeking
-    val showOtherControls = isVisible && !isScrubbing && !isPreciseSeeking
-    val showBottomBar = isVisible || isScrubbing
+    val showOtherControls = isVisible && !isTransientSeeking && !isPreciseSeeking
+    val showBottomBar = isVisible || isTransientSeeking
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. 顶部与底部沉浸式非线性暗角渐变（零动画，随控制层瞬时显隐）
@@ -317,7 +320,8 @@ fun BoxScope.PlayerControlsOverlay(
                     // the controls had been hidden. Keying this off the overlay alone meant a bar drag
                     // kept every button on screen while a screen swipe (same scrub state, controls
                     // already hidden) showed the progress row on its own.
-                    isVisible = isVisible && !isScrubbing,
+                    isVisible = isVisible && !isTransientSeeking,
+                    previewPosMs = doubleTapPreviewMs,
                     isLandscape = isLandscape,
                     landscapeHorizontalInset = landscapeHorizontalInset,
                     isPlaying = isPlaying,
