@@ -1,6 +1,7 @@
 package dev.gyro.feature.playlist
 
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,15 +13,19 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -36,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -47,6 +53,7 @@ import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
@@ -63,6 +70,8 @@ import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
@@ -130,10 +139,14 @@ fun CollectionDetailScreen(
             when (event) {
                 is CollectionDetailEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
                 is CollectionDetailEvent.DownloadsQueued -> {
-                    val msg = if (event.count == 1) {
-                        downloadQueuedMessage
-                    } else {
-                        resources.getString(R.string.downloads_batch_queued_fmt, event.count)
+                    val msg = when {
+                        event.skippedUnsupported > 0 -> resources.getString(
+                            R.string.download_hls_batch_result_fmt,
+                            event.count,
+                            event.skippedUnsupported,
+                        )
+                        event.count == 1 -> downloadQueuedMessage
+                        else -> resources.getString(R.string.downloads_batch_queued_fmt, event.count)
                     }
                     val result = snackbarHostState.showTransient(
                         message = msg,
@@ -747,5 +760,89 @@ fun CollectionDetailScreen(
             },
             onDismiss = { pendingBatchDownload = null },
         )
+    }
+
+    val context = LocalContext.current
+    when (val picker = state.hlsPicker) {
+        is HlsQualityPickerState.Probing -> {
+            GyroBottomSheet(
+                title = stringResource(R.string.download_hls_quality_title),
+                subtitle = picker.node.title,
+                onDismissRequest = viewModel::dismissHlsPicker,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = GyroColors.Primary,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.download_hls_probing),
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.TextSecondary,
+                    )
+                }
+            }
+        }
+        is HlsQualityPickerState.Ready -> {
+            GyroOptionBottomSheet(
+                title = stringResource(R.string.download_hls_quality_title),
+                options = picker.variants.map { resolved ->
+                    GyroOptionItem(
+                        title = formatHlsVariantTitle(resolved, resources),
+                        subtitle = formatHlsVariantSubtitle(resolved, context, resources),
+                    )
+                },
+                onSelect = { index ->
+                    picker.variants.getOrNull(index)?.let(viewModel::selectHlsVariant)
+                },
+                onDismiss = viewModel::dismissHlsPicker,
+            )
+        }
+        null -> Unit
+    }
+}
+
+private fun formatHlsVariantTitle(
+    resolved: HlsResolvedVariant,
+    resources: android.content.res.Resources,
+): String {
+    resolved.variant.resolutionLabel?.let { return it }
+    return formatHlsBitrate(resolved.variant.effectiveBandwidth, resources) ?: "HLS"
+}
+
+private fun formatHlsVariantSubtitle(
+    resolved: HlsResolvedVariant,
+    context: android.content.Context,
+    resources: android.content.res.Resources,
+): String? {
+    val parts = buildList {
+        resolved.estimatedBytes?.takeIf { it > 0L }?.let { bytes ->
+            add(resources.getString(R.string.download_hls_approx_size_fmt, Formatter.formatShortFileSize(context, bytes)))
+        }
+        formatHlsBitrate(resolved.variant.effectiveBandwidth, resources)?.let(::add)
+        resolved.variant.frameRate?.takeIf { it > 0.0 }?.let { fps ->
+            val label = if (fps % 1.0 == 0.0) fps.toInt().toString() else String.format(java.util.Locale.US, "%.1f", fps)
+            add(resources.getString(R.string.download_hls_fps_fmt, label))
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+private fun formatHlsBitrate(
+    bitsPerSec: Long,
+    resources: android.content.res.Resources,
+): String? {
+    if (bitsPerSec <= 0L) return null
+    return if (bitsPerSec >= 1_000_000L) {
+        resources.getString(R.string.download_hls_bitrate_mbps_fmt, bitsPerSec / 1_000_000.0)
+    } else {
+        resources.getString(R.string.download_hls_bitrate_kbps_fmt, (bitsPerSec / 1_000L).toInt())
     }
 }

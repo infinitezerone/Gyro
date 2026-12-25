@@ -23,9 +23,9 @@ class CollectionDownloadEligibilityTest {
     )
 
     @Test
-    fun directHttpFileIsDownloadable_butHlsIsNot() {
+    fun directHttpFileAndHlsM3u8AreDownloadable_butGenericM3uAndDashAreNot() {
         assertTrue(item("https://example.test/video.mp4?token=abc").isDownloadableCollectionItem())
-        assertFalse(item("https://example.test/live.m3u8").isDownloadableCollectionItem())
+        assertTrue(item("https://example.test/vod/index.m3u8?token=abc").isDownloadableCollectionItem())
         assertFalse(item("https://example.test/list.m3u").isDownloadableCollectionItem())
         assertFalse(item("https://example.test/manifest.mpd").isDownloadableCollectionItem())
     }

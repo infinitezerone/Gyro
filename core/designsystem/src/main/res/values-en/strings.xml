@@ -999,6 +999,17 @@
     <string name="download_queued_message">Added to downloads</string>
     <string name="download_enqueue_failed_message">Couldn\'t add to downloads</string>
     <string name="download_current_action">Download current video</string>
+    <string name="download_hls_quality_title">Select quality</string>
+    <string name="download_hls_probing">Checking available qualities…</string>
+    <string name="download_hls_live_unsupported">Live streams can\'t be downloaded</string>
+    <string name="download_hls_drm_unsupported_fmt">Unsupported encryption (%1$s)</string>
+    <string name="download_hls_probe_failed">Couldn\'t parse stream playlist</string>
+    <string name="download_hls_batch_result_fmt">Queued %1$d videos, skipped %2$d unsupported</string>
+    <string name="download_hls_batch_all_unsupported">Selected streams are live or unsupported</string>
+    <string name="download_hls_approx_size_fmt">~%1$s</string>
+    <string name="download_hls_bitrate_mbps_fmt">%1$.1f Mbps</string>
+    <string name="download_hls_bitrate_kbps_fmt">%1$d kbps</string>
+    <string name="download_hls_fps_fmt">%1$s fps</string>
 
     <string name="ai_subtitle_toggle_title">Enable AI live subtitles</string>
     <string name="ai_subtitle_toggle_summary_ready">Pre-analyze audio and generate live subtitles</string>

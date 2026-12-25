@@ -18,11 +18,16 @@ import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.HlsProbeResult
+import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.VideoFileTypes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -32,18 +37,31 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Direct HTTP(S) files and playable remote-source files can be queued; local files cannot. */
+/** Direct HTTP(S) files, HLS `.m3u8` VOD streams, and playable remote-source files can be queued. */
 internal fun FavoriteNode.isDownloadableCollectionItem(): Boolean {
     if (isFolder) return false
     val uri = targetUri
-    if (StreamUrlParser.isDirectFileDownloadUrl(uri)) return true
+    if (StreamUrlParser.isDownloadableHttpUrl(uri)) return true
     val remotePath = RemoteUri.path(uri) ?: return false
     return VideoFileTypes.isPlayableVideo(remotePath.substringAfterLast('/'))
 }
 
+sealed interface HlsQualityPickerState {
+    val node: FavoriteNode
+
+    data class Probing(override val node: FavoriteNode) : HlsQualityPickerState
+    data class Ready(
+        override val node: FavoriteNode,
+        val variants: List<HlsResolvedVariant>,
+    ) : HlsQualityPickerState
+}
+
 sealed interface CollectionDetailEvent {
     data class ShowMessage(val message: String) : CollectionDetailEvent
-    data class DownloadsQueued(val count: Int) : CollectionDetailEvent
+    data class DownloadsQueued(
+        val count: Int,
+        val skippedUnsupported: Int = 0,
+    ) : CollectionDetailEvent
 }
 
 data class CollectionDetailUiState(
@@ -53,6 +71,7 @@ data class CollectionDetailUiState(
     val childCounts: Map<String, Int> = emptyMap(),
     val downloadStatusByUri: Map<String, DownloadStatus> = emptyMap(),
     val completedLocalPathByUri: Map<String, String> = emptyMap(),
+    val hlsPicker: HlsQualityPickerState? = null,
     val isLoading: Boolean = false,
 )
 
@@ -69,6 +88,9 @@ class CollectionDetailViewModel @AssistedInject constructor(
 
     private val _events = Channel<CollectionDetailEvent>(Channel.BUFFERED)
     val events: Flow<CollectionDetailEvent> = _events.receiveAsFlow()
+
+    private val hlsPickerState = MutableStateFlow<HlsQualityPickerState?>(null)
+    private var hlsProbeJob: Job? = null
 
     val viewMode: StateFlow<PlaylistViewMode> = settingsRepository.settings
         .map { PlaylistViewMode.fromSettingsValue(it.collectionDetailViewMode) }
@@ -106,7 +128,8 @@ class CollectionDetailViewModel @AssistedInject constructor(
         favoritesRepository.observeChildren(folderId),
         favoritesRepository.observeAll(),
         downloadRepository.observeTasks().onStart { emit(emptyList()) },
-    ) { children, all, tasks ->
+        hlsPickerState,
+    ) { children, all, tasks, hlsPicker ->
         val currentTitle = all.firstOrNull { it.id == folderId }?.title ?: initialTitle
         val completedLocalPathMap = tasks
             .mapNotNull { task ->
@@ -123,6 +146,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
             childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
             downloadStatusByUri = tasks.associate { it.remoteUri to it.status },
             completedLocalPathByUri = completedLocalPathMap,
+            hlsPicker = hlsPicker,
             isLoading = false,
         )
     }.stateIn(
@@ -157,12 +181,16 @@ class CollectionDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** Whether this collection shortcut points at a fetchable single video (not a folder/HLS). */
+    /** Whether this collection shortcut points at a fetchable single video or HLS VOD stream. */
     fun canDownload(node: FavoriteNode): Boolean = node.isDownloadableCollectionItem()
 
     /** Queue the collection item as a download without changing the shortcut itself. */
     fun download(node: FavoriteNode) {
         if (!canDownload(node)) return
+        if (StreamUrlParser.isHlsPlaylistUrl(node.targetUri)) {
+            startHlsProbe(node)
+            return
+        }
         viewModelScope.launch {
             val result = runCatching { enqueueDownload(node) }
             if (result.isSuccess) {
@@ -174,24 +202,153 @@ class CollectionDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** Queue all downloadable collection items in one batch. */
+    fun dismissHlsPicker() {
+        hlsProbeJob?.cancel()
+        hlsProbeJob = null
+        hlsPickerState.value = null
+    }
+
+    fun selectHlsVariant(variant: HlsResolvedVariant) {
+        val node = hlsPickerState.value?.node ?: return
+        hlsPickerState.value = null
+        viewModelScope.launch {
+            try {
+                downloadRepository.enqueueHlsUrl(
+                    url = node.targetUri,
+                    variantUrl = variant.variant.url,
+                    displayName = node.title,
+                    estimatedBytes = variant.estimatedBytes ?: -1L,
+                )
+                _events.send(CollectionDetailEvent.DownloadsQueued(1))
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                val message = context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
+                _events.send(CollectionDetailEvent.ShowMessage(message))
+            }
+        }
+    }
+
+    private fun startHlsProbe(node: FavoriteNode) {
+        hlsProbeJob?.cancel()
+        hlsPickerState.value = HlsQualityPickerState.Probing(node)
+        hlsProbeJob = viewModelScope.launch {
+            try {
+                when (val probe = downloadRepository.probeHlsUrl(node.targetUri)) {
+                    is HlsProbeResult.ReadySingle -> {
+                        hlsPickerState.value = null
+                        downloadRepository.enqueueHlsUrl(
+                            url = node.targetUri,
+                            variantUrl = probe.targetUrl,
+                            displayName = node.title,
+                            estimatedBytes = probe.estimatedBytes ?: -1L,
+                        )
+                        _events.send(CollectionDetailEvent.DownloadsQueued(1))
+                    }
+                    is HlsProbeResult.ReadyMaster -> {
+                        hlsPickerState.value = HlsQualityPickerState.Ready(node, probe.variants)
+                    }
+                    HlsProbeResult.LiveNotSupported -> {
+                        hlsPickerState.value = null
+                        val message = context.getString(
+                            dev.gyro.core.designsystem.R.string.download_hls_live_unsupported,
+                        )
+                        _events.send(CollectionDetailEvent.ShowMessage(message))
+                    }
+                    is HlsProbeResult.UnsupportedEncryption -> {
+                        hlsPickerState.value = null
+                        val message = context.getString(
+                            dev.gyro.core.designsystem.R.string.download_hls_drm_unsupported_fmt,
+                            probe.method,
+                        )
+                        _events.send(CollectionDetailEvent.ShowMessage(message))
+                    }
+                    is HlsProbeResult.Failed -> {
+                        hlsPickerState.value = null
+                        val message = context.getString(
+                            dev.gyro.core.designsystem.R.string.download_hls_probe_failed,
+                        )
+                        _events.send(CollectionDetailEvent.ShowMessage(message))
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                hlsPickerState.value = null
+                val message = context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
+                _events.send(CollectionDetailEvent.ShowMessage(message))
+            }
+        }
+    }
+
+    /** Queue all downloadable collection items in one batch (auto-picks highest HLS variant). */
     fun downloadAll(nodes: List<FavoriteNode>) {
         val targets = nodes.filter { canDownload(it) }
         if (targets.isEmpty()) return
         viewModelScope.launch {
             var queued = 0
+            var skippedUnsupported = 0
             for (node in targets) {
-                if (runCatching { enqueueDownload(node) }.isSuccess) {
-                    queued++
+                if (StreamUrlParser.isHlsPlaylistUrl(node.targetUri)) {
+                    if (enqueueBestHlsVariant(node)) {
+                        queued++
+                    } else {
+                        skippedUnsupported++
+                    }
+                } else {
+                    if (runCatching { enqueueDownload(node) }.isSuccess) {
+                        queued++
+                    } else {
+                        skippedUnsupported++
+                    }
                 }
             }
-            if (queued > 0) {
-                _events.send(CollectionDetailEvent.DownloadsQueued(queued))
-            } else {
-                val message = context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
-                _events.send(CollectionDetailEvent.ShowMessage(message))
+            when {
+                queued > 0 -> _events.send(CollectionDetailEvent.DownloadsQueued(queued, skippedUnsupported))
+                skippedUnsupported > 0 -> _events.send(
+                    CollectionDetailEvent.ShowMessage(
+                        context.getString(dev.gyro.core.designsystem.R.string.download_hls_batch_all_unsupported),
+                    ),
+                )
+                else -> _events.send(
+                    CollectionDetailEvent.ShowMessage(
+                        context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message),
+                    ),
+                )
             }
         }
+    }
+
+    private suspend fun enqueueBestHlsVariant(node: FavoriteNode): Boolean = try {
+        when (val probe = downloadRepository.probeHlsUrl(node.targetUri)) {
+            is HlsProbeResult.ReadySingle -> {
+                downloadRepository.enqueueHlsUrl(
+                    url = node.targetUri,
+                    variantUrl = probe.targetUrl,
+                    displayName = node.title,
+                    estimatedBytes = probe.estimatedBytes ?: -1L,
+                )
+                true
+            }
+            is HlsProbeResult.ReadyMaster -> {
+                val best = probe.variants.firstOrNull() ?: return false
+                downloadRepository.enqueueHlsUrl(
+                    url = node.targetUri,
+                    variantUrl = best.variant.url,
+                    displayName = node.title,
+                    estimatedBytes = best.estimatedBytes ?: -1L,
+                )
+                true
+            }
+            HlsProbeResult.LiveNotSupported,
+            is HlsProbeResult.UnsupportedEncryption,
+            is HlsProbeResult.Failed,
+            -> false
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        false
     }
 
     private suspend fun enqueueDownload(node: FavoriteNode) {

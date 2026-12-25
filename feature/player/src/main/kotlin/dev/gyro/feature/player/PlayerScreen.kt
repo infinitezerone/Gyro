@@ -6,12 +6,19 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import android.provider.Settings
+import android.text.format.Formatter
 import android.util.Rational
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +49,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -50,9 +58,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import dev.gyro.core.designsystem.R as DesignR
+import dev.gyro.core.designsystem.component.GyroBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
@@ -200,6 +215,21 @@ fun PlayerScreen(
                 }
                 else -> Unit
             }
+        }
+    }
+    val hlsDownloadPicker by viewModel.hlsDownloadPicker.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel, playerState, resources) {
+        viewModel.downloadEvents.collect { event ->
+            val message = when (event) {
+                PlayerDownloadEvent.Queued -> resources.getString(DesignR.string.download_queued_message)
+                PlayerDownloadEvent.LiveUnsupported ->
+                    resources.getString(DesignR.string.download_hls_live_unsupported)
+                is PlayerDownloadEvent.UnsupportedEncryption ->
+                    resources.getString(DesignR.string.download_hls_drm_unsupported_fmt, event.method)
+                PlayerDownloadEvent.ProbeFailed -> resources.getString(DesignR.string.download_hls_probe_failed)
+                PlayerDownloadEvent.Failed -> resources.getString(DesignR.string.download_enqueue_failed_message)
+            }
+            playerState.showNotice(message)
         }
     }
 
@@ -872,7 +902,7 @@ fun PlayerScreen(
         PlayerNoticeStage(
             message = playerState.noticeMessage,
             showControls = playerState.showControls,
-            sheetOpen = playerState.activeSheetTab != null || showCastSheet,
+            sheetOpen = playerState.activeSheetTab != null || showCastSheet || hlsDownloadPicker != null,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             isLandscape = isLandscape,
@@ -917,6 +947,92 @@ fun PlayerScreen(
                 onHidden = { castSheetMounted = false },
             )
         }
+
+        // 11. HLS 点播离线下载清晰度选择抽屉
+        if (!isPipLayout && !hideChrome) {
+            when (val picker = hlsDownloadPicker) {
+                is PlayerHlsDownloadPicker.Probing -> {
+                    GyroBottomSheet(
+                        title = stringResource(DesignR.string.download_hls_quality_title),
+                        subtitle = picker.item.displayName,
+                        onDismissRequest = viewModel::dismissHlsDownloadPicker,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                color = GyroColors.Primary,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Text(
+                                text = stringResource(DesignR.string.download_hls_probing),
+                                style = GyroTypography.Subtitle,
+                                color = GyroColors.TextSecondary,
+                            )
+                        }
+                    }
+                }
+                is PlayerHlsDownloadPicker.Ready -> {
+                    GyroOptionBottomSheet(
+                        title = stringResource(DesignR.string.download_hls_quality_title),
+                        options = picker.variants.map { resolved ->
+                            GyroOptionItem(
+                                title = formatPlayerHlsTitle(resolved, resources),
+                                subtitle = formatPlayerHlsSubtitle(resolved, context, resources),
+                            )
+                        },
+                        onSelect = { index ->
+                            picker.variants.getOrNull(index)?.let(viewModel::selectHlsDownloadVariant)
+                        },
+                        onDismiss = viewModel::dismissHlsDownloadPicker,
+                    )
+                }
+                null -> Unit
+            }
+        }
     }
 }
+}
+
+private fun formatPlayerHlsTitle(
+    resolved: HlsResolvedVariant,
+    resources: android.content.res.Resources,
+): String {
+    resolved.variant.resolutionLabel?.let { return it }
+    return formatPlayerHlsBitrate(resolved.variant.effectiveBandwidth, resources) ?: "HLS"
+}
+
+private fun formatPlayerHlsSubtitle(
+    resolved: HlsResolvedVariant,
+    context: android.content.Context,
+    resources: android.content.res.Resources,
+): String? {
+    val parts = buildList {
+        resolved.estimatedBytes?.takeIf { it > 0L }?.let { bytes ->
+            add(resources.getString(DesignR.string.download_hls_approx_size_fmt, Formatter.formatShortFileSize(context, bytes)))
+        }
+        formatPlayerHlsBitrate(resolved.variant.effectiveBandwidth, resources)?.let(::add)
+        resolved.variant.frameRate?.takeIf { it > 0.0 }?.let { fps ->
+            val label = if (fps % 1.0 == 0.0) fps.toInt().toString() else String.format(java.util.Locale.US, "%.1f", fps)
+            add(resources.getString(DesignR.string.download_hls_fps_fmt, label))
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+private fun formatPlayerHlsBitrate(
+    bitsPerSec: Long,
+    resources: android.content.res.Resources,
+): String? {
+    if (bitsPerSec <= 0L) return null
+    return if (bitsPerSec >= 1_000_000L) {
+        resources.getString(DesignR.string.download_hls_bitrate_mbps_fmt, bitsPerSec / 1_000_000.0)
+    } else {
+        resources.getString(DesignR.string.download_hls_bitrate_kbps_fmt, (bitsPerSec / 1_000L).toInt())
+    }
 }

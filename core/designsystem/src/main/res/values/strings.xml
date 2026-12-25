@@ -1008,6 +1008,17 @@
     <string name="download_queued_message">已加入下载列表</string>
     <string name="download_enqueue_failed_message">无法加入下载列表</string>
     <string name="download_current_action">下载当前视频</string>
+    <string name="download_hls_quality_title">选择清晰度</string>
+    <string name="download_hls_probing">正在解析清晰度…</string>
+    <string name="download_hls_live_unsupported">暂不支持下载直播流</string>
+    <string name="download_hls_drm_unsupported_fmt">暂不支持下载该加密视频（%1$s）</string>
+    <string name="download_hls_probe_failed">解析视频流失败，无法加入下载列表</string>
+    <string name="download_hls_batch_result_fmt">已加入 %1$d 个视频，跳过 %2$d 个不支持项</string>
+    <string name="download_hls_batch_all_unsupported">所选视频均为直播或不支持的加密流</string>
+    <string name="download_hls_approx_size_fmt">约 %1$s</string>
+    <string name="download_hls_bitrate_mbps_fmt">%1$.1f Mbps</string>
+    <string name="download_hls_bitrate_kbps_fmt">%1$d kbps</string>
+    <string name="download_hls_fps_fmt">%1$s fps</string>
 
     <string name="ai_subtitle_toggle_title">启用 AI 实时字幕</string>
     <string name="ai_subtitle_toggle_summary_ready">超前分析音轨并实时生成字幕</string>

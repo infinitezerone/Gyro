@@ -22,9 +22,9 @@ class PlaybackDownloadEligibilityTest {
     )
 
     @Test
-    fun httpDirectFilesAreEligibleAndHlsIsNot() {
+    fun httpDirectFilesAndHlsM3u8AreEligible_butGenericM3uAndDashAreNot() {
         assertTrue(isDownloadablePlaybackItem(item("https://example.test/video.mp4")))
-        assertFalse(isDownloadablePlaybackItem(item("https://example.test/live.m3u8")))
+        assertTrue(isDownloadablePlaybackItem(item("https://example.test/vod/index.m3u8")))
         assertFalse(isDownloadablePlaybackItem(item("https://example.test/list.m3u")))
         assertFalse(isDownloadablePlaybackItem(item("https://example.test/manifest.mpd")))
         assertFalse(isDownloadablePlaybackItem(null))

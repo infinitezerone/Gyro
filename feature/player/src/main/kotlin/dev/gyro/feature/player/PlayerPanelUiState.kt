@@ -285,11 +285,11 @@ internal fun toPlayerSettingsHubUiState(
     ),
 )
 
-/** Direct HTTP(S) files and playable remote-source files can be queued; local files cannot. */
+/** Direct HTTP(S) files, HLS `.m3u8` VOD streams, and playable remote-source files can be queued. */
 internal fun isDownloadablePlaybackItem(item: VideoMediaItem?): Boolean {
     if (item == null) return false
     val uri = item.uriString
-    if (StreamUrlParser.isDirectFileDownloadUrl(uri)) return true
+    if (StreamUrlParser.isDownloadableHttpUrl(uri)) return true
     val remotePath = RemoteUri.path(uri) ?: return false
     return VideoFileTypes.isPlayableVideo(remotePath.substringAfterLast('/'))
 }
