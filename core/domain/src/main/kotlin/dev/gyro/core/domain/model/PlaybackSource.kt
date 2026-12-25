@@ -21,6 +21,7 @@ sealed interface PlaybackSource {
         val startPositionOverrideMs: Long? = null,
         val httpHeaders: Map<String, String> = emptyMap(),
         val externalSubtitles: List<ExternalSubtitle> = emptyList(),
+        val preferOnline: Boolean = false,
     ) : PlaybackSource
 
     /**
@@ -36,6 +37,7 @@ sealed interface PlaybackSource {
         val httpHeaders: Map<String, String> = emptyMap(),
         val externalSubtitles: List<ExternalSubtitle> = emptyList(),
         val httpHeadersExplicit: Boolean = false,
+        val preferOnline: Boolean = false,
     ) : PlaybackSource
 
     /**
@@ -55,5 +57,6 @@ sealed interface PlaybackSource {
          * "decode error". Kept in memory only — never written to playback history.
          */
         val httpHeaders: Map<String, String> = emptyMap(),
+        val preferOnline: Boolean = false,
     ) : PlaybackSource
 }

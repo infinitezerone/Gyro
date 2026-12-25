@@ -48,6 +48,7 @@ class MainActivityViewModel @Inject constructor(
         currentList: List<VideoMediaItem>,
         httpHeaders: Map<String, String> = emptyMap(),
         startPositionOverrideMs: Long? = null,
+        preferOnline: Boolean = false,
     ) {
         session.load(
             PlaybackSource.FromPlaylist(
@@ -55,6 +56,7 @@ class MainActivityViewModel @Inject constructor(
                 targetItem = item,
                 startPositionOverrideMs = startPositionOverrideMs,
                 httpHeaders = httpHeaders,
+                preferOnline = preferOnline,
             )
         )
     }
@@ -65,6 +67,7 @@ class MainActivityViewModel @Inject constructor(
         httpHeadersExplicit: Boolean = false,
         displayTitle: String? = null,
         startPositionOverrideMs: Long? = null,
+        preferOnline: Boolean = false,
     ) {
         session.load(
             PlaybackSource.Single(
@@ -73,6 +76,7 @@ class MainActivityViewModel @Inject constructor(
                 startPositionOverrideMs = startPositionOverrideMs,
                 httpHeaders = httpHeaders,
                 httpHeadersExplicit = httpHeadersExplicit,
+                preferOnline = preferOnline,
             )
         )
     }

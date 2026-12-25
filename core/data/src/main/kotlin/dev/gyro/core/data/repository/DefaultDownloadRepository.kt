@@ -151,6 +151,7 @@ class DefaultDownloadRepository @Inject constructor(
         displayName: String,
         estimatedBytes: Long,
         headers: Map<String, String>,
+        replaceExisting: Boolean,
     ): DownloadTask {
         val trimmedUrl = url.trim()
         require(StreamUrlParser.isHlsPlaylistUrl(trimmedUrl)) {
@@ -174,6 +175,7 @@ class DefaultDownloadRepository @Inject constructor(
             requestHeadersJson = DownloadHeaderCodec.encode(plain),
             credentialHeadersCipher = credentialCipher,
             hlsVariantUrl = sidecarVariant,
+            replaceExisting = replaceExisting,
         )
     }
 
@@ -186,19 +188,28 @@ class DefaultDownloadRepository @Inject constructor(
         requestHeadersJson: String?,
         credentialHeadersCipher: String?,
         hlsVariantUrl: String? = null,
+        replaceExisting: Boolean = false,
     ): DownloadTask = withContext(ioDispatcher) {
         require(path.isNotBlank()) { "Download path must not be blank" }
         val existing = dao.findByRemote(sourceId, path)
         if (existing != null) {
-            if (existing.status == DownloadStatus.FAILED.name) {
-                if (hlsVariantUrl != null) {
-                    hlsEngine.saveSelectedVariant(File(downloadsRoot, existing.id), hlsVariantUrl)
+            if (replaceExisting) {
+                if (activeTaskId.get() == existing.id) {
+                    activeJob.get()?.cancel()
                 }
-                dao.requeue(existing.id, clock.nowEpochMs())
-                serviceLauncher.start()
-                return@withContext dao.getById(existing.id)?.toModel() ?: existing.toModel()
+                dao.deleteById(existing.id)
+                File(downloadsRoot, existing.id).deleteRecursively()
+            } else {
+                if (existing.status == DownloadStatus.FAILED.name) {
+                    if (hlsVariantUrl != null) {
+                        hlsEngine.saveSelectedVariant(File(downloadsRoot, existing.id), hlsVariantUrl)
+                    }
+                    dao.requeue(existing.id, clock.nowEpochMs())
+                    serviceLauncher.start()
+                    return@withContext dao.getById(existing.id)?.toModel() ?: existing.toModel()
+                }
+                return@withContext existing.toModel()
             }
-            return@withContext existing.toModel()
         }
         val now = clock.nowEpochMs()
         val id = UUID.randomUUID().toString()

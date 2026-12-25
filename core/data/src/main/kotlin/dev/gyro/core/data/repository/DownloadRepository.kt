@@ -58,6 +58,7 @@ interface DownloadRepository {
         displayName: String,
         estimatedBytes: Long = -1L,
         headers: Map<String, String> = emptyMap(),
+        replaceExisting: Boolean = false,
     ): DownloadTask = enqueueUrl(
         url = url,
         displayName = displayName,

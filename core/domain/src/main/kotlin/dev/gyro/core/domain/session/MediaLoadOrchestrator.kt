@@ -99,6 +99,12 @@ internal class MediaLoadOrchestrator(
         is PlaybackSource.UriItem -> skipIfAlreadyActive
     }
 
+    private fun PlaybackSource.preferOnline(): Boolean = when (this) {
+        is PlaybackSource.FromPlaylist -> preferOnline
+        is PlaybackSource.Single -> preferOnline
+        is PlaybackSource.UriItem -> preferOnline
+    }
+
     private fun activateAlreadyLoadedSource(source: PlaybackSource, targetUri: Uri) {
         if (source is PlaybackSource.Single) {
             val inPlaylist = playlistStateHolder.items.value.any { it.uriString == targetUri.toString() }
@@ -210,7 +216,7 @@ internal class MediaLoadOrchestrator(
         if (source is PlaybackSource.Single && metadata.knownTitle == null) {
             playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
         }
-        val offlineLocalPath = downloadRepository?.findCompletedLocalPath(targetUri.toString())
+        val offlineLocalPath = resolveOfflineLocalPath(source, targetUri)
         currentCoroutineContext().ensureActive()
         if (!isCurrentLoad()) return
 
@@ -249,6 +255,13 @@ internal class MediaLoadOrchestrator(
             isCurrentLoad = isCurrentLoad,
         )
     }
+
+    private suspend fun resolveOfflineLocalPath(source: PlaybackSource, targetUri: Uri): String? =
+        if (source.preferOnline()) {
+            null
+        } else {
+            downloadRepository?.findCompletedLocalPath(targetUri.toString())
+        }
 
     private fun resolveStartPosition(
         startPosOverrideMs: Long?,

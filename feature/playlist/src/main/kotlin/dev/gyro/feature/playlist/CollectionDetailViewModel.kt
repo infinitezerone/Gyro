@@ -48,11 +48,17 @@ internal fun FavoriteNode.isDownloadableCollectionItem(): Boolean {
 
 sealed interface HlsQualityPickerState {
     val node: FavoriteNode
+    val replaceExisting: Boolean
 
-    data class Probing(override val node: FavoriteNode) : HlsQualityPickerState
+    data class Probing(
+        override val node: FavoriteNode,
+        override val replaceExisting: Boolean = false,
+    ) : HlsQualityPickerState
+
     data class Ready(
         override val node: FavoriteNode,
         val variants: List<HlsResolvedVariant>,
+        override val replaceExisting: Boolean = false,
     ) : HlsQualityPickerState
 }
 
@@ -188,7 +194,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
     fun download(node: FavoriteNode) {
         if (!canDownload(node)) return
         if (StreamUrlParser.isHlsPlaylistUrl(node.targetUri)) {
-            startHlsProbe(node)
+            startHlsProbe(node, replaceExisting = false)
             return
         }
         viewModelScope.launch {
@@ -202,6 +208,12 @@ class CollectionDetailViewModel @AssistedInject constructor(
         }
     }
 
+    /** Re-probe an already downloaded HLS item so the user can replace it with another quality. */
+    fun redownloadHls(node: FavoriteNode) {
+        if (!StreamUrlParser.isHlsPlaylistUrl(node.targetUri)) return
+        startHlsProbe(node, replaceExisting = true)
+    }
+
     fun dismissHlsPicker() {
         hlsProbeJob?.cancel()
         hlsProbeJob = null
@@ -209,7 +221,9 @@ class CollectionDetailViewModel @AssistedInject constructor(
     }
 
     fun selectHlsVariant(variant: HlsResolvedVariant) {
-        val node = hlsPickerState.value?.node ?: return
+        val currentPicker = hlsPickerState.value ?: return
+        val node = currentPicker.node
+        val replaceExisting = currentPicker.replaceExisting
         hlsPickerState.value = null
         viewModelScope.launch {
             try {
@@ -218,6 +232,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
                     variantUrl = variant.variant.url,
                     displayName = node.title,
                     estimatedBytes = variant.estimatedBytes ?: -1L,
+                    replaceExisting = replaceExisting,
                 )
                 _events.send(CollectionDetailEvent.DownloadsQueued(1))
             } catch (ce: CancellationException) {
@@ -229,9 +244,9 @@ class CollectionDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private fun startHlsProbe(node: FavoriteNode) {
+    private fun startHlsProbe(node: FavoriteNode, replaceExisting: Boolean) {
         hlsProbeJob?.cancel()
-        hlsPickerState.value = HlsQualityPickerState.Probing(node)
+        hlsPickerState.value = HlsQualityPickerState.Probing(node, replaceExisting)
         hlsProbeJob = viewModelScope.launch {
             try {
                 when (val probe = downloadRepository.probeHlsUrl(node.targetUri)) {
@@ -242,11 +257,16 @@ class CollectionDetailViewModel @AssistedInject constructor(
                             variantUrl = probe.targetUrl,
                             displayName = node.title,
                             estimatedBytes = probe.estimatedBytes ?: -1L,
+                            replaceExisting = replaceExisting,
                         )
                         _events.send(CollectionDetailEvent.DownloadsQueued(1))
                     }
                     is HlsProbeResult.ReadyMaster -> {
-                        hlsPickerState.value = HlsQualityPickerState.Ready(node, probe.variants)
+                        hlsPickerState.value = HlsQualityPickerState.Ready(
+                            node = node,
+                            variants = probe.variants,
+                            replaceExisting = replaceExisting,
+                        )
                     }
                     HlsProbeResult.LiveNotSupported -> {
                         hlsPickerState.value = null

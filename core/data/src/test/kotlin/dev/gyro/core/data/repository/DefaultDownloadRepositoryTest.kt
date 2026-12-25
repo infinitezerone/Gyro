@@ -479,6 +479,47 @@ class DefaultDownloadRepositoryTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("Multi-file HLS") == true)
     }
+
+    @Test
+    fun enqueueHlsUrl_replaceExistingDeletesOldCompletedTaskAndQueuesNewVariant() = runBlocking {
+        val masterUrl = "https://cdn.example.test/video/master.m3u8"
+        val oldDir = File(File(filesDir, "offline_downloads"), "old-hls").apply { mkdirs() }
+        val oldFile = File(oldDir, "old.ts").apply { writeText("old-data") }
+        dao.upsert(
+            DownloadTaskEntity(
+                id = "old-hls",
+                sourceId = "",
+                sourceType = DownloadSourceKind.HTTP_URL.name,
+                path = masterUrl,
+                totalBytes = oldFile.length(),
+                downloadedBytes = oldFile.length(),
+                status = DownloadStatus.COMPLETED.name,
+                localPath = oldFile.absolutePath,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+                completedAtMs = 1L,
+                displayName = "Demo HLS",
+            ),
+        )
+
+        val newVariant = "https://cdn.example.test/video/720p/index.m3u8"
+        val replaced = repository.enqueueHlsUrl(
+            url = masterUrl,
+            variantUrl = newVariant,
+            displayName = "Demo HLS",
+            estimatedBytes = 50_000L,
+            replaceExisting = true,
+        )
+
+        assertFalse(oldFile.exists())
+        assertNull(dao.getById("old-hls"))
+        assertEquals(DownloadStatus.QUEUED, replaced.status)
+        assertEquals(masterUrl, replaced.path)
+        assertEquals(newVariant, hlsEngine.readSelectedVariant(File(File(filesDir, "offline_downloads"), replaced.id)))
+    }
 }
 
 private class FakeRangeReaderFactory : DownloadRangeReaderFactory {

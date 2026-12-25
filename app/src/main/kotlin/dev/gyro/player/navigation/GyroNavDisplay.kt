@@ -97,12 +97,14 @@ fun GyroNavDisplay(
         currentList: List<VideoMediaItem>,
         httpHeaders: Map<String, String> = emptyMap(),
         startPositionOverrideMs: Long? = null,
+        preferOnline: Boolean = false,
     ) {
         viewModel.onPlayVideo(
             item = item,
             currentList = currentList,
             httpHeaders = httpHeaders,
             startPositionOverrideMs = startPositionOverrideMs,
+            preferOnline = preferOnline,
         )
         appState.navigateToPlayer(item.uriString.toUri())
     }
@@ -113,6 +115,7 @@ fun GyroNavDisplay(
         httpHeadersExplicit: Boolean = false,
         displayTitle: String? = null,
         startPositionOverrideMs: Long? = null,
+        preferOnline: Boolean = false,
     ) {
         viewModel.onPlaySingleUri(
             uri = uri,
@@ -120,6 +123,7 @@ fun GyroNavDisplay(
             httpHeadersExplicit = httpHeadersExplicit,
             displayTitle = displayTitle,
             startPositionOverrideMs = startPositionOverrideMs,
+            preferOnline = preferOnline,
         )
         appState.navigateToPlayer(uri)
     }
@@ -405,6 +409,13 @@ fun GyroNavDisplay(
                         viewModel.onPlaySingleUri(uri)
                         appState.navigateToPlayer(uri)
                     },
+                    onPlayOnline = { uri, title ->
+                        launchUri(
+                            uri = uri,
+                            displayTitle = title,
+                            preferOnline = true,
+                        )
+                    },
                     onOpenRemoteBrowser = { sourceId, initialPath ->
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
@@ -435,9 +446,10 @@ fun GyroNavDisplay(
                             val path = entry.localPath ?: return@mapNotNull null
                             val file = File(path)
                             if (!file.isFile) return@mapNotNull null
+                            val canonicalUri = entry.remoteUri.ifBlank { Uri.fromFile(file).toString() }
                             VideoMediaItem(
                                 id = entry.id.hashCode().toLong(),
-                                uriString = Uri.fromFile(file).toString(),
+                                uriString = canonicalUri,
                                 displayName = entry.fileName,
                                 durationMs = 0L,
                                 sizeBytes = entry.totalBytes.takeIf { it > 0L } ?: file.length(),
@@ -447,11 +459,12 @@ fun GyroNavDisplay(
                                 folderName = "Downloads",
                             )
                         }
+                        val targetCanonicalUri = task.remoteUri.ifBlank { Uri.fromFile(targetFile).toString() }
                         val targetItem = playlist.firstOrNull {
-                            it.uriString == Uri.fromFile(targetFile).toString()
+                            it.id == task.id.hashCode().toLong() || it.uriString == targetCanonicalUri
                         } ?: VideoMediaItem(
                             id = task.id.hashCode().toLong(),
-                            uriString = Uri.fromFile(targetFile).toString(),
+                            uriString = targetCanonicalUri,
                             displayName = task.fileName,
                             durationMs = 0L,
                             sizeBytes = task.totalBytes.takeIf { it > 0L } ?: targetFile.length(),
