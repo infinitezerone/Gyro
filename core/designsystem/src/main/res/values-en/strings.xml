@@ -185,6 +185,7 @@
     <string name="hud_speed_indicator">%1$sx</string>
     <string name="hud_rewind_seconds">-%1$ds</string>
     <string name="hud_forward_seconds">+%1$ds</string>
+    <string name="hud_double_tap_seconds">%1$ds</string>
 
     <!-- R1: GLSL Shaders Management -->
 

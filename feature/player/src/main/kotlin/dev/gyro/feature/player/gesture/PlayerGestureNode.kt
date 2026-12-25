@@ -88,6 +88,7 @@ class PlayerGestureNode(
     private var singleTapJob: Job? = null
     private var accumulatedSeconds: Int = 0
     private var doubleTapSide: DoubleTapSide? = null
+    private var doubleTapToken: Long = 0L
     private var lastTapTimestamp: Long = 0L
     private var lastTapPosition: Offset = Offset.Zero
 
@@ -590,7 +591,7 @@ class PlayerGestureNode(
     }
 
     private fun scheduleDoubleTapSeek(side: DoubleTapSide) {
-        callbacks.hud?.flash(GestureHudState.DoubleTap(side, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
+        callbacks.hud?.flash(GestureHudState.DoubleTap(side, accumulatedSeconds, ++doubleTapToken), DOUBLE_TAP_HUD_MS)
         doubleTapJob?.cancel()
         doubleTapJob = coroutineScope.launch {
             delay(DOUBLE_TAP_COMMIT_DELAY_MS)

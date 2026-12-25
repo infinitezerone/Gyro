@@ -12,17 +12,23 @@ import dev.gyro.feature.player.rememberPlayerWindowLayout
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import dev.gyro.core.designsystem.theme.GyroMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +40,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -52,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -75,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -268,53 +277,148 @@ fun BoxScope.PlayerHudOverlay(
             }
         }
 
-        // 3. 纯透明双击快进/快退指示（无胶囊背景、无圆圈，仅保留纯净文字与箭头图标）
+        // 3. 现代极简双击快进/快退指示（参考 MiniBGM：无底座纯净设计 + 方向箭头微冲击 + 弹簧数字跳动）
         val doubleTapState = hudState as? GestureHudState.DoubleTap
-        val isDoubleTapLeft = doubleTapState?.side == DoubleTapSide.LEFT
+        var lastDoubleTap by remember { mutableStateOf<GestureHudState.DoubleTap?>(null) }
+        if (doubleTapState != null) {
+            lastDoubleTap = doubleTapState
+        }
         AnimatedVisibility(
             visible = doubleTapState != null,
-            enter = fadeIn(animationSpec = tween(100)) + scaleIn(initialScale = 0.85f),
-            exit = fadeOut(animationSpec = tween(200)),
-            modifier = Modifier
-                .align(if (isDoubleTapLeft) Alignment.CenterStart else Alignment.CenterEnd)
-                .then(
-                    if (effectiveIsLandscape) {
-                        Modifier.padding(horizontal = landscapeHorizontalInset + 64.dp)
-                    } else {
-                        Modifier
-                            .displayCutoutPadding()
-                            .padding(horizontal = 64.dp)
-                    }
-                )
+            enter = fadeIn(tween(120)) + scaleIn(tween(160), initialScale = 0.85f),
+            exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.9f),
+            modifier = Modifier.fillMaxSize()
         ) {
-            if (doubleTapState != null) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isDoubleTapLeft) GyroIcons.FastRewind else GyroIcons.FastForward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Text(
-                        text = stringResource(
-                            if (isDoubleTapLeft) R.string.hud_rewind_seconds else R.string.hud_forward_seconds,
-                            doubleTapState.seconds
-                        ),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            fontFeatureSettings = "tnum",
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.90f),
-                                blurRadius = 8f
+            val displayDoubleTap = lastDoubleTap
+            if (displayDoubleTap != null) {
+                DoubleTapSeekIndicator(
+                    state = displayDoubleTap,
+                    effectiveIsLandscape = effectiveIsLandscape,
+                    landscapeHorizontalInset = landscapeHorizontalInset
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoubleTapSeekIndicator(
+    state: GestureHudState.DoubleTap,
+    effectiveIsLandscape: Boolean,
+    landscapeHorizontalInset: Dp,
+    modifier: Modifier = Modifier
+) {
+    val isLeft = state.side == DoubleTapSide.LEFT
+    var arrowOffsetDp by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(state.token) {
+        arrowOffsetDp = if (isLeft) -5f else 5f
+        delay(50)
+        arrowOffsetDp = 0f
+    }
+    val animatedArrowOffset by animateFloatAsState(
+        targetValue = arrowOffsetDp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "DoubleTapArrowOffset"
+    )
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = if (effectiveIsLandscape) {
+                Modifier.padding(horizontal = landscapeHorizontalInset + 96.dp)
+            } else {
+                Modifier
+                    .displayCutoutPadding()
+                    .padding(horizontal = 52.dp)
+            }
+        ) {
+            if (isLeft) {
+                Icon(
+                    imageVector = GyroIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .offset { IntOffset(x = animatedArrowOffset.dp.roundToPx(), y = 0) }
+                        .rotate(180f)
+                )
+            }
+            AnimatedContent(
+                targetState = state.seconds,
+                transitionSpec = {
+                    if (targetState > initialState) {
+                        (
+                            slideInVertically(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                initialOffsetY = { it / 3 }
+                            ) +
+                                scaleIn(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    ),
+                                    initialScale = 0.72f
+                                ) + fadeIn(tween(140))
+                            ) togetherWith (
+                            slideOutVertically(
+                                animationSpec = tween(120),
+                                targetOffsetY = { -it / 3 }
+                            ) +
+                                scaleOut(
+                                    animationSpec = tween(120),
+                                    targetScale = 1.2f
+                                ) + fadeOut(tween(120))
                             )
+                    } else {
+                        (
+                            scaleIn(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                initialScale = 0.8f
+                            ) + fadeIn(tween(140))
+                            ) togetherWith (
+                            scaleOut(animationSpec = tween(120), targetScale = 1.1f) + fadeOut(tween(120))
+                            )
+                    }
+                },
+                label = "DoubleTapSecondsAnimation"
+            ) { targetSeconds ->
+                Text(
+                    text = stringResource(R.string.hud_double_tap_seconds, targetSeconds),
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.55f),
+                            offset = Offset(0f, 1f),
+                            blurRadius = 4f
                         )
                     )
-                }
+                )
+            }
+            if (!isLeft) {
+                Icon(
+                    imageVector = GyroIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .offset { IntOffset(x = animatedArrowOffset.dp.roundToPx(), y = 0) }
+                )
             }
         }
     }
