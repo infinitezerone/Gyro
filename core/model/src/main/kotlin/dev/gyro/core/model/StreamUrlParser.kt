@@ -104,6 +104,20 @@ object StreamUrlParser {
     }
 
     /**
+     * Whether a URL points to an HTTP(S) HLS playlist (`.m3u8`), ignoring query/fragment parts.
+     */
+    fun isHlsPlaylistUrl(url: String): Boolean {
+        val resolved = parseSmartInput(url)?.url ?: return false
+        val scheme = resolved.substringBefore("://").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val pathWithoutQuery = resolved
+            .substringBefore('?')
+            .substringBefore('#')
+            .lowercase()
+        return pathWithoutQuery.endsWith(".m3u8")
+    }
+
+    /**
      * Whether a M3U playlist entry can be queued as a direct HTTP file download. HLS/DASH
      * manifests are excluded: they are playlists of segments, not a single ranged file.
      */
@@ -114,6 +128,12 @@ object StreamUrlParser {
         val path = url.substringBefore('?').substringBefore('#').lowercase()
         return !path.endsWith(".mpd")
     }
+
+    /**
+     * Whether an HTTP(S) URL is eligible for offline download via direct range download or HLS VOD.
+     */
+    fun isDownloadableHttpUrl(url: String): Boolean =
+        isDirectFileDownloadUrl(url) || isHlsPlaylistUrl(url)
 
     fun formatHeaders(headers: Map<String, String>): String =
         headers.entries.joinToString("\n") { (k, v) -> "$k: $v" }

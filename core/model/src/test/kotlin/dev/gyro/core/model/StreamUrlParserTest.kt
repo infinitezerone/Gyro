@@ -122,6 +122,20 @@ class StreamUrlParserTest {
     }
 
     @Test
+    fun `distinguishes hls playlist urls from generic m3u and dash`() {
+        assertTrue(StreamUrlParser.isHlsPlaylistUrl("https://example.com/video/index.m3u8?token=1"))
+        assertTrue(StreamUrlParser.isHlsPlaylistUrl("http://192.168.1.2/vod.M3U8#t=10"))
+        assertFalse(StreamUrlParser.isHlsPlaylistUrl("https://example.com/channels.m3u"))
+        assertFalse(StreamUrlParser.isHlsPlaylistUrl("https://example.com/manifest.mpd"))
+        assertFalse(StreamUrlParser.isHlsPlaylistUrl("rtsp://example.com/live.m3u8"))
+
+        assertTrue(StreamUrlParser.isDownloadableHttpUrl("https://example.com/movie.mp4"))
+        assertTrue(StreamUrlParser.isDownloadableHttpUrl("https://example.com/vod/index.m3u8"))
+        assertFalse(StreamUrlParser.isDownloadableHttpUrl("https://example.com/channels.m3u"))
+        assertFalse(StreamUrlParser.isDownloadableHttpUrl("https://example.com/manifest.mpd"))
+    }
+
+    @Test
     fun `returns null for invalid text`() {
         assertNull(StreamUrlParser.parseSmartInput("   "))
         assertNull(StreamUrlParser.parseSmartInput("not a url"))
