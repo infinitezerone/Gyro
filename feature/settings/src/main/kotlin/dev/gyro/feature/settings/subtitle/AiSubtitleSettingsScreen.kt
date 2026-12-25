@@ -252,7 +252,7 @@ internal fun AiSubtitleSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 总开关与设备/就绪状态卡
+            // 1. 总开关与就绪状态卡（关闭时隐藏后续配置，也不提示缺项）
             item {
                 GyroSettingsGroup {
                     GyroSwitchRow(
@@ -264,164 +264,156 @@ internal fun AiSubtitleSettingsContent(
                             onSave(persisted.copy(enabled = enabled), false)
                         },
                     )
-                    GyroGroupDivider(insetStart = GyroDimens.ContentInset)
-                    ReadinessStatusBanner(
-                        readiness = readiness,
-                        onFixClick = { sheet -> activeSheet = sheet },
-                    )
-                }
-            }
-
-            // 2. 运行方式（端侧离线 / 混合 / 云端 API）
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    GyroSectionHeader(title = stringResource(R.string.ai_subtitle_mode_section))
-                    GyroSettingsGroup {
-                        GyroSegmentedControl(
-                            options = modeOptions,
-                            selectedIndex = selectedModeIndex,
-                            onSelect = { index ->
-                                val (asrKind, transKind) = if (persisted.translationEnabled) {
-                                    when (index) {
-                                        0 -> AiSubtitleBackendKind.ON_DEVICE_LOCAL to
-                                            AiSubtitleBackendKind.ON_DEVICE_LOCAL
-                                        1 -> AiSubtitleBackendKind.ON_DEVICE_LOCAL to
-                                            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-                                        else -> AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE to
-                                            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-                                    }
-                                } else {
-                                    val kind = if (index == 0) {
-                                        AiSubtitleBackendKind.ON_DEVICE_LOCAL
-                                    } else {
-                                        AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-                                    }
-                                    kind to kind
-                                }
-                                if (asrKind != persisted.backendKind || transKind != persisted.translationBackendKind) {
-                                    onSave(
-                                        persisted.copy(
-                                            backendKind = asrKind,
-                                            translationBackendKind = transKind,
-                                        ),
-                                        false,
-                                    )
-                                }
-                            },
-                            modifier = Modifier.padding(
-                                horizontal = GyroDimens.ContentInset,
-                                vertical = 12.dp,
-                            ),
-                        )
-                        Text(
-                            text = modeDescription,
-                            style = GyroTypography.Subtitle,
-                            color = GyroColors.TextSecondary,
-                            modifier = Modifier.padding(
-                                start = GyroDimens.ContentInset,
-                                end = GyroDimens.ContentInset,
-                                bottom = 12.dp,
-                            ),
+                    if (persisted.enabled) {
+                        GyroGroupDivider(insetStart = GyroDimens.ContentInset)
+                        ReadinessStatusBanner(
+                            readiness = readiness,
+                            onFixClick = { sheet -> activeSheet = sheet },
                         )
                     }
                 }
             }
 
-            // 3. 语言与显示
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    GyroSectionHeader(title = stringResource(R.string.ai_subtitle_language_display_section))
-                    GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.ai_subtitle_source_lang_row),
-                            value = formatLanguageLabel(persisted.sourceLanguage, isSource = true),
-                            onClick = { activeSheet = ActiveAiSubtitleSheet.SOURCE_LANG },
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.ContentInset)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.ai_subtitle_translation_enable),
-                            checked = persisted.translationEnabled,
-                            onCheckedChange = { enabled ->
-                                onSave(persisted.copy(translationEnabled = enabled), false)
-                            },
-                        )
-                        if (persisted.translationEnabled) {
+            if (persisted.enabled) {
+                // 2. 语言与显示（先决定「要什么效果」，再决定「用什么引擎跑」）
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        GyroSectionHeader(title = stringResource(R.string.ai_subtitle_language_display_section))
+                        GyroSettingsGroup {
+                            GyroNavigationRow(
+                                title = stringResource(R.string.ai_subtitle_source_lang_row),
+                                value = formatLanguageLabel(persisted.sourceLanguage, isSource = true),
+                                onClick = { activeSheet = ActiveAiSubtitleSheet.SOURCE_LANG },
+                            )
                             GyroGroupDivider(insetStart = GyroDimens.ContentInset)
                             GyroNavigationRow(
-                                title = stringResource(R.string.ai_subtitle_target_lang_row),
-                                value = formatLanguageLabel(persisted.targetLanguage, isSource = false),
+                                title = stringResource(R.string.ai_subtitle_translate_to_row),
+                                value = if (persisted.translationEnabled) {
+                                    formatLanguageLabel(persisted.targetLanguage, isSource = false)
+                                } else {
+                                    stringResource(R.string.ai_subtitle_lang_none)
+                                },
                                 onClick = { activeSheet = ActiveAiSubtitleSheet.TARGET_LANG },
                             )
-                            GyroGroupDivider(insetStart = GyroDimens.ContentInset)
-                            GyroSwitchRow(
-                                title = stringResource(R.string.ai_subtitle_bilingual_title),
-                                checked = persisted.showBilingual,
-                                onCheckedChange = { show ->
-                                    onSave(persisted.copy(showBilingual = show), false)
-                                },
-                            )
+                            if (persisted.translationEnabled) {
+                                GyroGroupDivider(insetStart = GyroDimens.ContentInset)
+                                GyroSwitchRow(
+                                    title = stringResource(R.string.ai_subtitle_bilingual_title),
+                                    checked = persisted.showBilingual,
+                                    onCheckedChange = { show ->
+                                        onSave(persisted.copy(showBilingual = show), false)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // 4. 模型与服务
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    GyroSectionHeader(title = stringResource(R.string.ai_subtitle_models_service_section))
-                    GyroSettingsGroup {
-                        if (persisted.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-                            GyroNavigationRow(
-                                title = stringResource(R.string.ai_subtitle_asr_local_model_row),
-                                value = if (selectedAsrInstalled) {
-                                    selectedAsrSpec.displayName.substringBefore(" (")
-                                } else {
-                                    notInstalledLabel
+                // 3. 引擎与模型（运行方式与对应模型/API 合在同一张卡内，原地联动）
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        GyroSectionHeader(title = stringResource(R.string.ai_subtitle_engine_section))
+                        GyroSettingsGroup {
+                            GyroSegmentedControl(
+                                options = modeOptions,
+                                selectedIndex = selectedModeIndex,
+                                onSelect = { index ->
+                                    val (asrKind, transKind) = if (persisted.translationEnabled) {
+                                        when (index) {
+                                            0 -> AiSubtitleBackendKind.ON_DEVICE_LOCAL to
+                                                AiSubtitleBackendKind.ON_DEVICE_LOCAL
+                                            1 -> AiSubtitleBackendKind.ON_DEVICE_LOCAL to
+                                                AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                                            else -> AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE to
+                                                AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                                        }
+                                    } else {
+                                        val kind = if (index == 0) {
+                                            AiSubtitleBackendKind.ON_DEVICE_LOCAL
+                                        } else {
+                                            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                                        }
+                                        kind to kind
+                                    }
+                                    if (asrKind != persisted.backendKind || transKind != persisted.translationBackendKind) {
+                                        onSave(
+                                            persisted.copy(
+                                                backendKind = asrKind,
+                                                translationBackendKind = transKind,
+                                            ),
+                                            false,
+                                        )
+                                    }
                                 },
-                                valueHighlighted = selectedAsrInstalled,
-                                onClick = { activeSheet = ActiveAiSubtitleSheet.ASR_MODELS },
+                                modifier = Modifier.padding(
+                                    horizontal = GyroDimens.ContentInset,
+                                    vertical = 12.dp,
+                                ),
                             )
-                        } else {
-                            val summary = if (cloudAsrConfigured) {
-                                listOfNotNull(hostOf(persisted.asrBaseUrl), persisted.asrModel.ifBlank { null })
-                                    .joinToString(" · ")
-                            } else {
-                                notConfiguredLabel
-                            }
-                            GyroNavigationRow(
-                                title = stringResource(R.string.ai_subtitle_asr_cloud_api_row),
-                                value = summary,
-                                valueHighlighted = cloudAsrConfigured,
-                                onClick = { activeSheet = ActiveAiSubtitleSheet.CLOUD_ASR },
+                            Text(
+                                text = modeDescription,
+                                style = GyroTypography.Subtitle,
+                                color = GyroColors.TextSecondary,
+                                modifier = Modifier.padding(
+                                    start = GyroDimens.ContentInset,
+                                    end = GyroDimens.ContentInset,
+                                    bottom = 12.dp,
+                                ),
                             )
-                        }
-
-                        if (persisted.translationEnabled) {
                             GyroGroupDivider(insetStart = GyroDimens.ContentInset)
-                            if (persisted.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                            if (persisted.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
                                 GyroNavigationRow(
-                                    title = stringResource(R.string.ai_subtitle_translation_local_model_row),
-                                    value = if (translationInstalled) installedLabel else notInstalledLabel,
-                                    valueHighlighted = translationInstalled,
-                                    onClick = { activeSheet = ActiveAiSubtitleSheet.TRANSLATION_MODELS },
+                                    title = stringResource(R.string.ai_subtitle_asr_local_model_row),
+                                    value = if (selectedAsrInstalled) {
+                                        selectedAsrSpec.displayName.substringBefore(" (")
+                                    } else {
+                                        notInstalledLabel
+                                    },
+                                    valueHighlighted = selectedAsrInstalled,
+                                    onClick = { activeSheet = ActiveAiSubtitleSheet.ASR_MODELS },
                                 )
                             } else {
-                                val hasOverride = persisted.translationBaseUrl.isNotBlank() ||
-                                    persisted.translationApiKey.isNotBlank()
-                                val summary = if (hasOverride) {
-                                    listOfNotNull(
-                                        hostOf(persisted.effectiveTranslationBaseUrl),
-                                        persisted.translationModel.ifBlank { null },
-                                    ).joinToString(" · ")
+                                val summary = if (cloudAsrConfigured) {
+                                    listOfNotNull(hostOf(persisted.asrBaseUrl), persisted.asrModel.ifBlank { null })
+                                        .joinToString(" · ")
                                 } else {
-                                    reuseAsrLabel
+                                    notConfiguredLabel
                                 }
                                 GyroNavigationRow(
-                                    title = stringResource(R.string.ai_subtitle_translation_cloud_api_row),
+                                    title = stringResource(R.string.ai_subtitle_asr_cloud_api_row),
                                     value = summary,
-                                    valueHighlighted = hasOverride,
-                                    onClick = { activeSheet = ActiveAiSubtitleSheet.CLOUD_TRANSLATION },
+                                    valueHighlighted = cloudAsrConfigured,
+                                    onClick = { activeSheet = ActiveAiSubtitleSheet.CLOUD_ASR },
                                 )
+                            }
+
+                            if (persisted.translationEnabled) {
+                                GyroGroupDivider(insetStart = GyroDimens.ContentInset)
+                                if (persisted.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                                    GyroNavigationRow(
+                                        title = stringResource(R.string.ai_subtitle_translation_local_model_row),
+                                        value = if (translationInstalled) installedLabel else notInstalledLabel,
+                                        valueHighlighted = translationInstalled,
+                                        onClick = { activeSheet = ActiveAiSubtitleSheet.TRANSLATION_MODELS },
+                                    )
+                                } else {
+                                    val hasOverride = persisted.translationBaseUrl.isNotBlank() ||
+                                        persisted.translationApiKey.isNotBlank()
+                                    val summary = if (hasOverride) {
+                                        listOfNotNull(
+                                            hostOf(persisted.effectiveTranslationBaseUrl),
+                                            persisted.translationModel.ifBlank { null },
+                                        ).joinToString(" · ")
+                                    } else {
+                                        reuseAsrLabel
+                                    }
+                                    GyroNavigationRow(
+                                        title = stringResource(R.string.ai_subtitle_translation_cloud_api_row),
+                                        value = summary,
+                                        valueHighlighted = hasOverride,
+                                        onClick = { activeSheet = ActiveAiSubtitleSheet.CLOUD_TRANSLATION },
+                                    )
+                                }
                             }
                         }
                     }
@@ -471,10 +463,17 @@ internal fun AiSubtitleSettingsContent(
             onDismiss = { activeSheet = null },
         )
         ActiveAiSubtitleSheet.TARGET_LANG -> AiSubtitleLanguageSheet(
-            title = stringResource(R.string.ai_subtitle_target_lang_row),
-            currentCode = persisted.targetLanguage,
+            title = stringResource(R.string.ai_subtitle_translate_to_row),
+            currentCode = if (persisted.translationEnabled) persisted.targetLanguage else "",
             includeAuto = false,
-            onSelect = { code -> onSave(persisted.copy(targetLanguage = code), false) },
+            includeNone = true,
+            onSelect = { code ->
+                if (code.isBlank()) {
+                    onSave(persisted.copy(translationEnabled = false), false)
+                } else {
+                    onSave(persisted.copy(translationEnabled = true, targetLanguage = code), false)
+                }
+            },
             onDismiss = { activeSheet = null },
         )
         null -> Unit
@@ -503,7 +502,7 @@ private fun ReadinessStatusBanner(
             text = readiness.message,
             style = GyroTypography.RowTitle,
             color = statusColor,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
@@ -541,36 +540,33 @@ private fun computeReadiness(
             fixSheet = null,
         )
     }
-    if (usesLocalAsr && !selectedAsrInstalled) {
-        return AiSubtitleReadiness(
-            isReady = false,
-            isUnsupported = false,
-            message = stringResource(R.string.ai_subtitle_missing_local_asr),
-            fixSheet = ActiveAiSubtitleSheet.ASR_MODELS,
-        )
+    val missingItems = buildList {
+        if (usesLocalAsr && !selectedAsrInstalled) {
+            add(stringResource(R.string.ai_subtitle_missing_item_local_asr) to ActiveAiSubtitleSheet.ASR_MODELS)
+        } else if (!usesLocalAsr && !cloudAsrConfigured) {
+            add(stringResource(R.string.ai_subtitle_missing_item_cloud_asr) to ActiveAiSubtitleSheet.CLOUD_ASR)
+        }
+        if (usesLocalTranslation && !translationInstalled) {
+            add(
+                stringResource(R.string.ai_subtitle_missing_item_local_translation) to
+                    ActiveAiSubtitleSheet.TRANSLATION_MODELS,
+            )
+        } else if (persisted.translationEnabled && !usesLocalTranslation && !cloudTranslationConfigured) {
+            add(
+                stringResource(R.string.ai_subtitle_missing_item_cloud_translation) to
+                    ActiveAiSubtitleSheet.CLOUD_TRANSLATION,
+            )
+        }
     }
-    if (!usesLocalAsr && !cloudAsrConfigured) {
+    if (missingItems.isNotEmpty()) {
         return AiSubtitleReadiness(
             isReady = false,
             isUnsupported = false,
-            message = stringResource(R.string.ai_subtitle_missing_cloud_key),
-            fixSheet = ActiveAiSubtitleSheet.CLOUD_ASR,
-        )
-    }
-    if (usesLocalTranslation && !translationInstalled) {
-        return AiSubtitleReadiness(
-            isReady = false,
-            isUnsupported = false,
-            message = stringResource(R.string.ai_subtitle_missing_local_translation),
-            fixSheet = ActiveAiSubtitleSheet.TRANSLATION_MODELS,
-        )
-    }
-    if (persisted.translationEnabled && !usesLocalTranslation && !cloudTranslationConfigured) {
-        return AiSubtitleReadiness(
-            isReady = false,
-            isUnsupported = false,
-            message = stringResource(R.string.ai_subtitle_missing_cloud_key),
-            fixSheet = ActiveAiSubtitleSheet.CLOUD_TRANSLATION,
+            message = stringResource(
+                R.string.ai_subtitle_pending_setup_fmt,
+                missingItems.joinToString(" · ") { it.first },
+            ),
+            fixSheet = missingItems.first().second,
         )
     }
 

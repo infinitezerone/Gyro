@@ -1029,6 +1029,15 @@
     <string name="ai_subtitle_backend_cloud_short">Cloud API</string>
     <string name="ai_subtitle_source_lang_row">Source Language</string>
     <string name="ai_subtitle_target_lang_row">Target Language</string>
+    <string name="ai_subtitle_translate_to_row">Translate to</string>
+    <string name="ai_subtitle_lang_none">Off (Original only)</string>
+    <string name="ai_subtitle_lang_none_subtitle">Show recognized original subtitles only</string>
+    <string name="ai_subtitle_engine_section">Engine &amp; Models</string>
+    <string name="ai_subtitle_pending_setup_fmt">Needs setup: %1$s</string>
+    <string name="ai_subtitle_missing_item_local_asr">Speech model</string>
+    <string name="ai_subtitle_missing_item_local_translation">Translation model</string>
+    <string name="ai_subtitle_missing_item_cloud_asr">Cloud speech API</string>
+    <string name="ai_subtitle_missing_item_cloud_translation">Cloud translation API</string>
     <string name="ai_subtitle_lang_ja">Japanese</string>
     <string name="ai_subtitle_lang_en">English</string>
     <string name="ai_subtitle_lang_zh_cn">Simplified Chinese</string>

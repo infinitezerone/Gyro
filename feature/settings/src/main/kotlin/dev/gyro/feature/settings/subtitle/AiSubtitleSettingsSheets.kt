@@ -841,9 +841,13 @@ internal fun AiSubtitleLanguageSheet(
     includeAuto: Boolean,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    includeNone: Boolean = false,
 ) {
     val autoLabel = stringResource(R.string.ai_subtitle_lang_auto)
+    val noneLabel = stringResource(R.string.ai_subtitle_lang_none)
+    val noneSubtitle = stringResource(R.string.ai_subtitle_lang_none_subtitle)
     val presets = listOfNotNull(
+        if (includeNone) "" to noneLabel else null,
         if (includeAuto) "auto" to autoLabel else null,
         "ja" to stringResource(R.string.ai_subtitle_lang_ja),
         "en" to stringResource(R.string.ai_subtitle_lang_en),
@@ -867,11 +871,20 @@ internal fun AiSubtitleLanguageSheet(
             GyroSettingsGroup {
                 presets.forEachIndexed { index, (code, label) ->
                     if (index > 0) GyroGroupDivider()
-                    val selected = currentCode.equals(code, ignoreCase = true) ||
-                        (code == "auto" && currentCode.isBlank())
+                    val selected = when {
+                        code.isEmpty() -> currentCode.isBlank()
+                        code == "auto" -> currentCode.equals("auto", ignoreCase = true) ||
+                            (!includeNone && currentCode.isBlank())
+                        else -> currentCode.equals(code, ignoreCase = true)
+                    }
+                    val subtitle = when {
+                        code.isEmpty() -> noneSubtitle
+                        code == "auto" -> null
+                        else -> code
+                    }
                     GyroRadioRow(
                         title = label,
-                        subtitle = if (code == "auto") null else code,
+                        subtitle = subtitle,
                         selected = selected,
                         onClick = {
                             onSelect(code)

@@ -1038,6 +1038,15 @@
     <string name="ai_subtitle_backend_cloud_short">云端 API</string>
     <string name="ai_subtitle_source_lang_row">源语言</string>
     <string name="ai_subtitle_target_lang_row">目标语言</string>
+    <string name="ai_subtitle_translate_to_row">翻译为</string>
+    <string name="ai_subtitle_lang_none">不翻译</string>
+    <string name="ai_subtitle_lang_none_subtitle">仅显示语音识别出的原文字幕</string>
+    <string name="ai_subtitle_engine_section">引擎与模型</string>
+    <string name="ai_subtitle_pending_setup_fmt">待准备：%1$s</string>
+    <string name="ai_subtitle_missing_item_local_asr">离线语音模型</string>
+    <string name="ai_subtitle_missing_item_local_translation">离线翻译模型</string>
+    <string name="ai_subtitle_missing_item_cloud_asr">云端识别 API</string>
+    <string name="ai_subtitle_missing_item_cloud_translation">云端翻译 API</string>
     <string name="ai_subtitle_lang_ja">日本語</string>
     <string name="ai_subtitle_lang_en">English</string>
     <string name="ai_subtitle_lang_zh_cn">简体中文</string>
