@@ -14,6 +14,7 @@ import dev.gyro.core.data.download.DownloadRangeReader
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.download.HlsDownloadEngine
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.data.storage.measureDirectoryUsage
 import dev.gyro.core.database.dao.DownloadTaskDao
@@ -21,8 +22,10 @@ import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.toDownloadSourceKind
 import dev.gyro.core.network.RemoteCredentialsCipher
@@ -68,6 +71,7 @@ import kotlinx.coroutines.withContext
 class DefaultDownloadRepository @Inject constructor(
     private val dao: DownloadTaskDao,
     private val readerFactory: DownloadRangeReaderFactory,
+    private val hlsEngine: HlsDownloadEngine,
     private val serviceLauncher: DownloadServiceLauncher,
     private val credentialsCipher: RemoteCredentialsCipher,
     @ApplicationContext private val context: Context,
@@ -136,6 +140,43 @@ class DefaultDownloadRepository @Inject constructor(
         )
     }
 
+    override suspend fun probeHlsUrl(
+        url: String,
+        headers: Map<String, String>,
+    ): HlsProbeResult = hlsEngine.probe(url.trim(), DownloadHeaderCodec.sanitize(headers))
+
+    override suspend fun enqueueHlsUrl(
+        url: String,
+        variantUrl: String?,
+        displayName: String,
+        estimatedBytes: Long,
+        headers: Map<String, String>,
+    ): DownloadTask {
+        val trimmedUrl = url.trim()
+        require(StreamUrlParser.isHlsPlaylistUrl(trimmedUrl)) {
+            "Only HTTP(S) HLS .m3u8 URLs are supported"
+        }
+        val sanitized = DownloadHeaderCodec.sanitize(headers)
+        val plain = sanitized.filterKeys { !DownloadHeaderCodec.isSensitive(it) }
+        val sensitive = sanitized.filterKeys { DownloadHeaderCodec.isSensitive(it) }
+        val credentialCipher = if (sensitive.isEmpty()) {
+            null
+        } else {
+            credentialsCipher.encryptPrefixed(DownloadHeaderCodec.encode(sensitive).orEmpty())
+        }
+        val sidecarVariant = variantUrl?.trim()?.takeIf { it.isNotEmpty() && it != trimmedUrl }
+        return enqueueTask(
+            sourceId = "",
+            sourceKind = DownloadSourceKind.HTTP_URL,
+            path = trimmedUrl,
+            displayName = displayName.trim().takeIf { isMeaningfulDisplayName(it) },
+            totalBytes = estimatedBytes,
+            requestHeadersJson = DownloadHeaderCodec.encode(plain),
+            credentialHeadersCipher = credentialCipher,
+            hlsVariantUrl = sidecarVariant,
+        )
+    }
+
     private suspend fun enqueueTask(
         sourceId: String,
         sourceKind: DownloadSourceKind,
@@ -144,11 +185,15 @@ class DefaultDownloadRepository @Inject constructor(
         totalBytes: Long,
         requestHeadersJson: String?,
         credentialHeadersCipher: String?,
+        hlsVariantUrl: String? = null,
     ): DownloadTask = withContext(ioDispatcher) {
         require(path.isNotBlank()) { "Download path must not be blank" }
         val existing = dao.findByRemote(sourceId, path)
         if (existing != null) {
             if (existing.status == DownloadStatus.FAILED.name) {
+                if (hlsVariantUrl != null) {
+                    hlsEngine.saveSelectedVariant(File(downloadsRoot, existing.id), hlsVariantUrl)
+                }
                 dao.requeue(existing.id, clock.nowEpochMs())
                 serviceLauncher.start()
                 return@withContext dao.getById(existing.id)?.toModel() ?: existing.toModel()
@@ -156,8 +201,12 @@ class DefaultDownloadRepository @Inject constructor(
             return@withContext existing.toModel()
         }
         val now = clock.nowEpochMs()
+        val id = UUID.randomUUID().toString()
+        if (hlsVariantUrl != null) {
+            hlsEngine.saveSelectedVariant(File(downloadsRoot, id), hlsVariantUrl)
+        }
         val entity = DownloadTaskEntity(
-            id = UUID.randomUUID().toString(),
+            id = id,
             sourceId = sourceId,
             sourceType = sourceKind.name,
             path = path,
@@ -195,6 +244,11 @@ class DefaultDownloadRepository @Inject constructor(
         val part = partFile(task)
         if (part.exists()) {
             dao.updateDownloadedBytes(id, part.length(), clock.nowEpochMs())
+        } else if (isHlsTask(task)) {
+            val hlsBytes = hlsEngine.measureDownloadedBytes(File(downloadsRoot, task.id))
+            if (hlsBytes > 0L) {
+                dao.updateDownloadedBytes(id, hlsBytes, clock.nowEpochMs())
+            }
         }
     }
 
@@ -233,6 +287,7 @@ class DefaultDownloadRepository @Inject constructor(
             val localPath = task.localPath ?: continue
             var file = File(localPath)
             if (!file.isFile) continue
+            if (file.name.endsWith(".m3u8", ignoreCase = true)) continue
             if (!hasVideoExtension(file.name)) {
                 val extension = inferVideoExtension(file) ?: continue
                 val renamed = File(file.parentFile, "${file.name}.$extension")
@@ -293,6 +348,9 @@ class DefaultDownloadRepository @Inject constructor(
             val sourceFile = File(localPath)
             if (!sourceFile.isFile) {
                 throw IOException("Local file does not exist")
+            }
+            if (sourceFile.name.endsWith(".m3u8", ignoreCase = true)) {
+                throw IOException("Multi-file HLS downloads cannot be exported as a single file")
             }
             val exportName = sourceFile.name
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -382,6 +440,10 @@ class DefaultDownloadRepository @Inject constructor(
             failTask(task.id, "Unknown source type: ${task.sourceType}")
             return
         }
+        if (isHlsTask(task)) {
+            executeHls(task)
+            return
+        }
         var state: DownloadAttempt? = null
         try {
             val reader = openReader(task)
@@ -400,6 +462,73 @@ class DefaultDownloadRepository @Inject constructor(
             currentCoroutineContext().ensureActive()
             withContext(NonCancellable) {
                 dao.setStatusWithError(task.id, DownloadStatus.FAILED.name, describeError(t), clock.nowEpochMs())
+            }
+        }
+    }
+
+    private fun isHlsTask(task: DownloadTaskEntity): Boolean =
+        task.sourceType == DownloadSourceKind.HTTP_URL.name && StreamUrlParser.isHlsPlaylistUrl(task.path)
+
+    private suspend fun executeHls(task: DownloadTaskEntity) {
+        val taskDir = File(downloadsRoot, task.id).apply { mkdirs() }
+        try {
+            val outcome = hlsEngine.download(
+                taskDir = taskDir,
+                playlistUrl = task.path,
+                displayName = task.displayName,
+                headers = loadTaskHeaders(task),
+                initialEstimatedBytes = task.totalBytes,
+                onProgress = { progress ->
+                    dao.updateProgress(
+                        task.id,
+                        progress.downloadedBytes,
+                        progress.estimatedTotalBytes,
+                        null,
+                        null,
+                        clock.nowEpochMs(),
+                    )
+                },
+            )
+            val now = clock.nowEpochMs()
+            val isManifestOutput = outcome.finalFile.name.endsWith(".m3u8", ignoreCase = true)
+            if (!isManifestOutput && task.displayName.isNullOrBlank() && hasVideoExtension(outcome.finalFile.name)) {
+                dao.fillDisplayName(task.id, outcome.finalFile.name, now)
+            }
+            dao.markCompleted(
+                id = task.id,
+                totalBytes = outcome.totalBytes,
+                downloadedBytes = outcome.downloadedBytes,
+                localPath = outcome.finalFile.absolutePath,
+                now = now,
+            )
+        } catch (ce: CancellationException) {
+            persistHlsPartialProgress(task, taskDir)
+            throw ce
+        } catch (e: Exception) {
+            persistHlsPartialProgress(task, taskDir)
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                dao.setStatusWithError(task.id, DownloadStatus.FAILED.name, describeError(e), clock.nowEpochMs())
+            }
+        }
+    }
+
+    private suspend fun persistHlsPartialProgress(task: DownloadTaskEntity, taskDir: File) {
+        withContext(NonCancellable) {
+            val downloaded = hlsEngine.measureDownloadedBytes(taskDir)
+            if (downloaded > 0L) {
+                try {
+                    dao.updateProgress(
+                        task.id,
+                        downloaded,
+                        maxOf(task.totalBytes, downloaded),
+                        null,
+                        null,
+                        clock.nowEpochMs(),
+                    )
+                } catch (_: Exception) {
+                    // Progress persistence is best effort on cancellation/error paths.
+                }
             }
         }
     }

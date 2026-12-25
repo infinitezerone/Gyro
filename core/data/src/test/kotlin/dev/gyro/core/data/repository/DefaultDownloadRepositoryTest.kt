@@ -3,6 +3,7 @@ package dev.gyro.core.data.repository
 import dev.gyro.core.data.download.DownloadRangeReader
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.download.HlsDownloadEngine
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
@@ -13,6 +14,7 @@ import dev.gyro.core.network.RemoteCredentialsCipher
 import dev.gyro.core.testing.fakes.FakeContext
 import dev.gyro.core.testing.time.FakeGyroClock
 import java.io.File
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +43,7 @@ class DefaultDownloadRepositoryTest {
     private lateinit var dao: FakeDownloadTaskDao
     private lateinit var filesDir: File
     private lateinit var factory: FakeRangeReaderFactory
+    private lateinit var hlsEngine: HlsDownloadEngine
     private lateinit var cipher: FakeRemoteCredentialsCipher
     private lateinit var repository: DefaultDownloadRepository
     private var launchCount = 0
@@ -50,11 +53,13 @@ class DefaultDownloadRepositoryTest {
         filesDir = tempFolder.newFolder("files")
         dao = FakeDownloadTaskDao()
         factory = FakeRangeReaderFactory()
+        hlsEngine = HlsDownloadEngine(OkHttpClient.Builder().build(), Dispatchers.IO)
         cipher = FakeRemoteCredentialsCipher()
         launchCount = 0
         repository = DefaultDownloadRepository(
             dao = dao,
             readerFactory = factory,
+            hlsEngine = hlsEngine,
             serviceLauncher = DownloadServiceLauncher { launchCount++ },
             credentialsCipher = cipher,
             context = FakeContext(filesDir),
@@ -425,6 +430,54 @@ class DefaultDownloadRepositoryTest {
         assertFalse(legacy.exists())
         assertEquals(renamed.absolutePath, repaired.localPath)
         assertEquals("download.mp4", repaired.displayName)
+    }
+
+    @Test
+    fun enqueueHlsUrl_keepsCanonicalPlaylistPathAndSavesVariantSidecar() = runBlocking {
+        val masterUrl = "https://cdn.example.test/video/master.m3u8?token=abc"
+        val variantUrl = "https://cdn.example.test/video/1080p/index.m3u8"
+        val task = repository.enqueueHlsUrl(
+            url = masterUrl,
+            variantUrl = variantUrl,
+            displayName = "Demo HLS",
+            estimatedBytes = 123_456L,
+            headers = mapOf("Referer" to "https://example.test/"),
+        )
+
+        assertEquals(masterUrl, task.path)
+        assertEquals(123_456L, task.totalBytes)
+        val taskDir = File(File(filesDir, "offline_downloads"), task.id)
+        assertEquals(variantUrl, hlsEngine.readSelectedVariant(taskDir))
+        assertEquals(1, launchCount)
+    }
+
+    @Test
+    fun exportToPublicDownloads_rejectsMultiFileHlsManifest() = runBlocking {
+        val taskDir = File(File(filesDir, "offline_downloads"), "hls-task").apply { mkdirs() }
+        val manifestFile = File(taskDir, "index.m3u8").apply { writeText("#EXTM3U\n#EXT-X-ENDLIST\n") }
+        dao.upsert(
+            DownloadTaskEntity(
+                id = "hls-task",
+                sourceId = "",
+                sourceType = DownloadSourceKind.HTTP_URL.name,
+                path = "https://cdn.example.test/fmp4/master.m3u8",
+                totalBytes = manifestFile.length(),
+                downloadedBytes = manifestFile.length(),
+                status = DownloadStatus.COMPLETED.name,
+                localPath = manifestFile.absolutePath,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+                completedAtMs = 1L,
+                displayName = "FMP4 Movie",
+            ),
+        )
+
+        val result = repository.exportToPublicDownloads("hls-task")
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Multi-file HLS") == true)
     }
 }
 

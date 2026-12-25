@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.RemoteSourceType
 import kotlinx.coroutines.flow.Flow
 
@@ -37,6 +38,32 @@ interface DownloadRepository {
         totalBytes: Long = -1L,
         headers: Map<String, String> = emptyMap(),
     ): DownloadTask
+
+    /**
+     * Probes an HLS `.m3u8` URL to distinguish VOD single-bitrate, multi-variant Master Playlist,
+     * live streams, and unsupported DRM encryption before enqueueing.
+     */
+    suspend fun probeHlsUrl(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): HlsProbeResult = HlsProbeResult.Failed("HLS download is not supported")
+
+    /**
+     * Enqueues an HLS VOD URL using [url] as the canonical task key (for duplicate checks and
+     * offline playback lookup), optionally persisting a chosen [variantUrl] sidecar.
+     */
+    suspend fun enqueueHlsUrl(
+        url: String,
+        variantUrl: String? = null,
+        displayName: String,
+        estimatedBytes: Long = -1L,
+        headers: Map<String, String> = emptyMap(),
+    ): DownloadTask = enqueueUrl(
+        url = url,
+        displayName = displayName,
+        totalBytes = estimatedBytes,
+        headers = headers,
+    )
 
     suspend fun pause(id: String)
 
