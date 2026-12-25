@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +23,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,10 +47,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroNameInputDialog
+import dev.gyro.core.designsystem.component.GyroSelectionCheckBadge
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroSortPill
@@ -108,7 +113,7 @@ internal fun FavoriteFolderGridCard(
             onLongClick = onLongClick,
         )
         if (selectionMode) {
-            SelectionCheckBadge(
+            GyroSelectionCheckBadge(
                 selected = selected,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -152,144 +157,13 @@ internal fun FavoriteItemGridCard(
             )
         }
         if (selectionMode) {
-            SelectionCheckBadge(
+            GyroSelectionCheckBadge(
                 selected = selected,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp),
             )
         }
-    }
-}
-
-@Composable
-internal fun SelectionCheckBadge(
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(
-                if (selected) {
-                    GyroColors.Primary
-                } else {
-                    Color.Black.copy(alpha = 0.45f)
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            Icon(
-                imageVector = GyroIcons.Check,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(14.dp),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun CollectionFloatingEditBar(
-    selectedCount: Int,
-    canDownload: Boolean,
-    onMove: () -> Unit,
-    onDownload: (() -> Unit)?,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val hasSelection = selectedCount > 0
-    Surface(
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .widthIn(max = 420.dp)
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = GyroColors.PanelCardElevated,
-        border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
-        shadowElevation = 8.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EditBarActionButton(
-                icon = GyroIcons.FolderOpen,
-                label = stringResource(R.string.favorite_move_to),
-                enabled = hasSelection,
-                onClick = onMove,
-                modifier = Modifier.weight(1f),
-            )
-            if (onDownload != null) {
-                EditBarActionButton(
-                    icon = GyroIcons.ArrowDownward,
-                    label = stringResource(R.string.download_action),
-                    enabled = canDownload,
-                    onClick = onDownload,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            EditBarActionButton(
-                icon = GyroIcons.Edit,
-                label = stringResource(R.string.favorite_rename),
-                enabled = selectedCount == 1,
-                onClick = onRename,
-                modifier = Modifier.weight(1f),
-            )
-            EditBarActionButton(
-                icon = GyroIcons.Delete,
-                label = stringResource(R.string.favorite_remove),
-                enabled = hasSelection,
-                isDestructive = true,
-                onClick = onDelete,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EditBarActionButton(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isDestructive: Boolean = false,
-) {
-    val contentColor = when {
-        isDestructive -> GyroColors.Error
-        else -> GyroColors.TextPrimary
-    }
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .alpha(if (enabled) 1f else 0.38f)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-        )
     }
 }
 
@@ -382,6 +256,8 @@ internal fun PlaylistSortToolbar(
     onSelectViewMode: ((PlaylistViewMode) -> Unit)? = null,
     showItemCountOption: Boolean = true,
     horizontalPadding: Dp = 16.dp,
+    onEnterSelection: (() -> Unit)? = null,
+    showControls: Boolean = true,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     val viewOptions = listOf(
@@ -406,7 +282,8 @@ internal fun PlaylistSortToolbar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 6.dp),
+            .padding(horizontal = horizontalPadding, vertical = 6.dp)
+            .heightIn(min = 34.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -415,29 +292,49 @@ internal fun PlaylistSortToolbar(
             style = MaterialTheme.typography.labelLarge,
             color = GyroColors.TextSecondary,
         )
-        Box {
-            GyroSortPill(onClick = { showSortMenu = true })
-            GyroSortMenu(
-                expanded = showSortMenu,
-                options = resolvedOptions,
-                currentField = sortOrder.field,
-                isAscending = sortOrder.isAscending,
-                onSelectField = { field -> onSelectSortOrder(sortOrder.selectField(field)) },
-                onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
-                onDismissRequest = { showSortMenu = false },
-                header = onSelectViewMode?.let { selectMode ->
-                    {
-                        GyroFloatingMenuViewToggleRow(
-                            options = viewOptions,
-                            selectedValue = viewMode,
-                            onSelect = { mode ->
-                                selectMode(mode)
-                                showSortMenu = false
-                            },
-                        )
-                    }
-                },
-            )
+        if (showControls) {
+            Box {
+                GyroSortPill(onClick = { showSortMenu = true })
+                GyroSortMenu(
+                    expanded = showSortMenu,
+                    options = resolvedOptions,
+                    currentField = sortOrder.field,
+                    isAscending = sortOrder.isAscending,
+                    onSelectField = { field -> onSelectSortOrder(sortOrder.selectField(field)) },
+                    onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
+                    onDismissRequest = { showSortMenu = false },
+                    header = if (onSelectViewMode != null || (onEnterSelection != null && itemCount > 0)) {
+                        {
+                            onSelectViewMode?.let { selectMode ->
+                                GyroFloatingMenuViewToggleRow(
+                                    options = viewOptions,
+                                    selectedValue = viewMode,
+                                    onSelect = { mode ->
+                                        selectMode(mode)
+                                        showSortMenu = false
+                                    },
+                                )
+                            }
+                            if (onEnterSelection != null && itemCount > 0) {
+                                GyroFloatingMenuItem(
+                                    label = stringResource(R.string.action_select),
+                                    onClick = {
+                                        showSortMenu = false
+                                        onEnterSelection()
+                                    },
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    thickness = 0.5.dp,
+                                    color = GyroColors.PanelDivider,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
     }
 }

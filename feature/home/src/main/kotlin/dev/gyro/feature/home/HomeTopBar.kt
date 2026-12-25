@@ -1,6 +1,8 @@
 package dev.gyro.feature.home
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,12 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroFloatingMenu
 import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroTopBarTextPill
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -38,6 +42,7 @@ import dev.gyro.core.navigation.SearchScope
  * 放大镜把用户送进统一搜索页，搜索域由当前 Tab 决定（本地 / 网络 / 播单），
  * 顶栏本身不再承载内联搜索态。
  */
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun HomeTopBar(
     currentTab: HomeTab,
@@ -49,9 +54,15 @@ fun HomeTopBar(
     onOpenFolderManagement: () -> Unit = {},
     onAddRemoteSource: () -> Unit = {},
     isPartialPermission: Boolean = false,
+    hasOfflineDownloads: Boolean = false,
     onSelectPartialVideos: () -> Unit = {},
     onPickLocalFile: () -> Unit = {},
     collapseProgressProvider: () -> Float = { 1f },
+    isSelectionMode: Boolean = false,
+    selectedCount: Int = 0,
+    allSelected: Boolean = false,
+    onClearSelection: () -> Unit = {},
+    onToggleSelectAll: () -> Unit = {},
 ) {
     val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -60,111 +71,196 @@ fun HomeTopBar(
         HomeTab.PLAYLIST -> SearchScope.PLAYLIST
         HomeTab.NETWORK -> null // 远程内容在 RemoteBrowser 的「当前目录」里搜索
     }
+    val selectionProgress by animateFloatAsState(
+        targetValue = if (isSelectionMode) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "home_topbar_selection_progress",
+    )
+    val normalProgress = 1f - selectionProgress
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-            .padding(start = 16.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 12.dp),
     ) {
-        Text(
-            text = when (currentTab) {
-                HomeTab.LOCAL -> stringResource(R.string.home_tab_local)
-                HomeTab.NETWORK -> stringResource(R.string.home_tab_network)
-                HomeTab.PLAYLIST -> stringResource(R.string.home_tab_playlist)
-            },
-            style = GyroTypography.DisplayTitle,
-            color = GyroColors.TextPrimary,
-            modifier = Modifier.graphicsLayer {
-                val p = collapseProgressProvider().coerceIn(0f, 1f)
-                val raw = ((p - 0.62f) / 0.38f).coerceIn(0f, 1f)
-                val eased = FastOutSlowInEasing.transform(raw)
-                alpha = eased
-                translationY = (1f - eased) * titleSlidePx
-            },
-        )
+        if (normalProgress > 0.01f) {
+            Text(
+                text = when (currentTab) {
+                    HomeTab.LOCAL -> stringResource(R.string.home_tab_local)
+                    HomeTab.NETWORK -> stringResource(R.string.home_tab_network)
+                    HomeTab.PLAYLIST -> stringResource(R.string.home_tab_playlist)
+                },
+                style = GyroTypography.DisplayTitle,
+                color = GyroColors.TextPrimary,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 4.dp)
+                    .graphicsLayer {
+                        val p = collapseProgressProvider().coerceIn(0f, 1f)
+                        val raw = ((p - 0.62f) / 0.38f).coerceIn(0f, 1f)
+                        val eased = FastOutSlowInEasing.transform(raw)
+                        alpha = eased * normalProgress
+                        translationY = (1f - eased) * titleSlidePx
+                    },
+            )
+        }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            // 网络 Tab 不设搜索入口：远程内容的搜索放在 RemoteBrowser 的「当前目录」里。
-            if (searchScope != null) {
-                GyroFloatingTopBarActionButton(
-                    onClick = { onOpenSearch(searchScope) },
-                    icon = GyroIcons.Search,
-                    contentDescription = stringResource(R.string.action_search),
-                )
+        if (selectionProgress > 0.01f) {
+            val selectionTitle = if (selectedCount == 0) {
+                stringResource(R.string.action_select)
+            } else {
+                stringResource(R.string.downloads_selected_fmt, selectedCount)
             }
-            Box {
-                GyroFloatingTopBarActionButton(
-                    onClick = { showOverflowMenu = true },
-                    icon = GyroIcons.MoreVert,
-                    contentDescription = stringResource(R.string.cd_more_options),
-                )
-                GyroFloatingMenu(
-                    expanded = showOverflowMenu,
-                    onDismissRequest = { showOverflowMenu = false },
+            Text(
+                text = selectionTitle,
+                style = GyroTypography.TopBarTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        val p = collapseProgressProvider().coerceIn(0f, 1f)
+                        val raw = ((p - 0.62f) / 0.38f).coerceIn(0f, 1f)
+                        val eased = FastOutSlowInEasing.transform(raw)
+                        alpha = eased * selectionProgress
+                        translationY = (1f - eased) * titleSlidePx
+                    },
+            )
+        }
+
+        if (selectionProgress > 0.01f) {
+            val scale = 0.55f + 0.45f * selectionProgress
+            GyroTopBarTextPill(
+                text = stringResource(R.string.action_cancel),
+                onClick = onClearSelection,
+                elevationProgress = selectionProgress,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            )
+        }
+
+        Box(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            if (normalProgress > 0.01f) {
+                val scale = 0.55f + 0.45f * normalProgress
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    GyroFloatingMenuItem(
-                        label = stringResource(R.string.home_history_title),
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenHistory()
-                        },
-                    )
-                    GyroFloatingMenuItem(
-                        label = stringResource(R.string.downloads_title),
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenDownloads()
-                        },
-                    )
-                    if (currentTab == HomeTab.LOCAL && isPartialPermission) {
-                        GyroFloatingMenuItem(
-                            label = stringResource(R.string.permission_partial_select_more),
-                            onClick = {
-                                showOverflowMenu = false
-                                onSelectPartialVideos()
+                    // 网络 Tab 不设搜索入口：远程内容的搜索放在 RemoteBrowser 的「当前目录」里。
+                    if (searchScope != null) {
+                        GyroFloatingTopBarActionButton(
+                            onClick = { if (!isSelectionMode) onOpenSearch(searchScope) },
+                            icon = GyroIcons.Search,
+                            contentDescription = stringResource(R.string.action_search),
+                            tint = GyroColors.TextPrimary.copy(alpha = normalProgress),
+                            elevationProgress = normalProgress,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
                             },
                         )
                     }
-                    if (currentTab == HomeTab.LOCAL) {
-                        GyroFloatingMenuItem(
-                            label = stringResource(R.string.action_open_file),
-                            onClick = {
-                                showOverflowMenu = false
-                                onPickLocalFile()
+                    Box {
+                        GyroFloatingTopBarActionButton(
+                            onClick = { if (!isSelectionMode) showOverflowMenu = true },
+                            icon = GyroIcons.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more_options),
+                            tint = GyroColors.TextPrimary.copy(alpha = normalProgress),
+                            elevationProgress = normalProgress,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
                             },
                         )
-                        GyroFloatingMenuItem(
-                            label = stringResource(R.string.cd_manage_authorized_folders),
-                            onClick = {
-                                showOverflowMenu = false
-                                onOpenFolderManagement()
-                            },
-                        )
+                        GyroFloatingMenu(
+                            expanded = showOverflowMenu && !isSelectionMode,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            GyroFloatingMenuItem(
+                                label = stringResource(R.string.home_history_title),
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenHistory()
+                                },
+                            )
+                            if (currentTab != HomeTab.LOCAL || !hasOfflineDownloads) {
+                                GyroFloatingMenuItem(
+                                    label = stringResource(R.string.downloads_title),
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenDownloads()
+                                    },
+                                )
+                            }
+                            if (currentTab == HomeTab.LOCAL && isPartialPermission) {
+                                GyroFloatingMenuItem(
+                                    label = stringResource(R.string.permission_partial_select_more),
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onSelectPartialVideos()
+                                    },
+                                )
+                            }
+                            if (currentTab == HomeTab.LOCAL) {
+                                GyroFloatingMenuItem(
+                                    label = stringResource(R.string.action_open_file),
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onPickLocalFile()
+                                    },
+                                )
+                                GyroFloatingMenuItem(
+                                    label = stringResource(R.string.cd_manage_authorized_folders),
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenFolderManagement()
+                                    },
+                                )
+                            }
+                            if (currentTab == HomeTab.NETWORK) {
+                                GyroFloatingMenuItem(
+                                    label = stringResource(R.string.remote_add_source),
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onAddRemoteSource()
+                                    },
+                                )
+                            }
+                            GyroFloatingMenuItem(
+                                label = stringResource(R.string.settings_title),
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenSettings()
+                                },
+                            )
+                        }
                     }
-                    if (currentTab == HomeTab.NETWORK) {
-                        GyroFloatingMenuItem(
-                            label = stringResource(R.string.remote_add_source),
-                            onClick = {
-                                showOverflowMenu = false
-                                onAddRemoteSource()
-                            },
-                        )
-                    }
-                    GyroFloatingMenuItem(
-                        label = stringResource(R.string.settings_title),
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenSettings()
-                        },
-                    )
                 }
+            }
+            if (selectionProgress > 0.01f) {
+                val scale = 0.55f + 0.45f * selectionProgress
+                GyroTopBarTextPill(
+                    text = stringResource(
+                        if (allSelected) R.string.downloads_select_none else R.string.downloads_select_all,
+                    ),
+                    onClick = onToggleSelectAll,
+                    accent = true,
+                    elevationProgress = selectionProgress,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                )
             }
         }
     }

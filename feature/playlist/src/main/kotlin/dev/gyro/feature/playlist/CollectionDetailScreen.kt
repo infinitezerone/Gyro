@@ -2,29 +2,34 @@ package dev.gyro.feature.playlist
 
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,10 +46,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,16 +60,19 @@ import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroAnimatedFloatingSelectionBar
+import dev.gyro.core.designsystem.component.GyroAnimatedSelectionSearchTopBar
 import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroSelectionActionItem
+import dev.gyro.core.designsystem.component.GyroSelectionCheckBadge
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
@@ -73,6 +83,7 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FavoriteItemRow
@@ -89,6 +100,7 @@ fun CollectionDetailScreen(
     viewModel: CollectionDetailViewModel,
     modifier: Modifier = Modifier,
     onOpenDownloads: () -> Unit = {},
+    onPlayOnline: (uri: Uri, title: String) -> Unit = { uri, _ -> onOpenUri(uri) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
@@ -107,24 +119,48 @@ fun CollectionDetailScreen(
     var deleteTargetNodes by remember { mutableStateOf<List<FavoriteNode>?>(null) }
     var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var pendingBatchDownload by remember { mutableStateOf<Pair<List<FavoriteNode>, Int>?>(null) }
+    var isSearching by rememberSaveable { mutableStateOf(false) }
+    val searchQueryState = rememberTextFieldState()
+    var isSelectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+
+    LaunchedEffect(state.children.isEmpty()) {
+        if (state.children.isEmpty()) {
+            isSelectionMode = false
+            selectedIds = emptySet()
+        }
+    }
 
     val sortedChildren = remember(state.children, state.childCounts, sortOrder) {
         sortFavoriteNodes(state.children, state.childCounts, sortOrder)
     }
+    val query = searchQueryState.text.toString().trim()
+    val displayedChildren = remember(sortedChildren, isSearching, query) {
+        if (isSearching && query.isNotEmpty()) {
+            sortedChildren.filter { it.title.contains(query, ignoreCase = true) }
+        } else {
+            sortedChildren
+        }
+    }
     val selectedNodes = remember(state.children, selectedIds) {
         state.children.filter { it.id in selectedIds }
     }
-    val isSelectionMode = selectedNodes.isNotEmpty()
-    val allSelected = sortedChildren.isNotEmpty() && sortedChildren.all { it.id in selectedIds }
+    val showSelectionBar = isSelectionMode && selectedNodes.isNotEmpty()
+    val allSelected = displayedChildren.isNotEmpty() && displayedChildren.all { it.id in selectedIds }
     val canDownloadSelected = selectedNodes.any { viewModel.canDownload(it) }
 
     fun toggleSelection(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
 
-    BackHandler(enabled = isSelectionMode) {
-        selectedIds = emptySet()
+    BackHandler(enabled = isSelectionMode || isSearching) {
+        if (isSelectionMode) {
+            isSelectionMode = false
+            selectedIds = emptySet()
+        } else {
+            isSearching = false
+            searchQueryState.clearText()
+        }
     }
 
     val snackbarHostState = LocalSnackbarHostState.current
@@ -168,43 +204,36 @@ fun CollectionDetailScreen(
             topBarMode = GyroTopBarMode.Immersive,
             contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
             topBar = {
-                if (isSelectionMode) {
-                    GyroFloatingTopBar(
-                        title = stringResource(R.string.downloads_selected_fmt, selectedNodes.size),
-                        onBack = { selectedIds = emptySet() },
-                        backContentDescription = stringResource(R.string.action_cancel),
-                        actions = {
-                            GyroFloatingTopBarActionButton(
-                                onClick = {
-                                    selectedIds = if (allSelected) {
-                                        emptySet()
-                                    } else {
-                                        sortedChildren.map { it.id }.toSet()
-                                    }
-                                },
-                                icon = GyroIcons.Check,
-                                contentDescription = stringResource(
-                                    if (allSelected) R.string.downloads_select_none else R.string.downloads_select_all,
-                                ),
-                            )
-                        },
-                    )
-                } else {
-                    GyroFloatingTopBar(
-                        title = state.title,
-                        onBack = onBack,
-                        actions = {
-                            GyroFloatingTopBarActionButton(
-                                onClick = { showCreateDialog = true },
-                                icon = GyroIcons.CreateNewFolder,
-                                contentDescription = stringResource(R.string.playlist_new),
-                            )
-                        },
-                    )
-                }
+                CollectionDetailTopBar(
+                    title = state.title,
+                    hasChildren = state.children.isNotEmpty(),
+                    isSelectionMode = isSelectionMode,
+                    isSearching = isSearching,
+                    selectedCount = selectedNodes.size,
+                    allSelected = allSelected,
+                    searchQueryState = searchQueryState,
+                    onBack = onBack,
+                    onClearSelection = {
+                        isSelectionMode = false
+                        selectedIds = emptySet()
+                    },
+                    onToggleSelectAll = {
+                        selectedIds = if (allSelected) {
+                            emptySet()
+                        } else {
+                            displayedChildren.map { it.id }.toSet()
+                        }
+                    },
+                    onEnterSearch = { isSearching = true },
+                    onExitSearch = {
+                        isSearching = false
+                        searchQueryState.clearText()
+                    },
+                    onCreateFolder = { showCreateDialog = true },
+                )
             },
             floatingActionButton = {
-                if (!isSelectionMode) {
+                if (!isSelectionMode && !isSearching) {
                     Box {
                         GyroCircleActionButton(
                             onClick = { addMenuExpanded = true },
@@ -260,11 +289,13 @@ fun CollectionDetailScreen(
                     start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
                     top = contentPadding.calculateTopPadding(),
                     end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-                    bottom = contentPadding.calculateBottomPadding() + if (isSelectionMode) 96.dp else 0.dp,
+                    bottom = contentPadding.calculateBottomPadding() + if (showSelectionBar) 96.dp else 0.dp,
                 )
             LazyVerticalGrid(
                 columns = if (isGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isSearching) Modifier.imePadding() else Modifier),
                 contentPadding = resolvedPadding,
                 horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
@@ -284,20 +315,35 @@ fun CollectionDetailScreen(
                             )
                         }
                     }
-                    else -> {
-                        item(key = "collection_sort_header", span = { GridItemSpan(maxLineSpan) }) {
-                            PlaylistSortToolbar(
-                                itemCount = sortedChildren.size,
-                                sortOrder = sortOrder,
-                                onSelectSortOrder = viewModel::setSortOrder,
-                                viewMode = viewMode,
-                                onSelectViewMode = viewModel::setViewMode,
-                                showItemCountOption = sortedChildren.any { it.isFolder },
-                                horizontalPadding = if (isGrid) 0.dp else 16.dp,
+                    displayedChildren.isEmpty() -> {
+                        item(key = "collection_search_empty", span = { GridItemSpan(maxLineSpan) }) {
+                            GyroEmptyState(
+                                icon = GyroIcons.Search,
+                                title = stringResource(R.string.collection_empty_search_title),
                             )
                         }
+                    }
+                    else -> {
+                        if (!isSearching) {
+                            item(key = "collection_sort_header", span = { GridItemSpan(maxLineSpan) }) {
+                                PlaylistSortToolbar(
+                                    itemCount = sortedChildren.size,
+                                    sortOrder = sortOrder,
+                                    onSelectSortOrder = viewModel::setSortOrder,
+                                    viewMode = viewMode,
+                                    onSelectViewMode = viewModel::setViewMode,
+                                    showItemCountOption = sortedChildren.any { it.isFolder },
+                                    horizontalPadding = if (isGrid) 0.dp else 16.dp,
+                                    onEnterSelection = {
+                                        isSelectionMode = true
+                                        selectedIds = emptySet()
+                                    },
+                                    showControls = !isSelectionMode,
+                                )
+                            }
+                        }
                         items(
-                            items = sortedChildren,
+                            items = displayedChildren,
                             key = { node -> "collection:${node.id}" },
                         ) { node ->
                             if (isGrid) {
@@ -316,7 +362,12 @@ fun CollectionDetailScreen(
                                             }
                                         },
                                         onLongClick = {
-                                            if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                            if (!isSelectionMode) {
+                                                isSelectionMode = true
+                                                selectedIds = setOf(node.id)
+                                            } else {
+                                                toggleSelection(node.id)
+                                            }
                                         },
                                     )
                                 } else {
@@ -347,7 +398,12 @@ fun CollectionDetailScreen(
                                             }
                                         },
                                         onLongClick = {
-                                            if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                            if (!isSelectionMode) {
+                                                isSelectionMode = true
+                                                selectedIds = setOf(node.id)
+                                            } else {
+                                                toggleSelection(node.id)
+                                            }
                                         },
                                         onMoreClick = { actionTargetNode = node },
                                     )
@@ -366,25 +422,32 @@ fun CollectionDetailScreen(
                                         }
                                     },
                                     onLongClick = {
-                                        if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                        if (!isSelectionMode) {
+                                            isSelectionMode = true
+                                            selectedIds = setOf(node.id)
+                                        } else {
+                                            toggleSelection(node.id)
+                                        }
                                     },
                                     showDivider = false,
                                     showChevron = !isSelectionMode,
                                     leading = {
-                                        Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = GyroIcons.PlaylistPlay,
-                                                contentDescription = null,
-                                                tint = GyroColors.Primary,
-                                                modifier = Modifier.size(30.dp),
+                                        Icon(
+                                            imageVector = GyroIcons.PlaylistPlay,
+                                            contentDescription = null,
+                                            tint = GyroColors.Primary,
+                                            modifier = Modifier.size(30.dp),
+                                        )
+                                    },
+                                    trailing = if (isSelectionMode) {
+                                        {
+                                            GyroSelectionCheckBadge(
+                                                selected = isSelected,
+                                                onThumbnail = false,
                                             )
-                                            if (isSelectionMode) {
-                                                SelectionCheckBadge(
-                                                    selected = isSelected,
-                                                    modifier = Modifier.align(Alignment.TopEnd),
-                                                )
-                                            }
                                         }
+                                    } else {
+                                        null
                                     },
                                 )
                             } else {
@@ -415,7 +478,12 @@ fun CollectionDetailScreen(
                                         }
                                     },
                                     onLongClick = {
-                                        if (isSelectionMode) toggleSelection(node.id) else selectedIds = setOf(node.id)
+                                        if (!isSelectionMode) {
+                                            isSelectionMode = true
+                                            selectedIds = setOf(node.id)
+                                        } else {
+                                            toggleSelection(node.id)
+                                        }
                                     },
                                     onMoreClick = { actionTargetNode = node },
                                     showDivider = false,
@@ -428,46 +496,75 @@ fun CollectionDetailScreen(
             },
         )
 
-        AnimatedVisibility(
-            visible = isSelectionMode,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            CollectionFloatingEditBar(
-                selectedCount = selectedNodes.size,
-                canDownload = canDownloadSelected,
-                onMove = {
-                    moveTargetIds = selectedNodes.map { it.id }
-                },
-                onDownload = {
-                    val downloadable = selectedNodes.filter { viewModel.canDownload(it) }
-                    val candidates = downloadable.filter { node ->
-                        val st = state.downloadStatusByUri[node.targetUri]
-                        st != DownloadStatus.COMPLETED &&
-                            st != DownloadStatus.QUEUED &&
-                            st != DownloadStatus.DOWNLOADING
-                    }
-                    val skipped = downloadable.size - candidates.size
-                    when {
-                        candidates.isEmpty() -> scope.launch {
-                            snackbarHostState.showTransient(allSkippedMessage)
-                        }
-                        candidates.size == 1 -> {
-                            viewModel.downloadAll(candidates)
-                            selectedIds = emptySet()
-                        }
-                        else -> pendingBatchDownload = candidates to skipped
-                    }
-                },
-                onRename = {
-                    selectedNodes.singleOrNull()?.let { renameTargetNode = it }
-                },
-                onDelete = {
-                    deleteTargetNodes = selectedNodes
-                },
-            )
+        val moveLabel = stringResource(R.string.favorite_move_to)
+        val downloadLabel = stringResource(R.string.download_action)
+        val renameLabel = stringResource(R.string.favorite_rename)
+        val deleteLabel = stringResource(R.string.favorite_remove)
+        val selectionActions = if (showSelectionBar) {
+            buildList {
+                add(
+                    GyroSelectionActionItem(
+                        icon = GyroIcons.FolderOpen,
+                        label = moveLabel,
+                        onClick = { moveTargetIds = selectedNodes.map { it.id } },
+                    ),
+                )
+                if (canDownloadSelected) {
+                    add(
+                        GyroSelectionActionItem(
+                            icon = GyroIcons.ArrowDownward,
+                            label = downloadLabel,
+                            onClick = {
+                                val downloadable = selectedNodes.filter { viewModel.canDownload(it) }
+                                val candidates = downloadable.filter { node ->
+                                    val st = state.downloadStatusByUri[node.targetUri]
+                                    st != DownloadStatus.COMPLETED &&
+                                        st != DownloadStatus.QUEUED &&
+                                        st != DownloadStatus.DOWNLOADING
+                                }
+                                val skipped = downloadable.size - candidates.size
+                                when {
+                                    candidates.isEmpty() -> scope.launch {
+                                        snackbarHostState.showTransient(allSkippedMessage)
+                                    }
+                                    candidates.size == 1 -> {
+                                        viewModel.downloadAll(candidates)
+                                        isSelectionMode = false
+                                        selectedIds = emptySet()
+                                    }
+                                    else -> pendingBatchDownload = candidates to skipped
+                                }
+                            },
+                        ),
+                    )
+                }
+                if (selectedNodes.size == 1) {
+                    add(
+                        GyroSelectionActionItem(
+                            icon = GyroIcons.Edit,
+                            label = renameLabel,
+                            onClick = { selectedNodes.singleOrNull()?.let { renameTargetNode = it } },
+                        ),
+                    )
+                }
+                add(
+                    GyroSelectionActionItem(
+                        icon = GyroIcons.Delete,
+                        label = deleteLabel,
+                        isDestructive = true,
+                        onClick = { deleteTargetNodes = selectedNodes },
+                    ),
+                )
+            }
+        } else {
+            emptyList()
         }
+
+        GyroAnimatedFloatingSelectionBar(
+            visible = showSelectionBar,
+            actions = selectionActions,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 
     if (showCreateDialog || createThenMoveTarget != null || createThenMoveIds != null) {
@@ -491,6 +588,7 @@ fun CollectionDetailScreen(
                     moveAfterCreate?.let { viewModel.move(it.id, created.id) }
                     moveIdsAfterCreate?.let {
                         viewModel.moveNodes(it, created.id)
+                        isSelectionMode = false
                         selectedIds = emptySet()
                     }
                 }
@@ -522,6 +620,7 @@ fun CollectionDetailScreen(
             onConfirm = { title ->
                 renameTargetNode = null
                 viewModel.rename(node.id, title)
+                isSelectionMode = false
                 selectedIds = emptySet()
             },
             onDismiss = { renameTargetNode = null },
@@ -557,6 +656,18 @@ fun CollectionDetailScreen(
                 val alreadyInDownloads = dlStatus == DownloadStatus.COMPLETED ||
                     dlStatus == DownloadStatus.QUEUED ||
                     dlStatus == DownloadStatus.DOWNLOADING
+                if (!node.isFolder && !isDirectoryShortcut(node) && dlStatus == DownloadStatus.COMPLETED) {
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.downloads_action_play_online),
+                            icon = GyroIcons.Cloud,
+                            onClick = {
+                                actionTargetNode = null
+                                onPlayOnline(node.targetUri.toUri(), node.title)
+                            },
+                        ),
+                    )
+                }
                 if (alreadyInDownloads) {
                     add(
                         MediaActionItem(
@@ -568,6 +679,18 @@ fun CollectionDetailScreen(
                             },
                         ),
                     )
+                    if (dlStatus == DownloadStatus.COMPLETED && StreamUrlParser.isHlsPlaylistUrl(node.targetUri)) {
+                        add(
+                            MediaActionItem(
+                                label = stringResource(R.string.downloads_action_change_quality),
+                                icon = GyroIcons.Tune,
+                                onClick = {
+                                    actionTargetNode = null
+                                    viewModel.redownloadHls(node)
+                                },
+                            ),
+                        )
+                    }
                 } else if (viewModel.canDownload(node)) {
                     add(
                         MediaActionItem(
@@ -677,6 +800,7 @@ fun CollectionDetailScreen(
                     index < 1 + candidateFolders.size -> {
                         val newParent = if (index == 0) null else candidateFolders[index - 1].id
                         viewModel.moveNodes(ids, newParent)
+                        isSelectionMode = false
                         selectedIds = emptySet()
                     }
                     else -> createThenMoveIds = ids
@@ -700,6 +824,7 @@ fun CollectionDetailScreen(
             onConfirm = {
                 deleteTargetNodes = null
                 viewModel.deleteNodes(targets.map { it.id })
+                isSelectionMode = false
                 selectedIds = emptySet()
             },
             onDismiss = { deleteTargetNodes = null },
@@ -756,6 +881,7 @@ fun CollectionDetailScreen(
             onConfirm = {
                 pendingBatchDownload = null
                 viewModel.downloadAll(candidates)
+                isSelectionMode = false
                 selectedIds = emptySet()
             },
             onDismiss = { pendingBatchDownload = null },
@@ -849,6 +975,71 @@ private fun collapseHlsDownloadVariants(variants: List<HlsResolvedVariant>): Lis
             }
         }
     }
+}
+
+@Composable
+private fun CollectionDetailTopBar(
+    title: String,
+    hasChildren: Boolean,
+    isSelectionMode: Boolean,
+    isSearching: Boolean,
+    selectedCount: Int,
+    allSelected: Boolean,
+    searchQueryState: androidx.compose.foundation.text.input.TextFieldState,
+    onBack: () -> Unit,
+    onClearSelection: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onEnterSearch: () -> Unit,
+    onExitSearch: () -> Unit,
+    onCreateFolder: () -> Unit,
+) {
+    GyroAnimatedSelectionSearchTopBar(
+        isSelectionMode = isSelectionMode,
+        isSearching = isSearching,
+        selectedCount = selectedCount,
+        allSelected = allSelected,
+        searchQueryState = searchQueryState,
+        searchPlaceholder = stringResource(R.string.collection_search_hint),
+        onBack = onBack,
+        onClearSelection = onClearSelection,
+        onToggleSelectAll = onToggleSelectAll,
+        onExitSearch = onExitSearch,
+        normalTitleContent = {
+            Text(
+                text = title,
+                style = GyroTypography.TopBarTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        normalTrailingContent = { progress, scale, interactive ->
+            if (hasChildren) {
+                GyroFloatingTopBarActionButton(
+                    onClick = { if (interactive) onEnterSearch() },
+                    icon = GyroIcons.Search,
+                    contentDescription = stringResource(R.string.action_search),
+                    tint = GyroColors.TextPrimary.copy(alpha = progress),
+                    elevationProgress = progress,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                )
+            }
+            GyroFloatingTopBarActionButton(
+                onClick = { if (interactive) onCreateFolder() },
+                icon = GyroIcons.CreateNewFolder,
+                contentDescription = stringResource(R.string.playlist_new),
+                tint = GyroColors.TextPrimary.copy(alpha = progress),
+                elevationProgress = progress,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+            )
+        },
+    )
 }
 
 private fun formatHlsVariantTitle(

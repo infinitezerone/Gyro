@@ -56,6 +56,7 @@ import dev.gyro.feature.library.LocalLibraryViewModel
 import dev.gyro.feature.playlist.FavoritesUiState
 import dev.gyro.feature.playlist.FavoritesViewModel
 import dev.gyro.feature.playlist.HomePlaylistTab
+import dev.gyro.feature.playlist.PlaylistSelectionState
 import dev.gyro.feature.remote.HomeNetworkTab
 import dev.gyro.feature.remote.NetworkSourceSortOrder
 import dev.gyro.feature.remote.NetworkSourceViewMode
@@ -345,8 +346,9 @@ fun HomeContent(
     var currentTab by rememberSaveable { mutableStateOf(HomeTab.LOCAL) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
-    var isPlaylistSelectionMode by remember { mutableStateOf(false) }
-    val hideBottomChrome = currentTab == HomeTab.PLAYLIST && isPlaylistSelectionMode
+    val playlistSelectionState = remember { PlaylistSelectionState() }
+    val isPlaylistSelectionMode = currentTab == HomeTab.PLAYLIST && playlistSelectionState.isSelectionMode
+    val hideBottomChrome = isPlaylistSelectionMode
 
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
 
@@ -374,6 +376,7 @@ fun HomeContent(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         topScrimAlphaProvider = topScrimAlphaProvider,
+        applyImePadding = false,
         contentMaxWidth = if (currentTab == HomeTab.LOCAL) {
             GyroAdaptiveWidthDefaults.FolderGridMaxWidth
         } else {
@@ -388,29 +391,37 @@ fun HomeContent(
                 onOpenFolderManagement = onOpenFolderManagement,
                 onAddRemoteSource = { onEditRemoteSource(null) },
                 isPartialPermission = uiState.isPartialPermission,
+                hasOfflineDownloads = uiState.offlineDownloads.hasAny,
                 onSelectPartialVideos = onSelectPartialVideos,
                 onPickLocalFile = onPickVideoToPlay,
                 onOpenSettings = onOpenSettings,
                 collapseProgressProvider = collapseProgressProvider,
+                isSelectionMode = isPlaylistSelectionMode,
+                selectedCount = playlistSelectionState.selectedCount,
+                allSelected = playlistSelectionState.allSelected,
+                onClearSelection = playlistSelectionState::clear,
+                onToggleSelectAll = playlistSelectionState::toggleSelectAll,
             )
         },
-        floatingBottomBar = {
-            if (!hideBottomChrome) {
+        floatingBottomBar = if (!hideBottomChrome) {
+            {
                 GyroFloatingNavigationBar(
                     currentTab = currentTab,
                     onTabSelected = { tab ->
                         val changed = tab != currentTab
                         currentTab = tab
                         if (changed) {
-                            isPlaylistSelectionMode = false
+                            playlistSelectionState.clear()
                             onTabChanged(tab)
                         }
                     },
                 )
             }
+        } else {
+            null
         },
-        floatingActionButton = {
-            if (!hideBottomChrome) {
+        floatingActionButton = if (!hideBottomChrome) {
+            {
                 val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
                 val fabIcon = when (currentTab) {
                     HomeTab.LOCAL -> GyroIcons.Play
@@ -472,6 +483,8 @@ fun HomeContent(
                     )
                 }
             }
+        } else {
+            null
         },
     ) { contentPadding ->
         when (currentTab) {
@@ -540,7 +553,7 @@ fun HomeContent(
                     onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
                     gridState = playlistGridState,
                     collapseProgressProvider = collapseProgressProvider,
-                    onSelectionModeChanged = { isPlaylistSelectionMode = it },
+                    selectionState = playlistSelectionState,
                     contentPadding = contentPadding,
                 )
             }
