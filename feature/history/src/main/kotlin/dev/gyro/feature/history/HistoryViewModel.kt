@@ -5,15 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.domain.media.filterAccessibleHistory
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
+import java.io.File
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -41,11 +45,33 @@ class HistoryViewModel @Inject constructor(
     mediaRepository: MediaRepository,
     customFolderRepository: CustomFolderRepository,
     favoritesRepository: FavoritesRepository,
+    downloadRepository: DownloadRepository,
     private val mediaItemActions: ManageMediaItemActionsUseCase,
 ) : ViewModel() {
 
     private val _events = Channel<HistoryUiEvent>(Channel.BUFFERED)
     val events: Flow<HistoryUiEvent> = _events.receiveAsFlow()
+
+    val offlineUris: StateFlow<Set<String>> =
+        downloadRepository.observeTasks()
+            .onStart { emit(emptyList()) }
+            .map { tasks ->
+                buildSet {
+                    for (task in tasks) {
+                        val localPath = task.localPath
+                        if (task.status == DownloadStatus.COMPLETED && !localPath.isNullOrBlank()) {
+                            add(task.remoteUri)
+                            runCatching { Uri.fromFile(File(localPath)).toString() }.getOrNull()?.let(::add)
+                        }
+                    }
+                }
+            }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptySet(),
+            )
 
     val recentHistory: StateFlow<List<PlaybackProgress>> =
         playbackHistoryRepository.recentHistory

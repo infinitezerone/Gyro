@@ -102,6 +102,7 @@ fun HomeLocalTab(
     onSelectViewMode: (FolderViewMode) -> Unit = {},
     onSelectSortOrder: (FolderSortOrder) -> Unit = {},
     onRefresh: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     isPermissionPermanentlyDenied: Boolean = false,
     gridState: LazyGridState = rememberLazyGridState(),
     collapseProgressProvider: () -> Float = { 0f },
@@ -168,7 +169,51 @@ fun HomeLocalTab(
     val allVideosPreview = readyFeed?.rawVideos?.firstOrNull()?.uriString
 
     val resources = LocalResources.current
-    val gridItems = remember(readyFeed, folderSummaries, allVideosTitle, allVideosSubtitle, unknownFolderTitle, resources) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val offlineSummary = uiState.offlineDownloads
+    val offlineTitle = stringResource(R.string.downloads_title)
+    val offlineSubtitle = remember(offlineSummary, resources, context) {
+        when {
+            offlineSummary.activeCount > 0 && offlineSummary.completedCount > 0 ->
+                resources.getString(
+                    R.string.downloads_home_active_and_done_fmt,
+                    offlineSummary.activeCount,
+                    offlineSummary.completedCount,
+                )
+            offlineSummary.activeCount > 0 ->
+                resources.getString(R.string.downloads_home_active_fmt, offlineSummary.activeCount)
+            offlineSummary.completedCount > 0 -> {
+                val countLabel = resources.getQuantityString(
+                    R.plurals.home_video_count,
+                    offlineSummary.completedCount,
+                    offlineSummary.completedCount,
+                )
+                if (offlineSummary.totalBytes > 0L) {
+                    "$countLabel · ${android.text.format.Formatter.formatShortFileSize(context, offlineSummary.totalBytes)}"
+                } else {
+                    countLabel
+                }
+            }
+            else -> ""
+        }
+    }
+    val offlinePreviewUri = remember(offlineSummary.previewLocalPath) {
+        offlineSummary.previewLocalPath?.let { path ->
+            android.net.Uri.fromFile(java.io.File(path)).toString()
+        }
+    }
+    val gridItems = remember(
+        readyFeed,
+        folderSummaries,
+        allVideosTitle,
+        allVideosSubtitle,
+        unknownFolderTitle,
+        offlineSummary,
+        offlineTitle,
+        offlineSubtitle,
+        offlinePreviewUri,
+        resources,
+    ) {
         if (readyFeed == null || readyFeed.rawVideos.isEmpty()) {
             emptyList()
         } else {
@@ -184,6 +229,19 @@ fun HomeLocalTab(
                         folderId = null,
                     )
                 )
+                if (offlineSummary.hasAny) {
+                    add(
+                        LocalFolderGridItem(
+                            id = "offline_downloads",
+                            name = offlineTitle,
+                            subtitle = offlineSubtitle,
+                            previewUriString = offlinePreviewUri,
+                            countBadge = offlineSummary.completedCount + offlineSummary.activeCount,
+                            onClick = onOpenDownloads,
+                            folderId = null,
+                        )
+                    )
+                }
                 folderSummaries.forEach { folder ->
                     val videoCountText = resources.getQuantityString(
                         R.plurals.home_video_count,
@@ -316,6 +374,35 @@ fun HomeLocalTab(
                     }
                 }
                 !hasLocalAccess -> {
+                    if (offlineSummary.hasAny) {
+                        item(
+                            key = "offline_downloads_entry_no_perm",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            MediaFolderRow(
+                                name = offlineTitle,
+                                subtitle = offlineSubtitle,
+                                onClick = onOpenDownloads,
+                                showDivider = false,
+                                leading = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(GyroShapes.Card)
+                                            .background(GyroColors.Primary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = GyroIcons.ArrowDownward,
+                                            contentDescription = null,
+                                            tint = GyroColors.Primary,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
                     item(
                         key = "local_permission",
                         span = { GridItemSpan(maxLineSpan) },
@@ -350,6 +437,35 @@ fun HomeLocalTab(
                                 }
                             }
                             feed.totalCount == 0 -> {
+                                if (offlineSummary.hasAny) {
+                                    item(
+                                        key = "offline_downloads_entry_empty",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                    ) {
+                                        MediaFolderRow(
+                                            name = offlineTitle,
+                                            subtitle = offlineSubtitle,
+                                            onClick = onOpenDownloads,
+                                            showDivider = false,
+                                            leading = {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .clip(GyroShapes.Card)
+                                                        .background(GyroColors.Primary.copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = GyroIcons.ArrowDownward,
+                                                        contentDescription = null,
+                                                        tint = GyroColors.Primary,
+                                                        modifier = Modifier.size(24.dp),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                                 item(
                                     key = "local_empty",
                                     span = { GridItemSpan(maxLineSpan) },
@@ -408,6 +524,35 @@ fun HomeLocalTab(
                                         AllVideosFolderIcon()
                                     },
                                 )
+                            }
+                            if (offlineSummary.hasAny) {
+                                item(
+                                    key = "offline_downloads_entry",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                ) {
+                                    MediaFolderRow(
+                                        name = offlineTitle,
+                                        subtitle = offlineSubtitle,
+                                        onClick = onOpenDownloads,
+                                        showDivider = false,
+                                        leading = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .clip(GyroShapes.Card)
+                                                    .background(GyroColors.Primary.copy(alpha = 0.14f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = GyroIcons.ArrowDownward,
+                                                    contentDescription = null,
+                                                    tint = GyroColors.Primary,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                             }
                             itemsIndexed(
                                 items = folderSummaries,

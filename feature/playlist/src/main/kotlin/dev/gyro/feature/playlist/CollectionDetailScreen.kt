@@ -18,17 +18,21 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +56,7 @@ import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FavoriteItemRow
@@ -67,6 +72,7 @@ fun CollectionDetailScreen(
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit,
     viewModel: CollectionDetailViewModel,
     modifier: Modifier = Modifier,
+    onOpenDownloads: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
@@ -81,17 +87,38 @@ fun CollectionDetailScreen(
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var pendingBatchDownload by remember { mutableStateOf<Pair<List<FavoriteNode>, Int>?>(null) }
 
     val sortedChildren = remember(state.children, state.childCounts, sortOrder) {
         sortFavoriteNodes(state.children, state.childCounts, sortOrder)
     }
+    val downloadableChildren = remember(state.children) {
+        state.children.filter { viewModel.canDownload(it) }
+    }
 
     val snackbarHostState = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val downloadQueuedMessage = stringResource(R.string.download_queued_message)
+    val viewDownloadsShort = stringResource(R.string.downloads_action_view_short)
+    val allSkippedMessage = stringResource(R.string.downloads_batch_all_skipped)
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, onOpenDownloads) {
         viewModel.events.collect { event ->
-            if (event is CollectionDetailEvent.ShowMessage) {
-                snackbarHostState.showTransient(event.message)
+            when (event) {
+                is CollectionDetailEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
+                is CollectionDetailEvent.DownloadsQueued -> {
+                    val msg = if (event.count == 1) {
+                        downloadQueuedMessage
+                    } else {
+                        resources.getString(R.string.downloads_batch_queued_fmt, event.count)
+                    }
+                    val result = snackbarHostState.showTransient(
+                        message = msg,
+                        actionLabel = viewDownloadsShort,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) onOpenDownloads()
+                }
             }
         }
     }
@@ -109,6 +136,28 @@ fun CollectionDetailScreen(
                 title = state.title,
                 onBack = onBack,
                 actions = {
+                    if (downloadableChildren.isNotEmpty()) {
+                        GyroFloatingTopBarActionButton(
+                            onClick = {
+                                val candidates = downloadableChildren.filter { node ->
+                                    val st = state.downloadStatusByUri[node.targetUri]
+                                    st != DownloadStatus.COMPLETED &&
+                                        st != DownloadStatus.QUEUED &&
+                                        st != DownloadStatus.DOWNLOADING
+                                }
+                                val skipped = downloadableChildren.size - candidates.size
+                                when {
+                                    candidates.isEmpty() -> scope.launch {
+                                        snackbarHostState.showTransient(allSkippedMessage)
+                                    }
+                                    candidates.size == 1 -> viewModel.downloadAll(candidates)
+                                    else -> pendingBatchDownload = candidates to skipped
+                                }
+                            },
+                            icon = GyroIcons.ArrowDownward,
+                            contentDescription = stringResource(R.string.downloads_action_download_all_videos),
+                        )
+                    }
                     GyroFloatingTopBarActionButton(
                         onClick = { showCreateDialog = true },
                         icon = GyroIcons.CreateNewFolder,
@@ -369,7 +418,22 @@ fun CollectionDetailScreen(
                         ),
                     )
                 }
-                if (viewModel.canDownload(node)) {
+                val dlStatus = state.downloadStatusByUri[node.targetUri]
+                val alreadyInDownloads = dlStatus == DownloadStatus.COMPLETED ||
+                    dlStatus == DownloadStatus.QUEUED ||
+                    dlStatus == DownloadStatus.DOWNLOADING
+                if (alreadyInDownloads) {
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.downloads_action_view),
+                            icon = GyroIcons.ArrowDownward,
+                            onClick = {
+                                actionTargetNode = null
+                                onOpenDownloads()
+                            },
+                        ),
+                    )
+                } else if (viewModel.canDownload(node)) {
                     add(
                         MediaActionItem(
                             label = stringResource(R.string.download_action),
@@ -493,6 +557,25 @@ fun CollectionDetailScreen(
             childCount = state.childCounts[node.id] ?: 0,
             offlineLocalPath = state.completedLocalPathByUri[node.targetUri],
             onDismiss = { detailTargetNode = null },
+        )
+    }
+
+    pendingBatchDownload?.let { (candidates, skipped) ->
+        val baseMessage = stringResource(R.string.downloads_batch_confirm_msg_fmt, candidates.size)
+        val message = if (skipped > 0) {
+            baseMessage + "\n" + stringResource(R.string.downloads_batch_confirm_skipped_fmt, skipped)
+        } else {
+            baseMessage
+        }
+        GyroConfirmDialog(
+            title = stringResource(R.string.downloads_batch_confirm_title),
+            message = message,
+            confirmText = stringResource(R.string.download_action),
+            onConfirm = {
+                pendingBatchDownload = null
+                viewModel.downloadAll(candidates)
+            },
+            onDismiss = { pendingBatchDownload = null },
         )
     }
 }

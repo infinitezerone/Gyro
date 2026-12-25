@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
@@ -140,6 +142,8 @@ fun DownloadsScreen(
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var detailTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
+    var favoriteTargets by remember { mutableStateOf<List<DownloadTask>?>(null) }
+    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
 
     val query = searchQuery.trim()
     val filteredActive = if (filter == DownloadsFilter.COMPLETED) emptyList() else state.activeTasks
@@ -304,6 +308,15 @@ fun DownloadsScreen(
                                 onClick = { viewModel.resumeTasks(selectedTasks.map { it.id }) },
                                 icon = GyroIcons.Refresh,
                                 contentDescription = stringResource(R.string.downloads_action_resume),
+                            )
+                        }
+                        if (selectedTasks.any { it.status == DownloadStatus.COMPLETED }) {
+                            GyroFloatingTopBarActionButton(
+                                onClick = {
+                                    favoriteTargets = selectedTasks.filter { it.status == DownloadStatus.COMPLETED }
+                                },
+                                icon = GyroIcons.Star,
+                                contentDescription = stringResource(R.string.action_add_favorite),
                             )
                         }
                         GyroFloatingTopBarActionButton(
@@ -740,6 +753,16 @@ fun DownloadsScreen(
                     )
                     add(
                         MediaActionItem(
+                            label = stringResource(R.string.action_add_favorite),
+                            icon = GyroIcons.Star,
+                            onClick = {
+                                actionTarget = null
+                                favoriteTargets = listOf(task)
+                            },
+                        ),
+                    )
+                    add(
+                        MediaActionItem(
                             label = exportPublicLabel,
                             icon = GyroIcons.Save,
                             onClick = {
@@ -848,6 +871,37 @@ fun DownloadsScreen(
             onDismiss = { deleteTarget = null },
             isDestructive = true,
             messageMaxLines = 2,
+        )
+    }
+
+    favoriteTargets?.let { targets ->
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { folderId ->
+                favoriteTargets = null
+                viewModel.addTasksToCollection(targets, folderId) { count, folderTitle ->
+                    val message = if (count == 1) {
+                        resources.getString(R.string.favorite_added_to_fmt, folderTitle)
+                    } else {
+                        resources.getString(R.string.downloads_added_to_collection_fmt, count, folderTitle)
+                    }
+                    notify(message)
+                    selectedIds = emptySet()
+                }
+            },
+            onCreateNewFolder = { folderName ->
+                favoriteTargets = null
+                viewModel.addTasksToNewCollection(targets, folderName) { count, folderTitle ->
+                    val message = if (count == 1) {
+                        resources.getString(R.string.favorite_added_to_fmt, folderTitle)
+                    } else {
+                        resources.getString(R.string.downloads_added_to_collection_fmt, count, folderTitle)
+                    }
+                    notify(message)
+                    selectedIds = emptySet()
+                }
+            },
+            onDismiss = { favoriteTargets = null },
         )
     }
 

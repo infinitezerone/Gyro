@@ -5,15 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -57,9 +60,15 @@ data class DownloadsUiState(
 class DownloadsViewModel @Inject constructor(
     private val repository: DownloadRepository,
     private val historyRepository: PlaybackHistoryRepository,
+    private val favoritesRepository: FavoritesRepository,
 ) : ViewModel() {
 
     private val speedSamples = mutableMapOf<String, SpeedSample>()
+
+    val favoriteFolders: StateFlow<List<FavoriteNode>> =
+        favoritesRepository.observeAll()
+            .map { nodes -> nodes.filter { it.isFolder } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val uiState: StateFlow<DownloadsUiState> = combine(
         repository.observeTasks(),
@@ -136,6 +145,37 @@ class DownloadsViewModel @Inject constructor(
     fun exportToPublicDownloads(id: String, onResult: (Result<String>) -> Unit) {
         viewModelScope.launch {
             onResult(repository.exportToPublicDownloads(id))
+        }
+    }
+
+    /**
+     * Adds completed downloads to a collection using their canonical [DownloadTask.remoteUri]
+     * so offline copies still play locally and remain valid if cache files are removed later.
+     */
+    fun addTasksToCollection(
+        tasks: List<DownloadTask>,
+        folderId: String,
+        onDone: (count: Int, folderTitle: String) -> Unit,
+    ) {
+        if (tasks.isEmpty()) return
+        viewModelScope.launch {
+            val added = favoritesRepository.addItems(folderId, tasks.map { it.remoteUri to it.fileName })
+            val title = favoriteFolders.value.firstOrNull { it.id == folderId }?.title
+                ?: favoritesRepository.getNode(folderId)?.title.orEmpty()
+            onDone(added, title)
+        }
+    }
+
+    fun addTasksToNewCollection(
+        tasks: List<DownloadTask>,
+        folderName: String,
+        onDone: (count: Int, folderTitle: String) -> Unit,
+    ) {
+        if (tasks.isEmpty()) return
+        viewModelScope.launch {
+            val folder = favoritesRepository.createFolder(null, folderName)
+            val added = favoritesRepository.addItems(folder.id, tasks.map { it.remoteUri to it.fileName })
+            onDone(added, folder.title)
         }
     }
 

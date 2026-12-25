@@ -107,7 +107,7 @@ flowchart TB
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |
 | `Screen.History` | — | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
-| `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
+| `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Downloads`, `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.Settings` | — | Settings list | `About`, `AudioSettings`, `BackupRestore`, `DanmakuSettings`, `DebugMenu`, `Downloads`, `FolderManagement`, `GestureSettings`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |

@@ -39,11 +39,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,6 +82,7 @@ import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroErrorState
 import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
@@ -123,6 +127,7 @@ import java.security.cert.X509Certificate
 import java.util.Locale
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 /**
@@ -153,7 +158,12 @@ fun RemoteBrowserScreen(
     var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var detailTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingBatchDownload by remember { mutableStateOf<Pair<List<RemoteFileEntry>, Int>?>(null) }
     val downloadQueuedMessage = stringResource(R.string.download_queued_message)
+    val viewDownloadsShort = stringResource(R.string.downloads_action_view_short)
+    val allSkippedMessage = stringResource(R.string.downloads_batch_all_skipped)
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
         if (gridState.isScrollInProgress && state.isSearching) {
@@ -161,11 +171,29 @@ fun RemoteBrowserScreen(
         }
     }
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, onOpenDownloads) {
         viewModel.events.collect { event ->
             when (event) {
                 RemoteBrowserEvent.SourceDeleted -> onBack()
-                RemoteBrowserEvent.DownloadQueued -> snackbarHostState.showTransient(downloadQueuedMessage)
+                RemoteBrowserEvent.DownloadQueued -> {
+                    val result = snackbarHostState.showTransient(
+                        message = downloadQueuedMessage,
+                        actionLabel = if (onOpenDownloads != null) viewDownloadsShort else null,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) onOpenDownloads?.invoke()
+                }
+                is RemoteBrowserEvent.BatchDownloadQueued -> {
+                    val msg = if (event.count == 1) {
+                        downloadQueuedMessage
+                    } else {
+                        resources.getString(R.string.downloads_batch_queued_fmt, event.count)
+                    }
+                    val result = snackbarHostState.showTransient(
+                        message = msg,
+                        actionLabel = if (onOpenDownloads != null) viewDownloadsShort else null,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) onOpenDownloads?.invoke()
+                }
                 is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
             }
         }
@@ -242,16 +270,33 @@ fun RemoteBrowserScreen(
                                 },
                             )
                         )
-                        add(
-                            MediaActionItem(
-                                label = stringResource(R.string.download_action),
-                                icon = GyroIcons.ArrowDownward,
-                                onClick = {
-                                    actionTargetEntry = null
-                                    viewModel.enqueueDownload(entry)
-                                },
+                        val dlStatus = state.downloadStatusByPath[entry.path]
+                        val alreadyInDownloads = dlStatus == DownloadStatus.COMPLETED ||
+                            dlStatus == DownloadStatus.QUEUED ||
+                            dlStatus == DownloadStatus.DOWNLOADING
+                        if (alreadyInDownloads && onOpenDownloads != null) {
+                            add(
+                                MediaActionItem(
+                                    label = stringResource(R.string.downloads_action_view),
+                                    icon = GyroIcons.ArrowDownward,
+                                    onClick = {
+                                        actionTargetEntry = null
+                                        onOpenDownloads()
+                                    },
+                                )
                             )
-                        )
+                        } else if (!alreadyInDownloads) {
+                            add(
+                                MediaActionItem(
+                                    label = stringResource(R.string.download_action),
+                                    icon = GyroIcons.ArrowDownward,
+                                    onClick = {
+                                        actionTargetEntry = null
+                                        viewModel.enqueueDownload(entry)
+                                    },
+                                )
+                            )
+                        }
                     }
                     add(
                         MediaActionItem(
@@ -344,6 +389,34 @@ fun RemoteBrowserScreen(
                 onDismiss = { detailTargetEntry = null },
             )
         }
+    }
+
+    pendingBatchDownload?.let { (candidates, skipped) ->
+        val totalBytes = candidates.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+        val baseMessage = if (totalBytes > 0L) {
+            stringResource(
+                R.string.downloads_batch_confirm_msg_size_fmt,
+                candidates.size,
+                formattedSize(totalBytes),
+            )
+        } else {
+            stringResource(R.string.downloads_batch_confirm_msg_fmt, candidates.size)
+        }
+        val message = if (skipped > 0) {
+            baseMessage + "\n" + stringResource(R.string.downloads_batch_confirm_skipped_fmt, skipped)
+        } else {
+            baseMessage
+        }
+        GyroConfirmDialog(
+            title = stringResource(R.string.downloads_batch_confirm_title),
+            message = message,
+            confirmText = stringResource(R.string.download_action),
+            onConfirm = {
+                pendingBatchDownload = null
+                viewModel.enqueueDownloads(candidates)
+            },
+            onDismiss = { pendingBatchDownload = null },
+        )
     }
 
     favoriteRequest?.let { (uri, title) ->
@@ -469,6 +542,30 @@ fun RemoteBrowserScreen(
                                             onClick = {
                                                 showMoreMenu = false
                                                 onEditSource(viewModel.sourceId)
+                                            },
+                                        )
+                                    }
+                                    if (displayEntries.any { it.isPlayableVideo }) {
+                                        GyroFloatingMenuItem(
+                                            label = stringResource(R.string.downloads_action_download_all_videos),
+                                            leadingIcon = GyroIcons.ArrowDownward,
+                                            onClick = {
+                                                showMoreMenu = false
+                                                val allVideos = displayEntries.filter { it.isPlayableVideo }
+                                                val candidates = allVideos.filter { entry ->
+                                                    val st = state.downloadStatusByPath[entry.path]
+                                                    st != DownloadStatus.COMPLETED &&
+                                                        st != DownloadStatus.QUEUED &&
+                                                        st != DownloadStatus.DOWNLOADING
+                                                }
+                                                val skipped = allVideos.size - candidates.size
+                                                when {
+                                                    candidates.isEmpty() -> scope.launch {
+                                                        snackbarHostState.showTransient(allSkippedMessage)
+                                                    }
+                                                    candidates.size == 1 -> viewModel.enqueueDownloads(candidates)
+                                                    else -> pendingBatchDownload = candidates to skipped
+                                                }
                                             },
                                         )
                                     }

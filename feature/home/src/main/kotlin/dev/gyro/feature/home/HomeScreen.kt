@@ -473,6 +473,7 @@ fun HomeContent(
                     uiState = uiState,
                     onOpenFolder = onOpenFolder,
                     onOpenAllVideos = onOpenAllVideos,
+                    onOpenDownloads = onOpenDownloads,
                     onRequestPermission = onRequestPermission,
                     onAddCustomFolder = onAddCustomFolder,
                     onOpenFolderManagement = onOpenFolderManagement,

@@ -63,6 +63,7 @@ fun HistoryScreen(
     val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
     val libraryVideos by viewModel.libraryVideos.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+    val offlineUris by viewModel.offlineUris.collectAsStateWithLifecycle()
     var showClearConfirm by remember { mutableStateOf(false) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var detailTargetRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
@@ -163,6 +164,7 @@ fun HistoryScreen(
 
             RecentTab(
                 history = history,
+                offlineUris = offlineUris,
                 onPlayItem = { record -> launchRecord(record, fromStart = false) },
                 onPlayFromStart = { record -> launchRecord(record, fromStart = true) },
                 onDeleteItem = { record ->

@@ -68,6 +68,7 @@ fun RecentTab(
     canOpenFolder: (PlaybackProgress) -> Boolean = { false },
     onOpenFolder: ((PlaybackProgress) -> Unit)? = null,
     onViewDetails: ((PlaybackProgress) -> Unit)? = null,
+    offlineUris: Set<String> = emptySet(),
 ) {
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
@@ -123,6 +124,7 @@ fun RecentTab(
             itemsIndexed(filtered, key = { _, item -> item.uriString }) { index, record ->
                 RecentRecordRow(
                     record = record,
+                    isOffline = record.uriString in offlineUris || record.identity in offlineUris,
                     onClick = { onPlayItem(record) },
                     onMoreClick = { actionTarget = record },
                     showDivider = index < filtered.lastIndex,
@@ -220,6 +222,7 @@ fun RecentTab(
 @Composable
 private fun RecentRecordRow(
     record: PlaybackProgress,
+    isOffline: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     showDivider: Boolean,
@@ -235,7 +238,7 @@ private fun RecentRecordRow(
         subtitle = recentRecordSubtitle(record),
         onClick = onClick,
         onMoreClick = onMoreClick,
-        accentBadge = null,
+        accentBadge = if (isOffline) stringResource(R.string.downloads_badge_offline) else null,
         durationBadge = durationBadge,
         progressFraction = if (hasResume && record.durationMs > 0L) record.progressFraction else null,
         isCompleted = record.isCompleted,

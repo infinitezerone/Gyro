@@ -5,6 +5,7 @@ import android.net.Uri
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -50,12 +51,14 @@ class LocalLibraryViewModelTest {
     private lateinit var observeMediaFeedUseCase: ObserveMediaFeedUseCase
     private lateinit var defaultSettingsRepo: SettingsRepository
     private lateinit var m3uImportRepo: M3uImportRepository
+    private lateinit var downloadRepo: DownloadRepository
 
     private fun createLocalViewModel(
         feedUseCase: ObserveMediaFeedUseCase = observeMediaFeedUseCase,
         mediaRepository: MediaRepository = mediaRepo,
         settingsRepository: SettingsRepository = defaultSettingsRepo,
         m3uImportRepository: M3uImportRepository = m3uImportRepo,
+        downloadRepository: DownloadRepository = downloadRepo,
     ): LocalLibraryViewModel = LocalLibraryViewModel(
         observeMediaFeedUseCase = feedUseCase,
         getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepository, settingsRepository),
@@ -64,6 +67,7 @@ class LocalLibraryViewModelTest {
         settingsRepository = settingsRepository,
         playbackHistoryRepository = historyRepo,
         m3uImportRepository = m3uImportRepository,
+        downloadRepository = downloadRepository,
     )
 
     @Before
@@ -73,6 +77,9 @@ class LocalLibraryViewModelTest {
         every { Uri.parse(any()) } answers { TestUri(firstArg()) }
         historyRepo = mockk(relaxed = true) {
             every { recentHistory } returns flowOf(emptyList<PlaybackProgress>())
+        }
+        downloadRepo = mockk(relaxed = true) {
+            every { observeTasks() } returns flowOf(emptyList())
         }
         mediaRepo = mockk<MediaRepository>(relaxed = true) {
             every { mediaPermission } returns MutableStateFlow(MediaPermissionState())

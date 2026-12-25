@@ -43,6 +43,7 @@ internal fun FavoriteNode.isDownloadableCollectionItem(): Boolean {
 
 sealed interface CollectionDetailEvent {
     data class ShowMessage(val message: String) : CollectionDetailEvent
+    data class DownloadsQueued(val count: Int) : CollectionDetailEvent
 }
 
 data class CollectionDetailUiState(
@@ -164,12 +165,32 @@ class CollectionDetailViewModel @AssistedInject constructor(
         if (!canDownload(node)) return
         viewModelScope.launch {
             val result = runCatching { enqueueDownload(node) }
-            val message = if (result.isSuccess) {
-                context.getString(dev.gyro.core.designsystem.R.string.download_queued_message)
+            if (result.isSuccess) {
+                _events.send(CollectionDetailEvent.DownloadsQueued(1))
             } else {
-                context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
+                val message = context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
+                _events.send(CollectionDetailEvent.ShowMessage(message))
             }
-            _events.send(CollectionDetailEvent.ShowMessage(message))
+        }
+    }
+
+    /** Queue all downloadable collection items in one batch. */
+    fun downloadAll(nodes: List<FavoriteNode>) {
+        val targets = nodes.filter { canDownload(it) }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            var queued = 0
+            for (node in targets) {
+                if (runCatching { enqueueDownload(node) }.isSuccess) {
+                    queued++
+                }
+            }
+            if (queued > 0) {
+                _events.send(CollectionDetailEvent.DownloadsQueued(queued))
+            } else {
+                val message = context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
+                _events.send(CollectionDetailEvent.ShowMessage(message))
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package dev.gyro.feature.downloads
 
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
@@ -72,7 +73,10 @@ class DownloadsViewModelTest {
         val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
             every { recentHistory } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository)
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -89,7 +93,10 @@ class DownloadsViewModelTest {
         val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
             every { recentHistory } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository)
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
 
         viewModel.pause("a")
         viewModel.resume("b")
@@ -116,7 +123,10 @@ class DownloadsViewModelTest {
         val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
             every { recentHistory } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository)
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -166,7 +176,10 @@ class DownloadsViewModelTest {
                 ),
             )
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository)
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 

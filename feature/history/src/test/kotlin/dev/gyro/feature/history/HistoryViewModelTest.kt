@@ -4,6 +4,7 @@ import android.net.TestUri
 import android.net.Uri
 import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -46,17 +47,20 @@ class HistoryViewModelTest {
     private lateinit var mediaRepo: MediaRepository
     private lateinit var customFolderRepo: CustomFolderRepository
     private lateinit var favoritesRepo: FavoritesRepository
+    private lateinit var downloadRepo: DownloadRepository
 
 
 
     private fun createHistoryViewModel(
         mediaRepository: MediaRepository = mediaRepo,
         favoritesRepository: FavoritesRepository = favoritesRepo,
+        downloadRepository: DownloadRepository = downloadRepo,
     ): HistoryViewModel = HistoryViewModel(
         playbackHistoryRepository = historyRepo,
         mediaRepository = mediaRepository,
         customFolderRepository = customFolderRepo,
         favoritesRepository = favoritesRepository,
+        downloadRepository = downloadRepository,
         mediaItemActions = ManageMediaItemActionsUseCase(mediaRepository, favoritesRepository),
     )
 
@@ -72,6 +76,9 @@ class HistoryViewModelTest {
         }
         favoritesRepo = mockk(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
+        }
+        downloadRepo = mockk(relaxed = true) {
+            every { observeTasks() } returns flowOf(emptyList())
         }
     }
 

@@ -98,6 +98,7 @@ enum class RemoteSortOrder {
 sealed interface RemoteBrowserEvent {
     data object SourceDeleted : RemoteBrowserEvent
     data object DownloadQueued : RemoteBrowserEvent
+    data class BatchDownloadQueued(val count: Int) : RemoteBrowserEvent
     data class ShowMessage(val message: String) : RemoteBrowserEvent
 }
 
@@ -410,6 +411,29 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 throw ce
             } catch (t: Throwable) {
                 _events.send(RemoteBrowserEvent.ShowMessage(t.message ?: "Failed to add download"))
+            }
+        }
+    }
+
+    /** Queue multiple playable remote videos for offline download in one action. */
+    fun enqueueDownloads(entries: List<RemoteFileEntry>) {
+        val source = _state.value.source ?: return
+        val targets = entries.filter { it.isPlayableVideo }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            var queued = 0
+            try {
+                for (entry in targets) {
+                    downloadRepository.enqueue(source.id, source.type, entry.path, entry.sizeBytes)
+                    queued++
+                }
+                if (queued > 0) {
+                    _events.send(RemoteBrowserEvent.BatchDownloadQueued(queued))
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _events.send(RemoteBrowserEvent.ShowMessage(t.message ?: "Failed to add downloads"))
             }
         }
     }

@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.PermissionRequestAttempt
 import dev.gyro.core.common.permission.PermissionRequestOutcome
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -16,6 +17,7 @@ import dev.gyro.core.domain.media.filterAccessibleHistory
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
@@ -28,8 +30,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class OfflineDownloadsSummary(
+    val completedCount: Int = 0,
+    val activeCount: Int = 0,
+    val totalBytes: Long = 0L,
+    val previewLocalPath: String? = null,
+) {
+    val hasAny: Boolean get() = completedCount > 0 || activeCount > 0
+}
 
 /**
  * 首页「本地」Tab 的 UI 状态。
@@ -45,6 +57,7 @@ data class LocalLibraryUiState(
     val isRefreshing: Boolean = false,
     val localFolderViewMode: FolderViewMode = FolderViewMode.GRID,
     val localFolderSortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
+    val offlineDownloads: OfflineDownloadsSummary = OfflineDownloadsSummary(),
 )
 
 /**
@@ -59,6 +72,7 @@ class LocalLibraryViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     playbackHistoryRepository: PlaybackHistoryRepository,
     private val m3uImportRepository: M3uImportRepository,
+    downloadRepository: DownloadRepository,
 ) : ViewModel() {
 
     private val queryState = MediaFeedQueryState(
@@ -72,13 +86,31 @@ class LocalLibraryViewModel @Inject constructor(
         .map { it.toLocalDisplayPrefs() }
         .distinctUntilChanged()
 
+    private val offlineDownloadsSummary = downloadRepository.observeTasks()
+        .onStart { emit(emptyList()) }
+        .map { tasks ->
+            val completed = tasks
+                .filter { it.status == DownloadStatus.COMPLETED && !it.localPath.isNullOrBlank() }
+                .sortedByDescending { it.completedAtMs ?: it.updatedAtMs }
+            val activeCount = tasks.count {
+                it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
+            }
+            OfflineDownloadsSummary(
+                completedCount = completed.size,
+                activeCount = activeCount,
+                totalBytes = completed.sumOf { it.totalBytes.coerceAtLeast(0L) },
+                previewLocalPath = completed.firstOrNull()?.localPath,
+            )
+        }
+        .distinctUntilChanged()
+
     val uiState: StateFlow<LocalLibraryUiState> = combine(
         observeMediaFeedUseCase(queryState.flow),
         customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
         mediaRepository.mediaPermission,
         mediaRepository.observeIsSyncing(),
-        localDisplayPrefs,
-    ) { feed, hasCustomFolders, permission, isSyncing, displayPrefs ->
+        combine(localDisplayPrefs, offlineDownloadsSummary) { prefs, downloads -> prefs to downloads },
+    ) { feed, hasCustomFolders, permission, isSyncing, (displayPrefs, downloads) ->
         LocalLibraryUiState(
             mediaFeed = feed,
             hasCustomFolders = hasCustomFolders,
@@ -89,6 +121,7 @@ class LocalLibraryViewModel @Inject constructor(
             isRefreshing = isSyncing,
             localFolderViewMode = displayPrefs.viewMode,
             localFolderSortOrder = displayPrefs.sortOrder,
+            offlineDownloads = downloads,
         )
     }.stateIn(
         scope = viewModelScope,

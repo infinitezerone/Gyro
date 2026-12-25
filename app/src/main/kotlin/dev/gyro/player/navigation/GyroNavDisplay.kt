@@ -408,6 +408,9 @@ fun GyroNavDisplay(
                     onOpenRemoteBrowser = { sourceId, initialPath ->
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
+                    onOpenDownloads = {
+                        appState.backStack.add(Screen.Downloads)
+                    },
                     viewModel = hiltViewModel<CollectionDetailViewModel, CollectionDetailViewModel.Factory>(
                         key = route.folderId,
                     ) { factory ->
