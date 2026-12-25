@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,8 +24,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -118,24 +123,39 @@ fun GyroFloatingPageScaffold(
     }
     val effectiveBottomInset = (navBarBottom - imeBottom).coerceAtLeast(0.dp)
 
-    BoxWithConstraints(
+    val density = LocalDensity.current
+    var measuredWidthDp by remember(windowMetrics.widthDp) { mutableStateOf(windowMetrics.widthDp) }
+    val extraHorizontal = computeCenteredExtraHorizontal(
+        containerWidthDp = measuredWidthDp,
+        safeStart = safeStart,
+        safeEnd = safeEnd,
+        contentMaxWidth = contentMaxWidth,
+    )
+    val contentPadding = PaddingValues(
+        start = safeStart + extraHorizontal,
+        top = statusBarTop + GyroFloatingPageScaffoldDefaults.ContentTopClearance,
+        end = safeEnd + extraHorizontal,
+        bottom = effectiveBottomInset + bottomClearance,
+    )
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(GyroColors.Background)
-            .clearFocusOnTap(),
+            .clearFocusOnTap()
+            .then(
+                if (contentMaxWidth != Dp.Unspecified) {
+                    Modifier.onSizeChanged { size ->
+                        val widthDp = with(density) { size.width.toDp() }
+                        if (widthDp != measuredWidthDp) {
+                            measuredWidthDp = widthDp
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            ),
     ) {
-        val extraHorizontal = computeCenteredExtraHorizontal(
-            containerWidthDp = maxWidth,
-            safeStart = safeStart,
-            safeEnd = safeEnd,
-            contentMaxWidth = contentMaxWidth,
-        )
-        val contentPadding = PaddingValues(
-            start = safeStart + extraHorizontal,
-            top = statusBarTop + GyroFloatingPageScaffoldDefaults.ContentTopClearance,
-            end = safeEnd + extraHorizontal,
-            bottom = effectiveBottomInset + bottomClearance,
-        )
         if (floatingBottomBar == null && applyImePadding) {
             Box(
                 modifier = Modifier

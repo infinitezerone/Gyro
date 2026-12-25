@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -38,7 +39,10 @@ class ObserveMediaFeedUseCase @Inject constructor(
     private val customFolderRepository: CustomFolderRepository,
     private val historyRepository: PlaybackHistoryRepository,
 ) {
-    operator fun invoke(queryFlow: Flow<MediaFeedQuery>): Flow<MediaFeedState> = flow {
+    operator fun invoke(
+        queryFlow: Flow<MediaFeedQuery>,
+        includeFolderSummaries: Boolean = true,
+    ): Flow<MediaFeedState> = flow {
         val triggerFlow = combine(
             queryFlow.map { it.refreshVersion }.distinctUntilChanged(),
             customFolderRepository.savedFolderUris.distinctUntilChanged(),
@@ -55,7 +59,11 @@ class ObserveMediaFeedUseCase @Inject constructor(
 
             val hiddenFoldersFlow = queryFlow.map { it.hiddenFolders }.distinctUntilChanged()
             val folderNamesFlow = observeVisibleFolders(hiddenFoldersFlow)
-            val folderSummariesFlow = observeVisibleFolderSummaries(hiddenFoldersFlow)
+            val folderSummariesFlow = if (includeFolderSummaries) {
+                observeVisibleFolderSummaries(hiddenFoldersFlow)
+            } else {
+                flowOf(emptyList())
+            }
 
             // The selected folder can disappear (its last file was deleted, a SAF grant was revoked).
             // Validating it against the live folder list before it reaches SQL keeps a stale
@@ -135,14 +143,18 @@ class ObserveMediaFeedUseCase @Inject constructor(
             )
         }
 
+        val hasScannedFlow = mediaRepository.observeVideos()
+            .map { it != null }
+            .distinctUntilChanged()
+
         return combine(
-            mediaRepository.observeVideos(),
+            hasScannedFlow,
             filteredFlow,
             totalFlow,
             combine(folderSummariesFlow, folderNamesFlow, ::Pair),
-        ) { videos, window, total, (folderSummaries, folderNames) ->
+        ) { hasScanned, window, total, (folderSummaries, folderNames) ->
             val (request, filtered) = window
-            if (videos == null) {
+            if (!hasScanned) {
                 // Nothing scanned yet: report "unknown" rather than an empty library.
                 null
             } else {

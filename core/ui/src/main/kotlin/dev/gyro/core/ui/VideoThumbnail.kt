@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -46,7 +43,6 @@ fun VideoThumbnail(
     placeholder: @Composable (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    var isLoaded by remember(uri) { mutableStateOf(false) }
 
     val imageLoader = remember(context) { VideoThumbnailLoader.get(context) }
     val request = remember(uri, context, targetWidth, targetHeight, crossfade) {
@@ -62,7 +58,9 @@ fun VideoThumbnail(
         modifier = if (showPlaceholder) modifier.background(GyroColors.SurfaceVariant) else modifier,
         contentAlignment = Alignment.Center
     ) {
-        if (!isLoaded && showPlaceholder) {
+        // Keep static placeholder behind AsyncImage so opaque cropped video frames cover it in the
+        // draw phase without triggering per-thumbnail recomposition on load completion.
+        if (showPlaceholder) {
             if (placeholder != null) {
                 placeholder()
             } else {
@@ -80,12 +78,6 @@ fun VideoThumbnail(
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = Modifier.fillMaxSize(),
-            onSuccess = {
-                isLoaded = true
-            },
-            onError = {
-                isLoaded = false
-            }
         )
     }
 }

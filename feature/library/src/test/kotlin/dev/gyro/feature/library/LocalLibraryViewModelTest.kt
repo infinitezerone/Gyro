@@ -81,7 +81,7 @@ class LocalLibraryViewModelTest {
             every { savedFolderUris } returns flowOf(emptySet())
         }
         observeMediaFeedUseCase = mockk(relaxed = true) {
-            every { this@mockk.invoke(any()) } returns flowOf(MediaFeedState.Loading)
+            every { this@mockk.invoke(any(), any()) } returns flowOf(MediaFeedState.Loading)
         }
         defaultSettingsRepo = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns flowOf(UserSettings())
@@ -200,7 +200,7 @@ class LocalLibraryViewModelTest {
             } returns listOf(show1Ep1)
         }
         val feedUseCase = mockk<ObserveMediaFeedUseCase> {
-            every { this@mockk.invoke(any()) } returns flowOf(allReady)
+            every { this@mockk.invoke(any(), any()) } returns flowOf(allReady)
         }
         val vm = createLocalViewModel(feedUseCase = feedUseCase, mediaRepository = folderMediaRepo)
 

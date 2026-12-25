@@ -47,7 +47,7 @@ object VideoThumbnailLoader {
     private const val MAX_MEMORY_CACHE_PERCENT = 0.12
     private const val MAX_DISK_CACHE_BYTES = 64L * 1024L * 1024L
     private const val DISK_CACHE_DIR_NAME = "coil3_disk_cache"
-    private const val MAX_CONCURRENT_FETCHERS = 6
+    private const val MAX_CONCURRENT_FETCHERS = 4
     private const val MAX_CONCURRENT_DECODERS = 2
     private const val IDLE_THREAD_KEEP_ALIVE_SECONDS = 30L
 

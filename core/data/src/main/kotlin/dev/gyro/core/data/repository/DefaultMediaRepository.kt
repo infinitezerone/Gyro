@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -212,7 +213,7 @@ class DefaultMediaRepository @Inject constructor(
     override fun observeFolderIds(): kotlinx.coroutines.flow.Flow<List<FolderId>> =
         includeMediaStoreFlow.flatMapLatest { granted ->
             mediaItemDao.observeFolderIds(granted).map { ids -> ids.map(::FolderId) }
-        }
+        }.flowOn(ioDispatcher)
 
     override fun observeFolderSummaries(): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
         includeMediaStoreFlow.flatMapLatest { granted ->
@@ -228,7 +229,7 @@ class DefaultMediaRepository @Inject constructor(
                     )
                 }
             }
-        }
+        }.flowOn(ioDispatcher)
 
     /** 已加载窗口在每次数据库变更时都会整体重发；逐行复用未变的模型，避免重复映射。 */
     private val modelCache = MediaItemModelCache()
@@ -255,7 +256,7 @@ class DefaultMediaRepository @Inject constructor(
                     hasExcludedFolders = hasExcluded,
                 )
                 .map { rows -> modelCache.map(rows) }
-        }
+        }.flowOn(ioDispatcher)
     }
 
     override suspend fun getFiltered(

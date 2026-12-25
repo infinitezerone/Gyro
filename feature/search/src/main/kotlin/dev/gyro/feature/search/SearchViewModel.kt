@@ -154,7 +154,10 @@ class SearchViewModel @AssistedInject constructor(
     ): Flow<SearchUiState> {
         val state = requireNotNull(queryState) { "local search requires a MediaFeedQueryState" }
         return combine(
-            observeMediaFeedUseCase(state.flow),
+            observeMediaFeedUseCase(
+                state.flow,
+                includeFolderSummaries = (initialFolder == null),
+            ),
             state.flow,
             committedQuery,
             recentSearches,

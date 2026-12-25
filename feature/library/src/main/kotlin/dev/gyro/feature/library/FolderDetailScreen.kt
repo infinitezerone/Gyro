@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,8 +60,11 @@ import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FolderViewMode
 import dev.gyro.core.ui.VideoCard
+import dev.gyro.core.ui.VideoItemActionOverlays
 import dev.gyro.core.ui.handleMediaItemActionOutcome
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
@@ -88,6 +92,9 @@ fun FolderDetailScreen(
 
     var favoriteTargetItem by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showFavoritePicker by remember { mutableStateOf(false) }
+    var actionTargetItem by remember { mutableStateOf<VideoMediaItem?>(null) }
+    var detailsTargetItem by remember { mutableStateOf<VideoMediaItem?>(null) }
+    var deleteTargetItem by remember { mutableStateOf<VideoMediaItem?>(null) }
 
     val deleteConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -151,6 +158,70 @@ fun FolderDetailScreen(
 
     val viewMode = uiState.viewMode
     val gridState = rememberLazyGridState()
+
+    val hasMore = readyFeed?.hasMore == true
+    val loadedCount = readyFeed?.filteredVideos?.size ?: 0
+    LaunchedEffect(gridState, hasMore, loadedCount) {
+        if (!hasMore || loadedCount <= 0) return@LaunchedEffect
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .distinctUntilChanged()
+            .filter { lastVisible -> lastVisible != null && lastVisible >= loadedCount - 5 }
+            .collect {
+                viewModel.loadMore()
+            }
+    }
+
+    val onAddFavoriteHandler: (String, String) -> Unit = remember {
+        { uri, title ->
+            favoriteTargetItem = uri to title
+            showFavoritePicker = true
+        }
+    }
+    val onPlayVideoHandler: (VideoMediaItem) -> Unit = remember(coroutineScope, viewModel, onPlayVideo) {
+        { videoItem ->
+            coroutineScope.launch {
+                onPlayVideo(videoItem, viewModel.playbackQueue())
+            }
+        }
+    }
+    val onPlayFromStartHandler: (VideoMediaItem) -> Unit = remember(coroutineScope, viewModel, onPlayVideoFromStart) {
+        { videoItem ->
+            coroutineScope.launch {
+                onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
+            }
+        }
+    }
+    val onDeleteHandler: (VideoMediaItem) -> Unit = remember(viewModel) {
+        { videoItem -> viewModel.deleteVideo(videoItem) }
+    }
+    val onMoreClickHandler: (VideoMediaItem) -> Unit = remember {
+        { videoItem -> actionTargetItem = videoItem }
+    }
+
+    val overlayItem = actionTargetItem ?: detailsTargetItem ?: deleteTargetItem
+    if (overlayItem != null) {
+        VideoItemActionOverlays(
+            item = overlayItem,
+            playbackProgress = readyFeed?.playbackMap?.get(overlayItem.uriString),
+            showActionSheet = actionTargetItem != null,
+            showDetailsDialog = detailsTargetItem != null,
+            showConfirmDialog = deleteTargetItem != null,
+            onPlayFromStart = { onPlayFromStartHandler(overlayItem) },
+            onAddFavorite = onAddFavoriteHandler,
+            onDelete = { onDeleteHandler(overlayItem) },
+            onOpenDetails = {
+                detailsTargetItem = actionTargetItem ?: overlayItem
+                actionTargetItem = null
+            },
+            onOpenDeleteConfirm = {
+                deleteTargetItem = actionTargetItem ?: overlayItem
+                actionTargetItem = null
+            },
+            onDismissActionSheet = { actionTargetItem = null },
+            onDismissDetails = { detailsTargetItem = null },
+            onDismissConfirm = { deleteTargetItem = null },
+        )
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -229,68 +300,54 @@ fun FolderDetailScreen(
                             )
                         }
                     } else if (viewMode == FolderViewMode.GRID) {
-                        itemsIndexed(
+                        items(
                             items = feed.filteredVideos,
-                            key = { _, item -> item.uriString },
-                        ) { index, videoItem ->
-                            if (feed.hasMore && index >= feed.filteredVideos.lastIndex - 4) {
-                                LaunchedEffect(feed.filteredVideos.size) {
-                                    viewModel.loadMore()
-                                }
-                            }
+                            key = { item -> item.uriString },
+                            contentType = { "video_grid" },
+                        ) { videoItem ->
                             val progress = feed.playbackMap[videoItem.uriString]
+                            val onClick = remember(videoItem, onPlayVideoHandler) {
+                                { onPlayVideoHandler(videoItem) }
+                            }
+                            val onPlayFromStart = remember(videoItem, onPlayFromStartHandler) {
+                                { onPlayFromStartHandler(videoItem) }
+                            }
+                            val onMoreClick = remember(videoItem, onMoreClickHandler) {
+                                { onMoreClickHandler(videoItem) }
+                            }
                             VideoCard(
                                 item = videoItem,
                                 playbackProgress = progress,
-                                onClick = {
-                                    coroutineScope.launch {
-                                        onPlayVideo(videoItem, viewModel.playbackQueue())
-                                    }
-                                },
-                                onPlayFromStart = {
-                                    coroutineScope.launch {
-                                        onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
-                                    }
-                                },
-                                onDelete = { viewModel.deleteVideo(videoItem) },
-                                onAddFavorite = { uri, title ->
-                                    favoriteTargetItem = uri to title
-                                    showFavoritePicker = true
-                                },
+                                onClick = onClick,
+                                onPlayFromStart = onPlayFromStart,
+                                onMoreClick = onMoreClick,
                                 isGrid = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     } else {
-                        itemsIndexed(
+                        items(
                             items = feed.filteredVideos,
-                            key = { _, item -> item.uriString },
-                            span = { _, _ -> GridItemSpan(maxLineSpan) },
-                        ) { index, videoItem ->
-                            if (feed.hasMore && index >= feed.filteredVideos.lastIndex - 4) {
-                                LaunchedEffect(feed.filteredVideos.size) {
-                                    viewModel.loadMore()
-                                }
-                            }
+                            key = { item -> item.uriString },
+                            contentType = { "video_list" },
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) { videoItem ->
                             val progress = feed.playbackMap[videoItem.uriString]
+                            val onClick = remember(videoItem, onPlayVideoHandler) {
+                                { onPlayVideoHandler(videoItem) }
+                            }
+                            val onPlayFromStart = remember(videoItem, onPlayFromStartHandler) {
+                                { onPlayFromStartHandler(videoItem) }
+                            }
+                            val onMoreClick = remember(videoItem, onMoreClickHandler) {
+                                { onMoreClickHandler(videoItem) }
+                            }
                             VideoCard(
                                 item = videoItem,
                                 playbackProgress = progress,
-                                onClick = {
-                                    coroutineScope.launch {
-                                        onPlayVideo(videoItem, viewModel.playbackQueue())
-                                    }
-                                },
-                                onPlayFromStart = {
-                                    coroutineScope.launch {
-                                        onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
-                                    }
-                                },
-                                onDelete = { viewModel.deleteVideo(videoItem) },
-                                onAddFavorite = { uri, title ->
-                                    favoriteTargetItem = uri to title
-                                    showFavoritePicker = true
-                                },
+                                onClick = onClick,
+                                onPlayFromStart = onPlayFromStart,
+                                onMoreClick = onMoreClick,
                                 showDivider = false,
                             )
                         }

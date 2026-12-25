@@ -57,7 +57,7 @@ class FolderDetailViewModelTest {
             every { settings } returns settingsFlow
         }
         observeMediaFeedUseCase = mockk {
-            every { this@mockk.invoke(any()) } answers {
+            every { this@mockk.invoke(any(), any()) } answers {
                 val queryFlow = firstArg<kotlinx.coroutines.flow.Flow<MediaFeedQuery>>()
                 kotlinx.coroutines.flow.flow {
                     queryFlow.collect { q ->

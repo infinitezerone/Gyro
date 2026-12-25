@@ -101,7 +101,7 @@ class FolderDetailViewModel @AssistedInject constructor(
             )
 
     val uiState: StateFlow<FolderDetailUiState> = combine(
-        observeMediaFeedUseCase(queryState.flow),
+        observeMediaFeedUseCase(queryState.flow, includeFolderSummaries = false),
         queryState.flow,
         _isSearching,
         viewModeFlow,

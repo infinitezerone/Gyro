@@ -32,93 +32,42 @@ fun VideoCard(
     modifier: Modifier = Modifier,
     onDelete: () -> Unit = {},
     onAddFavorite: ((uri: String, title: String) -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null,
     showDivider: Boolean = false,
     isGrid: Boolean = false,
 ) {
-    var showActionSheet by remember { mutableStateOf(false) }
-    var showDetailsDialog by remember { mutableStateOf(false) }
-    var showConfirmDialog by remember { mutableStateOf(false) }
-
     val (cleanTitle, formatBadge) = remember(item.displayName) {
         parseLocalTitleAndFormat(item.displayName)
     }
     val hasResume = playbackProgress != null && playbackProgress.positionMs > 2000L && !playbackProgress.isCompleted
     val subtitle = item.formattedSize
 
-    if (showActionSheet) {
-        val playFromStartLabel = stringResource(R.string.action_play_from_start)
-        val viewDetailsLabel = stringResource(R.string.action_view_details)
-        val deleteLabel = stringResource(R.string.action_delete)
-        val actions = buildList {
-            if (hasResume) {
-                add(
-                    MediaActionItem(
-                        label = playFromStartLabel,
-                        icon = GyroIcons.Replay,
-                        onClick = {
-                            showActionSheet = false
-                            onPlayFromStart()
-                        },
-                    ),
-                )
-            }
-            if (onAddFavorite != null) {
-                add(
-                    MediaActionItem(
-                        label = stringResource(R.string.action_add_favorite),
-                        icon = GyroIcons.Star,
-                        onClick = {
-                            showActionSheet = false
-                            onAddFavorite(item.uriString, cleanTitle)
-                        },
-                    ),
-                )
-            }
-            add(
-                MediaActionItem(
-                    label = viewDetailsLabel,
-                    icon = GyroIcons.Info,
-                    onClick = { showDetailsDialog = true },
-                ),
-            )
-            add(
-                MediaActionItem(
-                    label = deleteLabel,
-                    icon = GyroIcons.Delete,
-                    isDestructive = true,
-                    onClick = { showConfirmDialog = true },
-                ),
-            )
-        }
-        MediaActionBottomSheet(
-            title = cleanTitle,
-            subtitle = subtitle,
-            actions = actions,
-            onDismiss = { showActionSheet = false },
-        )
-    }
+    val effectiveOnMoreClick: () -> Unit
+    if (onMoreClick != null) {
+        effectiveOnMoreClick = onMoreClick
+    } else {
+        var showActionSheet by remember { mutableStateOf(false) }
+        var showDetailsDialog by remember { mutableStateOf(false) }
+        var showConfirmDialog by remember { mutableStateOf(false) }
 
-    if (showDetailsDialog) {
-        VideoDetailsDialog(
+        VideoItemActionOverlays(
             item = item,
-            formatBadge = formatBadge,
-            onDismiss = { showDetailsDialog = false },
+            playbackProgress = playbackProgress,
+            showActionSheet = showActionSheet,
+            showDetailsDialog = showDetailsDialog,
+            showConfirmDialog = showConfirmDialog,
+            onPlayFromStart = onPlayFromStart,
+            onAddFavorite = onAddFavorite,
+            onDelete = onDelete,
+            onOpenDetails = { showDetailsDialog = true },
+            onOpenDeleteConfirm = { showConfirmDialog = true },
+            onDismissActionSheet = { showActionSheet = false },
+            onDismissDetails = { showDetailsDialog = false },
+            onDismissConfirm = { showConfirmDialog = false },
+            cachedCleanTitle = cleanTitle,
+            cachedFormatBadge = formatBadge,
         )
-    }
-
-    if (showConfirmDialog) {
-        GyroConfirmDialog(
-            title = stringResource(R.string.home_delete_video_title),
-            message = stringResource(R.string.home_delete_video_confirm_fmt, item.displayName),
-            confirmText = stringResource(R.string.action_delete),
-            onConfirm = {
-                showConfirmDialog = false
-                onDelete()
-            },
-            onDismiss = { showConfirmDialog = false },
-            isDestructive = true,
-            messageMaxLines = 2,
-        )
+        effectiveOnMoreClick = { showActionSheet = true }
     }
 
     val thumbnailUri = remember(item.uriString) { item.uriString.toUri() }
@@ -134,11 +83,12 @@ fun VideoCard(
             progressFraction = progressFraction,
             isCompleted = isCompleted,
             onClick = onClick,
-            onMoreClick = { showActionSheet = true },
+            onMoreClick = effectiveOnMoreClick,
             modifier = modifier,
         ) {
             VideoThumbnail(
                 uri = thumbnailUri,
+                crossfade = false,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -148,7 +98,7 @@ fun VideoCard(
             subtitle = subtitle,
             onClick = onClick,
             modifier = modifier,
-            onMoreClick = { showActionSheet = true },
+            onMoreClick = effectiveOnMoreClick,
             durationBadge = durationBadge,
             progressFraction = progressFraction,
             isCompleted = isCompleted,
@@ -156,9 +106,119 @@ fun VideoCard(
         ) {
             VideoThumbnail(
                 uri = thumbnailUri,
+                crossfade = false,
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+@Composable
+fun VideoItemActionOverlays(
+    item: VideoMediaItem,
+    playbackProgress: PlaybackProgress?,
+    showActionSheet: Boolean,
+    showDetailsDialog: Boolean,
+    showConfirmDialog: Boolean,
+    onPlayFromStart: () -> Unit,
+    onAddFavorite: ((uri: String, title: String) -> Unit)?,
+    onDelete: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onOpenDeleteConfirm: () -> Unit,
+    onDismissActionSheet: () -> Unit,
+    onDismissDetails: () -> Unit,
+    onDismissConfirm: () -> Unit,
+    cachedCleanTitle: String? = null,
+    cachedFormatBadge: String? = null,
+) {
+    if (!showActionSheet && !showDetailsDialog && !showConfirmDialog) return
+
+    val parsed = remember(item.displayName, cachedCleanTitle, cachedFormatBadge) {
+        if (cachedCleanTitle != null) {
+            cachedCleanTitle to cachedFormatBadge
+        } else {
+            parseLocalTitleAndFormat(item.displayName)
+        }
+    }
+    val cleanTitle = parsed.first
+    val formatBadge = parsed.second
+    val hasResume = playbackProgress != null && playbackProgress.positionMs > 2000L && !playbackProgress.isCompleted
+    val subtitle = item.formattedSize
+
+    if (showActionSheet) {
+        val playFromStartLabel = stringResource(R.string.action_play_from_start)
+        val viewDetailsLabel = stringResource(R.string.action_view_details)
+        val deleteLabel = stringResource(R.string.action_delete)
+        val actions = buildList {
+            if (hasResume) {
+                add(
+                    MediaActionItem(
+                        label = playFromStartLabel,
+                        icon = GyroIcons.Replay,
+                        onClick = {
+                            onDismissActionSheet()
+                            onPlayFromStart()
+                        },
+                    ),
+                )
+            }
+            if (onAddFavorite != null) {
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.action_add_favorite),
+                        icon = GyroIcons.Star,
+                        onClick = {
+                            onDismissActionSheet()
+                            onAddFavorite(item.uriString, cleanTitle)
+                        },
+                    ),
+                )
+            }
+            add(
+                MediaActionItem(
+                    label = viewDetailsLabel,
+                    icon = GyroIcons.Info,
+                    onClick = onOpenDetails,
+                ),
+            )
+            add(
+                MediaActionItem(
+                    label = deleteLabel,
+                    icon = GyroIcons.Delete,
+                    isDestructive = true,
+                    onClick = onOpenDeleteConfirm,
+                ),
+            )
+        }
+        MediaActionBottomSheet(
+            title = cleanTitle,
+            subtitle = subtitle,
+            actions = actions,
+            onDismiss = onDismissActionSheet,
+        )
+    }
+
+    if (showDetailsDialog) {
+        VideoDetailsDialog(
+            item = item,
+            formatBadge = formatBadge,
+            onDismiss = onDismissDetails,
+        )
+    }
+
+    if (showConfirmDialog) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.home_delete_video_title),
+            message = stringResource(R.string.home_delete_video_confirm_fmt, item.displayName),
+            confirmText = stringResource(R.string.action_delete),
+            onConfirm = {
+                onDismissConfirm()
+                onDelete()
+            },
+            onDismiss = onDismissConfirm,
+            isDestructive = true,
+            messageMaxLines = 2,
+        )
     }
 }
 
