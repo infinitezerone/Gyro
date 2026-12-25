@@ -23,7 +23,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.net.URI
 import java.util.Locale
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 data class AudioTrackSummary(
     val codec: String,
@@ -44,9 +46,21 @@ data class LocalMediaStreamInfo(
     val durationMs: Long = 0L,
 )
 
-private val streamInfoCache = LruCache<String, LocalMediaStreamInfo>(64)
-private val probeDispatcher = Executors.newSingleThreadExecutor { runnable ->
+private class ProbeCacheEntry(val info: LocalMediaStreamInfo?)
+
+private const val PROBE_THREAD_KEEP_ALIVE_SECONDS = 30L
+
+private val streamInfoCache = LruCache<String, ProbeCacheEntry>(64)
+private val probeDispatcher = ThreadPoolExecutor(
+    1,
+    1,
+    PROBE_THREAD_KEEP_ALIVE_SECONDS,
+    TimeUnit.SECONDS,
+    LinkedBlockingQueue(),
+) { runnable ->
     Thread(runnable, "gyro-media-probe").apply { isDaemon = true }
+}.apply {
+    allowCoreThreadTimeOut(true)
 }.asCoroutineDispatcher()
 
 private val MIME_CODEC_NAMES = mapOf(
@@ -170,20 +184,19 @@ private fun isLocalProbableUri(uriString: String): Boolean =
 suspend fun probeLocalMediaStream(context: Context, uriString: String): LocalMediaStreamInfo? {
     val trimmed = uriString.trim()
     if (trimmed.isEmpty() || !isLocalProbableUri(trimmed)) return null
-    streamInfoCache.get(trimmed)?.let { return it }
+    streamInfoCache.get(trimmed)?.let { return it.info }
 
+    val appContext = context.applicationContext
     val probed = withContext(probeDispatcher) {
-        val fromExtractor = extractWithMediaExtractor(context, trimmed)
+        val fromExtractor = extractWithMediaExtractor(appContext, trimmed)
         val result = if (fromExtractor == null || fromExtractor.bitrateBps <= 0L || fromExtractor.durationMs <= 0L) {
-            mergeWithRetriever(context, trimmed, fromExtractor)
+            mergeWithRetriever(appContext, trimmed, fromExtractor)
         } else {
             fromExtractor
         }
         result
     }
-    if (probed != null) {
-        streamInfoCache.put(trimmed, probed)
-    }
+    streamInfoCache.put(trimmed, ProbeCacheEntry(probed))
     return probed
 }
 
@@ -210,7 +223,7 @@ private fun extractWithMediaExtractor(context: Context, uriString: String): Loca
     return try {
         setExtractorSource(extractor, context, uriString)
         readExtractorTracks(extractor)
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         null
     } finally {
         runCatching { extractor.release() }
@@ -312,7 +325,7 @@ private fun mergeWithRetriever(
     return try {
         setRetrieverSource(retriever, context, uriString)
         mergeRetrieverMetadata(base, readRetrieverMetadata(retriever))
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         base
     } finally {
         runCatching { retriever.release() }
@@ -410,11 +423,11 @@ private fun MediaFormat.safeFrameRate(): Float? {
  */
 @Composable
 fun rememberLocalMediaStreamInfo(uriString: String?): Pair<LocalMediaStreamInfo?, Boolean> {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
     val trimmed = uriString?.trim()?.takeIf { it.isNotEmpty() && isLocalProbableUri(it) }
     val cached = trimmed?.let { streamInfoCache.get(it) }
     val state by produceState(
-        initialValue = if (cached != null) cached to false else null to (trimmed != null),
+        initialValue = if (cached != null) cached.info to false else null to (trimmed != null),
         key1 = trimmed,
     ) {
         if (trimmed == null) {
@@ -422,7 +435,7 @@ fun rememberLocalMediaStreamInfo(uriString: String?): Pair<LocalMediaStreamInfo?
             return@produceState
         }
         streamInfoCache.get(trimmed)?.let {
-            value = it to false
+            value = it.info to false
             return@produceState
         }
         value = probeLocalMediaStream(context, trimmed) to false
