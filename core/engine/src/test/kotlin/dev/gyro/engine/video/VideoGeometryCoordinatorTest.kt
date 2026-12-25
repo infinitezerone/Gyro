@@ -598,4 +598,37 @@ class VideoGeometryCoordinatorTest {
         assertEquals(1, toneMappingWrites)
         assertEquals("spline", bridge.properties["tone-mapping"])
     }
+
+    @Test
+    fun testOnConfigChangedSyncsAppliedToneMapping() {
+        var toneMappingWrites = 0
+        val trackingBridge = object : dev.gyro.engine.MpvNativeBridge by bridge {
+            override fun setPropertyString(name: String, value: String) {
+                if (name == "tone-mapping") toneMappingWrites++
+                bridge.setPropertyString(name, value)
+            }
+        }
+        val coord = VideoGeometryCoordinator(trackingBridge, PlaybackStore())
+        coord.onEngineInitialized(dev.gyro.core.model.UserSettings(), emptyMap())
+
+        coord.onConfigChanged(
+            previousSettings = dev.gyro.core.model.UserSettings(),
+            newSettings = dev.gyro.core.model.UserSettings(toneMappingAlgorithm = "spline"),
+            previousUserOptions = emptyMap(),
+            newUserOptions = emptyMap(),
+        )
+        coord.setToneMappingAlgorithm(dev.gyro.core.model.ToneMappingAlgorithm.AUTO)
+        assertEquals(1, toneMappingWrites)
+        assertEquals("auto", bridge.properties["tone-mapping"])
+
+        coord.onConfigChanged(
+            previousSettings = dev.gyro.core.model.UserSettings(),
+            newSettings = dev.gyro.core.model.UserSettings(),
+            previousUserOptions = emptyMap(),
+            newUserOptions = mapOf("tone-mapping" to "bt.2390"),
+        )
+        coord.setToneMappingAlgorithm(dev.gyro.core.model.ToneMappingAlgorithm.AUTO)
+        assertEquals(2, toneMappingWrites)
+        assertEquals("auto", bridge.properties["tone-mapping"])
+    }
 }

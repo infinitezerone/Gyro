@@ -138,6 +138,10 @@ class VideoGeometryCoordinator(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
+        // Keep appliedToneMapping aligned with what MpvOptionConfigurator.applyRuntimeUpdate
+        // writes to libmpv so subsequent setToneMappingAlgorithm calls are never skipped.
+        appliedToneMapping = newUserOptions.normalizedLookup("tone-mapping")
+            ?: newSettings.toneMapping.persistedKey
         if (previousSettings.hdrOutputMode != newSettings.hdrOutputMode ||
             previousSettings.highQualityRendering != newSettings.highQualityRendering
         ) {
