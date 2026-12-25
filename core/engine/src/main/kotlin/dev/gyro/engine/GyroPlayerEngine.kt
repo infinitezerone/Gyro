@@ -168,6 +168,14 @@ class GyroPlayerEngine(
     override val activeHttpHeaderFields: String?
         get() = loadCoordinator.activeHttpHeaderFields
 
+    override fun extractVideoFrame(path: String, maxWidth: Int, maxHeight: Int): ByteArray? =
+        try {
+            GyroNative.preload()
+            GyroNative.extractVideoFrameRgba(path, maxWidth, maxHeight)
+        } catch (_: Exception) {
+            null
+        }
+
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
     override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 

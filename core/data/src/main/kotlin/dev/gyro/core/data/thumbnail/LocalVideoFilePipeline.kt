@@ -90,9 +90,13 @@ internal class LocalVideoFileDecoder(
             return DecodeResult(image = cached.asImage(), isSampled = true)
         }
 
-        val bitmap = LocalTsFrameExtractor.extract(file)
-            ?: extractFrameWithRetriever(file, width, height)
-            ?: return null
+        val bitmap = if (isMpegTsFile(file)) {
+            VideoThumbnailLoader.extractNativeFrame(file, width, height)
+                ?: extractFrameWithRetriever(file, width, height)
+        } else {
+            extractFrameWithRetriever(file, width, height)
+                ?: VideoThumbnailLoader.extractNativeFrame(file, width, height)
+        } ?: return null
 
         currentCoroutineContext().ensureActive()
         ThumbnailDiskCache.write(diskCache, cacheKey, bitmap, options)
@@ -114,6 +118,12 @@ internal class LocalVideoFileDecoder(
         }
     }
 }
+
+private fun isMpegTsFile(file: File): Boolean =
+    when (file.extension.lowercase()) {
+        "ts", "m2ts", "mts" -> true
+        else -> false
+    }
 
 private fun extractFrameWithRetriever(file: File, targetWidth: Int, targetHeight: Int): Bitmap? {
     val retriever = MediaMetadataRetriever()

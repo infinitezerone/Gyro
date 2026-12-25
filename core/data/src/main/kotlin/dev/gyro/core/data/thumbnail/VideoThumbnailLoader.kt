@@ -1,6 +1,7 @@
 package dev.gyro.core.data.thumbnail
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri as AndroidUri
 import coil3.ImageLoader
 import coil3.Uri as CoilUri
@@ -12,6 +13,8 @@ import coil3.request.ImageResult
 import coil3.video.VideoFrameDecoder
 import dev.gyro.core.data.repository.isLocalThumbnailScheme
 import dev.gyro.core.data.repository.isLocalThumbnailUri
+import java.io.File
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CoroutineDispatcher
 import okio.Path.Companion.toOkioPath
 
@@ -41,9 +44,46 @@ object VideoThumbnailLoader {
     @Volatile
     private var installed: ImageLoader? = null
 
+    @Volatile
+    private var nativeFrameExtractor: ((File, Int, Int) -> Bitmap?)? = null
+
     fun install(imageLoader: ImageLoader) {
         installed = imageLoader
     }
+
+    fun installNativeFrameExtractor(extractor: ((File, Int, Int) -> Bitmap?)?) {
+        nativeFrameExtractor = extractor
+    }
+
+    internal fun extractNativeFrame(file: File, maxWidth: Int, maxHeight: Int): Bitmap? =
+        nativeFrameExtractor?.invoke(file, maxWidth, maxHeight)
+
+    /** Decodes an 8-byte `(width, height)` LE header followed by packed RGBA8888 pixels. */
+    fun decodePackedRgbaFrame(packed: ByteArray?): Bitmap? {
+        if (packed == null || packed.size < PACKED_FRAME_HEADER_BYTES) return null
+        val width = readLeInt(packed, 0)
+        val height = readLeInt(packed, 4)
+        if (width <= 0 || height <= 0) return null
+        val pixelBytes = width.toLong() * height.toLong() * 4L
+        if (pixelBytes <= 0L || packed.size.toLong() < PACKED_FRAME_HEADER_BYTES + pixelBytes) {
+            return null
+        }
+        return try {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(packed, PACKED_FRAME_HEADER_BYTES, pixelBytes.toInt()))
+            bitmap
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readLeInt(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+
+    private const val PACKED_FRAME_HEADER_BYTES = 8
 
     fun get(context: Context): ImageLoader {
         installed?.let { return it }

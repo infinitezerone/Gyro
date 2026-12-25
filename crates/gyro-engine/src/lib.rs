@@ -9,6 +9,7 @@
 
 pub mod audio_tap;
 pub mod events;
+pub mod frame_extract;
 pub mod jni;
 pub mod log_buffer;
 pub mod logic;

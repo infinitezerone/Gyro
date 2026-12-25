@@ -117,6 +117,13 @@ internal object GyroNative {
     external fun cancelMpvAudioTap(handle: Long)
     external fun closeMpvAudioTap(handle: Long)
 
+    // ---------- Native FFmpeg Thumbnail Frame Extraction ----------
+    external fun extractVideoFrameRgba(
+        path: String,
+        maxWidth: Int,
+        maxHeight: Int
+    ): ByteArray?
+
     // ---------- Diagnostic Log Ring Buffer ----------
     external fun getNativeLogs(): String
     external fun clearNativeLogs()

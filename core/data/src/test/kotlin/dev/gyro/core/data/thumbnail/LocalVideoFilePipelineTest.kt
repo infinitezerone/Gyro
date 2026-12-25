@@ -149,4 +149,14 @@ class LocalVideoFilePipelineTest {
         val fetcher = LocalVideoFileFetcher("file://${missing.absolutePath}".toUri(), options, diskCache = null)
         assertNull(fetcher.fetch())
     }
+
+    @Test
+    fun decodePackedRgbaFrame_rejectsInvalidPayloads() {
+        assertNull(VideoThumbnailLoader.decodePackedRgbaFrame(null))
+        assertNull(VideoThumbnailLoader.decodePackedRgbaFrame(ByteArray(4)))
+        // 2x2 claims 16 pixel bytes after the 8-byte header, only 4 supplied.
+        assertNull(VideoThumbnailLoader.decodePackedRgbaFrame(byteArrayOf(2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0)))
+        // Zero dimensions.
+        assertNull(VideoThumbnailLoader.decodePackedRgbaFrame(byteArrayOf(0, 0, 0, 0, 2, 0, 0, 0)))
+    }
 }

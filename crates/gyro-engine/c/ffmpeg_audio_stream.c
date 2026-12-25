@@ -18,6 +18,7 @@
 #include <libavutil/mathematics.h>
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
+#include <libavutil/pixfmt.h>
 #include <libavutil/samplefmt.h>
 #include <libswresample/swresample.h>
 
@@ -643,4 +644,268 @@ void gyro_tap_dec_flush(void *dec_ptr) {
     d->pcm_len = 0;
     d->pcm_start_ms = 0;
     d->next_expected_ms = 0;
+}
+
+/* ---------- Native FFmpeg Single-Frame Thumbnail Extractor ---------- */
+
+struct SwsContext;
+#define GYRO_SWS_BILINEAR 2
+
+typedef struct {
+    int loaded;
+    struct SwsContext *(*sws_getContext)(
+        int srcW, int srcH, enum AVPixelFormat srcFormat,
+        int dstW, int dstH, enum AVPixelFormat dstFormat,
+        int flags, void *srcFilter, void *dstFilter, const double *param);
+    int (*sws_scale)(
+        struct SwsContext *c,
+        const uint8_t *const srcSlice[], const int srcStride[],
+        int srcSliceY, int srcSliceH,
+        uint8_t *const dst[], const int dstStride[]);
+    void (*sws_freeContext)(struct SwsContext *swsContext);
+} SwsApi;
+
+static SwsApi g_sws;
+static pthread_once_t g_sws_once = PTHREAD_ONCE_INIT;
+
+static void init_sws_api(void) {
+    void *sws = dlopen("libswscale.so", RTLD_NOW | RTLD_LOCAL);
+    if (!sws) return;
+    g_sws.sws_getContext = dlsym(sws, "sws_getContext");
+    g_sws.sws_scale = dlsym(sws, "sws_scale");
+    g_sws.sws_freeContext = dlsym(sws, "sws_freeContext");
+    if (g_sws.sws_getContext && g_sws.sws_scale && g_sws.sws_freeContext) {
+        g_sws.loaded = 1;
+    }
+}
+
+static void fit_even_dimensions(int src_w, int src_h, int max_w, int max_h, int *dst_w, int *dst_h) {
+    double scale = 1.0;
+    if (src_w > max_w || src_h > max_h) {
+        double sx = (double)max_w / (double)src_w;
+        double sy = (double)max_h / (double)src_h;
+        scale = sx < sy ? sx : sy;
+    }
+    int w = ((int)(src_w * scale)) & ~1;
+    int h = ((int)(src_h * scale)) & ~1;
+    *dst_w = w < 2 ? 2 : w;
+    *dst_h = h < 2 ? 2 : h;
+}
+
+static int is_mostly_black_rgba(const uint8_t *rgba, int w, int h) {
+    if (!rgba || w <= 0 || h <= 0) return 1;
+    int step_x = w > 16 ? w / 16 : 1;
+    int step_y = h > 9 ? h / 9 : 1;
+    uint64_t sum = 0;
+    uint64_t count = 0;
+    for (int y = 0; y < h; y += step_y) {
+        const uint8_t *row = rgba + (size_t)y * (size_t)w * 4u;
+        for (int x = 0; x < w; x += step_x) {
+            const uint8_t *p = row + (size_t)x * 4u;
+            sum += (uint64_t)p[0] + (uint64_t)p[1] + (uint64_t)p[2];
+            count += 3u;
+        }
+    }
+    return count == 0 || (sum / count) < 16u;
+}
+
+static int decode_candidate_video_frame(
+    AVFormatContext *fmt,
+    AVCodecContext *dec_ctx,
+    int stream_idx,
+    AVPacket *pkt,
+    AVFrame *frame,
+    int skip_count
+) {
+    int seen = 0;
+    int packets_read = 0;
+    while (packets_read < 240 && g_ff.av_read_frame(fmt, pkt) >= 0) {
+        packets_read++;
+        if (pkt->stream_index != stream_idx) {
+            g_ff.av_packet_unref(pkt);
+            continue;
+        }
+        int send_rc = g_ff.avcodec_send_packet(dec_ctx, pkt);
+        g_ff.av_packet_unref(pkt);
+        if (send_rc < 0 && send_rc != AVERROR(EAGAIN)) continue;
+
+        while (g_ff.avcodec_receive_frame(dec_ctx, frame) == 0) {
+            if (frame->width > 0 && frame->height > 0) {
+                if (seen >= skip_count) return 0;
+                seen++;
+            }
+            g_ff.av_frame_unref(frame);
+        }
+    }
+    return -1;
+}
+
+static int scale_frame_to_rgba(
+    AVFrame *frame,
+    int max_width,
+    int max_height,
+    uint8_t **out_rgba,
+    int *out_width,
+    int *out_height
+) {
+    int dst_w = 0;
+    int dst_h = 0;
+    fit_even_dimensions(frame->width, frame->height, max_width, max_height, &dst_w, &dst_h);
+    size_t buf_size = (size_t)dst_w * (size_t)dst_h * 4u;
+    uint8_t *rgba = (uint8_t *)malloc(buf_size);
+    if (!rgba) return -1;
+
+    struct SwsContext *sws = g_sws.sws_getContext(
+        frame->width, frame->height, (enum AVPixelFormat)frame->format,
+        dst_w, dst_h, AV_PIX_FMT_RGBA,
+        GYRO_SWS_BILINEAR, NULL, NULL, NULL);
+    if (!sws) {
+        free(rgba);
+        return -1;
+    }
+
+    uint8_t *dst_planes[4] = { rgba, NULL, NULL, NULL };
+    int dst_strides[4] = { dst_w * 4, 0, 0, 0 };
+    int scaled = g_sws.sws_scale(
+        sws,
+        (const uint8_t *const *)frame->data, frame->linesize,
+        0, frame->height,
+        dst_planes, dst_strides);
+    g_sws.sws_freeContext(sws);
+    if (scaled <= 0) {
+        free(rgba);
+        return -1;
+    }
+
+    *out_rgba = rgba;
+    *out_width = dst_w;
+    *out_height = dst_h;
+    return 0;
+}
+
+int gyro_ff_extract_video_frame(
+    const char *path,
+    int max_width,
+    int max_height,
+    uint8_t **out_rgba,
+    int *out_width,
+    int *out_height,
+    char *err_buf,
+    size_t err_cap
+) {
+    if (!path || !out_rgba || !out_width || !out_height) {
+        set_err(err_buf, err_cap, "invalid arguments");
+        return -1;
+    }
+    *out_rgba = NULL;
+    *out_width = 0;
+    *out_height = 0;
+
+    pthread_once(&g_ff_once, init_ffmpeg_api);
+    if (!g_ff.loaded) {
+        set_err(err_buf, err_cap, g_ff.init_err);
+        return -1;
+    }
+    pthread_once(&g_sws_once, init_sws_api);
+    if (!g_sws.loaded) {
+        set_err(err_buf, err_cap, "libswscale unavailable");
+        return -1;
+    }
+
+    AVFormatContext *fmt = NULL;
+    AVCodecContext *dec_ctx = NULL;
+    AVPacket *pkt = NULL;
+    AVFrame *frame = NULL;
+    int rc = -1;
+
+    int open_rc = g_ff.avformat_open_input(&fmt, path, NULL, NULL);
+    if (open_rc < 0) {
+        set_av_err(err_buf, err_cap, "avformat_open_input", open_rc);
+        goto cleanup;
+    }
+    int info_rc = g_ff.avformat_find_stream_info(fmt, NULL);
+    if (info_rc < 0) {
+        set_av_err(err_buf, err_cap, "avformat_find_stream_info", info_rc);
+        goto cleanup;
+    }
+
+    const AVCodec *codec = NULL;
+    int video_idx = g_ff.av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
+    if (video_idx < 0 || !codec) {
+        set_err(err_buf, err_cap, "no decodable video stream");
+        goto cleanup;
+    }
+
+    dec_ctx = g_ff.avcodec_alloc_context3(codec);
+    pkt = g_ff.av_packet_alloc();
+    frame = g_ff.av_frame_alloc();
+    if (!dec_ctx || !pkt || !frame) {
+        set_err(err_buf, err_cap, "oom allocating frame extractor");
+        goto cleanup;
+    }
+
+    if (g_ff.avcodec_parameters_to_context(dec_ctx, fmt->streams[video_idx]->codecpar) < 0) {
+        set_err(err_buf, err_cap, "avcodec_parameters_to_context failed");
+        goto cleanup;
+    }
+    dec_ctx->thread_count = 1;
+    if (g_ff.avcodec_open2(dec_ctx, codec, NULL) < 0) {
+        set_err(err_buf, err_cap, "avcodec_open2 failed");
+        goto cleanup;
+    }
+
+    int sought = 0;
+    if (fmt->duration > 0 && fmt->duration != AV_NOPTS_VALUE) {
+        int64_t target = fmt->duration / 10;
+        if (g_ff.av_seek_frame(fmt, -1, target, AVSEEK_FLAG_BACKWARD) >= 0) {
+            g_ff.avcodec_flush_buffers(dec_ctx);
+            sought = 1;
+        }
+    }
+
+    int dec_rc = decode_candidate_video_frame(fmt, dec_ctx, video_idx, pkt, frame, 0);
+    if (dec_rc != 0 && sought) {
+        if (g_ff.av_seek_frame(fmt, -1, 0, AVSEEK_FLAG_BACKWARD) >= 0) {
+            g_ff.avcodec_flush_buffers(dec_ctx);
+            dec_rc = decode_candidate_video_frame(fmt, dec_ctx, video_idx, pkt, frame, 0);
+        }
+    }
+    if (dec_rc != 0) {
+        set_err(err_buf, err_cap, "no video frame decoded");
+        goto cleanup;
+    }
+
+    if (scale_frame_to_rgba(frame, max_width, max_height, out_rgba, out_width, out_height) != 0) {
+        set_err(err_buf, err_cap, "scale_frame_to_rgba failed");
+        goto cleanup;
+    }
+    g_ff.av_frame_unref(frame);
+
+    /* Try advancing slightly if the first landed frame is mostly black. */
+    if (is_mostly_black_rgba(*out_rgba, *out_width, *out_height) &&
+        decode_candidate_video_frame(fmt, dec_ctx, video_idx, pkt, frame, 4) == 0) {
+        uint8_t *alt_rgba = NULL;
+        int alt_w = 0;
+        int alt_h = 0;
+        if (scale_frame_to_rgba(frame, max_width, max_height, &alt_rgba, &alt_w, &alt_h) == 0) {
+            free(*out_rgba);
+            *out_rgba = alt_rgba;
+            *out_width = alt_w;
+            *out_height = alt_h;
+        }
+        g_ff.av_frame_unref(frame);
+    }
+
+    rc = 0;
+
+cleanup:
+    if (frame) g_ff.av_frame_free(&frame);
+    if (pkt) g_ff.av_packet_free(&pkt);
+    if (dec_ctx) g_ff.avcodec_free_context(&dec_ctx);
+    if (fmt) g_ff.avformat_close_input(&fmt);
+    return rc;
+}
+
+void gyro_ff_free_frame_buf(uint8_t *ptr) {
+    free(ptr);
 }

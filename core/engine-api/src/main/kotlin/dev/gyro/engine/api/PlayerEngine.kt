@@ -103,6 +103,12 @@ interface PlayerEngine {
     val activeHttpHeaderFields: String?
         get() = null
 
+    /**
+     * Decodes a single representative video frame from a local file into packed RGBA8888 bytes
+     * prefixed by two little-endian `Int32` dimensions `(width, height)`, or `null` if unavailable.
+     */
+    fun extractVideoFrame(path: String, maxWidth: Int, maxHeight: Int): ByteArray? = null
+
     fun play()
     fun pause()
 

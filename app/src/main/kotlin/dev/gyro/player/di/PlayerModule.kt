@@ -11,6 +11,7 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineLogProvider
+import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.EngineCoreInfo
@@ -31,7 +32,25 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Installs the native FFmpeg thumbnail extractor into `:core:data` from `:app`'s DI package so
+ * non-DI app classes never import `:core:engine-api` directly.
+ */
+@Singleton
+class NativeFrameExtractorInstaller @Inject constructor(
+    private val engine: PlayerEngine,
+) {
+    fun install() {
+        VideoThumbnailLoader.installNativeFrameExtractor { file, maxWidth, maxHeight ->
+            VideoThumbnailLoader.decodePackedRgbaFrame(
+                engine.extractVideoFrame(file.absolutePath, maxWidth, maxHeight),
+            )
+        }
+    }
+}
 
 @Module
 @InstallIn(SingletonComponent::class)
