@@ -13,6 +13,7 @@ import dev.gyro.core.model.CastMediaTarget
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.network.RemoteRangeReader
 import dev.gyro.core.network.cast.CastMediaServer
 import dev.gyro.core.network.cast.CastStreamSource
@@ -271,17 +272,12 @@ class DefaultCastMediaResolver internal constructor(
 
     private companion object {
         private fun mimeTypeFromName(name: String): String =
-            when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
-                "mkv" -> "video/x-matroska"
-                "mp4", "m4v" -> "video/mp4"
-                "webm" -> "video/webm"
-                "ts", "m2ts" -> "video/mp2t"
-                "avi" -> "video/x-msvideo"
-                "mov" -> "video/quicktime"
-                "flv" -> "video/x-flv"
-                "m3u8" -> "application/vnd.apple.mpegurl"
-                else -> "video/mp4"
-            }
+            VideoFileTypes.videoMimeTypeForFileNameOrNull(name)
+                ?: if (name.substringAfterLast('.', "").equals("m3u8", ignoreCase = true)) {
+                    "application/vnd.apple.mpegurl"
+                } else {
+                    "video/mp4"
+                }
 
         private fun extensionForMime(mimeType: String?): String = when (mimeType?.lowercase(Locale.US)) {
             "video/x-matroska" -> "mkv"

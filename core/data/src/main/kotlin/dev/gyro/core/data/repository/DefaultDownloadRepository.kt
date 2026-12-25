@@ -23,6 +23,7 @@ import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.toDownloadSourceKind
 import dev.gyro.core.network.RemoteCredentialsCipher
 import java.io.File
@@ -338,17 +339,7 @@ class DefaultDownloadRepository @Inject constructor(
     }
 
     private fun guessVideoMimeType(fileName: String): String =
-        when (fileName.substringAfterLast('.', "").lowercase()) {
-            "mp4", "m4v" -> "video/mp4"
-            "mkv" -> "video/x-matroska"
-            "webm" -> "video/webm"
-            "avi" -> "video/x-msvideo"
-            "mov" -> "video/quicktime"
-            "ts", "m2ts", "mts" -> "video/mp2t"
-            "flv" -> "video/x-flv"
-            "3gp" -> "video/3gpp"
-            else -> "video/*"
-        }
+        VideoFileTypes.videoMimeTypeForFileNameOrNull(fileName) ?: "video/*"
 
     override fun abortActive() {
         activeJob.get()?.cancel()

@@ -1,5 +1,6 @@
 package dev.gyro.core.network
 
+import dev.gyro.core.model.VideoFileTypes
 import java.io.BufferedInputStream
 import java.net.Socket
 import java.net.URLDecoder
@@ -41,15 +42,9 @@ internal object HttpRangeSupport {
     }
 
     fun mimeTypeForPath(relPath: String): String {
+        VideoFileTypes.videoMimeTypeForFileNameOrNull(relPath)?.let { return it }
         val ext = relPath.substringAfterLast('.', "").lowercase(Locale.US)
         return when (ext) {
-            "mkv" -> "video/x-matroska"
-            "mp4", "m4v" -> "video/mp4"
-            "webm" -> "video/webm"
-            "ts", "m2ts" -> "video/mp2t"
-            "avi" -> "video/x-msvideo"
-            "mov" -> "video/quicktime"
-            "flv" -> "video/x-flv"
             "mp3" -> "audio/mpeg"
             "aac" -> "audio/aac"
             "flac" -> "audio/flac"

@@ -12,6 +12,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.VideoFileTypes
 import java.io.File
 import java.util.Locale
 
@@ -120,17 +121,7 @@ private fun formatEta(seconds: Long): String {
 }
 
 internal fun localVideoMimeType(fileName: String): String =
-    when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
-        "mp4", "m4v" -> "video/mp4"
-        "mkv" -> "video/x-matroska"
-        "webm" -> "video/webm"
-        "avi" -> "video/x-msvideo"
-        "mov" -> "video/quicktime"
-        "flv" -> "video/x-flv"
-        "ts", "m2ts" -> "video/mp2t"
-        "3gp" -> "video/3gpp"
-        else -> "video/*"
-    }
+    VideoFileTypes.videoMimeTypeForFileNameOrNull(fileName) ?: "video/*"
 
 internal fun shareableFileUri(context: Context, task: DownloadTask): Uri? {
     val path = task.localPath ?: return null
