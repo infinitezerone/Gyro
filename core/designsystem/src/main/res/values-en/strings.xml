@@ -246,6 +246,21 @@
     <string name="mpv_config_editor_repeated_list_fmt">Repeated list options keep last line: %1$s</string>
     <string name="mpv_config_undo">Undo</string>
     <string name="mpv_config_redo">Redo</string>
+    <string name="mpv_config_toggle_comment">Comment</string>
+    <string name="mpv_config_fix_comment_protected">Comment protected</string>
+    <string name="mpv_config_presets_title">Config presets</string>
+    <string name="mpv_config_presets_scenarios">Scenario templates</string>
+    <string name="mpv_config_presets_single">Quick options</string>
+    <string name="mpv_config_badge_live">Live</string>
+    <string name="mpv_config_badge_restart">Next play</string>
+    <string name="mpv_config_preset_anime_title">Anime deband &amp; upscale</string>
+    <string name="mpv_config_preset_anime_desc">ewa_lanczos upscaling with balanced debanding for anime</string>
+    <string name="mpv_config_preset_nas_title">NAS high-bitrate cache</string>
+    <string name="mpv_config_preset_nas_desc">Larger demuxer cache and readahead for remote remux streams</string>
+    <string name="mpv_config_preset_interp_title">Motion interpolation</string>
+    <string name="mpv_config_preset_interp_desc">Enables display-resample with oversample temporal interpolation</string>
+    <string name="mpv_config_preset_sub_title">Subtitle polish</string>
+    <string name="mpv_config_preset_sub_desc">Fixes minor timing overlaps and blends subtitles into video</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">Vertical gestures</string>

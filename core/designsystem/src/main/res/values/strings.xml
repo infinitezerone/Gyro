@@ -256,6 +256,21 @@
     <string name="mpv_config_editor_repeated_list_fmt">重复列表项仅保留末行：%1$s</string>
     <string name="mpv_config_undo">撤销</string>
     <string name="mpv_config_redo">重做</string>
+    <string name="mpv_config_toggle_comment">注释</string>
+    <string name="mpv_config_fix_comment_protected">一键注释保护项</string>
+    <string name="mpv_config_presets_title">配置预设</string>
+    <string name="mpv_config_presets_scenarios">场景模板</string>
+    <string name="mpv_config_presets_single">常用单项</string>
+    <string name="mpv_config_badge_live">实时</string>
+    <string name="mpv_config_badge_restart">重开生效</string>
+    <string name="mpv_config_preset_anime_title">动漫去色带与锐化</string>
+    <string name="mpv_config_preset_anime_desc">启用 ewa_lanczos 缩放与适度去色带，适合动画番剧</string>
+    <string name="mpv_config_preset_nas_title">NAS 高码率防卡顿</string>
+    <string name="mpv_config_preset_nas_desc">增大解复用缓存与预读时长，减少远程原盘缓冲</string>
+    <string name="mpv_config_preset_interp_title">运动插帧套装</string>
+    <string name="mpv_config_preset_interp_desc">开启 display-resample 与 oversample 时间插帧</string>
+    <string name="mpv_config_preset_sub_title">字幕清晰度与时轴优化</string>
+    <string name="mpv_config_preset_sub_desc">修复轻微时轴重叠并将字幕融合到画面输出</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">垂直滑动手势</string>

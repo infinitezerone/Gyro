@@ -217,4 +217,74 @@ class MpvConfigSettingsUiTest {
         val helpDesc = composeRule.activity.getString(R.string.mpv_config_help_desc)
         composeRule.onNodeWithText(helpDesc).assertIsDisplayed()
     }
+
+    @Test
+    fun mpvConfigEditor_commentProtectedFixCommentsLineAndClearsErrorHint() {
+        var uiState by mutableStateOf(MpvConfigEditorUiState(content = "vo=gpu\nscale=ewa_lanczos\n"))
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                MpvConfigEditorContent(
+                    uiState = uiState,
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {},
+                    onContentChange = { updated -> uiState = uiState.copy(content = updated, isModified = true) },
+                    onSave = {},
+                    onReset = {},
+                    onCopy = {},
+                    onHelp = {},
+                    onInsertPreset = {},
+                    onConfirmReset = {},
+                    onDismissResetDialog = {},
+                    onConfirmDiscard = {},
+                    onDismissDiscardDialog = {},
+                    onDismissHelpDialog = {},
+                )
+            }
+        }
+
+        val ignoredHint = composeRule.activity.getString(R.string.mpv_config_editor_ignored_fmt, "vo")
+        val fixButton = composeRule.activity.getString(R.string.mpv_config_fix_comment_protected)
+        composeRule.onNodeWithText(ignoredHint).assertIsDisplayed()
+        composeRule.onNodeWithText(fixButton).assertIsDisplayed().performClick()
+
+        composeRule.runOnIdle {
+            assertTrue(uiState.content.startsWith("# vo=gpu"))
+        }
+        composeRule.onNodeWithText(ignoredHint).assertDoesNotExist()
+    }
+
+    @Test
+    fun mpvConfigEditor_presetDialogInsertsSelectedPreset() {
+        var uiState by mutableStateOf(MpvConfigEditorUiState(content = "deband=yes"))
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                MpvConfigEditorContent(
+                    uiState = uiState,
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {},
+                    onContentChange = { updated -> uiState = uiState.copy(content = updated, isModified = true) },
+                    onSave = {},
+                    onReset = {},
+                    onCopy = {},
+                    onHelp = {},
+                    onInsertPreset = {},
+                    onConfirmReset = {},
+                    onDismissResetDialog = {},
+                    onConfirmDiscard = {},
+                    onDismissDiscardDialog = {},
+                    onDismissHelpDialog = {},
+                )
+            }
+        }
+
+        val presetsButton = composeRule.activity.getString(R.string.mpv_config_quick_presets)
+        val nasTitle = composeRule.activity.getString(R.string.mpv_config_preset_nas_title)
+        composeRule.onNodeWithText(presetsButton).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(nasTitle).assertIsDisplayed().performClick()
+
+        composeRule.runOnIdle {
+            assertTrue(uiState.content.contains("demuxer-max-bytes=150MiB"))
+            assertTrue(uiState.content.contains("demuxer-readahead-secs=30"))
+        }
+    }
 }
