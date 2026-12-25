@@ -58,6 +58,7 @@ import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerSkipUndoPill
+import dev.gyro.feature.player.gesture.DoubleTapSide
 import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -267,9 +268,14 @@ internal fun BoxScope.PlayerControlsHost(
             Unit
         }
     }
-    val doubleTapPreviewMs = (playerState.gestureHud.current as? GestureHudState.DoubleTap)
+    val doubleTapHud = playerState.gestureHud.current as? GestureHudState.DoubleTap
+    val doubleTapPreviewMs = doubleTapHud
         ?.targetMs
         ?.takeIf { it >= 0L }
+    val doubleTapDeltaSeconds = doubleTapHud?.let {
+        if (it.side == DoubleTapSide.LEFT) -it.seconds else it.seconds
+    }
+    val doubleTapToken = doubleTapHud?.token ?: 0L
     PlayerControlsOverlay(
         isVisible = playerState.showControls,
         isLocked = playerState.isLocked,
@@ -283,6 +289,8 @@ internal fun BoxScope.PlayerControlsHost(
         scrubState = scrubState,
         actions = overlayActions,
         doubleTapPreviewMs = doubleTapPreviewMs,
+        doubleTapDeltaSeconds = doubleTapDeltaSeconds,
+        doubleTapToken = doubleTapToken,
         isEnded = isEnded,
         subtitleEnabled = subtitleEnabled,
         abLoopASeconds = abLoopASeconds,

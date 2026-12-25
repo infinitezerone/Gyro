@@ -103,6 +103,8 @@ fun BoxScope.PlayerControlsOverlay(
     actions: PlayerOverlayActions,
     modifier: Modifier = Modifier,
     doubleTapPreviewMs: Long? = null,
+    doubleTapDeltaSeconds: Int? = null,
+    doubleTapToken: Long = 0L,
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     abLoopASeconds: Double = -1.0,
@@ -322,6 +324,8 @@ fun BoxScope.PlayerControlsOverlay(
                     // already hidden) showed the progress row on its own.
                     isVisible = isVisible && !isTransientSeeking,
                     previewPosMs = doubleTapPreviewMs,
+                    seekDeltaSeconds = doubleTapDeltaSeconds,
+                    seekDeltaToken = doubleTapToken,
                     isLandscape = isLandscape,
                     landscapeHorizontalInset = landscapeHorizontalInset,
                     isPlaying = isPlaying,

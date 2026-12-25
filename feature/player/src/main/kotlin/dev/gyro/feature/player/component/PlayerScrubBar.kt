@@ -5,7 +5,9 @@ import dev.gyro.feature.player.component.rememberChapterHaptics
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,13 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -33,8 +42,13 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
 import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_COMMIT_FACTOR
@@ -70,21 +84,66 @@ fun PlayerScrubBar(
     skipOutroRange: SkipRange? = null,
     enablePreciseSeekPullUp: Boolean = true,
     onEnterPreciseSeeking: (Long) -> Unit = {},
-    onDismiss: () -> Unit = {}
+    onDismiss: () -> Unit = {},
+    seekDeltaSeconds: Int? = null,
+    seekDeltaToken: Long = 0L,
 ) {
     val isHoveredOrScrubbing = scrubState.isActive
     val isPreciseSeeking = scrubState.isPreciseSeeking
-    val isExpanded = isHoveredOrScrubbing || isPreciseSeeking
+    val isDeltaActive = seekDeltaSeconds != null
+    val isExpanded = isHoveredOrScrubbing || isPreciseSeeking || isDeltaActive
+
+    var lastDeltaSeconds by remember { mutableIntStateOf(0) }
+    if (seekDeltaSeconds != null) {
+        lastDeltaSeconds = seekDeltaSeconds
+    }
+    val deltaLabel = if (lastDeltaSeconds >= 0) "+$lastDeltaSeconds" else "$lastDeltaSeconds"
 
     val barHeight by animateDpAsState(
         targetValue = if (isExpanded) 5.5.dp else 3.5.dp,
         animationSpec = ScrubBarMorphSpring,
         label = "barHeight"
     )
-    val thumbSize by animateDpAsState(
-        targetValue = if (isExpanded) 14.dp else 10.dp,
+    val thumbHeight by animateDpAsState(
+        targetValue = when {
+            isDeltaActive -> 22.dp
+            isExpanded -> 14.dp
+            else -> 10.dp
+        },
         animationSpec = ScrubBarMorphSpring,
-        label = "thumbSize"
+        label = "thumbHeight"
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = when {
+            isDeltaActive -> if (deltaLabel.length >= 4) 48.dp else 40.dp
+            isExpanded -> 14.dp
+            else -> 10.dp
+        },
+        animationSpec = ScrubBarMorphSpring,
+        label = "thumbWidth"
+    )
+    var pulseActive by remember { mutableStateOf(false) }
+    LaunchedEffect(seekDeltaToken, isDeltaActive) {
+        if (isDeltaActive && seekDeltaToken > 0L) {
+            pulseActive = true
+            delay(75)
+            pulseActive = false
+        } else {
+            pulseActive = false
+        }
+    }
+    val thumbPulseScale by animateFloatAsState(
+        targetValue = if (pulseActive) 1.04f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.85f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "thumbPulseScale"
+    )
+    val deltaTextAlpha by animateFloatAsState(
+        targetValue = if (isDeltaActive) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isDeltaActive) 140 else 90),
+        label = "deltaTextAlpha"
     )
 
     val chapterFractions = remember(chapters, durationMs) {
@@ -322,25 +381,48 @@ fun PlayerScrubBar(
             }
         }
 
-        // 3. 无描边纯白进度圆球（常态 10dp，拖拽/展开态微放大至 14dp）
-        if (totalWidth > thumbSize) {
+        // 3. 无描边纯白进度把手（常态 10dp 圆点；拖拽扩至 14dp；双击快进/快退时原地撑开为 +10/-10 纯白胶囊）
+        if (totalWidth > 10.dp) {
             Box(
                 modifier = Modifier
                     .graphicsLayer {
                         val totalPx = totalWidth.toPx()
-                        val thumbPx = thumbSize.toPx()
+                        val thumbPx = thumbWidth.toPx()
                         val maxOffset = (totalPx - thumbPx).coerceAtLeast(0f)
                         translationX = (totalPx * playedRatio - thumbPx / 2f).coerceIn(0f, maxOffset)
+                        scaleX = thumbPulseScale
+                        scaleY = thumbPulseScale
                     }
-                    .width(thumbSize)
-                    .height(thumbSize)
+                    .requiredWidth(thumbWidth)
+                    .requiredHeight(thumbHeight),
+                contentAlignment = Alignment.Center,
             ) {
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
                     shadowElevation = 3.dp,
                     modifier = Modifier.fillMaxSize()
-                ) {}
+                ) {
+                    if (deltaTextAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = deltaLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF111111).copy(alpha = deltaTextAlpha),
+                                    fontFeatureSettings = "tnum",
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
