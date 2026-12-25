@@ -7,11 +7,13 @@ import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.PlaybackProgress
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -189,6 +191,37 @@ class DownloadsViewModelTest {
 
         coVerify { repository.remove("watched") }
         coVerify(exactly = 0) { repository.remove("partial") }
+        job.cancel()
+    }
+
+    @Test
+    fun availableBytes_refreshesWhenCompletedDownloadsChange() = runTest(testDispatcher) {
+        val tasksFlow = MutableStateFlow(emptyList<DownloadTask>())
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns tasksFlow
+        var freeSpace = 1_000L
+        coEvery { repository.measureAvailableBytes() } answers { freeSpace }
+        val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
+            every { recentHistory } returns flowOf(emptyList())
+        }
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.availableBytes.collect {} }
+        advanceUntilIdle()
+        assertEquals(1_000L, viewModel.availableBytes.value)
+
+        // Speed/progress ticks on active tasks must not re-query StatFs.
+        freeSpace = 2_000L
+        tasksFlow.value = listOf(task("active", DownloadStatus.DOWNLOADING, createdAtMs = 1L))
+        advanceUntilIdle()
+        assertEquals(1_000L, viewModel.availableBytes.value)
+
+        // Completing a task triggers a refresh off the main thread.
+        tasksFlow.value = listOf(task("done", DownloadStatus.COMPLETED, createdAtMs = 1L, completedAtMs = 2L))
+        advanceUntilIdle()
+        assertEquals(2_000L, viewModel.availableBytes.value)
         job.cancel()
     }
 }

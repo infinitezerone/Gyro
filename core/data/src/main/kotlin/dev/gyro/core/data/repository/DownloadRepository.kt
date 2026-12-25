@@ -76,6 +76,9 @@ interface DownloadRepository {
     /** Returns `(bytes, fileCount)` occupied under the private offline downloads directory. */
     fun measureOfflineUsage(): Pair<Long, Int> = 0L to 0
 
+    /** Returns available free bytes on the filesystem backing offline downloads. */
+    suspend fun measureAvailableBytes(): Long = 0L
+
     /** Drain QUEUED tasks in FIFO order. Safe to call more than once; concurrent calls serialize. */
     suspend fun runPending()
 

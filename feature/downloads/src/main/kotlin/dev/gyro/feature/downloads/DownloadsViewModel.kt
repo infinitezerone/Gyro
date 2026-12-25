@@ -13,10 +13,13 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -69,6 +72,17 @@ class DownloadsViewModel @Inject constructor(
         favoritesRepository.observeAll()
             .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val availableBytes: StateFlow<Long> =
+        repository.observeTasks()
+            .map { tasks ->
+                val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
+                completed.size to completed.sumOf { it.totalBytes.coerceAtLeast(0L) }
+            }
+            .distinctUntilChanged()
+            .mapLatest { repository.measureAvailableBytes() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     val uiState: StateFlow<DownloadsUiState> = combine(
         repository.observeTasks(),

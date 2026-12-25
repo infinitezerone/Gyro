@@ -3,7 +3,6 @@ package dev.gyro.feature.downloads
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.StatFs
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -165,9 +164,7 @@ fun DownloadsScreen(
     val usedBytes = remember(state.completedTasks) {
         state.completedTasks.sumOf { it.totalBytes.coerceAtLeast(0L) }
     }
-    val availableBytes = remember {
-        runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
-    }
+    val availableBytes by viewModel.availableBytes.collectAsStateWithLifecycle()
     val selectedTasks = remember(state.tasks, selectedIds) {
         state.tasks.filter { it.id in selectedIds }
     }

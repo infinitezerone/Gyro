@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
@@ -331,6 +332,10 @@ class DefaultDownloadRepository @Inject constructor(
     }
 
     override fun measureOfflineUsage(): Pair<Long, Int> = measureDirectoryUsage(downloadsRoot)
+
+    override suspend fun measureAvailableBytes(): Long = withContext(ioDispatcher) {
+        runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
+    }
 
     private fun guessVideoMimeType(fileName: String): String =
         when (fileName.substringAfterLast('.', "").lowercase()) {
