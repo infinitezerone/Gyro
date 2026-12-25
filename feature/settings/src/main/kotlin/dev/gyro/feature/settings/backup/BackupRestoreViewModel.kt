@@ -1,6 +1,10 @@
 package dev.gyro.feature.settings.backup
 
 import android.net.Uri
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -65,6 +70,10 @@ class BackupRestoreViewModel @Inject constructor(
     remoteSourceRepository: RemoteSourceRepository,
 ) : ViewModel() {
 
+    val exportPassphraseState: TextFieldState = TextFieldState()
+    val webDavDirectoryState: TextFieldState = TextFieldState(BackupRepository.DEFAULT_WEBDAV_BACKUP_DIR)
+    val restorePassphraseState: TextFieldState = TextFieldState()
+
     private val _uiState = MutableStateFlow(BackupRestoreUiState())
     val uiState: StateFlow<BackupRestoreUiState> = _uiState.asStateFlow()
 
@@ -72,6 +81,17 @@ class BackupRestoreViewModel @Inject constructor(
     val notices: Flow<BackupUiNotice> = _notices.receiveAsFlow()
 
     init {
+        viewModelScope.launch {
+            snapshotFlow { restorePassphraseState.text.toString() }
+                .distinctUntilChanged()
+                .collect {
+                    _uiState.update { state ->
+                        val pending = state.pendingRestore ?: return@update state
+                        if (pending.passphraseError == null) state
+                        else state.copy(pendingRestore = pending.copy(passphraseError = null))
+                    }
+                }
+        }
         viewModelScope.launch {
             remoteSourceRepository.observeSources().collect { sources ->
                 val davSources = sources.filter { it.type == RemoteSourceType.WEBDAV }
@@ -103,6 +123,9 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun setExportPassphrase(passphrase: String) {
+        if (exportPassphraseState.text.toString() != passphrase) {
+            exportPassphraseState.setTextAndPlaceCursorAtEnd(passphrase)
+        }
         _uiState.update { it.copy(exportPassphrase = passphrase) }
     }
 
@@ -113,18 +136,22 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun setWebDavDirectory(directory: String) {
+        if (webDavDirectoryState.text.toString() != directory) {
+            webDavDirectoryState.setTextAndPlaceCursorAtEnd(directory)
+        }
         _uiState.update { it.copy(webDavDirectory = directory) }
     }
 
     fun exportToUri(uri: Uri) {
         if (_uiState.value.isBusy) return
         val snapshot = _uiState.value
+        val passphrase = exportPassphraseState.text.toString()
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             val result = backupRepository.exportToUri(
                 uri = uri,
                 options = BackupExportOptions(
-                    passphrase = snapshot.exportPassphrase,
+                    passphrase = passphrase,
                     includeFonts = snapshot.includeFonts,
                 ),
             )
@@ -153,6 +180,7 @@ class BackupRestoreViewModel @Inject constructor(
             _uiState.update { it.copy(isBusy = false) }
             result.fold(
                 onSuccess = { inspection ->
+                    restorePassphraseState.clearText()
                     _uiState.update {
                         it.copy(
                             pendingRestore = PendingRestorePrompt(
@@ -171,7 +199,7 @@ class BackupRestoreViewModel @Inject constructor(
 
     fun refreshWebDavBackups() {
         val sourceId = _uiState.value.selectedWebDavSourceId ?: return
-        val dir = _uiState.value.webDavDirectory
+        val dir = webDavDirectoryState.text.toString()
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingWebDavList = true) }
             val result = backupRepository.listWebDavBackups(sourceId = sourceId, remoteDirectory = dir)
@@ -191,13 +219,15 @@ class BackupRestoreViewModel @Inject constructor(
         if (_uiState.value.isBusy) return
         val snapshot = _uiState.value
         val sourceId = snapshot.selectedWebDavSourceId ?: return
+        val dir = webDavDirectoryState.text.toString()
+        val passphrase = exportPassphraseState.text.toString()
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             val result = backupRepository.uploadBackupToWebDav(
                 sourceId = sourceId,
-                remoteDirectory = snapshot.webDavDirectory,
+                remoteDirectory = dir,
                 options = BackupExportOptions(
-                    passphrase = snapshot.exportPassphrase,
+                    passphrase = passphrase,
                     includeFonts = snapshot.includeFonts,
                 ),
             )
@@ -223,6 +253,7 @@ class BackupRestoreViewModel @Inject constructor(
             _uiState.update { it.copy(isBusy = false) }
             result.fold(
                 onSuccess = { inspection ->
+                    restorePassphraseState.clearText()
                     _uiState.update {
                         it.copy(
                             pendingRestore = PendingRestorePrompt(
@@ -240,6 +271,9 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun setRestorePassphrase(passphrase: String) {
+        if (restorePassphraseState.text.toString() != passphrase) {
+            restorePassphraseState.setTextAndPlaceCursorAtEnd(passphrase)
+        }
         _uiState.update { state ->
             state.copy(
                 pendingRestore = state.pendingRestore?.copy(
@@ -251,30 +285,33 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun dismissRestorePrompt() {
+        restorePassphraseState.clearText()
         _uiState.update { it.copy(pendingRestore = null) }
     }
 
     fun confirmRestore(skipSecrets: Boolean = false) {
         val prompt = _uiState.value.pendingRestore ?: return
         if (_uiState.value.isBusy) return
+        val passphrase = restorePassphraseState.text.toString()
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             val result = when (val target = prompt.target) {
                 is BackupRestoreTarget.LocalUri -> backupRepository.restoreFromUri(
                     uri = target.uri,
-                    passphrase = prompt.passphraseInput,
+                    passphrase = passphrase,
                     skipSecrets = skipSecrets,
                 )
                 is BackupRestoreTarget.WebDavFile -> backupRepository.restoreFromWebDav(
                     sourceId = target.sourceId,
                     remotePath = target.remotePath,
-                    passphrase = prompt.passphraseInput,
+                    passphrase = passphrase,
                     skipSecrets = skipSecrets,
                 )
             }
             _uiState.update { it.copy(isBusy = false) }
             result.fold(
                 onSuccess = { summary ->
+                    restorePassphraseState.clearText()
                     _uiState.update { it.copy(pendingRestore = null) }
                     _notices.trySend(
                         BackupUiNotice.RestoreSuccess(

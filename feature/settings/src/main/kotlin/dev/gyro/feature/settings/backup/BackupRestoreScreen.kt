@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -130,6 +131,9 @@ fun BackupRestoreScreen(
         onRestorePassphraseChanged = viewModel::setRestorePassphrase,
         onConfirmRestore = viewModel::confirmRestore,
         onDismissRestore = viewModel::dismissRestorePrompt,
+        exportPassphraseState = viewModel.exportPassphraseState,
+        webDavDirectoryState = viewModel.webDavDirectoryState,
+        restorePassphraseState = viewModel.restorePassphraseState,
         modifier = modifier,
     )
 }
@@ -152,6 +156,11 @@ internal fun BackupRestoreContent(
     onConfirmRestore: (skipSecrets: Boolean) -> Unit,
     onDismissRestore: () -> Unit,
     modifier: Modifier = Modifier,
+    exportPassphraseState: TextFieldState = remember { TextFieldState(uiState.exportPassphrase) },
+    webDavDirectoryState: TextFieldState = remember { TextFieldState(uiState.webDavDirectory) },
+    restorePassphraseState: TextFieldState = remember {
+        TextFieldState(uiState.pendingRestore?.passphraseInput.orEmpty())
+    },
 ) {
     var showSourcePicker by remember { mutableStateOf(false) }
 
@@ -188,9 +197,8 @@ internal fun BackupRestoreContent(
             item {
                 BackupOptionsSection(
                     includeFonts = uiState.includeFonts,
-                    exportPassphrase = uiState.exportPassphrase,
+                    exportPassphraseState = exportPassphraseState,
                     onIncludeFontsChanged = onIncludeFontsChanged,
-                    onExportPassphraseChanged = onExportPassphraseChanged,
                 )
             }
 
@@ -205,9 +213,9 @@ internal fun BackupRestoreContent(
             item {
                 WebDavBackupSection(
                     uiState = uiState,
+                    webDavDirectoryState = webDavDirectoryState,
                     onAddWebDavSource = onAddWebDavSource,
                     onOpenSourcePicker = { showSourcePicker = true },
-                    onWebDavDirectoryChanged = onWebDavDirectoryChanged,
                     onUploadWebDav = onUploadWebDav,
                     onRefreshWebDav = onRefreshWebDav,
                     onInspectWebDavEntry = onInspectWebDavEntry,
@@ -237,8 +245,8 @@ internal fun BackupRestoreContent(
     uiState.pendingRestore?.let { prompt ->
         RestoreConfirmationDialog(
             prompt = prompt,
+            passphraseState = restorePassphraseState,
             isBusy = uiState.isBusy,
-            onPassphraseChanged = onRestorePassphraseChanged,
             onConfirm = { onConfirmRestore(false) },
             onSkipSecrets = { onConfirmRestore(true) },
             onDismiss = onDismissRestore,
@@ -313,9 +321,8 @@ private fun BackupOverviewSection() {
 @Composable
 private fun BackupOptionsSection(
     includeFonts: Boolean,
-    exportPassphrase: String,
+    exportPassphraseState: TextFieldState,
     onIncludeFontsChanged: (Boolean) -> Unit,
-    onExportPassphraseChanged: (String) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.backup_section_options))
@@ -335,8 +342,7 @@ private fun BackupOptionsSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 GyroTextField(
-                    value = exportPassphrase,
-                    onValueChange = onExportPassphraseChanged,
+                    state = exportPassphraseState,
                     label = stringResource(R.string.backup_passphrase_label),
                     placeholder = stringResource(R.string.backup_passphrase_placeholder),
                     isPassword = true,
@@ -384,9 +390,9 @@ private fun LocalBackupSection(
 @Composable
 private fun WebDavBackupSection(
     uiState: BackupRestoreUiState,
+    webDavDirectoryState: TextFieldState,
     onAddWebDavSource: () -> Unit,
     onOpenSourcePicker: () -> Unit,
-    onWebDavDirectoryChanged: (String) -> Unit,
     onUploadWebDav: () -> Unit,
     onRefreshWebDav: () -> Unit,
     onInspectWebDavEntry: (BackupWebDavEntry) -> Unit,
@@ -428,8 +434,7 @@ private fun WebDavBackupSection(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     GyroTextField(
-                        value = uiState.webDavDirectory,
-                        onValueChange = onWebDavDirectoryChanged,
+                        state = webDavDirectoryState,
                         label = stringResource(R.string.backup_webdav_dir_label),
                         showClearButton = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -551,8 +556,8 @@ private fun WebDavBackupEntryRow(
 @Composable
 private fun RestoreConfirmationDialog(
     prompt: PendingRestorePrompt,
+    passphraseState: TextFieldState,
     isBusy: Boolean,
-    onPassphraseChanged: (String) -> Unit,
     onConfirm: () -> Unit,
     onSkipSecrets: () -> Unit,
     onDismiss: () -> Unit,
@@ -587,8 +592,7 @@ private fun RestoreConfirmationDialog(
                 Text(text = summaryText)
                 if (prompt.inspection.requiresPassphrase) {
                     GyroTextField(
-                        value = prompt.passphraseInput,
-                        onValueChange = onPassphraseChanged,
+                        state = passphraseState,
                         label = stringResource(R.string.backup_restore_passphrase_label),
                         isPassword = true,
                         errorText = errorText,

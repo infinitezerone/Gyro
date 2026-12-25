@@ -345,8 +345,7 @@ fun RemoteBrowserScreen(
         topBar = {
             if (state.isSearching) {
                 GyroFloatingSearchTopBar(
-                    query = state.searchQuery,
-                    onQueryChange = viewModel::onSearchQueryChange,
+                    state = viewModel.searchQueryState,
                     placeholder = stringResource(R.string.remote_search_current_dir_hint),
                     onBack = { viewModel.toggleSearch(false) },
                     onSubmit = viewModel::submitSearch,
@@ -559,7 +558,7 @@ fun RemoteBrowserScreen(
                         )
 
                         displayEntries.isEmpty() -> {
-                            val isFilteredEmpty = state.videoOnly && state.searchQuery.isBlank()
+                            val isFilteredEmpty = state.videoOnly && state.committedSearchQuery.isBlank()
                             GyroEmptyState(
                                 modifier = Modifier
                                     .fillMaxSize()

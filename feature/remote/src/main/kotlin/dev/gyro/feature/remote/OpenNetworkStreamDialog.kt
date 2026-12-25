@@ -20,8 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,8 +88,10 @@ fun OpenNetworkStreamDialog(
         onDone: () -> Unit,
     ) -> Unit)? = null,
 ) {
-    var inputUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
-    var headersInput by remember(initialHeaders) { mutableStateOf(initialHeaders) }
+    val inputUrlState = remember(initialUrl) { TextFieldState(initialUrl) }
+    val headersInputState = remember(initialHeaders) { TextFieldState(initialHeaders) }
+    val inputUrl = inputUrlState.text.toString()
+    val headersInput = headersInputState.text.toString()
     var headersExpanded by remember(initialHeaders) { mutableStateOf(initialHeaders.isNotBlank()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var headersErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -114,14 +119,36 @@ fun OpenNetworkStreamDialog(
     val parsedHeaderCount = remember(headersInput) { CustomHttpHeaders.parse(headersInput).size }
 
     fun applyParsedInput(parsed: ParsedStreamInput) {
-        inputUrl = parsed.url
+        inputUrlState.setTextAndPlaceCursorAtEnd(parsed.url)
         errorMessage = null
         if (parsed.headers.isNotEmpty()) {
-            headersInput = StreamUrlParser.formatHeaders(parsed.headers)
+            headersInputState.setTextAndPlaceCursorAtEnd(StreamUrlParser.formatHeaders(parsed.headers))
             headersExpanded = true
             headersErrorMessage = null
         }
         curlHeaderCount = if (parsed.fromCurl) parsed.headers.size else null
+    }
+
+    LaunchedEffect(inputUrlState) {
+        snapshotFlow { inputUrlState.text.toString() }.collect { rawValue ->
+            errorMessage = null
+            val smartCurl = StreamUrlParser.parseSmartInput(rawValue)
+            if (smartCurl?.fromCurl == true) {
+                applyParsedInput(smartCurl)
+            } else {
+                curlHeaderCount = null
+                val stripped = rawValue.replace("\r", "").replace("\n", "")
+                if (stripped != rawValue) {
+                    inputUrlState.setTextAndPlaceCursorAtEnd(stripped)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(headersInputState) {
+        snapshotFlow { headersInputState.text.toString() }.collect {
+            if (headersErrorMessage != null) headersErrorMessage = null
+        }
     }
 
     fun dispatchPlay(
@@ -204,17 +231,7 @@ fun OpenNetworkStreamDialog(
             val clipSuggestion = clipboardParsed
 
             GyroTextField(
-                value = inputUrl,
-                onValueChange = { rawValue ->
-                    errorMessage = null
-                    val smartCurl = StreamUrlParser.parseSmartInput(rawValue)
-                    if (smartCurl?.fromCurl == true) {
-                        applyParsedInput(smartCurl)
-                    } else {
-                        curlHeaderCount = null
-                        inputUrl = rawValue.replace("\r", "").replace("\n", "")
-                    }
-                },
+                state = inputUrlState,
                 placeholder = stringResource(R.string.network_stream_url_placeholder),
                 errorText = errorMessage,
                 showClearButton = true,
@@ -227,7 +244,9 @@ fun OpenNetworkStreamDialog(
                                 if (parsed != null) {
                                     applyParsedInput(parsed)
                                 } else if (clip.isNotBlank()) {
-                                    inputUrl = clip.trim().replace("\r", "").replace("\n", "")
+                                    inputUrlState.setTextAndPlaceCursorAtEnd(
+                                        clip.trim().replace("\r", "").replace("\n", ""),
+                                    )
                                     errorMessage = null
                                 }
                             }
@@ -250,7 +269,7 @@ fun OpenNetworkStreamDialog(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Go,
                 ),
-                keyboardActions = KeyboardActions(onGo = { submitPlay() }),
+                onKeyboardAction = KeyboardActionHandler { submitPlay() },
             )
 
             if (inputUrl.isNotBlank() && (formatBadge != null || curlHeaderCount != null || liveParsed?.schemeInferred == true)) {
@@ -346,11 +365,7 @@ fun OpenNetworkStreamDialog(
             AnimatedVisibility(visible = headersExpanded) {
                 Column(modifier = Modifier.padding(top = 6.dp)) {
                     GyroTextField(
-                        value = headersInput,
-                        onValueChange = {
-                            headersInput = it
-                            if (headersErrorMessage != null) headersErrorMessage = null
-                        },
+                        state = headersInputState,
                         placeholder = stringResource(R.string.network_stream_headers_hint),
                         singleLine = false,
                         minLines = 2,

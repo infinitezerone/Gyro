@@ -1,5 +1,9 @@
 package dev.gyro.feature.remote
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -106,8 +110,6 @@ data class RemoteBrowserUiState(
     val error: RemoteError? = null,
     val sortOrder: RemoteSortOrder = RemoteSortOrder.NAME_ASC,
     val videoOnly: Boolean = false,
-    /** 输入框里的草稿，逐键变化，不参与过滤。 */
-    val searchQuery: String = "",
     /** 已提交的搜索词，[filteredEntries] 只认它。 */
     val committedSearchQuery: String = "",
     val isSearching: Boolean = false,
@@ -164,6 +166,8 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             @Assisted("initialPath") initialPath: String?,
         ): RemoteBrowserViewModel
     }
+
+    val searchQueryState: TextFieldState = TextFieldState()
 
     private val _state = MutableStateFlow(
         RemoteBrowserUiState(pathStack = initialPath.toPathStack())
@@ -237,6 +241,15 @@ class RemoteBrowserViewModel @AssistedInject constructor(
 
     init {
         viewModelScope.launch {
+            snapshotFlow { searchQueryState.text.isBlank() }
+                .distinctUntilChanged()
+                .collect { blank ->
+                    if (blank) {
+                        _state.update { it.copy(committedSearchQuery = "") }
+                    }
+                }
+        }
+        viewModelScope.launch {
             var initialized = false
             // 持续观察服务器配置变更：编辑返回自动重拉；若来源被删除则自动退出浏览页。
             remoteSourceRepository.observeSources()
@@ -268,11 +281,11 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     fun navigateTo(path: String) {
+        searchQueryState.clearText()
         _state.update {
             it.copy(
                 pathStack = it.pathStack + path,
                 isSearching = false,
-                searchQuery = "",
                 committedSearchQuery = "",
             )
         }
@@ -280,11 +293,11 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     fun goUp() {
+        searchQueryState.clearText()
         _state.update {
             it.copy(
                 pathStack = it.pathStack.dropLast(1),
                 isSearching = false,
-                searchQuery = "",
                 committedSearchQuery = "",
             )
         }
@@ -295,11 +308,11 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     fun navigateToBreadcrumb(depth: Int) {
         val targetDepth = depth.coerceIn(0, _state.value.pathStack.size)
         if (targetDepth == _state.value.pathStack.size) return
+        searchQueryState.clearText()
         _state.update {
             it.copy(
                 pathStack = it.pathStack.take(targetDepth),
                 isSearching = false,
-                searchQuery = "",
                 committedSearchQuery = "",
             )
         }
@@ -307,10 +320,12 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     fun toggleSearch(active: Boolean) {
+        if (!active) {
+            searchQueryState.clearText()
+        }
         _state.update {
             it.copy(
                 isSearching = active,
-                searchQuery = if (active) it.searchQuery else "",
                 committedSearchQuery = if (active) it.committedSearchQuery else "",
             )
         }
@@ -321,19 +336,19 @@ class RemoteBrowserViewModel @AssistedInject constructor(
      * 清空输入例外：清空等于撤销搜索，列表必须立刻回到当前目录全量。
      */
     fun onSearchQueryChange(query: String) {
-        _state.update {
-            it.copy(
-                searchQuery = query,
-                committedSearchQuery = if (query.isBlank()) "" else it.committedSearchQuery,
-            )
+        if (searchQueryState.text.toString() != query) {
+            searchQueryState.setTextAndPlaceCursorAtEnd(query)
+        }
+        if (query.isBlank()) {
+            _state.update { it.copy(committedSearchQuery = "") }
         }
     }
 
     /** 提交当前草稿；空草稿不改变已提交的结果。 */
     fun submitSearch() {
-        _state.update {
-            val trimmed = it.searchQuery.trim()
-            if (trimmed.isEmpty()) it else it.copy(committedSearchQuery = trimmed)
+        val trimmed = searchQueryState.text.toString().trim()
+        if (trimmed.isNotEmpty()) {
+            _state.update { it.copy(committedSearchQuery = trimmed) }
         }
     }
 

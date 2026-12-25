@@ -327,7 +327,7 @@ class RemoteBrowserViewModelTest {
 
         vm.onSearchQueryChange("anime")
         advanceUntilIdle()
-        assertEquals("anime", vm.state.value.searchQuery)
+        assertEquals("anime", vm.searchQueryState.text.toString())
         assertEquals("", vm.state.value.committedSearchQuery)
         assertEquals(3, vm.state.value.filteredEntries.size)
 

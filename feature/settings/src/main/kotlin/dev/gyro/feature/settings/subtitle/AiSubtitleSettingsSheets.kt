@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -543,9 +545,12 @@ internal fun CloudAsrConfigSheet(
     onSave: (AiSubtitleSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var baseUrl by remember(current) { mutableStateOf(current.asrBaseUrl) }
-    var apiKey by remember(current) { mutableStateOf(current.asrApiKey) }
-    var model by remember(current) { mutableStateOf(current.asrModel) }
+    val baseUrlState = remember(current) { TextFieldState(current.asrBaseUrl) }
+    val apiKeyState = remember(current) { TextFieldState(current.asrApiKey) }
+    val modelState = remember(current) { TextFieldState(current.asrModel) }
+    val baseUrl = baseUrlState.text.toString()
+    val apiKey = apiKeyState.text.toString()
+    val model = modelState.text.toString()
     var isTesting by remember { mutableStateOf(false) }
     var testStatus by remember { mutableStateOf<String?>(null) }
 
@@ -576,8 +581,8 @@ internal fun CloudAsrConfigSheet(
                     label = "OpenAI",
                     selected = baseUrl.contains("api.openai.com", ignoreCase = true),
                     onClick = {
-                        baseUrl = AiSubtitleSettings.DEFAULT_OPENAI_BASE_URL
-                        model = AiSubtitleSettings.DEFAULT_ASR_MODEL
+                        baseUrlState.setTextAndPlaceCursorAtEnd(AiSubtitleSettings.DEFAULT_OPENAI_BASE_URL)
+                        modelState.setTextAndPlaceCursorAtEnd(AiSubtitleSettings.DEFAULT_ASR_MODEL)
                         testStatus = null
                     },
                 )
@@ -585,8 +590,8 @@ internal fun CloudAsrConfigSheet(
                     label = "Groq",
                     selected = baseUrl.contains("api.groq.com", ignoreCase = true),
                     onClick = {
-                        baseUrl = "https://api.groq.com/openai/v1"
-                        model = "whisper-large-v3-turbo"
+                        baseUrlState.setTextAndPlaceCursorAtEnd("https://api.groq.com/openai/v1")
+                        modelState.setTextAndPlaceCursorAtEnd("whisper-large-v3-turbo")
                         testStatus = null
                     },
                 )
@@ -594,28 +599,25 @@ internal fun CloudAsrConfigSheet(
                     label = "SiliconFlow",
                     selected = baseUrl.contains("siliconflow.cn", ignoreCase = true),
                     onClick = {
-                        baseUrl = "https://api.siliconflow.cn/v1"
-                        model = "TeleAI/TeleSpeechASR"
+                        baseUrlState.setTextAndPlaceCursorAtEnd("https://api.siliconflow.cn/v1")
+                        modelState.setTextAndPlaceCursorAtEnd("TeleAI/TeleSpeechASR")
                         testStatus = null
                     },
                 )
             }
 
             GyroTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it },
+                state = baseUrlState,
                 label = stringResource(R.string.ai_subtitle_base_url_label),
                 modifier = Modifier.fillMaxWidth(),
             )
             GyroTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
+                state = apiKeyState,
                 label = stringResource(R.string.ai_subtitle_api_key_label),
                 modifier = Modifier.fillMaxWidth(),
             )
             GyroTextField(
-                value = model,
-                onValueChange = { model = it },
+                state = modelState,
                 label = stringResource(R.string.ai_subtitle_model_label),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -683,9 +685,12 @@ internal fun CloudTranslationConfigSheet(
     onSave: (AiSubtitleSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var baseUrl by remember(current) { mutableStateOf(current.translationBaseUrl) }
-    var apiKey by remember(current) { mutableStateOf(current.translationApiKey) }
-    var model by remember(current) { mutableStateOf(current.translationModel) }
+    val baseUrlState = remember(current) { TextFieldState(current.translationBaseUrl) }
+    val apiKeyState = remember(current) { TextFieldState(current.translationApiKey) }
+    val modelState = remember(current) { TextFieldState(current.translationModel) }
+    val baseUrl = baseUrlState.text.toString()
+    val apiKey = apiKeyState.text.toString()
+    val model = modelState.text.toString()
     var isTesting by remember { mutableStateOf(false) }
     var testStatus by remember { mutableStateOf<String?>(null) }
 
@@ -716,8 +721,8 @@ internal fun CloudTranslationConfigSheet(
                     label = "DeepSeek",
                     selected = baseUrl.contains("deepseek.com", ignoreCase = true),
                     onClick = {
-                        baseUrl = "https://api.deepseek.com/v1"
-                        model = "deepseek-chat"
+                        baseUrlState.setTextAndPlaceCursorAtEnd("https://api.deepseek.com/v1")
+                        modelState.setTextAndPlaceCursorAtEnd("deepseek-chat")
                         testStatus = null
                     },
                 )
@@ -725,8 +730,8 @@ internal fun CloudTranslationConfigSheet(
                     label = "OpenAI",
                     selected = baseUrl.contains("api.openai.com", ignoreCase = true),
                     onClick = {
-                        baseUrl = AiSubtitleSettings.DEFAULT_OPENAI_BASE_URL
-                        model = AiSubtitleSettings.DEFAULT_TRANSLATION_MODEL
+                        baseUrlState.setTextAndPlaceCursorAtEnd(AiSubtitleSettings.DEFAULT_OPENAI_BASE_URL)
+                        modelState.setTextAndPlaceCursorAtEnd(AiSubtitleSettings.DEFAULT_TRANSLATION_MODEL)
                         testStatus = null
                     },
                 )
@@ -734,8 +739,8 @@ internal fun CloudTranslationConfigSheet(
                     label = "Groq",
                     selected = baseUrl.contains("api.groq.com", ignoreCase = true),
                     onClick = {
-                        baseUrl = "https://api.groq.com/openai/v1"
-                        model = "llama-3.3-70b-versatile"
+                        baseUrlState.setTextAndPlaceCursorAtEnd("https://api.groq.com/openai/v1")
+                        modelState.setTextAndPlaceCursorAtEnd("llama-3.3-70b-versatile")
                         testStatus = null
                     },
                 )
@@ -743,8 +748,8 @@ internal fun CloudTranslationConfigSheet(
                     label = "SiliconFlow",
                     selected = baseUrl.contains("siliconflow.cn", ignoreCase = true),
                     onClick = {
-                        baseUrl = "https://api.siliconflow.cn/v1"
-                        model = "Qwen/Qwen2.5-7B-Instruct"
+                        baseUrlState.setTextAndPlaceCursorAtEnd("https://api.siliconflow.cn/v1")
+                        modelState.setTextAndPlaceCursorAtEnd("Qwen/Qwen2.5-7B-Instruct")
                         testStatus = null
                     },
                 )
@@ -757,20 +762,17 @@ internal fun CloudTranslationConfigSheet(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             GyroTextField(
-                value = model,
-                onValueChange = { model = it },
+                state = modelState,
                 label = stringResource(R.string.ai_subtitle_model_label),
                 modifier = Modifier.fillMaxWidth(),
             )
             GyroTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it },
+                state = baseUrlState,
                 label = stringResource(R.string.ai_subtitle_base_url_label),
                 modifier = Modifier.fillMaxWidth(),
             )
             GyroTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
+                state = apiKeyState,
                 label = stringResource(R.string.ai_subtitle_api_key_label),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -849,7 +851,7 @@ internal fun AiSubtitleLanguageSheet(
         "zh-TW" to stringResource(R.string.ai_subtitle_lang_zh_tw),
         "ko" to stringResource(R.string.ai_subtitle_lang_ko),
     )
-    var customCode by remember(currentCode) { mutableStateOf(currentCode) }
+    val customCodeState = remember(currentCode) { TextFieldState(currentCode) }
 
     GyroBottomSheet(
         title = title,
@@ -887,8 +889,7 @@ internal fun AiSubtitleLanguageSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GyroTextField(
-                    value = customCode,
-                    onValueChange = { customCode = it },
+                    state = customCodeState,
                     placeholder = stringResource(R.string.ai_subtitle_lang_custom_hint),
                     singleLine = true,
                     modifier = Modifier.weight(1f),
@@ -896,7 +897,7 @@ internal fun AiSubtitleLanguageSheet(
                 GyroButton(
                     text = stringResource(R.string.action_confirm),
                     onClick = {
-                        val normalized = customCode.trim().ifBlank { if (includeAuto) "auto" else "" }
+                        val normalized = customCodeState.text.toString().trim().ifBlank { if (includeAuto) "auto" else "" }
                         onSelect(normalized)
                         onDismiss()
                     },

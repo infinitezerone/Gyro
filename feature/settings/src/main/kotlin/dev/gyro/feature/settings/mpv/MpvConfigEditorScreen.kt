@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +118,7 @@ fun MpvConfigEditorScreen(
     MpvConfigEditorContent(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
+        textFieldState = viewModel.contentState,
         onBack = {
             if (uiState.isModified) {
                 viewModel.showDiscardConfirmation(true)
@@ -124,12 +126,12 @@ fun MpvConfigEditorScreen(
                 onBack()
             }
         },
-        onContentChange = viewModel::updateContent,
+        onContentChange = {},
         onSave = viewModel::saveConfig,
         onReset = { viewModel.showResetConfirmation(true) },
         onCopy = {
             coroutineScope.launch {
-                clipboard.setPlainText(uiState.content, label = "mpv.conf")
+                clipboard.setPlainText(viewModel.contentState.text.toString(), label = "mpv.conf")
                 snackbarHostState.showTransient(
                     resources.getString(R.string.mpv_config_copied_toast),
                     SnackbarKind.CONFIRM,
@@ -166,12 +168,10 @@ fun MpvConfigEditorContent(
     onConfirmDiscard: () -> Unit,
     onDismissDiscardDialog: () -> Unit,
     onDismissHelpDialog: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textFieldState: TextFieldState? = null,
 ) {
-    val textFieldState = rememberTextFieldState(initialText = uiState.content)
-    // Track in-flight local edits so delayed StateFlow echoes never clobber fast typing or caret position.
-    val pendingLocalEchoes = remember { ArrayDeque<String>() }
-    var lastObservedLocalText by remember { mutableStateOf(uiState.content) }
+    val activeTextFieldState = textFieldState ?: rememberTextFieldState(initialText = uiState.content)
     val editorScrollState = rememberScrollState()
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -180,76 +180,73 @@ fun MpvConfigEditorContent(
     var showPresetDialog by remember { mutableStateOf(false) }
     val textMeasurer = rememberTextMeasurer(cacheSize = 128)
 
-    // Sync genuinely external content changes (initial IO load, reset, or test updates) without
-    // letting stale local typing echoes rewind the TextFieldState or jump the cursor.
-    LaunchedEffect(uiState.content) {
-        val echoIndex = pendingLocalEchoes.indexOf(uiState.content)
-        if (echoIndex >= 0) {
-            repeat(echoIndex + 1) { pendingLocalEchoes.removeFirst() }
-            return@LaunchedEffect
+    // Stateless preview/test fallback: production passes viewModel.contentState directly with zero sync.
+    if (textFieldState == null) {
+        LaunchedEffect(uiState.content) {
+            if (activeTextFieldState.text.toString() != uiState.content) {
+                activeTextFieldState.setTextAndPlaceCursorAtEnd(uiState.content)
+            }
         }
-        pendingLocalEchoes.clear()
-        lastObservedLocalText = uiState.content
-        if (textFieldState.text.toString() != uiState.content) {
-            textFieldState.setTextAndPlaceCursorAtEnd(uiState.content)
+        LaunchedEffect(activeTextFieldState) {
+            snapshotFlow { activeTextFieldState.text.toString() }
+                .distinctUntilChanged()
+                .collect { currentText ->
+                    if (currentText != uiState.content) {
+                        onContentChange(currentText)
+                    }
+                }
         }
     }
 
-    // Push user edits (typing, undo, redo, comment toggle, completion, preset insert) to ViewModel.
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }
-            .distinctUntilChanged()
-            .collect { currentText ->
-                if (currentText != lastObservedLocalText) {
-                    lastObservedLocalText = currentText
-                    if (pendingLocalEchoes.size >= 64) {
-                        pendingLocalEchoes.removeFirst()
-                    }
-                    pendingLocalEchoes.addLast(currentText)
-                    onContentChange(currentText)
-                }
-            }
+    val activeContent by remember(activeTextFieldState, textFieldState, uiState.content) {
+        derivedStateOf {
+            if (textFieldState != null) activeTextFieldState.text.toString() else uiState.content
+        }
     }
+    val activeLineCount = remember(activeContent) {
+        if (activeContent.isEmpty()) 0 else activeContent.count { it == '\n' } + 1
+    }
+    val activeCharCount = activeContent.length
 
     // Single-pass parse + line diagnostics: immediate for normal configs, debounced for huge payloads.
-    val syncParseResult = remember(uiState.content) {
-        if (uiState.content.length <= MAX_HIGHLIGHT_CHARS) {
-            MpvConfig.parseDetailed(uiState.content)
+    val syncParseResult = remember(activeContent) {
+        if (activeContent.length <= MAX_HIGHLIGHT_CHARS) {
+            MpvConfig.parseDetailed(activeContent)
         } else {
             null
         }
     }
     val asyncParseResult by produceState<MpvConfig.Companion.ParseResult?>(
         initialValue = null,
-        key1 = uiState.content,
+        key1 = activeContent,
     ) {
         if (syncParseResult == null) {
             delay(180L)
-            value = MpvConfig.parseDetailed(uiState.content)
+            value = MpvConfig.parseDetailed(activeContent)
         }
     }
     val parseResult = syncParseResult ?: asyncParseResult ?: MpvConfig.Companion.ParseResult(emptyMap())
 
-    val lineDiagnostics = remember(uiState.content) {
-        if (uiState.content.length <= MAX_HIGHLIGHT_CHARS) {
-            analyzeMpvConfigLines(uiState.content)
+    val lineDiagnostics = remember(activeContent) {
+        if (activeContent.length <= MAX_HIGHLIGHT_CHARS) {
+            analyzeMpvConfigLines(activeContent)
         } else {
             MpvConfigLineDiagnostics()
         }
     }
 
-    val activeLogicalLine by remember(textFieldState) {
+    val activeLogicalLine by remember(activeTextFieldState) {
         derivedStateOf {
-            activeLogicalLineForOffset(textFieldState.text, textFieldState.selection.end)
+            activeLogicalLineForOffset(activeTextFieldState.text, activeTextFieldState.selection.end)
         }
     }
 
-    val completionCandidates by remember(textFieldState, isFocused) {
+    val completionCandidates by remember(activeTextFieldState, isFocused) {
         derivedStateOf {
             if (!isFocused) {
                 emptyList()
             } else {
-                computeMpvCompletions(textFieldState.text, textFieldState.selection.end)
+                computeMpvCompletions(activeTextFieldState.text, activeTextFieldState.selection.end)
             }
         }
     }
@@ -363,7 +360,7 @@ fun MpvConfigEditorContent(
                     EditorLineNumberGutter(
                         textLayoutResult = textLayoutResult,
                         scrollOffsetPx = editorScrollState.value,
-                        logicalLineCount = uiState.lineCount,
+                        logicalLineCount = activeLineCount,
                         textMeasurer = textMeasurer,
                         lineNumberColor = GyroColors.TextMuted,
                         dividerColor = GyroColors.SurfaceVariant.copy(alpha = 0.7f),
@@ -374,7 +371,7 @@ fun MpvConfigEditorContent(
                         lineSeverities = lineDiagnostics.lineSeverities,
                     )
                     BasicTextField(
-                        state = textFieldState,
+                        state = activeTextFieldState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -394,7 +391,7 @@ fun MpvConfigEditorContent(
                         onTextLayout = { getResult -> textLayoutResult = getResult() },
                         decorator = { innerTextField ->
                             Box(modifier = Modifier.fillMaxSize()) {
-                                if (textFieldState.text.isEmpty()) {
+                                if (activeTextFieldState.text.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.mpv_config_hint),
                                         fontFamily = FontFamily.Monospace,
@@ -415,13 +412,13 @@ fun MpvConfigEditorContent(
                 lineDiagnostics = lineDiagnostics,
                 onJumpToLine = { line ->
                     if (!uiState.isLoading) {
-                        textFieldState.moveCursorToLine(line)
+                        activeTextFieldState.moveCursorToLine(line)
                         focusRequester.requestFocus()
                     }
                 },
                 onCommentProtected = {
                     if (!uiState.isLoading) {
-                        textFieldState.commentProtectedLines()
+                        activeTextFieldState.commentProtectedLines()
                     }
                 },
             )
@@ -430,25 +427,25 @@ fun MpvConfigEditorContent(
                 candidates = completionCandidates,
                 onSelect = { candidate ->
                     if (!uiState.isLoading) {
-                        textFieldState.applyCompletion(candidate)
+                        activeTextFieldState.applyCompletion(candidate)
                     }
                 },
             )
 
             EditorAccessoryBar(
                 enabled = !uiState.isLoading,
-                canUndo = textFieldState.undoState.canUndo,
-                canRedo = textFieldState.undoState.canRedo,
-                onToggleComment = { textFieldState.toggleCommentAtSelection() },
-                onInsertSymbol = { symbol -> textFieldState.insertTextAtCursor(symbol) },
+                canUndo = activeTextFieldState.undoState.canUndo,
+                canRedo = activeTextFieldState.undoState.canRedo,
+                onToggleComment = { activeTextFieldState.toggleCommentAtSelection() },
+                onInsertSymbol = { symbol -> activeTextFieldState.insertTextAtCursor(symbol) },
                 onOpenPresets = { showPresetDialog = true },
-                onUndo = { textFieldState.undoState.undo() },
-                onRedo = { textFieldState.undoState.redo() },
+                onUndo = { activeTextFieldState.undoState.undo() },
+                onRedo = { activeTextFieldState.undoState.redo() },
             )
 
             EditorFooterBar(
-                lineCount = uiState.lineCount,
-                charCount = uiState.charCount,
+                lineCount = activeLineCount,
+                charCount = activeCharCount,
                 isModified = uiState.isModified,
                 isSaving = uiState.isSaving,
                 onSave = onSave,
@@ -460,7 +457,7 @@ fun MpvConfigEditorContent(
         EditorPresetDialog(
             onSelectSnippet = { snippet ->
                 if (!uiState.isLoading) {
-                    textFieldState.insertSnippetAtCursor(snippet)
+                    activeTextFieldState.insertSnippetAtCursor(snippet)
                     onInsertPreset(snippet)
                 }
                 showPresetDialog = false

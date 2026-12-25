@@ -37,7 +37,6 @@ import dev.gyro.core.designsystem.component.GyroNameInputDialog
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroSortPill
-import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.MediaDetailRow
 import dev.gyro.core.designsystem.component.MediaFolderGridCard
 import dev.gyro.core.designsystem.component.MediaItemCard

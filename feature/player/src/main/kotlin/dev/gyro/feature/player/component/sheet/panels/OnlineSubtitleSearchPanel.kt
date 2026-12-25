@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import androidx.compose.foundation.text.input.TextFieldState
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -67,9 +69,10 @@ internal fun OnlineSubtitleSearchPanelContent(
     val defaultQuery = rememberSaveable(state.mediaTitle) {
         SubtitleQueryParser.parse(state.mediaTitle).searchQuery
     }
-    var queryText by rememberSaveable(onlineState.query) {
-        mutableStateOf(onlineState.query.ifBlank { defaultQuery })
+    val queryState = remember(onlineState.query, defaultQuery) {
+        TextFieldState(onlineState.query.ifBlank { defaultQuery })
     }
+    val queryText = queryState.text.toString()
     var selectedSourceFilter by rememberSaveable(onlineState.query) {
         mutableStateOf<String?>(null)
     }
@@ -117,8 +120,7 @@ internal fun OnlineSubtitleSearchPanelContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             GyroSearchBar(
-                query = queryText,
-                onQueryChange = { queryText = it },
+                state = queryState,
                 placeholder = stringResource(R.string.sub_online_search_hint),
                 onSubmit = submitSearch,
                 modifier = Modifier.weight(1f),

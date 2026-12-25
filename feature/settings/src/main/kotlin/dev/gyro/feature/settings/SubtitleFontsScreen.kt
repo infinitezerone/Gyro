@@ -49,6 +49,8 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingMenu
 import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -175,7 +177,8 @@ fun SubtitleFontsScreen(
     }
 
     var searching by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var importMenuExpanded by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -216,14 +219,13 @@ fun SubtitleFontsScreen(
                     GyroFloatingTopBarActionButton(
                         onClick = {
                             searching = false
-                            query = ""
+                            queryState.clearText()
                         },
                         icon = GyroIcons.Back,
                         contentDescription = stringResource(R.string.cd_close_search),
                     )
                     GyroSearchBar(
-                        query = query,
-                        onQueryChange = { query = it },
+                        state = queryState,
                         placeholder = stringResource(R.string.sub_fonts_search_hint),
                         focusRequester = searchFocusRequester,
                         modifier = Modifier.weight(1f),

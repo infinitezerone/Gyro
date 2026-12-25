@@ -159,7 +159,7 @@ class SearchViewModelTest {
         vm.onQueryChange("anime")
 
         val draftState = vm.uiState.first()
-        assertEquals("anime", draftState.draftQuery)
+        assertEquals("anime", vm.searchQueryState.text.toString())
         assertEquals("", draftState.query)
         assertTrue((draftState.results as SearchResults.Playlist).nodes.isEmpty())
 

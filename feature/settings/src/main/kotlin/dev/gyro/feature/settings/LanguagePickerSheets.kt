@@ -4,13 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -32,7 +30,7 @@ internal fun CustomLanguageDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by remember(initialValue) { mutableStateOf(initialValue) }
+    val textState = remember(initialValue) { TextFieldState(initialValue) }
 
     GyroAlertDialog(
         onDismissRequest = onDismiss,
@@ -50,8 +48,7 @@ internal fun CustomLanguageDialog(
                     color = GyroColors.TextSecondary,
                 )
                 GyroTextField(
-                    value = text,
-                    onValueChange = { text = it },
+                    state = textState,
                     placeholder = "zh,chi,en,eng",
                     showClearButton = true,
                     autoFocus = true,
@@ -63,7 +60,7 @@ internal fun CustomLanguageDialog(
             GyroButton(
                 text = stringResource(R.string.action_confirm),
                 onClick = {
-                    val cleaned = text.split(',')
+                    val cleaned = textState.text.toString().split(',')
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .joinToString(",")

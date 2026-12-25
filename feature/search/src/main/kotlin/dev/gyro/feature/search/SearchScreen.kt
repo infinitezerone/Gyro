@@ -158,8 +158,7 @@ fun SearchScreen(
         contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
         topBar = {
             GyroFloatingSearchTopBar(
-                query = uiState.draftQuery,
-                onQueryChange = viewModel::onQueryChange,
+                state = viewModel.searchQueryState,
                 placeholder = stringResource(uiState.scope.searchHintRes()),
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.action_back),

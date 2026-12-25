@@ -1,5 +1,8 @@
 package dev.gyro.feature.remote
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -26,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -148,6 +152,92 @@ data class RemoteSourceForm(
     }
 }
 
+/**
+ * Compose Form State Holder owning the mutable [TextFieldState] instances for
+ * [RemoteSourceEditorViewModel] while keeping [RemoteSourceForm] as an immutable snapshot model.
+ */
+class RemoteSourceFormFields(initial: RemoteSourceForm = RemoteSourceForm()) {
+    val host: TextFieldState = TextFieldState(initial.host)
+    val port: TextFieldState = TextFieldState(initial.port)
+    val name: TextFieldState = TextFieldState(initial.name)
+    val username: TextFieldState = TextFieldState(initial.username)
+    val password: TextFieldState = TextFieldState((initial.passwordState as? PasswordInputState.Editing)?.value.orEmpty())
+    val basePath: TextFieldState = TextFieldState(initial.basePath)
+    val share: TextFieldState = TextFieldState(initial.share)
+    val domain: TextFieldState = TextFieldState(initial.domain)
+    val customHeaders: TextFieldState = TextFieldState(initial.customHeaders)
+
+    internal data class TextSnapshot(
+        val host: String,
+        val port: String,
+        val name: String,
+        val username: String,
+        val password: String,
+        val basePath: String,
+        val share: String,
+        val domain: String,
+        val customHeaders: String,
+    )
+
+    internal fun readTexts(): TextSnapshot = TextSnapshot(
+        host = host.text.toString(),
+        port = port.text.toString(),
+        name = name.text.toString(),
+        username = username.text.toString(),
+        password = password.text.toString(),
+        basePath = basePath.text.toString(),
+        share = share.text.toString(),
+        domain = domain.text.toString(),
+        customHeaders = customHeaders.text.toString(),
+    )
+
+    fun applyFrom(form: RemoteSourceForm) {
+        sync(host, form.host)
+        sync(port, form.port)
+        sync(name, form.name)
+        sync(username, form.username)
+        sync(password, (form.passwordState as? PasswordInputState.Editing)?.value.orEmpty())
+        sync(basePath, form.basePath)
+        sync(share, form.share)
+        sync(domain, form.domain)
+        sync(customHeaders, form.customHeaders)
+    }
+
+    fun snapshot(base: RemoteSourceForm): RemoteSourceForm {
+        val updatedParams = when (val params = base.params) {
+            is RemoteSourceParams.Smb -> params.copy(
+                share = share.text.toString(),
+                domain = domain.text.toString(),
+            )
+            is RemoteSourceParams.WebDav -> params.copy(
+                basePath = basePath.text.toString(),
+                customHeaders = customHeaders.text.toString(),
+            )
+            is RemoteSourceParams.OpenList -> params.copy(
+                basePath = basePath.text.toString(),
+            )
+        }
+        val updatedPasswordState = when (base.passwordState) {
+            is PasswordInputState.KeepExisting -> PasswordInputState.KeepExisting
+            is PasswordInputState.Editing -> PasswordInputState.Editing(password.text.toString())
+        }
+        return base.copy(
+            params = updatedParams,
+            name = name.text.toString(),
+            host = host.text.toString(),
+            port = port.text.toString(),
+            username = username.text.toString(),
+            passwordState = updatedPasswordState,
+        )
+    }
+
+    private fun sync(state: TextFieldState, target: String) {
+        if (state.text.toString() != target) {
+            state.setTextAndPlaceCursorAtEnd(target)
+        }
+    }
+}
+
 data class RemoteSourceEditorUiState(
     val form: RemoteSourceForm = RemoteSourceForm(),
     val isNew: Boolean = true,
@@ -207,10 +297,50 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         ),
     )
     val state: StateFlow<RemoteSourceEditorUiState> = _state.asStateFlow()
+    val fields: RemoteSourceFormFields = RemoteSourceFormFields(_state.value.form)
 
     private var existingCreatedAtEpochMs: Long = 0L
 
     init {
+        viewModelScope.launch {
+            snapshotFlow { fields.readTexts() }
+                .distinctUntilChanged()
+                .collect { texts ->
+                    val currentForm = _state.value.form
+                    val looksLikeHostPaste = texts.host != currentForm.host &&
+                        texts.host.length - currentForm.host.length > 2
+                    if (looksLikeHostPaste) {
+                        val parsedForm = RemoteAddressParser.parseHostUrl(
+                            fields.snapshot(currentForm),
+                            texts.host,
+                        )
+                        if (parsedForm != null) {
+                            _state.update {
+                                it.copy(
+                                    form = parsedForm,
+                                    hasInputError = false,
+                                    testSucceeded = false,
+                                    testError = null,
+                                )
+                            }
+                            fields.applyFrom(parsedForm)
+                            return@collect
+                        }
+                    }
+                    val updated = fields.snapshot(currentForm)
+                    if (updated != currentForm) {
+                        val connectionChanged = currentForm.connectionSignature() != updated.connectionSignature()
+                        _state.update { current ->
+                            current.copy(
+                                form = updated,
+                                hasInputError = false,
+                                testSucceeded = if (connectionChanged) false else current.testSucceeded,
+                                testError = if (connectionChanged) null else current.testError,
+                            )
+                        }
+                    }
+                }
+        }
         viewModelScope.launch {
             remoteSourceRepository.observeSources().collect { sources ->
                 val hostIds = sources
@@ -227,14 +357,16 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                     .first { sources -> sources.any { it.id == sourceId } }
                     .first { it.id == sourceId }
                 existingCreatedAtEpochMs = existing.createdAtEpochMs
+                val loadedForm = RemoteSourceForm.fromModel(existing)
                 _state.update { current ->
                     current.copy(
-                        form = RemoteSourceForm.fromModel(existing),
+                        form = loadedForm,
                         isNew = false,
                         canRestoreSavedPassword = !existing.isAnonymous &&
                             (existing.hasPassword || existing.password.isNotEmpty()),
                     )
                 }
+                fields.applyFrom(loadedForm)
             }
         }
     }
@@ -250,6 +382,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                 testError = if (connectionChanged) null else current.testError,
             )
         }
+        fields.applyFrom(_state.value.form)
     }
 
     fun beginEditingPassword() {
@@ -297,6 +430,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                 testError = null,
             )
         }
+        fields.applyFrom(_state.value.form)
     }
 
     /**
@@ -316,6 +450,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                         testError = null,
                     )
                 }
+                fields.applyFrom(parsedForm)
                 return
             }
         }
@@ -332,6 +467,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                 testError = null,
             )
         }
+        fields.applyFrom(parsedForm)
         return true
     }
 
@@ -341,8 +477,13 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     }
 
     private fun normalizeHostInputIfNeeded() {
-        val parsedForm = RemoteAddressParser.normalizeHostInput(_state.value.form) ?: return
+        val latest = fields.snapshot(_state.value.form)
+        if (latest != _state.value.form) {
+            _state.update { it.copy(form = latest) }
+        }
+        val parsedForm = RemoteAddressParser.normalizeHostInput(latest) ?: return
         _state.update { it.copy(form = parsedForm) }
+        fields.applyFrom(parsedForm)
     }
 
     companion object {
@@ -368,6 +509,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                 testError = null,
             )
         }
+        fields.applyFrom(_state.value.form)
     }
 
     /**
@@ -386,6 +528,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         val form = if (resolvedName != rawForm.name) {
             rawForm.copy(name = resolvedName).also { updated ->
                 _state.update { it.copy(form = updated) }
+                fields.applyFrom(updated)
             }
         } else {
             rawForm
@@ -506,6 +649,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                 testError = null,
             )
         }
+        fields.applyFrom(_state.value.form)
     }
 
     fun onTestError(message: String) {

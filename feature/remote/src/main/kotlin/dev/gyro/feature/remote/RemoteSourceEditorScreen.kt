@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -266,8 +267,7 @@ fun RemoteSourceEditorScreen(
                                         verticalAlignment = Alignment.Top,
                                     ) {
                                         EditorField(
-                                            value = form.host,
-                                            onValueChange = viewModel::updateHostOrParseUrl,
+                                            state = viewModel.fields.host,
                                             label = stringResource(R.string.remote_host_label),
                                             placeholder = stringResource(R.string.remote_host_placeholder),
                                             isError = hostError,
@@ -277,9 +277,12 @@ fun RemoteSourceEditorScreen(
                                             onFocusLost = viewModel::parseHostAddress,
                                         )
                                         EditorField(
-                                            value = form.port,
-                                            onValueChange = { value ->
-                                                viewModel.updateForm { it.copy(port = value.filter(Char::isDigit)) }
+                                            state = viewModel.fields.port,
+                                            inputTransformation = InputTransformation {
+                                                val digitsOnly = asCharSequence().filter(Char::isDigit).toString()
+                                                if (digitsOnly.length != length) {
+                                                    replace(0, length, digitsOnly)
+                                                }
                                             },
                                             label = stringResource(R.string.remote_port_label),
                                             placeholder = expectedDefaultPort.toString(),
@@ -300,14 +303,7 @@ fun RemoteSourceEditorScreen(
                                     )
                                     if (form.type == RemoteSourceType.WEBDAV || form.type == RemoteSourceType.OPENLIST) {
                                         EditorField(
-                                            value = form.basePath,
-                                            onValueChange = { value ->
-                                                if (form.type == RemoteSourceType.OPENLIST) {
-                                                    viewModel.updateOpenListParams { it.copy(basePath = value) }
-                                                } else {
-                                                    viewModel.updateWebDavParams { it.copy(basePath = value) }
-                                                }
-                                            },
+                                            state = viewModel.fields.basePath,
                                             label = stringResource(R.string.remote_base_path_label),
                                             placeholder = stringResource(
                                                 if (form.type == RemoteSourceType.OPENLIST) {
@@ -320,8 +316,7 @@ fun RemoteSourceEditorScreen(
                                         )
                                     }
                                     EditorField(
-                                        value = form.name,
-                                        onValueChange = { value -> viewModel.updateForm { it.copy(name = value) } },
+                                        state = viewModel.fields.name,
                                         label = stringResource(R.string.remote_name_label),
                                         placeholder = stringResource(R.string.remote_name_optional_placeholder),
                                         imeAction = if (hostIsLastMainField) ImeAction.Done else ImeAction.Next,
@@ -358,8 +353,7 @@ fun RemoteSourceEditorScreen(
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         EditorField(
-                                            value = form.username,
-                                            onValueChange = { value -> viewModel.updateForm { it.copy(username = value) } },
+                                            state = viewModel.fields.username,
                                             label = stringResource(R.string.remote_username_label),
                                             isError = usernameError,
                                             contentType = ContentType.Username,
@@ -367,13 +361,9 @@ fun RemoteSourceEditorScreen(
                                         )
                                         PasswordFieldSection(
                                             passwordState = form.passwordState,
+                                            passwordTextState = viewModel.fields.password,
                                             canRestoreSavedPassword = state.canRestoreSavedPassword,
                                             imeAction = if (advancedExpanded) ImeAction.Next else ImeAction.Done,
-                                            onPasswordChange = { value ->
-                                                viewModel.updateForm {
-                                                    it.copy(passwordState = PasswordInputState.Editing(value))
-                                                }
-                                            },
                                             onBeginEditing = viewModel::beginEditingPassword,
                                             onRestoreSaved = {
                                                 focusManager.clearFocus()
@@ -462,28 +452,19 @@ fun RemoteSourceEditorScreen(
                                         when (form.type) {
                                             RemoteSourceType.SMB -> {
                                                 EditorField(
-                                                    value = form.share,
-                                                    onValueChange = { value ->
-                                                        viewModel.updateSmbParams { it.copy(share = value) }
-                                                    },
+                                                    state = viewModel.fields.share,
                                                     label = stringResource(R.string.remote_share_label),
                                                     placeholder = stringResource(R.string.remote_share_optional_placeholder),
                                                 )
                                                 EditorField(
-                                                    value = form.domain,
-                                                    onValueChange = { value ->
-                                                        viewModel.updateSmbParams { it.copy(domain = value) }
-                                                    },
+                                                    state = viewModel.fields.domain,
                                                     label = stringResource(R.string.remote_domain_label),
                                                     imeAction = ImeAction.Done,
                                                 )
                                             }
                                             RemoteSourceType.WEBDAV -> {
                                                 GyroTextField(
-                                                    value = form.customHeaders,
-                                                    onValueChange = { value ->
-                                                        viewModel.updateWebDavParams { it.copy(customHeaders = value) }
-                                                    },
+                                                    state = viewModel.fields.customHeaders,
                                                     label = stringResource(R.string.remote_custom_headers_label),
                                                     placeholder = stringResource(R.string.remote_headers_placeholder),
                                                     singleLine = false,

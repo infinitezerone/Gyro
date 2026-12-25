@@ -1,8 +1,9 @@
 package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,8 +37,8 @@ fun GyroNameInputDialog(
     initialText: String = "",
     validate: ((String) -> String?)? = null,
 ) {
-    var text by remember(initialText) { mutableStateOf(initialText) }
-    val trimmed = text.trim()
+    val textState = remember(initialText) { TextFieldState(initialText) }
+    val trimmed = textState.text.toString().trim()
     val errorText = if (trimmed.isNotEmpty()) validate?.invoke(trimmed) else null
     val canSubmit = trimmed.isNotEmpty() && errorText == null
     GyroAlertDialog(
@@ -46,18 +47,15 @@ fun GyroNameInputDialog(
         title = { Text(title, style = GyroTypography.DialogTitle) },
         text = {
             GyroTextField(
-                value = text,
-                onValueChange = { text = it },
+                state = textState,
                 placeholder = hint,
                 errorText = errorText,
                 showClearButton = true,
                 autoFocus = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (canSubmit) onConfirm(trimmed)
-                    },
-                ),
+                onKeyboardAction = KeyboardActionHandler {
+                    if (canSubmit) onConfirm(trimmed)
+                },
             )
         },
         confirmButton = {

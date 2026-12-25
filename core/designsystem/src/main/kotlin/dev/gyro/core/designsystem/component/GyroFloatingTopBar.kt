@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -126,8 +127,7 @@ fun GyroLargePageHeader(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GyroFloatingSearchTopBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
+    state: TextFieldState,
     placeholder: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -161,8 +161,7 @@ fun GyroFloatingSearchTopBar(
             contentDescription = backContentDescription,
         )
         GyroSearchBar(
-            query = query,
-            onQueryChange = onQueryChange,
+            state = state,
             placeholder = placeholder,
             onSubmit = {
                 onSubmit()

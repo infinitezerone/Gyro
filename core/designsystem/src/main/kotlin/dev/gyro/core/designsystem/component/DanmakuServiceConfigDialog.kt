@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -30,9 +28,9 @@ fun DanmakuServiceConfigDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var endpoint by remember(currentConfig) { mutableStateOf(currentConfig.endpoint) }
-    var appId by remember(currentConfig) { mutableStateOf(currentConfig.appId) }
-    var appSecret by remember(currentConfig) { mutableStateOf(currentConfig.appSecret) }
+    val endpointState = remember(currentConfig) { TextFieldState(currentConfig.endpoint) }
+    val appIdState = remember(currentConfig) { TextFieldState(currentConfig.appId) }
+    val appSecretState = remember(currentConfig) { TextFieldState(currentConfig.appSecret) }
 
     GyroAlertDialog(
         onDismissRequest = onDismiss,
@@ -52,23 +50,20 @@ fun DanmakuServiceConfigDialog(
                     lineHeight = 18.sp,
                 )
                 GyroTextField(
-                    value = endpoint,
-                    onValueChange = { endpoint = it },
+                    state = endpointState,
                     label = stringResource(R.string.danmaku_endpoint_label),
                     placeholder = stringResource(R.string.danmaku_endpoint_placeholder),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 GyroTextField(
-                    value = appId,
-                    onValueChange = { appId = it },
+                    state = appIdState,
                     label = stringResource(R.string.danmaku_appid_label),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 GyroTextField(
-                    value = appSecret,
-                    onValueChange = { appSecret = it },
+                    state = appSecretState,
                     label = stringResource(R.string.danmaku_appsecret_label),
                     singleLine = true,
                     isPassword = true,
@@ -81,9 +76,9 @@ fun DanmakuServiceConfigDialog(
                 onClick = {
                     onSave(
                         DanmakuConfig(
-                            endpoint = endpoint.trim(),
-                            appId = appId.trim(),
-                            appSecret = appSecret.trim(),
+                            endpoint = endpointState.text.toString().trim(),
+                            appId = appIdState.text.toString().trim(),
+                            appSecret = appSecretState.text.toString().trim(),
                         )
                     )
                     onDismiss()

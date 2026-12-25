@@ -23,6 +23,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,30 +95,31 @@ fun GyroColorPickerDialog(
     var saturation by remember { mutableFloatStateOf(initialHsv[1]) }
     var value by remember { mutableFloatStateOf(initialHsv[2]) }
     var alpha by remember { mutableFloatStateOf(initial.alpha) }
-    var hexInput by remember { mutableStateOf(formatGyroHexColor(initial)) }
+    val hexState = rememberTextFieldState(initialText = formatGyroHexColor(initial))
     var hexFocused by remember { mutableStateOf(false) }
 
     val currentColor = Color.hsv(hue = hue, saturation = saturation, value = value, alpha = alpha)
 
     // 调色盘拖动时同步 hex 输入框；用户正在输入时不回写，避免光标被打断。
     LaunchedEffect(currentColor, hexFocused) {
-        if (!hexFocused) hexInput = formatGyroHexColor(currentColor)
-    }
-
-    fun applyHexToColor(raw: String) {
-        val sanitized = buildString {
-            for (ch in raw.take(9)) {
-                if (ch == '#' || ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F') append(ch)
+        if (!hexFocused) {
+            val formatted = formatGyroHexColor(currentColor)
+            if (hexState.text.toString() != formatted) {
+                hexState.setTextAndPlaceCursorAtEnd(formatted)
             }
         }
-        hexInput = sanitized
-        if (!HEX_COLOR_REGEX.matches(sanitized)) return
-        val parsed = parseGyroHexColor(sanitized, currentColor)
-        val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(parsed.toArgb(), it) }
-        hue = hsv[0]
-        saturation = hsv[1]
-        value = hsv[2]
-        alpha = parsed.alpha
+    }
+
+    LaunchedEffect(hexState) {
+        snapshotFlow { hexState.text.toString() }.collect { sanitized ->
+            if (!hexFocused || !HEX_COLOR_REGEX.matches(sanitized)) return@collect
+            val parsed = parseGyroHexColor(sanitized, currentColor)
+            val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(parsed.toArgb(), it) }
+            hue = hsv[0]
+            saturation = hsv[1]
+            value = hsv[2]
+            alpha = parsed.alpha
+        }
     }
 
     GyroAlertDialog(
@@ -151,8 +156,20 @@ fun GyroColorPickerDialog(
                 }
 
                 GyroTextField(
-                    value = hexInput,
-                    onValueChange = { applyHexToColor(it) },
+                    state = hexState,
+                    inputTransformation = InputTransformation {
+                        val filtered = buildString {
+                            for (ch in asCharSequence()) {
+                                if (ch == '#' || ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F') {
+                                    append(ch)
+                                    if (length == 9) break
+                                }
+                            }
+                        }
+                        if (!asCharSequence().contentEquals(filtered)) {
+                            replace(0, length, filtered)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { hexFocused = it.isFocused },

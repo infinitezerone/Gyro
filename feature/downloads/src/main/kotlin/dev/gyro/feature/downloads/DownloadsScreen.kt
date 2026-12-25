@@ -61,6 +61,8 @@ import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
@@ -125,7 +127,8 @@ fun DownloadsScreen(
     var sortField by rememberSaveable { mutableStateOf(DownloadsSortField.TIME) }
     var sortAscending by rememberSaveable { mutableStateOf(false) }
     var isSearching by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchQueryState = rememberTextFieldState()
+    val searchQuery = searchQueryState.text.toString()
     var showMoreMenu by remember { mutableStateOf(false) }
     var showClearCompletedConfirm by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -178,7 +181,7 @@ fun DownloadsScreen(
             isSelectionMode -> selectedIds = emptySet()
             else -> {
                 isSearching = false
-                searchQuery = ""
+                searchQueryState.clearText()
             }
         }
     }
@@ -304,12 +307,11 @@ fun DownloadsScreen(
                 )
             } else if (isSearching) {
                 GyroFloatingSearchTopBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
+                    state = searchQueryState,
                     placeholder = stringResource(R.string.downloads_search_hint),
                     onBack = {
                         isSearching = false
-                        searchQuery = ""
+                        searchQueryState.clearText()
                     },
                 )
             } else {

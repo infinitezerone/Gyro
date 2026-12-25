@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -303,9 +305,9 @@ internal fun TestStatusCard(
 @Composable
 internal fun PasswordFieldSection(
     passwordState: PasswordInputState,
+    passwordTextState: TextFieldState,
     canRestoreSavedPassword: Boolean,
     imeAction: ImeAction,
-    onPasswordChange: (String) -> Unit,
     onBeginEditing: () -> Unit,
     onRestoreSaved: () -> Unit,
 ) {
@@ -400,8 +402,7 @@ internal fun PasswordFieldSection(
                     }
                 }
                 GyroTextField(
-                    value = passwordState.value,
-                    onValueChange = onPasswordChange,
+                    state = passwordTextState,
                     placeholder = if (canRestoreSavedPassword) {
                         stringResource(R.string.remote_password_empty_hint)
                     } else {
@@ -419,8 +420,7 @@ internal fun PasswordFieldSection(
 
 @Composable
 internal fun EditorField(
-    value: String,
-    onValueChange: (String) -> Unit,
+    state: TextFieldState,
     label: String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
@@ -428,6 +428,7 @@ internal fun EditorField(
     isError: Boolean = false,
     errorText: String? = null,
     showClearButton: Boolean = true,
+    inputTransformation: InputTransformation? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     contentType: ContentType? = null,
@@ -435,8 +436,7 @@ internal fun EditorField(
     onFocusLost: (() -> Unit)? = null,
 ) {
     GyroTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         label = label,
         placeholder = placeholder,
         isPassword = isPassword,
@@ -445,6 +445,7 @@ internal fun EditorField(
         showClearButton = showClearButton && !isPassword,
         contentType = contentType,
         focusRequester = focusRequester,
+        inputTransformation = inputTransformation,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
             imeAction = imeAction,

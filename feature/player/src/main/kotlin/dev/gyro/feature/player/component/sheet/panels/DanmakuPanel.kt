@@ -46,6 +46,7 @@ import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
+import androidx.compose.foundation.text.input.TextFieldState
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -82,9 +83,10 @@ internal fun DanmakuPanelContent(
     val defaultQuery = rememberSaveable(state.mediaTitle) {
         SubtitleQueryParser.parse(state.mediaTitle).title
     }
-    var queryText by rememberSaveable(danmaku.lastQuery) {
-        mutableStateOf(danmaku.lastQuery.ifBlank { defaultQuery })
+    val queryState = remember(danmaku.lastQuery, defaultQuery) {
+        TextFieldState(danmaku.lastQuery.ifBlank { defaultQuery })
     }
+    val queryText = queryState.text.toString()
     var showCandidatePicker by remember { mutableStateOf(false) }
     var showServiceDialog by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -134,8 +136,7 @@ internal fun DanmakuPanelContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 GyroSearchBar(
-                                    query = queryText,
-                                    onQueryChange = { queryText = it },
+                                    state = queryState,
                                     placeholder = stringResource(R.string.danmaku_search_hint),
                                     onSubmit = submitSearch,
                                     modifier = Modifier.weight(1f),

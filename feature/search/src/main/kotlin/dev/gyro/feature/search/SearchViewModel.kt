@@ -1,5 +1,8 @@
 package dev.gyro.feature.search
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -61,8 +64,6 @@ sealed interface SearchResults {
 
 data class SearchUiState(
     val scope: SearchScope = SearchScope.LOCAL,
-    /** 输入框里的草稿，逐键变化，不参与过滤。 */
-    val draftQuery: String = "",
     /** 已提交的搜索词，结果与历史面板的显隐都由它决定。 */
     val query: String = "",
     val recentSearches: List<String> = emptyList(),
@@ -105,10 +106,23 @@ class SearchViewModel @AssistedInject constructor(
         null
     }
 
-    private val queryText = MutableStateFlow("")
+    val searchQueryState: TextFieldState = TextFieldState()
     private val committedQuery = MutableStateFlow("")
     private val _events = Channel<SearchUiEvent>(Channel.BUFFERED)
     val events: Flow<SearchUiEvent> = _events.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            snapshotFlow { searchQueryState.text.isBlank() }
+                .distinctUntilChanged()
+                .collect { blank ->
+                    if (blank) {
+                        committedQuery.value = ""
+                        queryState?.setSearchQuery("")
+                    }
+                }
+        }
+    }
 
     private val recentSearches: Flow<List<String>> = settingsRepository.settings
         .map { it.recentSearchQueries }
@@ -142,10 +156,9 @@ class SearchViewModel @AssistedInject constructor(
         return combine(
             observeMediaFeedUseCase(state.flow),
             state.flow,
-            queryText,
             committedQuery,
             recentSearches,
-        ) { feed, query, draft, committed, recent ->
+        ) { feed, query, committed, recent ->
             val trimmed = committed.trim()
             val ready = feed as? MediaFeedState.Ready
             val matchingFolders = if (query.selectedFolder == null && trimmed.isNotEmpty() && ready != null) {
@@ -155,7 +168,6 @@ class SearchViewModel @AssistedInject constructor(
             }
             SearchUiState(
                 scope = scope,
-                draftQuery = draft,
                 query = committed,
                 recentSearches = recent,
                 results = SearchResults.Local(
@@ -169,14 +181,12 @@ class SearchViewModel @AssistedInject constructor(
 
     private fun playlistStateFlow(): Flow<SearchUiState> = combine(
         favoritesRepository.observeAll(),
-        queryText,
         committedQuery,
         recentSearches,
-    ) { all, draft, committed, recent ->
+    ) { all, committed, recent ->
         val trimmed = committed.trim()
         SearchUiState(
             scope = scope,
-            draftQuery = draft,
             query = committed,
             recentSearches = recent,
             results = SearchResults.Playlist(
@@ -199,7 +209,9 @@ class SearchViewModel @AssistedInject constructor(
      * 唯一例外是清空：清空等于撤销搜索，必须立刻回到全量，否则列表会停在上一词的结果上。
      */
     fun onQueryChange(newQuery: String) {
-        queryText.value = newQuery
+        if (searchQueryState.text.toString() != newQuery) {
+            searchQueryState.setTextAndPlaceCursorAtEnd(newQuery)
+        }
         if (newQuery.isBlank()) {
             committedQuery.value = ""
             queryState?.setSearchQuery("")
@@ -210,7 +222,7 @@ class SearchViewModel @AssistedInject constructor(
         queryState?.selectFolder(folder)
     }
 
-    fun submitSearch(keyword: String = queryText.value) {
+    fun submitSearch(keyword: String = searchQueryState.text.toString()) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return
         committedQuery.value = trimmed
