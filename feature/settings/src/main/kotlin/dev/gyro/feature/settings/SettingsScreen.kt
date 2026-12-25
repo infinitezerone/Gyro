@@ -177,7 +177,6 @@ fun SettingsContent(
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_playback_orientation),
                             value = playbackOrientationLabel(settings.playbackOrientationMode),
-                            valueHighlighted = settings.playbackOrientationMode != PlaybackOrientation.BY_VIDEO,
                             icon = GyroIcons.ScreenRotation,
                             onClick = { showOrientationSheet = true },
                         )
@@ -234,7 +233,6 @@ fun SettingsContent(
                                 .firstOrNull { it.tag.equals(appLanguageTag, ignoreCase = true) }
                                 ?.let { stringResource(it.labelRes) }
                                 ?: stringResource(R.string.settings_language_system),
-                            valueHighlighted = appLanguageTag.isNotBlank(),
                             icon = GyroIcons.Globe,
                             onClick = { showLanguageSheet = true },
                         )
@@ -325,7 +323,6 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_folders_manage),
                             icon = GyroIcons.Folder,
                             value = localSourcesWarning,
-                            valueHighlighted = localSourcesWarning.isNotBlank(),
                             onClick = onOpenFolderManagement,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

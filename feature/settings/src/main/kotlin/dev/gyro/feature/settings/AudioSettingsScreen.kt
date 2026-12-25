@@ -103,7 +103,6 @@ fun AudioSettingsContent(
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_preferred_audio_lang),
                             value = languageDisplayLabel(settings.preferredAudioLanguages),
-                            valueHighlighted = settings.preferredAudioLanguages.isNotBlank(),
                             icon = GyroIcons.AudioTrack,
                             onClick = { showCustomDialog = true },
                         )

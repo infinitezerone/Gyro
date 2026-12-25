@@ -185,7 +185,6 @@ fun SubtitleSettingsContent(
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_preferred_sub_lang),
                             value = languageDisplayLabel(settings.preferredSubtitleLanguages),
-                            valueHighlighted = settings.preferredSubtitleLanguages.isNotBlank(),
                             icon = GyroIcons.Globe,
                             onClick = { showCustomDialog = true },
                         )
@@ -197,7 +196,6 @@ fun SubtitleSettingsContent(
                             } else {
                                 enabledAllNames.joinToString(", ")
                             },
-                            valueHighlighted = enabledAllNames.isNotEmpty(),
                             icon = GyroIcons.Cloud,
                             onClick = onOpenOnlineSubtitleSources,
                         )
@@ -212,7 +210,6 @@ fun SubtitleSettingsContent(
                                         R.string.local_source_status_disabled
                                     },
                                 ),
-                                valueHighlighted = settings.aiSubtitle.enabled,
                                 icon = GyroIcons.AutoAwesome,
                                 onClick = onOpenAiSubtitleSettings,
                             )
@@ -246,7 +243,6 @@ fun SubtitleSettingsContent(
                         } else {
                             stringResource(R.string.sub_fonts_count_fmt, subtitleFonts.size)
                         },
-                        valueHighlighted = subtitleFonts.isNotEmpty(),
                         icon = GyroIcons.Folder,
                         onClick = onOpenSubtitleFonts,
                     )
@@ -362,7 +358,6 @@ private fun SubtitleAppearanceSection(
                 value = settings.subtitleFontFamily.ifBlank {
                     stringResource(R.string.sub_font_family_default)
                 },
-                valueHighlighted = settings.subtitleFontFamily.isNotBlank(),
                 icon = GyroIcons.SubtitlesOutline,
                 onClick = onOpenFontPicker,
             )

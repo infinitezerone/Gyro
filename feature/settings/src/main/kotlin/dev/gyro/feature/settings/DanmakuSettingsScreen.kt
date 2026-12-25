@@ -84,7 +84,6 @@ fun DanmakuSettingsContent(
                             .removePrefix("https://")
                             .removePrefix("http://")
                             .ifBlank { stringResource(R.string.danmaku_service_unconfigured) },
-                        valueHighlighted = settings.danmakuConfig.isConfigured,
                         onClick = { showDanmakuServiceDialog = true },
                     )
                 }

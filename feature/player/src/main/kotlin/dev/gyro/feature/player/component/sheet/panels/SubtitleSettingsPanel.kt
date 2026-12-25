@@ -392,7 +392,6 @@ private fun SubtitleFontsEncodingSection(
         stringResource(R.string.sub_font_family_default)
     }
     val fontCount = state.subtitleFonts.size
-    val isCodepageCustomized = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(title = stringResource(R.string.sheet_section_sub_fonts_encoding))
@@ -409,7 +408,6 @@ private fun SubtitleFontsEncodingSection(
                     null
                 },
                 value = fontLabel,
-                valueHighlighted = state.subtitleFontFamily.isNotBlank(),
                 icon = GyroIcons.SubtitlesOutline,
                 onClick = { showFontPicker = true },
             )
@@ -417,7 +415,6 @@ private fun SubtitleFontsEncodingSection(
             GyroNavigationRow(
                 title = stringResource(R.string.sub_codepage_title),
                 value = codepageLabel,
-                valueHighlighted = isCodepageCustomized,
                 icon = GyroIcons.Tune,
                 onClick = { showCodepageSheet = true },
             )

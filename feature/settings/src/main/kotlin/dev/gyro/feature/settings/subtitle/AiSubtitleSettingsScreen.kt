@@ -369,7 +369,6 @@ internal fun AiSubtitleSettingsContent(
                                     } else {
                                         notInstalledLabel
                                     },
-                                    valueHighlighted = selectedAsrInstalled,
                                     onClick = { activeSheet = ActiveAiSubtitleSheet.ASR_MODELS },
                                 )
                             } else {
@@ -382,7 +381,6 @@ internal fun AiSubtitleSettingsContent(
                                 GyroNavigationRow(
                                     title = stringResource(R.string.ai_subtitle_asr_cloud_api_row),
                                     value = summary,
-                                    valueHighlighted = cloudAsrConfigured,
                                     onClick = { activeSheet = ActiveAiSubtitleSheet.CLOUD_ASR },
                                 )
                             }
@@ -393,7 +391,6 @@ internal fun AiSubtitleSettingsContent(
                                     GyroNavigationRow(
                                         title = stringResource(R.string.ai_subtitle_translation_local_model_row),
                                         value = if (translationInstalled) installedLabel else notInstalledLabel,
-                                        valueHighlighted = translationInstalled,
                                         onClick = { activeSheet = ActiveAiSubtitleSheet.TRANSLATION_MODELS },
                                     )
                                 } else {
@@ -410,7 +407,6 @@ internal fun AiSubtitleSettingsContent(
                                     GyroNavigationRow(
                                         title = stringResource(R.string.ai_subtitle_translation_cloud_api_row),
                                         value = summary,
-                                        valueHighlighted = hasOverride,
                                         onClick = { activeSheet = ActiveAiSubtitleSheet.CLOUD_TRANSLATION },
                                     )
                                 }

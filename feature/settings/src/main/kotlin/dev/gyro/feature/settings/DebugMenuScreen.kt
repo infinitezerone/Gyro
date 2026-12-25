@@ -194,7 +194,6 @@ fun DebugMenuContent(
                         GyroNavigationRow(
                             title = stringResource(R.string.stats_tone_mapping),
                             value = toneMappingTitle(settings.toneMapping),
-                            valueHighlighted = settings.toneMapping != ToneMappingAlgorithm.AUTO,
                             icon = GyroIcons.ColorTone,
                             onClick = { showToneMappingSheet = true },
                         )
@@ -233,7 +232,6 @@ fun DebugMenuContent(
                             title = stringResource(R.string.settings_mpv_conf),
                             icon = GyroIcons.Tune,
                             value = mpvConfSummary,
-                            valueHighlighted = mpvConfOverriddenKeys.isNotEmpty(),
                             onClick = onNavigateToMpvConfig,
                         )
                     }
