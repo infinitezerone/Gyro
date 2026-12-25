@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -180,6 +181,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Keep system bar icon contrast in sync with current theme whenever not inside the player
+        // (the player forces light icons over its dark video canvas).
+        LaunchedEffect(themeSettings.darkTheme, appState.isPlayerOnStack) {
+            if (!appState.isPlayerOnStack) {
+                applyEdgeToEdge(themeSettings.darkTheme)
+            }
+        }
+
         GyroThemeRevealHost(
             themeKey = themeSettings,
             isDark = themeSettings.darkTheme,
@@ -253,6 +262,10 @@ class MainActivity : AppCompatActivity() {
             SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !darkTheme
+            isAppearanceLightNavigationBars = !darkTheme
+        }
     }
 
     override fun onStart() {
