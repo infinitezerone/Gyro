@@ -186,4 +186,50 @@ class HlsPlaylistParserTest {
     fun `rejects non-m3u8 content`() {
         HlsPlaylistParser.parse("https://example.com/file.m3u8", "<html>not a playlist</html>")
     }
+
+    @Test
+    fun `deduplicates identical master variants and maps video codec labels`() {
+        val manifest = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,FRAME-RATE=60.0,CODECS="avc1.64002a,mp4a.40.2"
+            cdn1/1080p_avc.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,FRAME-RATE=60.0,CODECS="avc1.64002a,mp4a.40.2"
+            cdn2/1080p_avc.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=4500000,RESOLUTION=1920x1080,FRAME-RATE=60.0,CODECS="hvc1.1.6.L123,mp4a.40.2"
+            cdn1/1080p_hevc.m3u8
+        """.trimIndent()
+
+        val master = HlsPlaylistParser.parse("https://cdn.example.com/master.m3u8", manifest) as HlsPlaylist.Master
+        assertEquals(2, master.variants.size)
+        assertEquals("H.264", master.variants[0].videoCodecLabel)
+        assertEquals("https://cdn.example.com/cdn1/1080p_avc.m3u8", master.variants[0].url)
+        assertEquals("HEVC", master.variants[1].videoCodecLabel)
+    }
+
+    @Test
+    fun `deduplicates master variants pointing to same video url across audio groups`() {
+        val manifest = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=7968416,RESOLUTION=1920x1080,FRAME-RATE=60.0,CODECS="avc1.64002a,mp4a.40.2",AUDIO="aud1"
+            v9/prog_index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=8190919,RESOLUTION=1920x1080,FRAME-RATE=60.0,CODECS="avc1.64002a,ac-3",AUDIO="aud2"
+            v9/prog_index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=6170000,RESOLUTION=1920x1080,FRAME-RATE=60.0,CODECS="avc1.64002a,mp4a.40.2",AUDIO="aud1"
+            v8/prog_index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=3168702,RESOLUTION=1280x720,FRAME-RATE=60.0,CODECS="avc1.640020,mp4a.40.2",AUDIO="aud1"
+            v6/prog_index.m3u8
+        """.trimIndent()
+
+        val master = HlsPlaylistParser.parse("https://cdn.example.com/master.m3u8", manifest) as HlsPlaylist.Master
+        assertEquals(3, master.variants.size)
+        assertEquals(
+            listOf(
+                "https://cdn.example.com/v9/prog_index.m3u8",
+                "https://cdn.example.com/v8/prog_index.m3u8",
+                "https://cdn.example.com/v6/prog_index.m3u8",
+            ),
+            master.variants.map { it.url },
+        )
+        assertEquals("aud1", master.variants[0].audioGroupId)
+    }
 }

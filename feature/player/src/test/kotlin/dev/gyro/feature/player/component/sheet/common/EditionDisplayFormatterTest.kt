@@ -99,7 +99,7 @@ class EditionDisplayFormatterTest {
     }
 
     @Test
-    fun sortsHlsVariantsDescendingByResolutionThenBitrate() {
+    fun sortsHlsVariantsDescendingByResolutionAndCollapsesSameTier() {
         val editions = listOf(
             EditionInfo(id = 0, title = "Bitrate: 800 kbps (h264 640x360 30.000 fps)"),
             EditionInfo(id = 1, title = "Bitrate: 4.000 Mbps (h264 1920x1080 30.000 fps)"),
@@ -107,7 +107,7 @@ class EditionDisplayFormatterTest {
             EditionInfo(id = 3, title = "Bitrate: 2.000 Mbps (h264 1280x720 30.000 fps)"),
         )
         val sorted = sortEditionsForDisplay(editions)
-        assertEquals(listOf(2, 1, 3, 0), sorted.map { it.edition.id })
+        assertEquals(listOf(2, 3, 0), sorted.map { it.edition.id })
     }
 
     @Test
@@ -135,5 +135,40 @@ class EditionDisplayFormatterTest {
         val kbps = formatEditionDisplay(EditionInfo(id = 1, title = "Bitrate: 800 kbps"))
         assertEquals("800K", kbps.shortLabel)
         assertEquals("800 kbps", kbps.primaryLabel)
+    }
+
+    @Test
+    fun deduplicatesIdenticalEditionTitlesKeepingSelected() {
+        val editions = listOf(
+            EditionInfo(id = 0, title = "Bitrate: 6.000 Mbps (h264 1920x1080 60.000 fps)"),
+            EditionInfo(id = 1, title = "Bitrate: 6.000 Mbps (h264 1920x1080 60.000 fps)", isSelected = true),
+            EditionInfo(id = 2, title = "Bitrate: 3.000 Mbps (h264 1280x720 30.000 fps)"),
+        )
+        val sorted = sortEditionsForDisplay(editions)
+        assertEquals(listOf(1, 2), sorted.map { it.edition.id })
+    }
+
+    @Test
+    fun collapsesAudioOnlyCopiesAndKeepsCodecOrDynamicRangeDistinct() {
+        val editions = listOf(
+            EditionInfo(id = 0, title = "Bitrate: 7.970 Mbps (h264 1920x1080 60.000 fps) (aac 2ch 48000 Hz)"),
+            EditionInfo(id = 1, title = "Bitrate: 8.190 Mbps (h264 1920x1080 60.000 fps) (ac3 6ch 48000 Hz)"),
+            EditionInfo(id = 2, title = "Bitrate: 6.170 Mbps (h264 1920x1080 60.000 fps) (aac 2ch 48000 Hz)", isSelected = true),
+            EditionInfo(id = 3, title = "Bitrate: 4.500 Mbps (hevc 1920x1080 60.000 fps)"),
+            EditionInfo(id = 4, title = "Bitrate: 4.000 Mbps (hevc 1280x720 30.000 fps) HDR"),
+            EditionInfo(id = 5, title = "Bitrate: 4.000 Mbps (hevc 1280x720 30.000 fps) SDR"),
+        )
+        val sorted = sortEditionsForDisplay(editions)
+        // Selected 1080P60 H.264 wins over higher-bitrate siblings; HEVC and HDR/SDR stay separate.
+        assertEquals(listOf(2, 3, 4, 5), sorted.map { it.edition.id })
+        assertEquals("4 Mbps · HEVC · 30 fps · HDR", sorted[2].subtitle)
+        assertEquals("4 Mbps · HEVC · 30 fps · SDR", sorted[3].subtitle)
+    }
+
+    @Test
+    fun detectsUnparenthesizedCodecAndDolbyVision() {
+        val info = formatEditionDisplay(EditionInfo(id = 0, title = "Bitrate: 12.000 Mbps dvh1 3840x2160 60.000 fps"))
+        assertEquals("4K60", info.primaryLabel)
+        assertEquals("12 Mbps · DV · 60 fps", info.subtitle)
     }
 }

@@ -398,7 +398,11 @@ class TrackAndChapterManager(
             }
             if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             _editions.value = editionList
-            EngineLog.i(TAG, "Refreshed editions: count=$count, currentId=$currentId")
+            EngineLog.i(
+                TAG,
+                "Refreshed editions: count=$count, currentId=$currentId, " +
+                    "editions=${editionList.map { "${it.id}:${it.title}" }}",
+            )
         } catch (t: Throwable) {
             EngineLog.w(TAG, "Failed to refresh editions: ${t.message}")
         }

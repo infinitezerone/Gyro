@@ -16,6 +16,9 @@ internal data class EditionDisplayInfo(
     val subtitle: String?,
     val sortResolution: Int,
     val sortBitrateKbps: Double,
+    val videoCodec: String? = null,
+    val audioSummary: String? = null,
+    val dynamicRangeLabel: String? = null,
 )
 
 private val DIMENSIONS_REGEX = Regex("""\b(\d{3,4})x(\d{3,4})\b""", RegexOption.IGNORE_CASE)
@@ -27,12 +30,35 @@ private val PAREN_BLOCK_REGEX = Regex("""\([^)]*\)""")
 private val LEADING_BITRATE_REGEX = Regex("""^\s*Bitrate:\s*\d+(?:\.\d+)?\s*(?:Mbps|kbps)\b""", RegexOption.IGNORE_CASE)
 
 private val VIDEO_CODEC_PATTERNS: List<Pair<Regex, String>> = listOf(
-    Regex("""\b(?:h264|avc1?)\b""", RegexOption.IGNORE_CASE) to "H.264",
+    Regex("""\b(?:dvh1|dvhe|dolby\s*vision)\b""", RegexOption.IGNORE_CASE) to "DV",
+    Regex("""\b(?:h264|avc1?|avc3)\b""", RegexOption.IGNORE_CASE) to "H.264",
     Regex("""\b(?:hevc|h265|hev1|hvc1)\b""", RegexOption.IGNORE_CASE) to "HEVC",
     Regex("""\b(?:av1|av01)\b""", RegexOption.IGNORE_CASE) to "AV1",
-    Regex("""\bvp9\b""", RegexOption.IGNORE_CASE) to "VP9",
-    Regex("""\bvp8\b""", RegexOption.IGNORE_CASE) to "VP8",
+    Regex("""\b(?:vp9|vp09)\b""", RegexOption.IGNORE_CASE) to "VP9",
+    Regex("""\b(?:vp8|vp08)\b""", RegexOption.IGNORE_CASE) to "VP8",
     Regex("""\bmpeg2video\b""", RegexOption.IGNORE_CASE) to "MPEG-2",
+)
+
+private val AUDIO_CODEC_PATTERNS: List<Pair<Regex, String>> = listOf(
+    Regex("""\b(?:eac3|ec-3|ec3)\b""", RegexOption.IGNORE_CASE) to "EAC-3",
+    Regex("""\b(?:ac3|ac-3)\b""", RegexOption.IGNORE_CASE) to "AC-3",
+    Regex("""\b(?:truehd|mlp)\b""", RegexOption.IGNORE_CASE) to "TrueHD",
+    Regex("""\bdts(?:-hd)?\b""", RegexOption.IGNORE_CASE) to "DTS",
+    Regex("""\bflac\b""", RegexOption.IGNORE_CASE) to "FLAC",
+    Regex("""\balac\b""", RegexOption.IGNORE_CASE) to "ALAC",
+    Regex("""\bopus\b""", RegexOption.IGNORE_CASE) to "Opus",
+    Regex("""\b(?:aac|mp4a)\b""", RegexOption.IGNORE_CASE) to "AAC",
+    Regex("""\bvorbis\b""", RegexOption.IGNORE_CASE) to "Vorbis",
+    Regex("""\bmp3\b""", RegexOption.IGNORE_CASE) to "MP3",
+)
+
+private val AUDIO_CHANNELS_REGEX = Regex("""\b(\d+(?:\.\d+)?)\s*ch\b""", RegexOption.IGNORE_CASE)
+private val DYNAMIC_RANGE_PATTERNS: List<Pair<Regex, String>> = listOf(
+    Regex("""\bhdr10\+""", RegexOption.IGNORE_CASE) to "HDR10+",
+    Regex("""\bhdr10\b""", RegexOption.IGNORE_CASE) to "HDR10",
+    Regex("""\bhlg\b""", RegexOption.IGNORE_CASE) to "HLG",
+    Regex("""\bhdr\b""", RegexOption.IGNORE_CASE) to "HDR",
+    Regex("""\bsdr\b""", RegexOption.IGNORE_CASE) to "SDR",
 )
 
 private data class ParsedBitrate(
@@ -57,10 +83,17 @@ internal fun formatEditionDisplay(edition: EditionInfo): EditionDisplayInfo {
     val fpsText = roundedFps?.let { "$it fps" }
     val bitrate = parseBitrateInfo(rawTitle)
     val codecText = parseVideoCodec(rawTitle)
-    val customPrefix = rawTitle
-        .replace(LEADING_BITRATE_REGEX, "")
-        .replace(PAREN_BLOCK_REGEX, "")
-        .trim()
+    val audioSummary = parseAudioSummary(rawTitle)
+    val dynamicRangeLabel = parseDynamicRange(rawTitle)
+    val isBitrateStyle = LEADING_BITRATE_REGEX.containsMatchIn(rawTitle)
+    val customPrefix = if (isBitrateStyle) {
+        ""
+    } else {
+        rawTitle
+            .replace(LEADING_BITRATE_REGEX, "")
+            .replace(PAREN_BLOCK_REGEX, "")
+            .trim()
+    }
 
     val labels = resolveEditionLabels(
         rawTitle = rawTitle,
@@ -78,6 +111,9 @@ internal fun formatEditionDisplay(edition: EditionInfo): EditionDisplayInfo {
         subtitle = labels.subtitle,
         sortResolution = sortResolution,
         sortBitrateKbps = bitrate.sortKbps,
+        videoCodec = codecText,
+        audioSummary = audioSummary,
+        dynamicRangeLabel = dynamicRangeLabel,
     )
 }
 
@@ -144,16 +180,91 @@ private fun resolveEditionLabels(
 }
 
 internal fun sortEditionsForDisplay(editions: List<EditionInfo>): List<EditionDisplayInfo> {
-    val formatted = editions.map(::formatEditionDisplay)
+    val deduped = deduplicateIdenticalEditions(editions)
+    val formatted = deduped.map(::formatEditionDisplay)
     val hasQualityMetadata = formatted.any { it.sortResolution > 0 || it.sortBitrateKbps > 0.0 }
-    return if (hasQualityMetadata) {
+    val sorted = if (hasQualityMetadata) {
         formatted.sortedWith(
             compareByDescending<EditionDisplayInfo> { it.sortResolution }
-                .thenByDescending { it.sortBitrateKbps }
+                .thenByDescending { it.sortBitrateKbps },
         )
     } else {
         formatted
     }
+    val collapsed = if (hasQualityMetadata) collapseEquivalentVideoEditions(sorted) else sorted
+    return disambiguateCollidingEditions(collapsed)
+}
+
+/**
+ * Collapses variants that share the same `(primaryLabel, videoCodec, dynamicRangeLabel)` when
+ * resolution metadata is known, keeping the selected variant if any, otherwise the highest bitrate.
+ * This hides audio-group Cartesian products and redundant bitrate tiers during playback.
+ */
+private fun collapseEquivalentVideoEditions(items: List<EditionDisplayInfo>): List<EditionDisplayInfo> {
+    val winners = LinkedHashMap<Triple<String, String?, String?>, EditionDisplayInfo>()
+    val result = mutableListOf<EditionDisplayInfo>()
+    for (item in items) {
+        if (item.sortResolution <= 0) {
+            result += item
+            continue
+        }
+        val key = Triple(item.primaryLabel, item.videoCodec, item.dynamicRangeLabel)
+        val existing = winners[key]
+        if (existing == null) {
+            winners[key] = item
+            result += item
+        } else if (!existing.edition.isSelected && item.edition.isSelected) {
+            winners[key] = item
+            val idx = result.indexOf(existing)
+            if (idx >= 0) result[idx] = item
+        }
+    }
+    return result
+}
+
+private fun deduplicateIdenticalEditions(editions: List<EditionInfo>): List<EditionInfo> {
+    val result = LinkedHashMap<String, EditionInfo>()
+    for (edition in editions) {
+        val key = edition.title.trim().lowercase(Locale.US)
+        val existing = result[key]
+        if (existing == null || (!existing.isSelected && edition.isSelected)) {
+            result[key] = edition
+        }
+    }
+    return result.values.toList()
+}
+
+private fun disambiguateCollidingEditions(items: List<EditionDisplayInfo>): List<EditionDisplayInfo> {
+    val groups = items.groupBy { it.primaryLabel to it.subtitle }
+    val ordinalByGroup = mutableMapOf<Pair<String, String?>, Int>()
+    return items.map { item ->
+        val key = item.primaryLabel to item.subtitle
+        val group = groups[key].orEmpty()
+        if (group.size <= 1) return@map item
+
+        val hasDistinctAudio = group.map { it.audioSummary }.distinct().size > 1
+        val hasDistinctRange = group.map { it.dynamicRangeLabel }.distinct().size > 1
+        val extraParts = buildList {
+            if (hasDistinctRange) item.dynamicRangeLabel?.let(::add)
+            if (hasDistinctAudio) item.audioSummary?.let(::add)
+        }
+        val enrichedSubtitle = appendSubtitleParts(item.subtitle, extraParts)
+        if (extraParts.isNotEmpty() && group.all { it.audioSummary != null || it.dynamicRangeLabel != null }) {
+            item.copy(subtitle = enrichedSubtitle)
+        } else {
+            val ordinal = (ordinalByGroup[key] ?: 0) + 1
+            ordinalByGroup[key] = ordinal
+            item.copy(subtitle = appendSubtitleParts(enrichedSubtitle, listOf("#$ordinal")))
+        }
+    }
+}
+
+private fun appendSubtitleParts(base: String?, extras: List<String>): String? {
+    val parts = buildList {
+        if (!base.isNullOrBlank()) add(base)
+        addAll(extras)
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
 internal fun currentEditionShortLabel(editions: List<EditionInfo>): String? {
@@ -197,8 +308,26 @@ private fun parseVideoCodec(rawTitle: String): String? {
             if (pattern.containsMatchIn(block)) return displayName
         }
     }
+    for ((pattern, displayName) in VIDEO_CODEC_PATTERNS) {
+        if (pattern.containsMatchIn(rawTitle)) return displayName
+    }
     return null
 }
+
+private fun parseAudioSummary(rawTitle: String): String? {
+    val parenContents = PAREN_BLOCK_REGEX.findAll(rawTitle).map { it.value }
+    for (block in parenContents) {
+        val codec = AUDIO_CODEC_PATTERNS.firstOrNull { (pattern, _) -> pattern.containsMatchIn(block) }?.second
+        val channels = AUDIO_CHANNELS_REGEX.find(block)?.groupValues?.getOrNull(1)?.let { "${it}ch" }
+        if (codec != null || channels != null) {
+            return listOfNotNull(codec, channels).joinToString(" ")
+        }
+    }
+    return null
+}
+
+private fun parseDynamicRange(rawTitle: String): String? =
+    DYNAMIC_RANGE_PATTERNS.firstOrNull { (pattern, _) -> pattern.containsMatchIn(rawTitle) }?.second
 
 private fun formatTrimmedNumber(value: Double): String {
     val formatted = String.format(Locale.US, "%.2f", value)

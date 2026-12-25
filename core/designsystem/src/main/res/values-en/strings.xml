@@ -1010,6 +1010,8 @@
     <string name="download_hls_bitrate_mbps_fmt">%1$.1f Mbps</string>
     <string name="download_hls_bitrate_kbps_fmt">%1$d kbps</string>
     <string name="download_hls_fps_fmt">%1$s fps</string>
+    <string name="download_hls_show_all_bitrates_fmt">Show all bitrates (%1$d)</string>
+    <string name="download_hls_hide_extra_bitrates">Hide extra bitrates</string>
 
     <string name="ai_subtitle_toggle_title">Enable AI live subtitles</string>
     <string name="ai_subtitle_toggle_summary_ready">Pre-analyze audio and generate live subtitles</string>

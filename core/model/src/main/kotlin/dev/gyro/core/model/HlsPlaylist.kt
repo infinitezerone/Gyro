@@ -83,6 +83,9 @@ data class HlsVariant(
     val resolutionLabel: String?
         get() = height?.takeIf { it > 0 }?.let { "${it}p" }
 
+    val videoCodecLabel: String?
+        get() = parseVideoCodecLabel(codecs)
+
     fun estimatedBytes(durationSec: Double): Long? {
         if (durationSec <= 0.0 || effectiveBandwidth <= 0L) return null
         return (durationSec * effectiveBandwidth / BITS_PER_BYTE).toLong()
@@ -94,6 +97,23 @@ data class HlsVariant(
         val QUALITY_DESC: Comparator<HlsVariant> = compareByDescending<HlsVariant> { it.height ?: 0 }
             .thenByDescending { it.width ?: 0 }
             .thenByDescending { it.bandwidth }
+
+        private fun parseVideoCodecLabel(codecs: String?): String? {
+            val tokens = codecs?.split(',')?.map { it.trim().lowercase() }.orEmpty()
+            for (token in tokens) {
+                val label = when {
+                    token.startsWith("dvh1") || token.startsWith("dvhe") -> "DV"
+                    token.startsWith("av01") -> "AV1"
+                    token.startsWith("hvc1") || token.startsWith("hev1") -> "HEVC"
+                    token.startsWith("avc1") || token.startsWith("avc3") -> "H.264"
+                    token.startsWith("vp09") || token.startsWith("vp9") -> "VP9"
+                    token.startsWith("vp08") || token.startsWith("vp8") -> "VP8"
+                    else -> null
+                }
+                if (label != null) return label
+            }
+            return null
+        }
     }
 }
 
@@ -140,6 +160,7 @@ data class HlsResolvedVariant(
     val estimatedBytes: Long?,
     val hasFmp4: Boolean,
     val hasSeparateTracks: Boolean,
+    val audioLabel: String? = null,
 )
 
 /**
@@ -272,7 +293,19 @@ object HlsPlaylistParser {
             }
         }
 
-        val sorted = variants.sortedWith(HlsVariant.QUALITY_DESC)
+        val byUrl = variants.distinctBy { it.url }
+        val deduped = byUrl.distinctBy { variant ->
+            listOf(
+                variant.width,
+                variant.height,
+                variant.frameRate,
+                variant.bandwidth,
+                variant.codecs?.lowercase(),
+                variant.audioGroupId,
+                variant.subtitleGroupId,
+            )
+        }
+        val sorted = deduped.sortedWith(HlsVariant.QUALITY_DESC)
         return HlsPlaylist.Master(variants = sorted, mediaTracks = mediaTracks)
     }
 

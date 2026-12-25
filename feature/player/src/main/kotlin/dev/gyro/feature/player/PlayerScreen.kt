@@ -978,16 +978,44 @@ fun PlayerScreen(
                     }
                 }
                 is PlayerHlsDownloadPicker.Ready -> {
+                    val collapsed = remember(picker.variants) { collapsePlayerHlsVariants(picker.variants) }
+                    val hasExtra = collapsed.size < picker.variants.size
+                    var showAll by remember(picker.item.uriString) { mutableStateOf(false) }
+                    val visibleVariants = if (showAll || !hasExtra) picker.variants else collapsed
+                    val options = buildList {
+                        visibleVariants.forEach { resolved ->
+                            add(
+                                GyroOptionItem(
+                                    title = formatPlayerHlsTitle(resolved, resources),
+                                    subtitle = formatPlayerHlsSubtitle(resolved, context, resources),
+                                ),
+                            )
+                        }
+                        if (hasExtra) {
+                            add(
+                                GyroOptionItem(
+                                    title = if (showAll) {
+                                        resources.getString(DesignR.string.download_hls_hide_extra_bitrates)
+                                    } else {
+                                        resources.getString(
+                                            DesignR.string.download_hls_show_all_bitrates_fmt,
+                                            picker.variants.size,
+                                        )
+                                    },
+                                ),
+                            )
+                        }
+                    }
                     GyroOptionBottomSheet(
                         title = stringResource(DesignR.string.download_hls_quality_title),
-                        options = picker.variants.map { resolved ->
-                            GyroOptionItem(
-                                title = formatPlayerHlsTitle(resolved, resources),
-                                subtitle = formatPlayerHlsSubtitle(resolved, context, resources),
-                            )
-                        },
+                        options = options,
+                        dismissOnSelect = false,
                         onSelect = { index ->
-                            picker.variants.getOrNull(index)?.let(viewModel::selectHlsDownloadVariant)
+                            if (hasExtra && index == visibleVariants.size) {
+                                showAll = !showAll
+                            } else {
+                                visibleVariants.getOrNull(index)?.let(viewModel::selectHlsDownloadVariant)
+                            }
                         },
                         onDismiss = viewModel::dismissHlsDownloadPicker,
                     )
@@ -997,6 +1025,23 @@ fun PlayerScreen(
         }
     }
 }
+}
+
+private fun collapsePlayerHlsVariants(variants: List<HlsResolvedVariant>): List<HlsResolvedVariant> {
+    val seen = mutableSetOf<Triple<String, Int?, String?>>()
+    return buildList {
+        for (item in variants) {
+            val res = item.variant.resolutionLabel
+            if (res == null) {
+                add(item)
+                continue
+            }
+            val fps = item.variant.frameRate?.takeIf { it > 0.0 }?.let { kotlin.math.round(it).toInt() }
+            if (seen.add(Triple(res, fps, item.variant.videoCodecLabel))) {
+                add(item)
+            }
+        }
+    }
 }
 
 private fun formatPlayerHlsTitle(
@@ -1017,10 +1062,12 @@ private fun formatPlayerHlsSubtitle(
             add(resources.getString(DesignR.string.download_hls_approx_size_fmt, Formatter.formatShortFileSize(context, bytes)))
         }
         formatPlayerHlsBitrate(resolved.variant.effectiveBandwidth, resources)?.let(::add)
+        resolved.variant.videoCodecLabel?.let(::add)
         resolved.variant.frameRate?.takeIf { it > 0.0 }?.let { fps ->
             val label = if (fps % 1.0 == 0.0) fps.toInt().toString() else String.format(java.util.Locale.US, "%.1f", fps)
             add(resources.getString(DesignR.string.download_hls_fps_fmt, label))
         }
+        resolved.audioLabel?.takeIf { it.isNotBlank() }?.let(::add)
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }

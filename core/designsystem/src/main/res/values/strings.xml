@@ -1019,6 +1019,8 @@
     <string name="download_hls_bitrate_mbps_fmt">%1$.1f Mbps</string>
     <string name="download_hls_bitrate_kbps_fmt">%1$d kbps</string>
     <string name="download_hls_fps_fmt">%1$s fps</string>
+    <string name="download_hls_show_all_bitrates_fmt">显示全部码率（%1$d 项）</string>
+    <string name="download_hls_hide_extra_bitrates">收起重复清晰度</string>
 
     <string name="ai_subtitle_toggle_title">启用 AI 实时字幕</string>
     <string name="ai_subtitle_toggle_summary_ready">超前分析音轨并实时生成字幕</string>

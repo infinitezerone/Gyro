@@ -207,13 +207,22 @@ class HlsDownloadEngine @Inject constructor(
             )
         }
 
+        val distinctAudioGroups = master.variants.mapNotNull { it.audioGroupId }.distinct()
+        val showAudioLabel = distinctAudioGroups.size > 1
         val resolved = master.variants.map { variant ->
+            val audioLabel = if (showAudioLabel) {
+                selectRendition(master.mediaTracks, MEDIA_TYPE_AUDIO, variant.audioGroupId)
+                    ?.let { it.name.takeIf(String::isNotBlank) ?: it.language ?: it.groupId }
+            } else {
+                null
+            }
             HlsResolvedVariant(
                 variant = variant,
                 durationSec = durationSec,
                 estimatedBytes = variant.estimatedBytes(durationSec),
                 hasFmp4 = firstMedia.hasFmp4,
                 hasSeparateTracks = hasSeparateMediaTracks(master, variant),
+                audioLabel = audioLabel,
             )
         }
         return HlsProbeResult.ReadyMaster(playlistUrl = playlistUrl, variants = resolved)
