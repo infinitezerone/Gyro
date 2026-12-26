@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
-import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.platform.setPlainText
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -38,6 +37,7 @@ import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerMediaInfoStatsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.MediaInfoRow
+import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -84,7 +84,7 @@ private fun FileInfoSection(
     path: String,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.media_details_section_file))
+        SheetSectionHeader(title = stringResource(R.string.media_details_section_file))
         GyroSettingsGroup {
             if (title.isNotBlank()) {
                 CopyableMediaInfoRow(
@@ -187,7 +187,7 @@ private fun MediaInfoSection(
     val channels = resolvedInfo.audioChannels.ifBlank { stringResource(R.string.audio_channels_default) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.info_source_section))
+        SheetSectionHeader(title = stringResource(R.string.info_source_section))
         GyroSettingsGroup {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 MediaInfoRow(label = stringResource(R.string.info_video_codec), value = shortCodecName(codec))

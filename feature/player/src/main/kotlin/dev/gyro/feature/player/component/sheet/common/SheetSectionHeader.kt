@@ -65,7 +65,9 @@ internal fun SheetToolHeader(
             color = GyroColors.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 56.dp),
         )
 
         if (actionLabel != null && onActionClick != null) {
@@ -283,6 +285,11 @@ internal fun SheetInlineSelectRow(
                 }
             }
 
+            val fadeEdgeColor = if (GyroColors.PanelCard.alpha >= 0.95f) {
+                GyroColors.PanelCard.copy(alpha = 0.96f)
+            } else {
+                GyroColors.PanelBackground.copy(alpha = 0.72f)
+            }
             if (scrollState.canScrollBackward) {
                 Box(
                     modifier = Modifier
@@ -291,7 +298,20 @@ internal fun SheetInlineSelectRow(
                         .height(36.dp)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(GyroColors.PanelCard.copy(alpha = 0.96f), Color.Transparent),
+                                listOf(fadeEdgeColor, Color.Transparent),
+                            ),
+                        ),
+                )
+            }
+            if (scrollState.canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(24.dp)
+                        .height(36.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, fadeEdgeColor),
                             ),
                         ),
                 )

@@ -199,13 +199,15 @@ private fun PlaybackModesGroup(
                     color = GyroColors.TextPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "${PlaybackSpeed.format(state.currentSpeed)}x",
-                    fontSize = 13.sp,
-                    fontWeight = if (speedModified) FontWeight.Medium else FontWeight.Normal,
-                    color = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+                if (speedModified) {
+                    Text(
+                        text = "${PlaybackSpeed.format(state.currentSpeed)}x",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = GyroColors.PrimaryLight,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
                 Icon(
                     imageVector = GyroIcons.ChevronRight,
                     contentDescription = null,
@@ -249,7 +251,7 @@ private fun PlaybackModesGroup(
         GyroNavigationRow(
             title = stringResource(R.string.sleep_timer_title),
             icon = GyroIcons.SleepTimer,
-            value = timerBadge,
+            value = timerBadge.takeIf { timerActive },
             valueHighlighted = timerActive,
             onClick = { onNavigate(PlayerSheetRoute.SLEEP_TIMER) },
         )
@@ -283,7 +285,7 @@ private fun PlaybackModesGroup(
                     skipProfile.intro?.let { "${stringResource(R.string.skip_intro_title)} ${formatSkipRange(it)}" },
                     skipProfile.outro?.let { "${stringResource(R.string.skip_outro_title)} ${formatSkipRange(it)}" },
                 ).joinToString(" · ")
-                else -> stringResource(R.string.skip_intro_outro_off)
+                else -> null
             }
             GyroNavigationRow(
                 title = stringResource(PlayerR.string.skip_intro_outro_short),
@@ -301,7 +303,9 @@ private fun CoreDomainsCard(
     state: PlayerSettingsHubUiState,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
-    val aspectLabel = state.currentResizeMode.displayLabel()
+    val aspectLabel = state.currentResizeMode
+        .takeIf { it != ResizeMode.FIT }
+        ?.displayLabel()
     val shaderLabel = when (val count = state.shaderState.activeShaders.size) {
         0 -> null
         1 -> state.shaderState.activeShaders.first().displayName
@@ -314,10 +318,11 @@ private fun CoreDomainsCard(
         state.debandStrength.enabled ||
         state.deinterlace ||
         hasColorMod
-    val videoSummary = listOfNotNull(aspectLabel, shaderLabel, colorTag).joinToString(" · ")
+    val videoSummary = listOfNotNull(aspectLabel, shaderLabel, colorTag)
+        .joinToString(" · ")
+        .ifBlank { null }
 
     val audioTrackName = state.audioTracks.firstOrNull { it.isSelected }?.title
-        ?: stringResource(R.string.track_none_audio)
     val roundedVol = round(state.softwareVolume).toInt()
     val volTag = if (roundedVol != 100) "$roundedVol%" else null
     val eqMod = state.eqGainsDb.any { abs(it) >= 0.05 }
@@ -329,7 +334,9 @@ private fun CoreDomainsCard(
         state.stereoDownmix ||
         state.audioNormalizeDownmix ||
         state.audioPassthrough
-    val audioSummary = listOfNotNull(audioTrackName, volTag, audioDelayTag).joinToString(" · ")
+    val audioSummary = listOfNotNull(audioTrackName, volTag, audioDelayTag)
+        .joinToString(" · ")
+        .ifBlank { null }
 
     val primarySub = state.subtitleTracks.firstOrNull { it.isSelected }?.title
     val secondarySubId = state.effectiveSecondarySubId
@@ -340,7 +347,7 @@ private fun CoreDomainsCard(
             "$primarySub + $sec"
         }
         primarySub != null -> primarySub
-        else -> stringResource(R.string.common_off)
+        else -> null
     }
     val subDelayTag = if (abs(state.subDelaySec) >= 0.05) formatDelayTag(state.subDelaySec) else null
     val subModified = primarySub != null ||
@@ -354,7 +361,9 @@ private fun CoreDomainsCard(
         !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true) ||
         !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true) ||
         state.subtitleFontFamily.isNotBlank()
-    val subSummary = listOfNotNull(subBase, subDelayTag).joinToString(" · ")
+    val subSummary = listOfNotNull(subBase, subDelayTag)
+        .joinToString(" · ")
+        .ifBlank { null }
 
     val qualityLabel = currentEditionShortLabel(state.editions)
     GyroSettingsGroup {
@@ -393,7 +402,7 @@ private fun CoreDomainsCard(
         )
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         val danmakuSummary = when {
-            !state.danmakuEnabled -> stringResource(R.string.common_off)
+            !state.danmakuEnabled -> null
             state.danmakuState.items.isNotEmpty() ->
                 stringResource(R.string.danmaku_summary_count_fmt, state.danmakuState.items.size)
             else -> stringResource(R.string.common_on)

@@ -45,8 +45,7 @@ fun PlayerChaptersSheet(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .fillMaxWidth(),
         ) {
             val titleText = if (state.chapters.isNotEmpty()) {
                 "${stringResource(R.string.sheet_tab_chapters)} (${state.chapters.size})"

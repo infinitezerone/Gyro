@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,8 @@ internal fun CastDevicePickerSheet(
     val connectingDeviceId = (sessionState as? CastSessionState.Connecting)?.device?.id
     val connectedDeviceId = (sessionState as? CastSessionState.Connected)?.device?.id
 
+    BackHandler(enabled = visible, onBack = onDismiss)
+
     AnchoredSheetScaffold(
         visible = visible,
         isLandscape = isLandscape,
@@ -83,8 +86,7 @@ internal fun CastDevicePickerSheet(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .fillMaxWidth(),
         ) {
             SheetToolHeader(
                 title = stringResource(R.string.cast_sheet_title),

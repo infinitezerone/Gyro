@@ -400,6 +400,12 @@ fun PlayerScreen(
     LaunchedEffect(showCastSheet) {
         if (showCastSheet) castSheetMounted = true
     }
+    LaunchedEffect(showCastSheet, hlsDownloadPicker, isPipLayout, hideChrome) {
+        playerState.setExternalSheetOpen(
+            "cast_or_hls",
+            (showCastSheet || hlsDownloadPicker != null) && !isPipLayout && !hideChrome,
+        )
+    }
     val isCasting = castSessionState !is CastSessionState.Disconnected
 
     LaunchedEffect(isPipLayout) {
@@ -944,7 +950,7 @@ fun PlayerScreen(
                 onDismiss = { showCastSheet = false },
                 onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                 onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
-                onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
+                onSheetMotionActiveChanged = { playerState.setSheetMotionActive("cast", it) },
                 onHidden = { castSheetMounted = false },
             )
         }

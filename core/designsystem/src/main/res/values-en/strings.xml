@@ -1141,6 +1141,8 @@
     <string name="tooltip_sub_appearance_scope">Always applies to plain subtitles (SRT/VTT). For ASS subtitles, choose whether to override below.</string>
     <string name="sub_style_ass_scale_hint">Only font size applies; other styling stays as authored.</string>
     <string name="settings_gesture_swipe_sensitivity">Swipe sensitivity</string>
+    <string name="sync_status_adjusted">Offset</string>
+    <string name="player_quality_empty">No quality editions available</string>
     <string name="network_stream_non_media_error">Unsupported file type (not a media stream)</string>
 
 </resources>

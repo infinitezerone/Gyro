@@ -37,9 +37,3 @@ internal fun nextPlaylistRepeatMode(current: PlaylistRepeatMode): PlaylistRepeat
     PlaylistRepeatMode.LOOP_ALL -> PlaylistRepeatMode.LOOP_ONE
     PlaylistRepeatMode.LOOP_ONE -> PlaylistRepeatMode.STOP
 }
-
-/**
- * 根据返回栈深度严格判断是前进转场还是返回转场，避免仅按目标路由硬编码导致二级返回动画反向。
- */
-internal fun isBackTransition(previousDepth: Int, targetDepth: Int): Boolean =
-    targetDepth < previousDepth

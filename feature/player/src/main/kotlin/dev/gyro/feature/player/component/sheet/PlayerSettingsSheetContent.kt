@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -38,11 +37,6 @@ import dev.gyro.feature.player.component.sheet.panels.VideoSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.formatSleepTimerBadge
 import kotlin.math.abs
 
-private data class SheetNavFrame(
-    val route: PlayerSheetRoute,
-    val depth: Int,
-)
-
 /**
  * 无 Modal 容器的抽屉内容体（预览与测试可直接复用）。
  */
@@ -61,10 +55,7 @@ fun PlayerSettingsSheetContent(
         callbacks = callbacks,
         statsOverlayEnabled = statsOverlayEnabled,
         selectedTab = nav.current,
-        backStackDepth = nav.depth,
-        canNavigateBack = nav.canGoBack,
         onSelectTab = nav::push,
-        onNavigateBack = { if (!nav.goBack()) onDismiss() },
         modifier = modifier,
         onDismiss = onDismiss,
     )
@@ -77,10 +68,7 @@ fun PlayerSettingsSheetContent(
     statsOverlayEnabled: Boolean,
     selectedTab: PlayerSheetRoute,
     onSelectTab: (PlayerSheetRoute) -> Unit,
-    onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
-    backStackDepth: Int = 1,
-    canNavigateBack: Boolean = backStackDepth > 1,
     onDismiss: () -> Unit = {},
 ) {
     val usesBiliZeroHeader = selectedTab == PlayerSheetRoute.SETTINGS_HUB ||
@@ -91,8 +79,7 @@ fun PlayerSettingsSheetContent(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
+            .fillMaxWidth(),
     ) {
         if (!usesBiliZeroHeader) {
             SheetRouteToolHeader(
@@ -104,19 +91,14 @@ fun PlayerSettingsSheetContent(
         }
 
         AnimatedContent(
-            targetState = SheetNavFrame(route = selectedTab, depth = backStackDepth),
+            targetState = selectedTab,
             transitionSpec = {
-                if (isBackTransition(initialState.depth, targetState.depth)) {
-                    (slideInHorizontally(animationSpec = tween(180)) { -it / 3 } + fadeIn(animationSpec = tween(180)))
-                        .togetherWith(slideOutHorizontally(animationSpec = tween(160)) { it } + fadeOut(animationSpec = tween(140)))
-                } else {
-                    (slideInHorizontally(animationSpec = tween(180)) { it } + fadeIn(animationSpec = tween(180)))
-                        .togetherWith(slideOutHorizontally(animationSpec = tween(160)) { -it / 3 } + fadeOut(animationSpec = tween(140)))
-                }
+                (slideInHorizontally(animationSpec = tween(180)) { it } + fadeIn(animationSpec = tween(180)))
+                    .togetherWith(slideOutHorizontally(animationSpec = tween(160)) { -it / 3 } + fadeOut(animationSpec = tween(140)))
             },
             label = "SheetPanelTransition",
-        ) { frame ->
-            when (frame.route) {
+        ) { route ->
+            when (route) {
                 PlayerSheetRoute.SETTINGS_HUB -> {
                     val state by panelStates.settingsHub.collectAsStateWithLifecycle()
                     state?.let {

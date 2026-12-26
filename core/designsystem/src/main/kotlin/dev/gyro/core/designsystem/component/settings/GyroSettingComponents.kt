@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -945,24 +946,49 @@ private fun SleekFineTuneSlider(
         modifier = modifier
             .height(32.dp)
             .pointerInput(valueRange, snapValue, snapThreshold) {
+                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
                     val pad = 9.dp.toPx()
-                    isDragging = true
-                    onDragStart()
-                    resolveAtX(down.position.x, size.width.toFloat(), pad, immediate = true)
+                    val widthPx = size.width.toFloat()
+                    var horizontalLocked = false
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        if (!change.pressed) break
-                        resolveAtX(change.position.x, size.width.toFloat(), pad)
+                        if (!change.pressed) {
+                            if (!horizontalLocked) {
+                                onDragStart()
+                                resolveAtX(change.position.x, widthPx, pad, immediate = true)
+                                onDragEnd()
+                            } else {
+                                isDragging = false
+                                onDragEnd()
+                            }
+                            break
+                        }
+                        if (!horizontalLocked) {
+                            val dx = abs(change.position.x - down.position.x)
+                            val dy = abs(change.position.y - down.position.y)
+                            if (dy > touchSlop && dy > dx) {
+                                break
+                            }
+                            if (dx > touchSlop && dx >= dy) {
+                                horizontalLocked = true
+                                isDragging = true
+                                change.consume()
+                                onDragStart()
+                                resolveAtX(change.position.x, widthPx, pad, immediate = true)
+                            }
+                        } else {
+                            change.consume()
+                            resolveAtX(change.position.x, widthPx, pad)
+                        }
                     }
-
-                    isDragging = false
-                    onDragEnd()
+                    if (isDragging) {
+                        isDragging = false
+                        onDragEnd()
+                    }
                 }
             },
     ) {
@@ -1162,19 +1188,26 @@ fun GyroOptionBottomSheet(
         title = title,
         onDismissRequest = onDismiss,
     ) {
-        GyroSettingsGroup {
-            options.forEachIndexed { index, option ->
-                if (index > 0) GyroGroupDivider()
-                GyroRadioRow(
-                    title = option.title,
-                    subtitle = option.subtitle,
-                    selected = option.selected,
-                    enabled = option.enabled,
-                    onClick = {
-                        onSelect(index)
-                        if (dismissOnSelect) onDismiss()
-                    },
-                )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            GyroSettingsGroup {
+                options.forEachIndexed { index, option ->
+                    if (index > 0) GyroGroupDivider()
+                    GyroRadioRow(
+                        title = option.title,
+                        subtitle = option.subtitle,
+                        selected = option.selected,
+                        enabled = option.enabled,
+                        onClick = {
+                            onSelect(index)
+                            if (dismissOnSelect) onDismiss()
+                        },
+                    )
+                }
             }
         }
     }

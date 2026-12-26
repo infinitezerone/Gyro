@@ -353,6 +353,12 @@ internal fun PlayerSheetMountHost(
         showFavoritePicker = false
         showCustomSleepTimerSheet = false
     }
+    LaunchedEffect(showFavoritePicker, showCustomSleepTimerSheet, isPipLayout, hideChrome) {
+        playerState.setExternalSheetOpen(
+            "modal_pickers",
+            (showFavoritePicker || showCustomSleepTimerSheet) && !isPipLayout && !hideChrome,
+        )
+    }
 
     val handleEnterPip = remember(playerState, onEnterPip) {
         {
@@ -512,7 +518,7 @@ internal fun BoxScope.PlayerSkipSegmentHost(
     timePosMsProvider: () -> Long,
 ) {
     val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
-    val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
+    val isSheetVisible = playerState.isAnySheetOpen && !isPipLayout && !hideChrome
     var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
     val isOverlayBlocked = isPipLayout || hideChrome || isScrubbingOrSeeking || isAbLoopActive
     val canEvaluateSkip = !isOverlayBlocked && durationMs > 0L

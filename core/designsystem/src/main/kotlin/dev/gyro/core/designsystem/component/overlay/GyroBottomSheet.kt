@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
@@ -27,7 +28,9 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,12 +56,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColorScheme
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.designsystem.theme.LocalGyroColorScheme
 import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBarActionButton
@@ -72,12 +78,16 @@ internal class GyroSheetEntry(
     title: String,
     subtitle: String?,
     modifier: Modifier,
+    gyroColors: GyroColorScheme,
+    materialColors: ColorScheme,
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var title by mutableStateOf(title)
     var subtitle by mutableStateOf(subtitle)
     var modifier by mutableStateOf(modifier)
+    var gyroColors by mutableStateOf(gyroColors)
+    var materialColors by mutableStateOf(materialColors)
     var onDismissRequest by mutableStateOf(onDismissRequest)
     var content by mutableStateOf(content)
 }
@@ -136,11 +146,15 @@ fun GyroBottomSheet(
 ) {
     val hostState = LocalGyroBottomSheetHost.current
     if (hostState != null) {
+        val gyroColors = LocalGyroColorScheme.current
+        val materialColors = MaterialTheme.colorScheme
         val entry = remember {
             GyroSheetEntry(
                 title = title,
                 subtitle = subtitle,
                 modifier = modifier,
+                gyroColors = gyroColors,
+                materialColors = materialColors,
                 onDismissRequest = onDismissRequest,
                 content = content,
             )
@@ -148,6 +162,8 @@ fun GyroBottomSheet(
         entry.title = title
         entry.subtitle = subtitle
         entry.modifier = modifier
+        entry.gyroColors = gyroColors
+        entry.materialColors = materialColors
         entry.onDismissRequest = onDismissRequest
         entry.content = content
 
@@ -191,6 +207,7 @@ fun GyroBottomSheet(
 private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
     val windowMetrics = rememberGyroWindowMetrics()
     val density = LocalDensity.current
+    val screenHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
@@ -232,34 +249,37 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
         dismissWithAnimation()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    val alpha = 0.42f * (1f - hiddenFraction.value).coerceIn(0f, 1f)
-                    drawRect(Color.Black.copy(alpha = alpha))
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures { dismissWithAnimation() }
-                },
-        )
-
-        Surface(
-            shape = SheetTopShape,
-            color = GyroColors.PanelBackground,
-            contentColor = GyroColors.TextPrimary,
-            tonalElevation = 0.dp,
-            shadowElevation = 16.dp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .then(
-                    if (sheetMaxWidth != Dp.Unspecified) {
-                        Modifier.widthIn(max = sheetMaxWidth)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    },
+    CompositionLocalProvider(LocalGyroColorScheme provides entry.gyroColors) {
+        MaterialTheme(colorScheme = entry.materialColors) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            val alpha = 0.42f * (1f - hiddenFraction.value).coerceIn(0f, 1f)
+                            drawRect(Color.Black.copy(alpha = alpha))
+                        }
+                        .pointerInput(Unit) {
+                            detectTapGestures { dismissWithAnimation() }
+                        },
                 )
+
+                Surface(
+                    shape = SheetTopShape,
+                    color = GyroColors.PanelBackground,
+                    contentColor = GyroColors.TextPrimary,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 16.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .heightIn(max = screenHeight * 0.85f)
+                        .then(
+                            if (sheetMaxWidth != Dp.Unspecified) {
+                                Modifier.widthIn(max = sheetMaxWidth)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
                 .graphicsLayer {
                     val height = if (size.height > 0f) size.height else fallbackHeightPx
                     translationY = height * hiddenFraction.value + dragOffsetPx
@@ -295,6 +315,8 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
                 modifier = entry.modifier,
                 content = entry.content,
             )
+        }
+    }
         }
     }
 }

@@ -122,4 +122,41 @@ class PlayerStateTest {
         scrub.exitPreciseSeeking()
         assertFalse(scrub.isPreciseSeeking)
     }
+
+    @Test
+    fun externalSheetOpenBlocksAutoHideIndependentlyOfActiveSheetTab() {
+        val subject = state()
+        assertFalse(subject.isAnySheetOpen)
+        assertTrue(subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+
+        subject.setExternalSheetOpen("cast_or_hls", true)
+        assertTrue(subject.isAnySheetOpen)
+        assertFalse("external sheet open must pause auto-hide", subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+
+        subject.setExternalSheetOpen("modal_pickers", true)
+        subject.setExternalSheetOpen("cast_or_hls", false)
+        assertTrue("second external sheet still open", subject.isAnySheetOpen)
+        assertFalse(subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+
+        subject.setExternalSheetOpen("modal_pickers", false)
+        assertFalse(subject.isAnySheetOpen)
+        assertTrue(subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+    }
+
+    @Test
+    fun sheetMotionTokensDoNotClobberEachOther() {
+        val subject = state()
+        assertFalse(subject.isSheetMotionActive)
+
+        subject.setSheetMotionActive("settings", true)
+        subject.setSheetMotionActive("cast", true)
+        assertTrue(subject.isSheetMotionActive)
+
+        // Disposing one sheet while another is animating must keep motion active.
+        subject.setSheetMotionActive("settings", false)
+        assertTrue(subject.isSheetMotionActive)
+
+        subject.setSheetMotionActive("cast", false)
+        assertFalse(subject.isSheetMotionActive)
+    }
 }

@@ -98,7 +98,10 @@ internal fun PlaylistPanelContent(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = modifier.fillMaxWidth(),
         ) {
-            itemsIndexed(state.playlist) { index, item ->
+            itemsIndexed(
+                items = state.playlist,
+                key = { index, item -> "${item.uriString}_$index" },
+            ) { index, item ->
                 val isCurrent = index == state.currentPlaylistIndex
                 val rowShape = RoundedCornerShape(12.dp)
                 val thumbShape = RoundedCornerShape(8.dp)
@@ -151,7 +154,7 @@ internal fun PlaylistPanelContent(
                         modifier = Modifier
                             .size(width = 96.dp, height = 54.dp)
                             .clip(thumbShape)
-                            .background(GyroColors.SurfaceVariant)
+                            .background(GyroColors.PanelTrack)
                             .then(
                                 if (isCurrent) {
                                     Modifier.border(1.5.dp, GyroColors.Primary, thumbShape)
@@ -161,12 +164,14 @@ internal fun PlaylistPanelContent(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = GyroIcons.Movie,
-                            contentDescription = null,
-                            tint = GyroColors.TextMuted,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        if (!isCurrent) {
+                            Icon(
+                                imageVector = GyroIcons.Movie,
+                                contentDescription = null,
+                                tint = GyroColors.TextMuted,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                         when {
                             remoteThumb != null -> {
                                 AsyncImage(
@@ -397,7 +402,10 @@ internal fun ChaptersPanelContent(
             state = listState,
             modifier = modifier.fillMaxWidth()
         ) {
-            itemsIndexed(state.chapters) { index, chapter ->
+            itemsIndexed(
+                items = state.chapters,
+                key = { index, ch -> "${ch.timeMs}_$index" },
+            ) { index, chapter ->
                 val isCurrent = index == activeIndex
                 Row(
                     modifier = Modifier
@@ -415,7 +423,7 @@ internal fun ChaptersPanelContent(
                         Icon(
                             imageVector = GyroIcons.Play,
                             contentDescription = stringResource(R.string.chapter_current_badge),
-                            tint = GyroColors.Primary,
+                            tint = GyroColors.PrimaryLight,
                             modifier = Modifier.size(20.dp)
                         )
                     } else {
@@ -436,7 +444,7 @@ internal fun ChaptersPanelContent(
                             text = chapter.title.ifBlank { "Chapter ${index + 1}" },
                             fontSize = 14.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrent) GyroColors.Primary else GyroColors.TextPrimary,
+                            color = if (isCurrent) GyroColors.PrimaryLight else GyroColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -444,7 +452,7 @@ internal fun ChaptersPanelContent(
                         Text(
                             text = chapter.formattedTime,
                             fontSize = 12.sp,
-                            color = if (isCurrent) GyroColors.Primary.copy(alpha = 0.8f) else GyroColors.TextSecondary,
+                            color = if (isCurrent) GyroColors.PrimaryLight.copy(alpha = 0.8f) else GyroColors.TextSecondary,
                             style = TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
@@ -459,7 +467,7 @@ internal fun ChaptersPanelContent(
                                 text = stringResource(R.string.chapter_current_badge),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = GyroColors.Primary,
+                                color = GyroColors.PrimaryLight,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

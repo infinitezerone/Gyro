@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroPlayer
+import dev.gyro.core.designsystem.theme.LocalGyroColorScheme
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.feature.player.PortraitSheetMetrics
 import kotlinx.coroutines.CancellationException
@@ -591,6 +593,7 @@ internal fun AnchoredSheetScaffold(
                                 Modifier
                                     .windowInsetsPadding(
                                         WindowInsets.navigationBars
+                                            .union(WindowInsets.ime)
                                             .only(WindowInsetsSides.Bottom),
                                     )
                                     .padding(top = 8.dp, bottom = 16.dp)
@@ -612,6 +615,7 @@ internal fun AnchoredSheetScaffold(
                                     .windowInsetsPadding(
                                         WindowInsets.displayCutout
                                             .union(WindowInsets.navigationBars)
+                                            .union(WindowInsets.ime)
                                             .only(WindowInsetsSides.Bottom),
                                     )
                                     .padding(top = 8.dp, bottom = 8.dp)
@@ -620,7 +624,16 @@ internal fun AnchoredSheetScaffold(
                 ) {
                     // 关闭内容 overscroll：列表到顶后继续下拉直接进入 nestedScroll 驱动抽屉，
                     // 避免先触发拉伸回弹导致手感滞后。
-                    CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                    // 横屏抽屉浮在视频上时，统一提供半透明抽屉色板，让内部卡片与组件同步半透明。
+                    val baseScheme = LocalGyroColorScheme.current
+                    val playerTokens = GyroPlayer.Tokens
+                    val contentColorScheme = remember(isLandscape, baseScheme, playerTokens) {
+                        if (isLandscape) playerTokens.translucentSheetColorScheme(baseScheme) else baseScheme
+                    }
+                    CompositionLocalProvider(
+                        LocalOverscrollFactory provides null,
+                        LocalGyroColorScheme provides contentColorScheme,
+                    ) {
                         content()
                     }
                 }

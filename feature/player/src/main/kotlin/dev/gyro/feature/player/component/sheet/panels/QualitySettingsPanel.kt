@@ -8,12 +8,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroRadioRow
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.feature.player.PlayerQualitySettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
+import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
 import dev.gyro.feature.player.component.sheet.common.sortEditionsForDisplay
 
 /**
@@ -36,17 +39,21 @@ internal fun QualitySettingsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
     ) {
         GyroSettingsGroup {
-            displayEditions.forEachIndexed { index, item ->
-                if (index > 0) GyroGroupDivider()
-                GyroRadioRow(
-                    title = item.primaryLabel,
-                    subtitle = item.subtitle,
-                    selected = item.edition.isSelected,
-                    onClick = {
-                        callbacks.onSelectEdition(item.edition.id)
-                        onDismiss()
-                    },
-                )
+            if (displayEditions.isEmpty()) {
+                EmptyTrackNotice(stringResource(R.string.player_quality_empty))
+            } else {
+                displayEditions.forEachIndexed { index, item ->
+                    if (index > 0) GyroGroupDivider()
+                    GyroRadioRow(
+                        title = item.primaryLabel,
+                        subtitle = item.subtitle,
+                        selected = item.edition.isSelected,
+                        onClick = {
+                            callbacks.onSelectEdition(item.edition.id)
+                            onDismiss()
+                        },
+                    )
+                }
             }
         }
     }

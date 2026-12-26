@@ -185,7 +185,7 @@ internal fun PlayerSheetsHost(
                     visible = visible,
                     onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                     onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
-                    onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
+                    onSheetMotionActiveChanged = { active -> playerState.setSheetMotionActive("playlist", active) },
                     onDismiss = {
                         playerState.activeSheetTab = null
                     },
@@ -203,7 +203,7 @@ internal fun PlayerSheetsHost(
                     visible = visible,
                     onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                     onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
-                    onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
+                    onSheetMotionActiveChanged = { active -> playerState.setSheetMotionActive("chapters", active) },
                     onDismiss = {
                         playerState.activeSheetTab = null
                     },
@@ -221,7 +221,7 @@ internal fun PlayerSheetsHost(
                 isLandscape = isLandscape,
                 onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                 onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
-                onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
+                onSheetMotionActiveChanged = { active -> playerState.setSheetMotionActive("settings", active) },
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },

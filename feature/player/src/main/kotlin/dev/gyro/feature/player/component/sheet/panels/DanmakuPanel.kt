@@ -83,7 +83,7 @@ internal fun DanmakuPanelContent(
     val defaultQuery = rememberSaveable(state.mediaTitle) {
         SubtitleQueryParser.parse(state.mediaTitle).title
     }
-    val queryState = remember(danmaku.lastQuery, defaultQuery) {
+    val queryState = remember {
         TextFieldState(danmaku.lastQuery.ifBlank { defaultQuery })
     }
     val queryText = queryState.text.toString()
@@ -139,6 +139,7 @@ internal fun DanmakuPanelContent(
                                     state = queryState,
                                     placeholder = stringResource(R.string.danmaku_search_hint),
                                     onSubmit = submitSearch,
+                                    containerColor = GyroColors.PanelCardElevated,
                                     modifier = Modifier.weight(1f),
                                 )
                                 val searchEnabled = !danmaku.isLoading && queryText.isNotBlank()
@@ -148,7 +149,7 @@ internal fun DanmakuPanelContent(
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(
                                             if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f)
-                                            else GyroColors.SurfaceVariant,
+                                            else GyroColors.PanelTrack,
                                         )
                                         .clickable(enabled = searchEnabled, onClick = submitSearch),
                                     contentAlignment = Alignment.Center,

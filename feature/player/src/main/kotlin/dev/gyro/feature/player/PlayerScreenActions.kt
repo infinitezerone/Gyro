@@ -129,8 +129,7 @@ fun createPlayerOverlayActions(
             onEnterPiP()
         },
         onCast = {
-            onResetControlsTimeout()
-            onCast()
+            onResetControlsTimeout(); playerState.hideControls(); onCast()
         },
         onOpenSheetTab = { tab: PlayerSheetRoute ->
             onResetControlsTimeout()

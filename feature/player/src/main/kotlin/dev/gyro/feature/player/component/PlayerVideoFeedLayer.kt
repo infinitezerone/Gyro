@@ -349,7 +349,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
         // what the user is scrolling, so the feed stops claiming vertical drags - otherwise
         // dragging the sheet down also drags the pager, and releasing leaves it parked part-way
         // between two pages with nothing to snap it back.
-        userScrollEnabled = playerState.activeSheetTab == null &&
+        userScrollEnabled = !playerState.isAnySheetOpen &&
             !playerState.isLocked &&
             !isPipLayout &&
             gestureConfig.verticalSwipeMode == VerticalSwipeMode.SWITCH_VIDEO &&

@@ -34,7 +34,10 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.SubtitleTrackKind
@@ -45,6 +48,7 @@ import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -95,12 +99,18 @@ internal fun SubtitleSettingsPanelContent(
 
         if (primaryTrack != null) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SheetSectionHeader(title = stringResource(R.string.sync_sub_delay))
+                SheetSectionHeader(
+                    title = stringResource(R.string.sync_sub_delay),
+                    actionLabel = stringResource(R.string.action_reset),
+                    onActionClick = { callbacks.onSetSubDelay(0.0) },
+                    actionEnabled = abs(state.subDelaySec) >= 0.05,
+                )
                 GyroSettingsGroup {
                     DelayCalibrationBlock(
                         label = stringResource(R.string.sync_sub_delay),
                         currentSec = state.subDelaySec,
                         onValueChange = callbacks.onSetSubDelay,
+                        showHeader = false,
                     )
                 }
             }
@@ -125,7 +135,7 @@ private fun PrimarySubtitlesSection(
     val selectedSecondary = secondaryCandidates.firstOrNull { it.id == secondarySubId }
     val secondaryValue = selectedSecondary?.let {
         it.title ?: stringResource(R.string.track_builtin_subtitle_fmt, it.id)
-    } ?: stringResource(R.string.track_secondary_none)
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(title = stringResource(R.string.settings_subtitle_track))
@@ -349,8 +359,25 @@ private fun SubtitleStyleSection(
         else -> null
     }
 
+    val styleModified = abs(state.subScale - 1.0) >= 0.02 ||
+        state.subPos != 100L ||
+        !state.subColor.equals(SUBTITLE_COLOR_WHITE, ignoreCase = true) ||
+        abs(state.subBorderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05 ||
+        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true)
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.sheet_section_sub_style))
+        SheetSectionHeader(
+            title = stringResource(R.string.sheet_section_sub_style),
+            actionLabel = stringResource(R.string.action_reset),
+            onActionClick = {
+                callbacks.onSetSubScale(1.0)
+                callbacks.onSetSubPos(100L)
+                callbacks.onSetSubColor(SUBTITLE_COLOR_WHITE)
+                callbacks.onSetSubBorderSize(SUBTITLE_BORDER_SIZE_DEFAULT)
+                callbacks.onSetSubBackColor(SUBTITLE_BACK_COLOR_TRANSPARENT)
+            },
+            actionEnabled = styleModified && scaleApplies,
+        )
         GyroSettingsGroup {
             SubtitleStyleForm(
                 scaleApplies = scaleApplies,

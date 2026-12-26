@@ -160,26 +160,15 @@ private fun VideoGeometryCard(
     )
     GyroSettingsGroup {
         // 1. 画面比例
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 10.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.aspect_title),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = GyroColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            GyroSegmentedControl(
-                options = options.map { it.displayLabel() },
-                selectedIndex = options.indexOf(currentMode).coerceAtLeast(0),
-                onSelect = { idx -> onSelectMode(options[idx]) },
-                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
-            )
-        }
+        GyroSegmentedControl(
+            options = options.map { it.displayLabel() },
+            selectedIndex = options.indexOf(currentMode).coerceAtLeast(0),
+            onSelect = { idx -> onSelectMode(options[idx]) },
+            modifier = Modifier.padding(
+                horizontal = GyroDimens.ContentInset,
+                vertical = 12.dp,
+            ),
+        )
 
         GyroGroupDivider()
 
@@ -367,7 +356,7 @@ private fun CustomShaderCheckRow(
                 .clip(RoundedCornerShape(6.dp))
                 .background(
                     if (selected) GyroColors.Primary.copy(alpha = 0.24f)
-                    else Color.White.copy(alpha = 0.08f)
+                    else GyroColors.PanelTrack,
                 ),
             contentAlignment = Alignment.Center,
         ) {

@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -69,7 +70,7 @@ internal fun OnlineSubtitleSearchPanelContent(
     val defaultQuery = rememberSaveable(state.mediaTitle) {
         SubtitleQueryParser.parse(state.mediaTitle).searchQuery
     }
-    val queryState = remember(onlineState.query, defaultQuery) {
+    val queryState = remember {
         TextFieldState(onlineState.query.ifBlank { defaultQuery })
     }
     val queryText = queryState.text.toString()
@@ -82,6 +83,9 @@ internal fun OnlineSubtitleSearchPanelContent(
     val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(defaultQuery) {
+        if (queryState.text.isEmpty() && defaultQuery.isNotBlank()) {
+            queryState.edit { replace(0, length, defaultQuery) }
+        }
         if (!onlineState.hasSearched && !onlineState.isSearching && defaultQuery.isNotBlank()) {
             callbacks.onSearchOnlineSubtitles(defaultQuery)
         }
@@ -131,7 +135,7 @@ internal fun OnlineSubtitleSearchPanelContent(
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f) else GyroColors.SurfaceVariant,
+                        if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f) else GyroColors.PanelTrack,
                     )
                     .clickable(enabled = searchEnabled, onClick = submitSearch),
                 contentAlignment = Alignment.Center,
@@ -376,6 +380,7 @@ private fun OnlineSubtitleResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (enabled || isDownloading) 1f else 0.45f)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -493,7 +498,7 @@ private fun StatusBanner(
     text: String,
     isError: Boolean,
 ) {
-    val tint = if (isError) GyroColors.AccentOrange else GyroColors.AccentGreenStrong
+    val tint = if (isError) GyroColors.Error else GyroColors.AccentGreenStrong
     Box(
         modifier = Modifier
             .fillMaxWidth()

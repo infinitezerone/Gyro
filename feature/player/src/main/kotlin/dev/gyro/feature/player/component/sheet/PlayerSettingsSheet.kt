@@ -50,10 +50,7 @@ fun PlayerSettingsSheet(
             callbacks = callbacks,
             statsOverlayEnabled = statsOverlayEnabled,
             selectedTab = nav.current,
-            backStackDepth = nav.depth,
-            canNavigateBack = nav.canGoBack,
             onSelectTab = nav::push,
-            onNavigateBack = { if (!nav.goBack()) onDismiss() },
             onDismiss = onDismiss,
         )
     }

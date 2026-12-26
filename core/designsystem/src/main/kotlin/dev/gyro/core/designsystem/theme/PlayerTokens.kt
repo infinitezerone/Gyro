@@ -43,11 +43,28 @@ data class GyroPlayerTokens(
     val sheetBackground: Color,
     /** 抽屉半透明底色（横屏浮在视频上时使用）。 */
     val sheetBackgroundTranslucent: Color,
+    /** 横屏抽屉内分段轨道半透明底色。 */
+    val sheetSurfaceTranslucent: Color = Color.White.copy(alpha = 0.06f),
+    /** 横屏抽屉内卡片与快捷瓦片半透明底色。 */
+    val sheetCardTranslucent: Color = Color.White.copy(alpha = 0.08f),
+    /** 横屏抽屉内悬浮搜索栏/高亮元素半透明底色。 */
+    val sheetCardElevatedTranslucent: Color = Color.White.copy(alpha = 0.13f),
+    /** 横屏抽屉内滑块底轨与胶囊半透明底色。 */
+    val sheetTrackTranslucent: Color = Color.White.copy(alpha = 0.16f),
     /** 时间轴上 A-B 循环区间的强调色。 */
     val timelineLoopAccent: Color,
     /** 时间轴上可跳区段（片头/片尾）的强调色。 */
     val timelineSkipAccent: Color,
 ) {
+    /** 将基础色板映射为横屏半透明抽屉色板，使卡片、滑块与开关自然透出视频背景。 */
+    fun translucentSheetColorScheme(base: GyroColorScheme): GyroColorScheme = base.copy(
+        surface = sheetSurfaceTranslucent,
+        panelBackground = sheetBackgroundTranslucent,
+        panelCard = sheetCardTranslucent,
+        panelCardElevated = sheetCardElevatedTranslucent,
+        panelTrack = sheetTrackTranslucent,
+    )
+
     companion object {
         private val InvertedInk = Color(0xFF141414)
         private val TimelineLoopAccent = Color(0xFFFFB74D)
@@ -65,7 +82,11 @@ data class GyroPlayerTokens(
             hudBorder = Color.White.copy(alpha = 0.18f),
             hudInvertedInk = InvertedInk,
             sheetBackground = scheme.panelBackground,
-            sheetBackgroundTranslucent = scheme.panelBackground.copy(alpha = 0.92f),
+            sheetBackgroundTranslucent = scheme.panelBackground.copy(alpha = 0.84f),
+            sheetSurfaceTranslucent = scheme.surface.copy(alpha = 0.45f),
+            sheetCardTranslucent = Color.White.copy(alpha = 0.08f),
+            sheetCardElevatedTranslucent = Color.White.copy(alpha = 0.13f),
+            sheetTrackTranslucent = Color.White.copy(alpha = 0.16f),
             timelineLoopAccent = TimelineLoopAccent,
             timelineSkipAccent = TimelineSkipAccent,
         )

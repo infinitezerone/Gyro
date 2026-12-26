@@ -50,6 +50,19 @@ class PlayerState(
 
     var activeSheetTab by mutableStateOf<PlayerSheetRoute?>(null)
 
+    private var externalSheetTokens by mutableStateOf(emptySet<String>())
+
+    internal fun setExternalSheetOpen(token: String, open: Boolean) {
+        externalSheetTokens = if (open) {
+            externalSheetTokens + token
+        } else {
+            externalSheetTokens - token
+        }
+    }
+
+    val isAnySheetOpen: Boolean
+        get() = activeSheetTab != null || externalSheetTokens.isNotEmpty()
+
     /**
      * 当前打开的抽屉导航状态，由 [PlayerSheetsHost] 挂载时写入、卸载时清空。
      * 外部需要“抽屉当前在哪一页”时读 [SheetNavState.current]，不要再另存一份。
@@ -77,8 +90,18 @@ class PlayerState(
 
     internal fun currentPortraitSheetMetrics(): PortraitSheetMetrics = sheetMetricsProvider()
 
-    var isSheetMotionActive by mutableStateOf(false)
-        internal set
+    private var activeSheetMotionTokens by mutableStateOf(emptySet<Any>())
+
+    val isSheetMotionActive: Boolean
+        get() = activeSheetMotionTokens.isNotEmpty()
+
+    internal fun setSheetMotionActive(token: Any, active: Boolean) {
+        activeSheetMotionTokens = if (active) {
+            activeSheetMotionTokens + token
+        } else {
+            activeSheetMotionTokens - token
+        }
+    }
 
     /** True while a top-bar dropdown (e.g. decoder mode menu) is expanded. */
     var isTopBarMenuOpen by mutableStateOf(false)
@@ -146,7 +169,7 @@ class PlayerState(
         isPipLayout: Boolean,
         isPreciseSeeking: Boolean = false
     ): Boolean =
-        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null && !isTopBarMenuOpen
+        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && !isAnySheetOpen && !isTopBarMenuOpen
 
     /** Sleeps out the idle window, then hides the controls. Call only when [canAutoHide] holds. */
     suspend fun autoHideAfter(delayMs: Long = AUTO_HIDE_DELAY_MS) {

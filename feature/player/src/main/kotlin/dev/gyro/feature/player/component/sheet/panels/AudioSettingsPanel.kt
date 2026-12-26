@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +68,8 @@ internal fun AudioSettingsPanelContent(
             .sorted()
     }
 
+    val softwareAudioEnabled = !state.audioPassthrough
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -79,7 +85,27 @@ internal fun AudioSettingsPanelContent(
         }
         AudioTracksSection(state = state, callbacks = callbacks)
 
-        SoftwareVolumeCard(state = state, callbacks = callbacks)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (softwareAudioEnabled) 1f else 0.42f)
+                .then(
+                    if (!softwareAudioEnabled) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            SoftwareVolumeCard(state = state, callbacks = callbacks)
+        }
 
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(title = stringResource(R.string.sheet_section_audio_effects))
@@ -87,15 +113,36 @@ internal fun AudioSettingsPanelContent(
                 LoudnessLevelingSwitchRow(
                     checked = state.nightMode,
                     onCheckedChange = callbacks.onSetNightMode,
+                    enabled = softwareAudioEnabled,
                 )
 
                 GyroGroupDivider()
 
-                EqualizerControlSection(
-                    gainsDb = state.eqGainsDb,
-                    onPreviewGains = callbacks.onPreviewEqualizerGains,
-                    onCommitGains = callbacks.onSetEqualizerGains,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (softwareAudioEnabled) 1f else 0.42f)
+                        .then(
+                            if (!softwareAudioEnabled) {
+                                Modifier.pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    EqualizerControlSection(
+                        gainsDb = state.eqGainsDb,
+                        onPreviewGains = callbacks.onPreviewEqualizerGains,
+                        onCommitGains = callbacks.onSetEqualizerGains,
+                    )
+                }
             }
         }
 
@@ -111,11 +158,13 @@ internal fun AudioSettingsPanelContent(
                 StereoDownmixSwitchRow(
                     checked = state.stereoDownmix,
                     onCheckedChange = callbacks.onSetStereoDownmix,
+                    enabled = softwareAudioEnabled,
                 )
                 GyroGroupDivider()
                 AudioNormalizeDownmixSwitchRow(
                     checked = state.audioNormalizeDownmix,
                     onCheckedChange = callbacks.onSetAudioNormalizeDownmix,
+                    enabled = softwareAudioEnabled,
                 )
                 GyroGroupDivider()
                 val passthroughSubtitle = rememberAudioPassthroughSubtitle(

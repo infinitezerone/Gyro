@@ -1150,6 +1150,8 @@
     <string name="tooltip_sub_appearance_scope">对 SRT / VTT 等普通字幕始终生效；对 ASS 特效字幕请在下方选择是否覆盖。</string>
     <string name="sub_style_ass_scale_hint">当前仅字号生效，其余样式保留字幕原样</string>
     <string name="settings_gesture_swipe_sensitivity">滑动灵敏度</string>
+    <string name="sync_status_adjusted">已偏移</string>
+    <string name="player_quality_empty">当前视频无可选画质版本</string>
     <string name="network_stream_non_media_error">不支持此文件类型（非音视频链接）</string>
 
 </resources>

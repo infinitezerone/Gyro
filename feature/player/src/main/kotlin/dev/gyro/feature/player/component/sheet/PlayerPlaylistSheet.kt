@@ -58,8 +58,7 @@ fun PlayerPlaylistSheet(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .fillMaxWidth(),
         ) {
             val playlistTitle = if (state.playlist.isNotEmpty()) {
                 "${stringResource(R.string.sheet_tab_playlist)} (${state.playlist.size})"

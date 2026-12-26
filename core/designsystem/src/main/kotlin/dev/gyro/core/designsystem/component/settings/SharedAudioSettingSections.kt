@@ -161,12 +161,14 @@ fun LoudnessLevelingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.audio_loudness_leveling),
         icon = GyroIcons.GraphicEq,
         checked = checked,
         onCheckedChange = onCheckedChange,
+        enabled = enabled,
         modifier = modifier,
     )
 }
@@ -177,6 +179,7 @@ fun StereoDownmixSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     infoTooltip: String? = null,
+    enabled: Boolean = true,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.hub_stereo_downmix),
@@ -184,6 +187,7 @@ fun StereoDownmixSwitchRow(
         checked = checked,
         onCheckedChange = onCheckedChange,
         infoTooltip = infoTooltip,
+        enabled = enabled,
         modifier = modifier,
     )
 }
@@ -193,6 +197,7 @@ fun AudioNormalizeDownmixSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.audio_normalize_downmix),
@@ -200,6 +205,7 @@ fun AudioNormalizeDownmixSwitchRow(
         icon = GyroIcons.Tune,
         checked = checked,
         onCheckedChange = onCheckedChange,
+        enabled = enabled,
         modifier = modifier,
     )
 }

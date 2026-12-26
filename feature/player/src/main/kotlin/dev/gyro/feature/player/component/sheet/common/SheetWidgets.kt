@@ -38,7 +38,7 @@ import kotlin.math.round
 
 private const val DELAY_MIN_SEC = -10.0
 private const val DELAY_MAX_SEC = 10.0
-private const val DELAY_SLIDER_LIMIT = 5f
+private const val DELAY_SLIDER_LIMIT = 10f
 
 /**
  * 音轨/字幕延迟校准复用块（音频延迟与字幕延迟共用）。
@@ -49,21 +49,25 @@ internal fun DelayCalibrationBlock(
     currentSec: Double,
     onValueChange: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    showHeader: Boolean = true,
 ) {
     val isModified = abs(currentSec) >= 0.05
     Column(modifier = modifier.fillMaxWidth()) {
-        GyroSectionHeader(
-            title = label,
-            actionLabel = stringResource(R.string.action_reset),
-            onActionClick = { onValueChange(0.0) },
-            actionEnabled = isModified,
-            horizontalPadding = 16.dp,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        if (showHeader) {
+            GyroSectionHeader(
+                title = label,
+                actionLabel = stringResource(R.string.action_reset),
+                onActionClick = { onValueChange(0.0) },
+                actionEnabled = isModified,
+                horizontalPadding = 16.dp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
 
         GyroFineTuneSliderRow(
-            label = stringResource(R.string.sync_status_synced).takeIf { !isModified }
-                ?: formatDelayValue(currentSec),
+            label = stringResource(
+                if (!isModified) R.string.sync_status_synced else R.string.sync_status_adjusted,
+            ),
             valueText = formatDelayValue(currentSec),
             value = currentSec.toFloat(),
             valueRange = -DELAY_SLIDER_LIMIT..DELAY_SLIDER_LIMIT,

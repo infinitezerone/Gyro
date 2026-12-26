@@ -307,8 +307,9 @@ fun GyroSearchBar(
     onSubmit: () -> Unit = {},
     focusRequester: FocusRequester? = null,
     searchAction: (() -> Unit)? = null,
+    containerColor: Color? = null,
 ) {
-    val pillColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White
+    val pillColor = containerColor ?: if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White
     val effectiveFocusRequester = focusRequester ?: remember { FocusRequester() }
 
     Row(
