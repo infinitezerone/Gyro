@@ -33,6 +33,7 @@ data class DownloadsUiState(
     val tasks: List<DownloadTask> = emptyList(),
     val speeds: Map<String, DownloadSpeed> = emptyMap(),
     val progressByTaskId: Map<String, PlaybackProgress> = emptyMap(),
+    val collectionFolderByUri: Map<String, Pair<String, String>> = emptyMap(),
 ) {
     /** Incomplete work in queue order; includes paused and failed tasks so they can be resumed. */
     val activeTasks: List<DownloadTask>
@@ -87,11 +88,22 @@ class DownloadsViewModel @Inject constructor(
     val uiState: StateFlow<DownloadsUiState> = combine(
         repository.observeTasks(),
         historyRepository.recentHistory,
-    ) { tasks, history ->
+        favoritesRepository.observeAll(),
+    ) { tasks, history, favoriteNodes ->
+        val foldersById = favoriteNodes.filter { it.isFolder }.associateBy { it.id }
+        val collectionFolderByUri = buildMap {
+            for (node in favoriteNodes) {
+                if (node.isFolder) continue
+                val parentId = node.parentId ?: continue
+                val parent = foldersById[parentId] ?: continue
+                put(node.targetUri, parent.id to parent.title)
+            }
+        }
         DownloadsUiState(
             tasks = tasks,
             speeds = computeSpeeds(tasks),
             progressByTaskId = matchProgress(tasks, history),
+            collectionFolderByUri = collectionFolderByUri,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
 

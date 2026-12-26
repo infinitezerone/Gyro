@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroSelectionCheckBadge
+import dev.gyro.core.designsystem.component.MediaFolderGridCard
+import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.MediaItemGridCard
 import dev.gyro.core.designsystem.component.expressivePress
@@ -91,12 +93,12 @@ internal fun DownloadsStorageSummary(
                         .height(3.dp)
                         .clip(CircleShape),
                     color = GyroColors.Primary.copy(alpha = 0.78f),
-                    trackColor = GyroColors.SurfaceVariant,
+                    trackColor = GyroColors.PanelTrack,
                     strokeCap = StrokeCap.Round,
                     gapSize = 0.dp,
                     drawStopIndicator = {},
                 )
-                Text(
+        Text(
                     text = stringResource(
                         R.string.downloads_storage_footer_fmt,
                         Formatter.formatShortFileSize(context, safeUsed),
@@ -106,6 +108,96 @@ internal fun DownloadsStorageSummary(
                     color = GyroColors.TextMuted,
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun DownloadFolderRow(
+    folder: CompletedDownloadEntry.Folder,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    showDivider: Boolean = false,
+) {
+    val context = LocalContext.current
+    val countText = stringResource(R.string.playlist_item_count_fmt, folder.tasks.size)
+    val subtitle = if (folder.totalBytes > 0L) {
+        "$countText · ${Formatter.formatShortFileSize(context, folder.totalBytes)}"
+    } else {
+        countText
+    }
+    MediaFolderRow(
+        name = folder.title,
+        subtitle = subtitle,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        showDivider = showDivider,
+        showChevron = !selectionMode,
+        iconModifier = Modifier.size(50.dp),
+        leading = {
+            Icon(
+                imageVector = GyroIcons.Folder,
+                contentDescription = null,
+                tint = GyroColors.Primary,
+                modifier = Modifier.size(30.dp),
+            )
+        },
+        trailing = if (selectionMode) {
+            {
+                GyroSelectionCheckBadge(
+                    selected = selected,
+                    onThumbnail = false,
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+internal fun DownloadFolderGridCard(
+    folder: CompletedDownloadEntry.Folder,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val countText = stringResource(R.string.playlist_item_count_fmt, folder.tasks.size)
+    val subtitle = if (folder.totalBytes > 0L) {
+        "$countText · ${Formatter.formatShortFileSize(context, folder.totalBytes)}"
+    } else {
+        countText
+    }
+    val previewPath = remember(folder.tasks) {
+        folder.tasks.firstNotNullOfOrNull { it.localPath?.takeIf(String::isNotBlank) }
+    }
+    Box(modifier = modifier) {
+        MediaFolderGridCard(
+            name = folder.title,
+            subtitle = subtitle,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            previewContent = previewPath?.let { path ->
+                {
+                    VideoThumbnail(
+                        uri = remember(path) { Uri.fromFile(File(path)) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            },
+        )
+        if (selectionMode) {
+            SelectionBadgeOverlay(
+                selected = selected,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            )
         }
     }
 }
@@ -281,7 +373,7 @@ private fun ActiveDownloadTaskRow(
                 )
                 if (isDownloading || isPaused) {
                     val barColor = if (isDownloading) GyroColors.Primary else GyroColors.TextMuted.copy(alpha = 0.55f)
-                    val trackColor = GyroColors.SurfaceVariant
+                    val trackColor = GyroColors.PanelTrack
                     val barModifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 3.dp)
@@ -356,7 +448,7 @@ private fun ActiveTaskPrimaryAction(
                         progress = { fraction },
                         modifier = Modifier.size(34.dp),
                         color = GyroColors.Primary,
-                        trackColor = GyroColors.SurfaceVariant,
+                        trackColor = GyroColors.PanelTrack,
                         strokeWidth = 2.5.dp,
                         strokeCap = StrokeCap.Round,
                         gapSize = 0.dp,
@@ -365,7 +457,7 @@ private fun ActiveTaskPrimaryAction(
                     CircularProgressIndicator(
                         modifier = Modifier.size(34.dp),
                         color = GyroColors.Primary,
-                        trackColor = GyroColors.SurfaceVariant,
+                        trackColor = GyroColors.PanelTrack,
                         strokeWidth = 2.5.dp,
                         strokeCap = StrokeCap.Round,
                     )
