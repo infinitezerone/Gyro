@@ -41,8 +41,8 @@ fun NetworkSourcesRoute(
     onOpenSingleUri: (Uri) -> Unit,
     onOpenStreamWithHeaders: (Uri, Map<String, String>) -> Unit,
     onPlayPlaylistWithHeaders: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
-    selectedRemoteSourceId: String? = null,
     modifier: Modifier = Modifier,
+    selectedRemoteSourceId: String? = null,
 ) {
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()

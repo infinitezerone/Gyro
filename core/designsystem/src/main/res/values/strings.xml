@@ -192,12 +192,10 @@
     <string name="folders_revoke_dialog_desc">媒体库将不再索引此目录，本地文件不受影响。</string>
     <!-- Common Elements & Action Additions (R6) -->
     <string name="common_unknown">未知</string>
-    <string name="common_off">关闭</string>
     <string name="common_on">开启</string>
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
     <string name="hud_speed_indicator">%1$sx</string>
-    <string name="hud_double_tap_seconds">%1$ds</string>
 
     <!-- R1: GLSL Shaders Management -->
 
@@ -511,7 +509,6 @@
     <string name="sub_style_preset_high_contrast">高对比黑底</string>
     <string name="sheet_section_sub_acquire">获取字幕</string>
     <string name="sheet_section_sub_fonts_encoding">字体与编码</string>
-    <string name="skip_intro_outro_off">关闭</string>
     <string name="skip_intro_title">跳过片头</string>
     <string name="skip_outro_title">跳过片尾</string>
     <string name="skip_intro_action">跳过片头</string>
@@ -939,11 +936,6 @@
     <string name="downloads_empty_description">在远程文件的菜单中选择「下载」，完成后可在这里离线播放。</string>
     <string name="downloads_section_active">进行中</string>
     <string name="downloads_section_completed">已完成</string>
-    <string name="downloads_filter_all">全部</string>
-    <string name="downloads_filter_active_fmt">进行中 (%1$d)</string>
-    <string name="downloads_filter_completed_fmt">已完成 (%1$d)</string>
-    <string name="downloads_empty_active_title">没有进行中的下载</string>
-    <string name="downloads_empty_completed_title">还没有已完成的下载</string>
     <string name="downloads_source_direct">直链</string>
     <string name="downloads_status_queued">等待中</string>
     <string name="downloads_status_downloading">下载中</string>
@@ -954,10 +946,8 @@
     <string name="downloads_action_resume">继续</string>
     <string name="downloads_action_retry">重试</string>
     <string name="downloads_action_delete">删除</string>
-    <string name="downloads_action_play">播放</string>
     <string name="downloads_action_pause_all">全部暂停</string>
     <string name="downloads_action_resume_all">全部继续</string>
-    <string name="downloads_action_clear_completed">清除已完成</string>
     <string name="downloads_action_open_with">用其他应用打开</string>
     <string name="downloads_action_share">分享</string>
     <string name="downloads_progress_fmt">%1$s / %2$s · %3$d%%</string>
@@ -967,23 +957,15 @@
     <string name="downloads_delete_title">删除下载？</string>
     <string name="downloads_delete_message_fmt">将删除「%1$s」及其本地文件。</string>
     <string name="downloads_delete_confirm">删除</string>
-    <string name="downloads_clear_completed_title">清除已完成下载？</string>
-    <string name="downloads_clear_completed_message_fmt">将删除 %1$d 个已完成任务及其本地文件。</string>
-    <string name="downloads_clear_completed_confirm">清除</string>
     <string name="downloads_file_missing">本地文件不存在或已被移除</string>
     <string name="downloads_no_handler">没有可处理该文件的应用</string>
     <string name="downloads_search_hint">搜索下载任务</string>
     <string name="downloads_empty_search_title">未找到匹配的下载任务</string>
     <string name="downloads_sort_time">时间</string>
-    <string name="downloads_storage_summary_fmt">已完成 %1$d 项，占用 %2$s（可用 %3$s）</string>
     <string name="downloads_storage_footer_fmt">已用 %1$s · 可用 %2$s</string>
     <string name="downloads_badge_offline">已离线</string>
     <string name="downloads_badge_downloading">下载中</string>
     <string name="downloads_badge_watched">已看完</string>
-    <string name="downloads_action_clear_watched">清理已看完</string>
-    <string name="downloads_clear_watched_title">清理已看完的下载？</string>
-    <string name="downloads_clear_watched_message_fmt">将删除 %1$d 个已看完的离线视频及其本地文件。</string>
-    <string name="downloads_action_export_public">保存到系统下载</string>
     <string name="downloads_export_success_fmt">已保存到下载/Gyro/%1$s</string>
     <string name="downloads_export_failed">保存到系统下载失败</string>
     <string name="downloads_manage_action">管理</string>

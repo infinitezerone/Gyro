@@ -822,7 +822,7 @@ private fun DownloadsTaskCollection(
 @Suppress("LongParameterList")
 @Composable
 private fun DownloadsGridCollection(
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     listPadding: PaddingValues,
     isSearching: Boolean,
     activeFolder: CompletedDownloadEntry.Folder?,
@@ -977,7 +977,7 @@ private fun DownloadsGridCollection(
 @Suppress("LongParameterList")
 @Composable
 private fun DownloadsListCollection(
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     listPadding: PaddingValues,
     isSearching: Boolean,
     activeFolder: CompletedDownloadEntry.Folder?,

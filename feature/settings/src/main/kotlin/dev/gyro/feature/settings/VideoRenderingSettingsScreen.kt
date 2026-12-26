@@ -62,8 +62,8 @@ fun VideoRenderingSettingsContent(
     onUpdateHwdec: (HwdecMode) -> Unit,
     onUpdateHdrOutput: (HdrOutputMode) -> Unit,
     onUpdateHighQuality: (Boolean) -> Unit,
-    onUpdateAmbientMode: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onUpdateAmbientMode: (Boolean) -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
 ) {

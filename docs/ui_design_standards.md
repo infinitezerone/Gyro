@@ -56,7 +56,7 @@
 
 - **精简无废话**：标题已自明含义的开关/入口省略重复 `subtitle`；仅在补充技术边界、格式/协议支持、前置条件或动态摘要时保留副标题。
 - **弹窗正文克制**：确认弹窗直接说明影响范围（是否影响源文件、会删除哪些数据），不重复标题里的「确定要……吗？」。
-- **双语同步与零孤立资源**：`core/designsystem/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 保持语义、占位符一致；删除入口或文案时同步清理不再使用的 `<string>`，`:app:lintDebug` 已将 `UnusedResources` 设为编译阻断级 `error`。
+- **双语同步与零孤立资源**：`core/designsystem/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 保持语义、占位符一致；删除入口或文案时同步清理不再使用的 `<string>`，`:app:lintStandardDebug` 与 `:app:lintAiDebug` 已将 `UnusedResources` 设为编译阻断级 `error`。
 
 ---
 

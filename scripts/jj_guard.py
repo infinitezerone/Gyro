@@ -204,9 +204,12 @@ def run_rust_checks() -> None:
     run_streaming(["cargo", "test", "--workspace"], "Rust test")
 
 
-def run_detekt_checks() -> None:
-    """Runs Detekt across all Gradle modules before pushing Kotlin/Gradle changes."""
-    run_streaming([gradlew_path(), "detekt"], "Android Detekt")
+def run_android_pre_push_checks() -> None:
+    """Runs the default Android pre-push gate: Detekt plus both flavor Lint variants."""
+    run_streaming(
+        [gradlew_path(), "detekt", ":app:lintStandardDebug", ":app:lintAiDebug"],
+        "Android Detekt and Lint",
+    )
 
 
 def run_android_checks() -> None:
@@ -218,7 +221,8 @@ def run_android_checks() -> None:
         [
             gradlew,
             "detekt",
-            ":app:lintDebug",
+            ":app:lintStandardDebug",
+            ":app:lintAiDebug",
             ":core:engine:koverVerifyDebug",
             ":core:domain:koverVerifyDebug",
         ],
@@ -346,7 +350,7 @@ def cmd_push(args: argparse.Namespace) -> int:
             if args.android:
                 run_android_checks()
             elif touches_android_sources(changed):
-                run_detekt_checks()
+                run_android_pre_push_checks()
 
     if args.dry_run:
         print(
@@ -389,7 +393,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_push.add_argument("--rust", action="store_true", help="Run Rust checks before pushing.")
     p_push.add_argument("--android", action="store_true", help="Run full Android CI checks before pushing.")
     p_push.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks before pushing.")
-    p_push.add_argument("--no-verify", action="store_true", help="Skip automatic Rust/Detekt gates before pushing.")
+    p_push.add_argument("--no-verify", action="store_true", help="Skip automatic Rust/Detekt/Lint gates before pushing.")
     p_push.add_argument("--dry-run", action="store_true", help="Validate without moving bookmark or pushing.")
     p_push.set_defaults(func=cmd_push)
 
