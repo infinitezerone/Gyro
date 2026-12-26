@@ -1,6 +1,7 @@
 package dev.gyro.core.ui
 
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,10 +11,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil3.BitmapImage
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.video.videoFramePercent
@@ -45,10 +49,31 @@ fun VideoThumbnail(
     val context = LocalContext.current
 
     val imageLoader = remember(context) { VideoThumbnailLoader.get(context) }
-    val request = remember(uri, context, targetWidth, targetHeight, crossfade) {
+    val cacheKeyStr = remember(uri, targetWidth, targetHeight) {
+        "video_thumb:$uri:${targetWidth}x$targetHeight"
+    }
+    val cachedBitmap = remember(imageLoader, cacheKeyStr) {
+        val cache = imageLoader.memoryCache ?: return@remember null
+        val entry = cache[MemoryCache.Key(cacheKeyStr)]
+            ?: cache.keys.firstOrNull { it.key == cacheKeyStr }?.let { cache[it] }
+        (entry?.image as? BitmapImage)?.bitmap?.asImageBitmap()
+    }
+    if (cachedBitmap != null) {
+        Image(
+            bitmap = cachedBitmap,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val request = remember(uri, context, targetWidth, targetHeight, crossfade, cacheKeyStr) {
         ImageRequest.Builder(context)
             .data(uri)
             .size(targetWidth, targetHeight)
+            .memoryCacheKey(cacheKeyStr)
+            .placeholderMemoryCacheKey(cacheKeyStr)
             .crossfade(crossfade)
             .videoFramePercent(VIDEO_FRAME_PERCENT)
             .build()
