@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import kotlinx.coroutines.Job
+import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
@@ -81,6 +83,7 @@ fun OpenNetworkStreamDialog(
     onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     onAddFavorite: ((uri: String, title: String, folderId: String) -> Unit)? = null,
     onAddFavoriteToNewFolder: ((uri: String, title: String, folderName: String) -> Unit)? = null,
+    onProbeStreamUrl: (suspend (String, Map<String, String>) -> StreamProbeResult)? = null,
     onSubmitNetworkLink: ((
         url: String,
         headers: Map<String, String>,
@@ -99,10 +102,14 @@ fun OpenNetworkStreamDialog(
     var favoriteChecked by remember { mutableStateOf(false) }
     var curlHeaderCount by remember { mutableStateOf<Int?>(null) }
     var pendingFavoritePlay by remember { mutableStateOf<Pair<String, Map<String, String>>?>(null) }
+    var isProbing by remember { mutableStateOf(false) }
+    var probeJob by remember { mutableStateOf<Job?>(null) }
+    var probeWarning by remember { mutableStateOf<Triple<StreamProbeResult, String, Map<String, String>>?>(null) }
 
     val invalidUrlMessage = stringResource(R.string.network_stream_invalid_url)
     val nonMediaErrorMessage = stringResource(R.string.network_stream_non_media_error)
     val invalidHeadersMessage = stringResource(R.string.network_stream_headers_error)
+    val isBusy = isResolving || isProbing
 
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
@@ -135,6 +142,10 @@ fun OpenNetworkStreamDialog(
     LaunchedEffect(inputUrlState) {
         snapshotFlow { inputUrlState.text.toString() }.collect { rawValue ->
             errorMessage = null
+            probeJob?.cancel()
+            probeJob = null
+            isProbing = false
+            probeWarning = null
             val smartCurl = StreamUrlParser.parseSmartInput(rawValue)
             if (smartCurl?.fromCurl == true) {
                 applyParsedInput(smartCurl)
@@ -151,6 +162,7 @@ fun OpenNetworkStreamDialog(
     LaunchedEffect(headersInputState) {
         snapshotFlow { headersInputState.text.toString() }.collect {
             if (headersErrorMessage != null) headersErrorMessage = null
+            if (probeWarning != null) probeWarning = null
         }
     }
 
@@ -188,13 +200,14 @@ fun OpenNetworkStreamDialog(
     }
 
     fun submitPlay() {
-        if (isResolving) return
+        if (isBusy) return
         val resolved = StreamUrlParser.parseSmartInput(inputUrl)
         if (resolved == null) {
             errorMessage = invalidUrlMessage
             return
         }
-        if (StreamUrlParser.classifyStreamUrl(resolved.url) == StreamUrlKind.NON_MEDIA_FILE) {
+        val kind = StreamUrlParser.classifyStreamUrl(resolved.url)
+        if (kind == StreamUrlKind.NON_MEDIA_FILE) {
             errorMessage = nonMediaErrorMessage
             return
         }
@@ -205,6 +218,23 @@ fun OpenNetworkStreamDialog(
         }
         val manualHeaders = CustomHttpHeaders.parse(headersInput)
         val mergedHeaders = if (manualHeaders.isNotEmpty()) manualHeaders else resolved.headers
+        if (onProbeStreamUrl != null && kind == StreamUrlKind.UNKNOWN_HTTP) {
+            probeWarning = null
+            isProbing = true
+            probeJob?.cancel()
+            probeJob = coroutineScope.launch {
+                try {
+                    when (val result = onProbeStreamUrl(resolved.url, mergedHeaders)) {
+                        StreamProbeResult.Ok -> playResolved(resolved.url, mergedHeaders)
+                        else -> probeWarning = Triple(result, resolved.url, mergedHeaders)
+                    }
+                } finally {
+                    isProbing = false
+                    probeJob = null
+                }
+            }
+            return
+        }
         playResolved(resolved.url, mergedHeaders)
     }
 
@@ -327,6 +357,60 @@ fun OpenNetworkStreamDialog(
                 }
             }
 
+            probeWarning?.let { (result, warnedUrl, warnedHeaders) ->
+                val warningText = when (result) {
+                    is StreamProbeResult.NotMediaHtml -> stringResource(R.string.network_stream_probe_html_warning)
+                    is StreamProbeResult.HttpError -> stringResource(
+                        R.string.network_stream_probe_http_error_fmt,
+                        result.code,
+                    )
+                    is StreamProbeResult.NetworkError -> stringResource(R.string.network_stream_probe_network_error)
+                    StreamProbeResult.Ok -> ""
+                }
+                if (warningText.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(GyroColors.Error.copy(alpha = 0.10f))
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.Error,
+                            contentDescription = null,
+                            tint = GyroColors.Error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = warningText,
+                            fontSize = 12.sp,
+                            color = GyroColors.Error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    probeWarning = null
+                                    playResolved(warnedUrl, warnedHeaders)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.network_stream_play_anyway),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GyroColors.Error,
+                            )
+                        }
+                    }
+                }
+            }
+
             val headersChevronRotation by animateFloatAsState(
                 targetValue = if (headersExpanded) 90f else 0f,
                 animationSpec = tween(durationMillis = 180),
@@ -425,13 +509,13 @@ fun OpenNetworkStreamDialog(
                 GyroButton(
                     text = stringResource(
                         when {
-                            isResolving -> R.string.remote_loading
+                            isBusy -> R.string.remote_loading
                             favoriteChecked -> R.string.network_stream_play_and_favorite
                             else -> R.string.action_play
                         },
                     ),
-                    icon = if (isResolving) null else GyroIcons.Play,
-                    enabled = liveParsed != null && urlKind != StreamUrlKind.NON_MEDIA_FILE && !isResolving,
+                    icon = if (isBusy) null else GyroIcons.Play,
+                    enabled = liveParsed != null && urlKind != StreamUrlKind.NON_MEDIA_FILE && !isBusy,
                     onClick = { submitPlay() },
                     height = 48.dp,
                     modifier = Modifier.weight(1f),

@@ -1144,5 +1144,9 @@
     <string name="sync_status_adjusted">Offset</string>
     <string name="player_quality_empty">No quality editions available</string>
     <string name="network_stream_non_media_error">Unsupported file type (not a media stream)</string>
+    <string name="network_stream_probe_html_warning">This link returned a web page and may not play directly</string>
+    <string name="network_stream_probe_http_error_fmt">Link check failed (HTTP %1$d)</string>
+    <string name="network_stream_probe_network_error">Could not reach this link. Check the URL or network.</string>
+    <string name="network_stream_play_anyway">Play anyway</string>
 
 </resources>

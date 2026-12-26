@@ -3,6 +3,8 @@ package dev.gyro.feature.remote
 import android.net.TestUri
 import android.net.Uri
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
+import dev.gyro.core.data.remote.StreamProbeResult
+import dev.gyro.core.data.remote.StreamUrlProber
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uDocument
 import dev.gyro.core.data.repository.M3uImportRepository
@@ -62,6 +64,9 @@ class NetworkSourcesViewModelTest {
         settingsRepository: SettingsRepository = defaultSettingsRepo,
         favoritesRepository: FavoritesRepository = favoritesRepo,
         m3uImportRepository: M3uImportRepository = m3uImportRepo,
+        streamUrlProber: StreamUrlProber = object : StreamUrlProber {
+            override suspend fun probe(url: String, headers: Map<String, String>) = StreamProbeResult.Ok
+        },
     ): NetworkSourcesViewModel = NetworkSourcesViewModel(
         remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
             every { observeSources() } returns flowOf(emptyList())
@@ -73,6 +78,7 @@ class NetworkSourcesViewModelTest {
         playbackHistoryRepository = historyRepo,
         favoritesRepository = favoritesRepository,
         mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, favoritesRepository),
+        streamUrlProber = streamUrlProber,
         remoteConnectionStatusStore = RemoteConnectionStatusStore(),
     )
 
@@ -253,5 +259,28 @@ class NetworkSourcesViewModelTest {
         )
         modeJob.cancel()
         sortJob.cancel()
+    }
+
+    @Test
+    fun probeStreamUrl_delegatesToStreamUrlProber() = runTest(testDispatcher) {
+        var receivedUrl: String? = null
+        var receivedHeaders: Map<String, String> = emptyMap()
+        val fakeProber = object : StreamUrlProber {
+            override suspend fun probe(url: String, headers: Map<String, String>): StreamProbeResult {
+                receivedUrl = url
+                receivedHeaders = headers
+                return StreamProbeResult.NotMediaHtml("text/html")
+            }
+        }
+        val vm = createNetworkViewModel(streamUrlProber = fakeProber)
+
+        val result = vm.probeStreamUrl(
+            url = "https://example.com/item/1",
+            headers = mapOf("X-Token" to "abc"),
+        )
+
+        assertEquals(StreamProbeResult.NotMediaHtml("text/html"), result)
+        assertEquals("https://example.com/item/1", receivedUrl)
+        assertEquals(mapOf("X-Token" to "abc"), receivedHeaders)
     }
 }

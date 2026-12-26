@@ -122,6 +122,7 @@ fun NetworkSourcesRoute(
                 onOpenStreamWithHeaders(uri, headers)
             },
             isResolvingStream = isResolvingStream,
+            onProbeStreamUrl = viewModel::probeStreamUrl,
             onSubmitNetworkLink = { url, headers, favoriteFolderId, newFolderName, onDone ->
                 viewModel.openNetworkLink(
                     url = url,

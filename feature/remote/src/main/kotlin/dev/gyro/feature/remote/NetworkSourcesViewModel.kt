@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
+import dev.gyro.core.data.remote.StreamProbeResult
+import dev.gyro.core.data.remote.StreamUrlProber
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -71,6 +73,7 @@ class NetworkSourcesViewModel @Inject constructor(
     private val playbackHistoryRepository: PlaybackHistoryRepository,
     private val favoritesRepository: FavoritesRepository,
     private val mediaItemActions: ManageMediaItemActionsUseCase,
+    private val streamUrlProber: StreamUrlProber,
     remoteConnectionStatusStore: RemoteConnectionStatusStore,
 ) : ViewModel() {
 
@@ -220,6 +223,11 @@ class NetworkSourcesViewModel @Inject constructor(
             }
         }
     }
+
+    suspend fun probeStreamUrl(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): StreamProbeResult = streamUrlProber.probe(url, headers)
 
     /**
      * 解析用户输入的网络直链或 M3U/M3U8 地址。

@@ -1,0 +1,87 @@
+package dev.gyro.core.data.remote
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class StreamUrlProbeTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var prober: DefaultStreamUrlProber
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        prober = DefaultStreamUrlProber(
+            baseHttpClient = OkHttpClient(),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun probe_headVideoContentType_returnsOkAndSendsHeaders() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "video/mp4"),
+        )
+
+        val result = prober.probe(
+            url = server.url("/emby/Items/42/Download").toString(),
+            headers = mapOf("Authorization" to "Bearer token123"),
+        )
+
+        assertEquals(StreamProbeResult.Ok, result)
+        val recorded = server.takeRequest()
+        assertEquals("HEAD", recorded.method)
+        assertEquals("Bearer token123", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun probe_head405_fallsBackToGetRangeAndDetectsHtml() = runTest {
+        server.enqueue(MockResponse().setResponseCode(405))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody("<"),
+        )
+
+        val result = prober.probe(server.url("/watch/123").toString())
+
+        assertEquals(StreamProbeResult.NotMediaHtml("text/html"), result)
+        assertEquals("HEAD", server.takeRequest().method)
+        val fallback = server.takeRequest()
+        assertEquals("GET", fallback.method)
+        assertEquals("bytes=0-0", fallback.getHeader("Range"))
+    }
+
+    @Test
+    fun probe_httpError_returnsHttpErrorCode() = runTest {
+        server.enqueue(MockResponse().setResponseCode(403))
+
+        val result = prober.probe(server.url("/private/stream").toString())
+
+        assertEquals(StreamProbeResult.HttpError(403), result)
+    }
+
+    @Test
+    fun probe_invalidUrl_returnsNetworkError() = runTest {
+        val result = prober.probe("not a valid url")
+
+        assertTrue(result is StreamProbeResult.NetworkError)
+    }
+}

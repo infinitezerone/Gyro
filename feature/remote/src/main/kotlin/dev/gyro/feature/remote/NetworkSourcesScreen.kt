@@ -71,6 +71,7 @@ import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.media.MediaActionItem
 import dev.gyro.core.designsystem.component.media.localizedMessage
 import dev.gyro.core.data.remote.RemoteConnectionStatus
+import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -154,6 +155,7 @@ fun NetworkSourcesScreen(
     selectedRemoteSourceId: String? = null,
     onPlayNetworkStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onPlayNetworkStream(uri) },
     isResolvingStream: Boolean = false,
+    onProbeStreamUrl: (suspend (String, Map<String, String>) -> StreamProbeResult)? = null,
     onSubmitNetworkLink: ((
         url: String,
         headers: Map<String, String>,
@@ -268,6 +270,7 @@ fun NetworkSourcesScreen(
             },
             onAddFavorite = onAddFavorite,
             onAddFavoriteToNewFolder = onAddFavoriteToNewFolder,
+            onProbeStreamUrl = onProbeStreamUrl,
             onSubmitNetworkLink = onSubmitNetworkLink?.let { submit ->
                 { url, headers, folderId, newFolderName, done ->
                     submit(url, headers, folderId, newFolderName) {

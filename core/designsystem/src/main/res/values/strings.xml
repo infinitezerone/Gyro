@@ -1153,5 +1153,9 @@
     <string name="sync_status_adjusted">已偏移</string>
     <string name="player_quality_empty">当前视频无可选画质版本</string>
     <string name="network_stream_non_media_error">不支持此文件类型（非音视频链接）</string>
+    <string name="network_stream_probe_html_warning">该链接返回的是网页内容，可能无法直接播放</string>
+    <string name="network_stream_probe_http_error_fmt">链接探测失败（HTTP %1$d）</string>
+    <string name="network_stream_probe_network_error">无法连接该链接，请检查网络或地址</string>
+    <string name="network_stream_play_anyway">仍尝试播放</string>
 
 </resources>
