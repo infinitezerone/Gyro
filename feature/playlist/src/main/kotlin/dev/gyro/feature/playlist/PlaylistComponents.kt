@@ -101,6 +101,7 @@ internal fun FavoriteFolderGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
     selected: Boolean = false,
     selectionMode: Boolean = false,
 ) {
@@ -110,6 +111,7 @@ internal fun FavoriteFolderGridCard(
             subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
             onClick = onClick,
             onLongClick = onLongClick,
+            iconModifier = iconModifier,
         )
         if (selectionMode) {
             GyroSelectionCheckBadge(
@@ -132,6 +134,7 @@ internal fun FavoriteItemGridCard(
     selected: Boolean = false,
     selectionMode: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
         node.targetUri.startsWith("file://", ignoreCase = true)
@@ -143,6 +146,7 @@ internal fun FavoriteItemGridCard(
         onLongClick = onLongClick,
         onMoreClick = if (selectionMode) null else onMoreClick,
         modifier = modifier,
+        thumbnailModifier = thumbnailModifier,
     ) {
         if (isLocalVideo) {
             VideoThumbnail(

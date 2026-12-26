@@ -6,6 +6,10 @@ import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +48,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
+import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -269,215 +277,277 @@ fun CollectionDetailScreen(
                 }
             },
             content = { contentPadding ->
-                val isGrid = viewMode == PlaylistViewMode.GRID
                 val layoutDirection = LocalLayoutDirection.current
-                val resolvedPadding = PaddingValues(
-                    start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-                    top = contentPadding.calculateTopPadding(),
-                    end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-                    bottom = contentPadding.calculateBottomPadding() + if (showSelectionBar) 96.dp else 0.dp,
-                )
-            LazyVerticalGrid(
-                columns = if (isGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (isSearching) Modifier.imePadding() else Modifier),
-                contentPadding = resolvedPadding,
-                horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
-            ) {
-                when {
-                    state.isLoading -> {
-                        item(key = "collection_loading", span = { GridItemSpan(maxLineSpan) }) {
-                            GyroLoadingState()
-                        }
-                    }
-                    state.children.isEmpty() -> {
-                        item(key = "collection_empty", span = { GridItemSpan(maxLineSpan) }) {
-                            GyroEmptyState(
-                                icon = GyroIcons.FolderOpen,
-                                title = stringResource(R.string.playlist_folder_empty_title),
-                                description = stringResource(R.string.playlist_folder_empty_desc),
-                            )
-                        }
-                    }
-                    displayedChildren.isEmpty() -> {
-                        item(key = "collection_search_empty", span = { GridItemSpan(maxLineSpan) }) {
-                            GyroEmptyState(
-                                icon = GyroIcons.Search,
-                                title = stringResource(R.string.collection_empty_search_title),
-                            )
-                        }
-                    }
-                    else -> {
-                        if (!isSearching) {
-                            item(key = "collection_sort_header", span = { GridItemSpan(maxLineSpan) }) {
-                                PlaylistSortToolbar(
-                                    itemCount = sortedChildren.size,
-                                    sortOrder = sortOrder,
-                                    onSelectSortOrder = viewModel::setSortOrder,
-                                    viewMode = viewMode,
-                                    onSelectViewMode = viewModel::setViewMode,
-                                    showItemCountOption = sortedChildren.any { it.isFolder },
-                                    horizontalPadding = if (isGrid) 0.dp else 16.dp,
-                                    onEnterSelection = {
-                                        isSelectionMode = true
-                                        selectedIds = emptySet()
-                                    },
-                                    showControls = !isSelectionMode,
-                                )
-                            }
-                        }
-                        items(
-                            items = displayedChildren,
-                            key = { node -> "collection:${node.id}" },
-                        ) { node ->
-                            if (isGrid) {
-                                if (node.isFolder) {
-                                    val childCount = state.childCounts[node.id] ?: 0
-                                    FavoriteFolderGridCard(
-                                        node = node,
-                                        childCount = childCount,
-                                        selected = node.id in selectedIds,
-                                        selectionMode = isSelectionMode,
-                                        onClick = {
-                                            if (isSelectionMode) {
-                                                toggleSelection(node.id)
-                                            } else {
-                                                onOpenCollection(node.id, node.title)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!isSelectionMode) {
-                                                isSelectionMode = true
-                                                selectedIds = setOf(node.id)
-                                            } else {
-                                                toggleSelection(node.id)
-                                            }
-                                        },
-                                    )
-                                } else {
-                                    val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
-                                        dev.gyro.core.model.DownloadStatus.COMPLETED ->
-                                            stringResource(R.string.downloads_badge_offline)
-                                        dev.gyro.core.model.DownloadStatus.QUEUED,
-                                        dev.gyro.core.model.DownloadStatus.DOWNLOADING,
-                                        -> stringResource(R.string.downloads_badge_downloading)
-                                        else -> null
+                val gridState = rememberLazyGridState()
+                val listState = rememberLazyGridState()
+                val viewModeMotion = rememberViewModeMotionSpecs()
+
+                @OptIn(ExperimentalSharedTransitionApi::class)
+                SharedTransitionLayout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isSearching) Modifier.imePadding() else Modifier),
+                ) {
+                    AnimatedContent(
+                        targetState = viewMode,
+                        transitionSpec = { viewModeSharedContentTransform() },
+                        label = "collection_detail_view_mode",
+                    ) { targetMode ->
+                        val targetIsGrid = targetMode == PlaylistViewMode.GRID
+                        val resolvedPadding = PaddingValues(
+                            start = contentPadding.calculateStartPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
+                            top = contentPadding.calculateTopPadding(),
+                            end = contentPadding.calculateEndPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
+                            bottom = contentPadding.calculateBottomPadding() + if (showSelectionBar) 96.dp else 0.dp,
+                        )
+                        val headerInsetModifier = if (targetIsGrid) Modifier else Modifier.padding(horizontal = 16.dp)
+
+                        LazyVerticalGrid(
+                            state = if (targetIsGrid) gridState else listState,
+                            columns = if (targetIsGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = resolvedPadding,
+                            horizontalArrangement = Arrangement.spacedBy(if (targetIsGrid) 12.dp else 0.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (targetIsGrid) 14.dp else 0.dp),
+                        ) {
+                            when {
+                                state.isLoading -> {
+                                    item(key = "collection_loading", span = { GridItemSpan(maxLineSpan) }) {
+                                        GyroLoadingState()
                                     }
-                                    FavoriteItemGridCard(
-                                        node = node,
-                                        accentBadge = offlineBadge,
-                                        selected = node.id in selectedIds,
-                                        selectionMode = isSelectionMode,
-                                        onClick = {
-                                            if (isSelectionMode) {
-                                                toggleSelection(node.id)
-                                            } else {
-                                                playFavoriteItem(
+                                }
+                                state.children.isEmpty() -> {
+                                    item(key = "collection_empty", span = { GridItemSpan(maxLineSpan) }) {
+                                        GyroEmptyState(
+                                            icon = GyroIcons.FolderOpen,
+                                            title = stringResource(R.string.playlist_folder_empty_title),
+                                            description = stringResource(R.string.playlist_folder_empty_desc),
+                                        )
+                                    }
+                                }
+                                displayedChildren.isEmpty() -> {
+                                    item(key = "collection_search_empty", span = { GridItemSpan(maxLineSpan) }) {
+                                        GyroEmptyState(
+                                            icon = GyroIcons.Search,
+                                            title = stringResource(R.string.collection_empty_search_title),
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    if (!isSearching) {
+                                        item(key = "collection_sort_header", span = { GridItemSpan(maxLineSpan) }) {
+                                            PlaylistSortToolbar(
+                                                itemCount = sortedChildren.size,
+                                                sortOrder = sortOrder,
+                                                onSelectSortOrder = viewModel::setSortOrder,
+                                                viewMode = viewMode,
+                                                onSelectViewMode = viewModel::setViewMode,
+                                                showItemCountOption = sortedChildren.any { it.isFolder },
+                                                horizontalPadding = 0.dp,
+                                                onEnterSelection = {
+                                                    isSelectionMode = true
+                                                    selectedIds = emptySet()
+                                                },
+                                                showControls = !isSelectionMode,
+                                                modifier = headerInsetModifier.sharedElement(
+                                                    sharedContentState = rememberSharedContentState(key = "collection_toolbar"),
+                                                    animatedVisibilityScope = this@AnimatedContent,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    items(
+                                        items = displayedChildren,
+                                        key = { node -> "collection:${node.id}" },
+                                    ) { node ->
+                                        if (targetIsGrid) {
+                                            if (node.isFolder) {
+                                                val childCount = state.childCounts[node.id] ?: 0
+                                                val sharedIconModifier = Modifier.sharedBounds(
+                                                    sharedContentState = rememberSharedContentState(
+                                                        key = "collection_folder:${node.id}",
+                                                    ),
+                                                    animatedVisibilityScope = this@AnimatedContent,
+                                                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                                        contentScale = ContentScale.Fit,
+                                                        alignment = Alignment.Center,
+                                                    ),
+                                                )
+                                                FavoriteFolderGridCard(
                                                     node = node,
-                                                    onPlayVideo = onPlayVideo,
-                                                    onOpenUri = onOpenUri,
-                                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                                    siblings = sortedChildren,
+                                                    childCount = childCount,
+                                                    iconModifier = sharedIconModifier,
+                                                    selected = node.id in selectedIds,
+                                                    selectionMode = isSelectionMode,
+                                                    onClick = {
+                                                        if (isSelectionMode) {
+                                                            toggleSelection(node.id)
+                                                        } else {
+                                                            onOpenCollection(node.id, node.title)
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!isSelectionMode) {
+                                                            isSelectionMode = true
+                                                            selectedIds = setOf(node.id)
+                                                        } else {
+                                                            toggleSelection(node.id)
+                                                        }
+                                                    },
+                                                )
+                                            } else {
+                                                val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
+                                                    dev.gyro.core.model.DownloadStatus.COMPLETED ->
+                                                        stringResource(R.string.downloads_badge_offline)
+                                                    dev.gyro.core.model.DownloadStatus.QUEUED,
+                                                    dev.gyro.core.model.DownloadStatus.DOWNLOADING,
+                                                    -> stringResource(R.string.downloads_badge_downloading)
+                                                    else -> null
+                                                }
+                                                val sharedThumbModifier = Modifier.sharedElement(
+                                                    sharedContentState = rememberSharedContentState(
+                                                        key = "collection_thumb:${node.id}",
+                                                    ),
+                                                    animatedVisibilityScope = this@AnimatedContent,
+                                                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                )
+                                                FavoriteItemGridCard(
+                                                    node = node,
+                                                    thumbnailModifier = sharedThumbModifier,
+                                                    accentBadge = offlineBadge,
+                                                    selected = node.id in selectedIds,
+                                                    selectionMode = isSelectionMode,
+                                                    onClick = {
+                                                        if (isSelectionMode) {
+                                                            toggleSelection(node.id)
+                                                        } else {
+                                                            playFavoriteItem(
+                                                                node = node,
+                                                                onPlayVideo = onPlayVideo,
+                                                                onOpenUri = onOpenUri,
+                                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                                                siblings = sortedChildren,
+                                                            )
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!isSelectionMode) {
+                                                            isSelectionMode = true
+                                                            selectedIds = setOf(node.id)
+                                                        } else {
+                                                            toggleSelection(node.id)
+                                                        }
+                                                    },
+                                                    onMoreClick = { actionTargetNode = node },
                                                 )
                                             }
-                                        },
-                                        onLongClick = {
-                                            if (!isSelectionMode) {
-                                                isSelectionMode = true
-                                                selectedIds = setOf(node.id)
-                                            } else {
-                                                toggleSelection(node.id)
+                                        } else if (node.isFolder) {
+                                            val childCount = state.childCounts[node.id] ?: 0
+                                            val isSelected = node.id in selectedIds
+                                            val sharedIconModifier = Modifier.sharedBounds(
+                                                sharedContentState = rememberSharedContentState(
+                                                    key = "collection_folder:${node.id}",
+                                                ),
+                                                animatedVisibilityScope = this@AnimatedContent,
+                                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                                    contentScale = ContentScale.Fit,
+                                                    alignment = Alignment.Center,
+                                                ),
+                                            )
+                                            MediaFolderRow(
+                                                name = node.title,
+                                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                                                onClick = {
+                                                    if (isSelectionMode) {
+                                                        toggleSelection(node.id)
+                                                    } else {
+                                                        onOpenCollection(node.id, node.title)
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (!isSelectionMode) {
+                                                        isSelectionMode = true
+                                                        selectedIds = setOf(node.id)
+                                                    } else {
+                                                        toggleSelection(node.id)
+                                                    }
+                                                },
+                                                showDivider = false,
+                                                showChevron = !isSelectionMode,
+                                                iconModifier = sharedIconModifier,
+                                                leading = {
+                                                    Icon(
+                                                        imageVector = GyroIcons.PlaylistPlay,
+                                                        contentDescription = null,
+                                                        tint = GyroColors.Primary,
+                                                        modifier = Modifier.size(30.dp),
+                                                    )
+                                                },
+                                                trailing = if (isSelectionMode) {
+                                                    {
+                                                        GyroSelectionCheckBadge(
+                                                            selected = isSelected,
+                                                            onThumbnail = false,
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                            )
+                                        } else {
+                                            val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
+                                                dev.gyro.core.model.DownloadStatus.COMPLETED ->
+                                                    stringResource(R.string.downloads_badge_offline)
+                                                dev.gyro.core.model.DownloadStatus.QUEUED,
+                                                dev.gyro.core.model.DownloadStatus.DOWNLOADING,
+                                                -> stringResource(R.string.downloads_badge_downloading)
+                                                else -> null
                                             }
-                                        },
-                                        onMoreClick = { actionTargetNode = node },
-                                    )
-                                }
-                            } else if (node.isFolder) {
-                                val childCount = state.childCounts[node.id] ?: 0
-                                val isSelected = node.id in selectedIds
-                                MediaFolderRow(
-                                    name = node.title,
-                                    subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
-                                    onClick = {
-                                        if (isSelectionMode) {
-                                            toggleSelection(node.id)
-                                        } else {
-                                            onOpenCollection(node.id, node.title)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!isSelectionMode) {
-                                            isSelectionMode = true
-                                            selectedIds = setOf(node.id)
-                                        } else {
-                                            toggleSelection(node.id)
-                                        }
-                                    },
-                                    showDivider = false,
-                                    showChevron = !isSelectionMode,
-                                    leading = {
-                                        Icon(
-                                            imageVector = GyroIcons.PlaylistPlay,
-                                            contentDescription = null,
-                                            tint = GyroColors.Primary,
-                                            modifier = Modifier.size(30.dp),
-                                        )
-                                    },
-                                    trailing = if (isSelectionMode) {
-                                        {
-                                            GyroSelectionCheckBadge(
-                                                selected = isSelected,
-                                                onThumbnail = false,
+                                            val sharedThumbModifier = Modifier.sharedElement(
+                                                sharedContentState = rememberSharedContentState(
+                                                    key = "collection_thumb:${node.id}",
+                                                ),
+                                                animatedVisibilityScope = this@AnimatedContent,
+                                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
                                             )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            } else {
-                                val offlineBadge = when (state.downloadStatusByUri[node.targetUri]) {
-                                    dev.gyro.core.model.DownloadStatus.COMPLETED ->
-                                        stringResource(R.string.downloads_badge_offline)
-                                    dev.gyro.core.model.DownloadStatus.QUEUED,
-                                    dev.gyro.core.model.DownloadStatus.DOWNLOADING,
-                                    -> stringResource(R.string.downloads_badge_downloading)
-                                    else -> null
-                                }
-                                FavoriteItemRow(
-                                    node = node,
-                                    accentBadge = offlineBadge,
-                                    selected = node.id in selectedIds,
-                                    selectionMode = isSelectionMode,
-                                    onClick = {
-                                        if (isSelectionMode) {
-                                            toggleSelection(node.id)
-                                        } else {
-                                            playFavoriteItem(
+                                            FavoriteItemRow(
                                                 node = node,
-                                                onPlayVideo = onPlayVideo,
-                                                onOpenUri = onOpenUri,
-                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                                siblings = sortedChildren,
+                                                thumbnailModifier = sharedThumbModifier,
+                                                accentBadge = offlineBadge,
+                                                selected = node.id in selectedIds,
+                                                selectionMode = isSelectionMode,
+                                                onClick = {
+                                                    if (isSelectionMode) {
+                                                        toggleSelection(node.id)
+                                                    } else {
+                                                        playFavoriteItem(
+                                                            node = node,
+                                                            onPlayVideo = onPlayVideo,
+                                                            onOpenUri = onOpenUri,
+                                                            onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                                            siblings = sortedChildren,
+                                                        )
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (!isSelectionMode) {
+                                                        isSelectionMode = true
+                                                        selectedIds = setOf(node.id)
+                                                    } else {
+                                                        toggleSelection(node.id)
+                                                    }
+                                                },
+                                                onMoreClick = { actionTargetNode = node },
+                                                showDivider = false,
                                             )
                                         }
-                                    },
-                                    onLongClick = {
-                                        if (!isSelectionMode) {
-                                            isSelectionMode = true
-                                            selectedIds = setOf(node.id)
-                                        } else {
-                                            toggleSelection(node.id)
-                                        }
-                                    },
-                                    onMoreClick = { actionTargetNode = node },
-                                    showDivider = false,
-                                )
+                                    }
+                                }
                             }
                         }
                     }
-                }
                 }
             },
         )

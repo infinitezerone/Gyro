@@ -3,12 +3,18 @@ package dev.gyro.feature.downloads
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.graphics.graphicsLayer
+import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
+import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -709,6 +716,8 @@ private fun DownloadsTaskCollection(
     onTaskLongClick: (DownloadTask) -> Unit,
     onTaskPause: (DownloadTask) -> Unit,
     onTaskResume: (DownloadTask) -> Unit,
+    folderIconModifier: @Composable (String) -> Modifier = { Modifier },
+    taskThumbnailModifier: @Composable (String) -> Modifier = { Modifier },
 ) {
     val activeActionLabel = when {
         state.hasRunningTasks -> stringResource(R.string.downloads_action_pause_all)
@@ -724,56 +733,89 @@ private fun DownloadsTaskCollection(
     val contentModifier = Modifier
         .fillMaxSize()
         .then(if (isSearching) Modifier.imePadding() else Modifier)
-    val listPadding = PaddingValues(
-        start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-        end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-        top = contentPadding.calculateTopPadding() + if (isGrid) 7.dp else 4.dp,
-        bottom = contentPadding.calculateBottomPadding() + when {
-            hasBottomFooter -> 96.dp
-            isGrid -> 7.dp
-            else -> 24.dp
-        },
-    )
-    if (isGrid) {
-        DownloadsGridCollection(
-            modifier = contentModifier,
-            listPadding = listPadding,
-            isSearching = isSearching,
-            activeFolder = activeFolder,
-            state = state,
-            activeTasks = activeTasks,
-            completedEntries = completedEntries,
-            searchResults = searchResults,
-            selectedIds = selectedIds,
-            isSelectionMode = isSelectionMode,
-            activeActionLabel = activeActionLabel,
-            onActiveAction = onActiveAction,
-            onOpenFolder = onOpenFolder,
-            onFolderLongClick = onFolderLongClick,
-            onTaskClick = onTaskClick,
-            onTaskLongClick = onTaskLongClick,
-        )
-    } else {
-        DownloadsListCollection(
-            modifier = contentModifier,
-            listPadding = listPadding,
-            isSearching = isSearching,
-            activeFolder = activeFolder,
-            state = state,
-            activeTasks = activeTasks,
-            completedEntries = completedEntries,
-            searchResults = searchResults,
-            selectedIds = selectedIds,
-            isSelectionMode = isSelectionMode,
-            activeActionLabel = activeActionLabel,
-            onActiveAction = onActiveAction,
-            onOpenFolder = onOpenFolder,
-            onFolderLongClick = onFolderLongClick,
-            onTaskClick = onTaskClick,
-            onTaskLongClick = onTaskLongClick,
-            onTaskPause = onTaskPause,
-            onTaskResume = onTaskResume,
-        )
+    val viewModeMotion = rememberViewModeMotionSpecs()
+
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = isGrid,
+            transitionSpec = { viewModeSharedContentTransform() },
+            label = "downloads_view_mode",
+        ) { targetIsGrid ->
+            val listPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
+                end = contentPadding.calculateEndPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
+                top = contentPadding.calculateTopPadding() + if (targetIsGrid) 7.dp else 4.dp,
+                bottom = contentPadding.calculateBottomPadding() + when {
+                    hasBottomFooter -> 96.dp
+                    targetIsGrid -> 7.dp
+                    else -> 24.dp
+                },
+            )
+            val folderIconModifier: @Composable (String) -> Modifier = { key ->
+                Modifier.sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = key),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.Center,
+                    ),
+                )
+            }
+            val taskThumbnailModifier: @Composable (String) -> Modifier = { key ->
+                Modifier.sharedElement(
+                    sharedContentState = rememberSharedContentState(key = key),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                )
+            }
+            if (targetIsGrid) {
+                DownloadsGridCollection(
+                    modifier = contentModifier,
+                    listPadding = listPadding,
+                    isSearching = isSearching,
+                    activeFolder = activeFolder,
+                    state = state,
+                    activeTasks = activeTasks,
+                    completedEntries = completedEntries,
+                    searchResults = searchResults,
+                    selectedIds = selectedIds,
+                    isSelectionMode = isSelectionMode,
+                    activeActionLabel = activeActionLabel,
+                    onActiveAction = onActiveAction,
+                    onOpenFolder = onOpenFolder,
+                    onFolderLongClick = onFolderLongClick,
+                    onTaskClick = onTaskClick,
+                    onTaskLongClick = onTaskLongClick,
+                    folderIconModifier = folderIconModifier,
+                    taskThumbnailModifier = taskThumbnailModifier,
+                )
+            } else {
+                DownloadsListCollection(
+                    modifier = contentModifier,
+                    listPadding = listPadding,
+                    isSearching = isSearching,
+                    activeFolder = activeFolder,
+                    state = state,
+                    activeTasks = activeTasks,
+                    completedEntries = completedEntries,
+                    searchResults = searchResults,
+                    selectedIds = selectedIds,
+                    isSelectionMode = isSelectionMode,
+                    activeActionLabel = activeActionLabel,
+                    onActiveAction = onActiveAction,
+                    onOpenFolder = onOpenFolder,
+                    onFolderLongClick = onFolderLongClick,
+                    onTaskClick = onTaskClick,
+                    onTaskLongClick = onTaskLongClick,
+                    onTaskPause = onTaskPause,
+                    onTaskResume = onTaskResume,
+                    folderIconModifier = folderIconModifier,
+                    taskThumbnailModifier = taskThumbnailModifier,
+                )
+            }
+        }
     }
 }
 
@@ -796,6 +838,8 @@ private fun DownloadsGridCollection(
     onFolderLongClick: (CompletedDownloadEntry.Folder) -> Unit,
     onTaskClick: (DownloadTask) -> Unit,
     onTaskLongClick: (DownloadTask) -> Unit,
+    folderIconModifier: @Composable (String) -> Modifier = { Modifier },
+    taskThumbnailModifier: @Composable (String) -> Modifier = { Modifier },
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 152.dp),
@@ -824,6 +868,11 @@ private fun DownloadsGridCollection(
                             onClick = { onTaskClick(task) },
                             onLongClick = { onTaskLongClick(task) },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                            thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
+                                taskThumbnailModifier("download_thumb:${task.id}")
+                            } else {
+                                Modifier
+                            },
                         )
                     }
                 }
@@ -839,6 +888,7 @@ private fun DownloadsGridCollection(
                         onClick = { onTaskClick(task) },
                         onLongClick = { onTaskLongClick(task) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
                     )
                 }
             }
@@ -899,6 +949,7 @@ private fun DownloadsGridCollection(
                                     },
                                     onLongClick = { onFolderLongClick(entry) },
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                    iconModifier = folderIconModifier("download_folder:${entry.key}"),
                                 )
                             }
                             is CompletedDownloadEntry.Single -> {
@@ -912,6 +963,7 @@ private fun DownloadsGridCollection(
                                     onClick = { onTaskClick(task) },
                                     onLongClick = { onTaskLongClick(task) },
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                    thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
                                 )
                             }
                         }
@@ -943,6 +995,8 @@ private fun DownloadsListCollection(
     onTaskLongClick: (DownloadTask) -> Unit,
     onTaskPause: (DownloadTask) -> Unit,
     onTaskResume: (DownloadTask) -> Unit,
+    folderIconModifier: @Composable (String) -> Modifier = { Modifier },
+    taskThumbnailModifier: @Composable (String) -> Modifier = { Modifier },
 ) {
     LazyColumn(
         modifier = modifier,
@@ -971,6 +1025,11 @@ private fun DownloadsListCollection(
                             onPause = { onTaskPause(task) },
                             onResume = { onTaskResume(task) },
                             showDivider = index < searchResults.lastIndex,
+                            thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
+                                taskThumbnailModifier("download_thumb:${task.id}")
+                            } else {
+                                Modifier
+                            },
                         )
                     }
                 }
@@ -988,6 +1047,7 @@ private fun DownloadsListCollection(
                         onPause = { onTaskPause(task) },
                         onResume = { onTaskResume(task) },
                         showDivider = index < activeFolder.tasks.lastIndex,
+                        thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
                     )
                 }
             }
@@ -1050,6 +1110,7 @@ private fun DownloadsListCollection(
                                     },
                                     onLongClick = { onFolderLongClick(entry) },
                                     showDivider = index < completedEntries.lastIndex,
+                                    iconModifier = folderIconModifier("download_folder:${entry.key}"),
                                 )
                             }
                             is CompletedDownloadEntry.Single -> {
@@ -1065,6 +1126,7 @@ private fun DownloadsListCollection(
                                     onPause = { onTaskPause(task) },
                                     onResume = { onTaskResume(task) },
                                     showDivider = index < completedEntries.lastIndex,
+                                    thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
                                 )
                             }
                         }

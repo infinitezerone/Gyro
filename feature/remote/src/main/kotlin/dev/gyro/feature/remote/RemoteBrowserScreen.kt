@@ -1,6 +1,10 @@
 package dev.gyro.feature.remote
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +47,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
+import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -147,6 +153,8 @@ fun RemoteBrowserScreen(
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
+    val listState = rememberLazyGridState()
+    val activeGridState = if (viewMode == RemoteViewMode.GRID) gridState else listState
     val snackbarHostState = LocalSnackbarHostState.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -160,8 +168,8 @@ fun RemoteBrowserScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
-        if (gridState.isScrollInProgress && state.isSearching) {
+    LaunchedEffect(activeGridState.isScrollInProgress, state.isSearching) {
+        if (activeGridState.isScrollInProgress && state.isSearching) {
             keyboardController?.hide()
         }
     }
@@ -724,9 +732,9 @@ fun RemoteBrowserScreen(
 
                             // 服务端分页：滚到接近末尾时预取下一页；无更多或正在加载时 loadMore 内部直接忽略。
                             // snapshotFlow 自身只在该索引变化时发射，不需要额外 distinctUntilChanged。
-                            LaunchedEffect(gridState, itemCount, state.nextOffset) {
+                            LaunchedEffect(activeGridState, itemCount, state.nextOffset) {
                                 snapshotFlow {
-                                    gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                    activeGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                                 }.collect { lastVisible ->
                                     if (itemCount > 0 &&
                                         lastVisible >= itemCount - LOAD_MORE_PREFETCH &&
@@ -737,118 +745,190 @@ fun RemoteBrowserScreen(
                                 }
                             }
 
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 152.dp),
-                                state = gridState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = gridContentPadding,
-                                horizontalArrangement = if (isGridMode) {
-                                    Arrangement.spacedBy(12.dp)
-                                } else {
-                                    Arrangement.spacedBy(0.dp)
-                                },
-                                verticalArrangement = if (isGridMode) {
-                                    Arrangement.spacedBy(14.dp)
-                                } else {
-                                    Arrangement.spacedBy(0.dp)
-                                },
-                            ) {
-                                if (isGridMode) {
-                                    items(displayEntries, key = { it.path }) { entry ->
-                                        val entryDownloadStatus = state.downloadStatusByPath[entry.path]
-                                        RemoteGridCard(
-                                            entry = entry,
-                                            downloadStatus = entryDownloadStatus,
-                                            imageLoader = thumbnailImageLoader,
-                                            onClick = {
-                                                when {
-                                                    entry.isDirectory -> viewModel.navigateTo(entry.path)
-                                                    entry.isPlayableVideo -> playEntry(entry)
-                                                }
-                                            },
-                                            onLongClick = if (entry.isDirectory || entry.isPlayableVideo) {
-                                                { actionTargetEntry = entry }
-                                            } else {
-                                                null
-                                            },
-                                            onMoreClick = if (entry.isPlayableVideo) {
-                                                { actionTargetEntry = entry }
-                                            } else {
-                                                null
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
+                            val viewModeMotion = rememberViewModeMotionSpecs()
+
+                            @OptIn(ExperimentalSharedTransitionApi::class)
+                            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                                AnimatedContent(
+                                    targetState = viewMode,
+                                    transitionSpec = { viewModeSharedContentTransform() },
+                                    label = "remote_browser_view_mode",
+                                ) { targetMode ->
+                                    val targetIsGrid = targetMode == RemoteViewMode.GRID
+                                    val targetPadding = if (targetIsGrid) {
+                                        PaddingValues(
+                                            start = bodyPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                                            top = bodyPadding.calculateTopPadding() + 7.dp,
+                                            end = bodyPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                                            bottom = bodyPadding.calculateBottomPadding() + 7.dp,
                                         )
+                                    } else {
+                                        bodyPadding
                                     }
-                                } else {
-                                    itemsIndexed(
-                                        items = displayEntries,
-                                        key = { _, entry -> entry.path },
-                                        span = { _, _ -> GridItemSpan(maxLineSpan) },
-                                    ) { index, entry ->
-                                        when {
-                                            entry.isDirectory -> MediaFolderRow(
-                                                name = entry.name,
-                                                subtitle = "",
-                                                onClick = { viewModel.navigateTo(entry.path) },
-                                                onLongClick = { actionTargetEntry = entry },
-                                                showDivider = false,
-                                            )
-
-                                            entry.isPlayableVideo -> {
-                                                val badge = when (state.downloadStatusByPath[entry.path]) {
-                                                    DownloadStatus.COMPLETED -> stringResource(R.string.downloads_badge_offline)
-                                                    DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING ->
-                                                        stringResource(R.string.downloads_badge_downloading)
-                                                    else -> null
-                                                }
-                                                MediaItemCard(
-                                                    title = entry.displayTitle,
-                                                    subtitle = formattedSize(entry.sizeBytes),
-                                                    accentBadge = badge,
-                                                    onClick = { playEntry(entry) },
-                                                    onMoreClick = { actionTargetEntry = entry },
-                                                    showDivider = false,
-                                                ) {
-                                                    RemoteVideoThumbnail(
-                                                        thumbnailUrl = entry.thumbnailUrl,
-                                                        imageLoader = thumbnailImageLoader,
-                                                        modifier = Modifier.fillMaxSize(),
+                                    LazyVerticalGrid(
+                                        columns = if (targetIsGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
+                                        state = if (targetIsGrid) gridState else listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = targetPadding,
+                                        horizontalArrangement = if (targetIsGrid) {
+                                            Arrangement.spacedBy(12.dp)
+                                        } else {
+                                            Arrangement.spacedBy(0.dp)
+                                        },
+                                        verticalArrangement = if (targetIsGrid) {
+                                            Arrangement.spacedBy(14.dp)
+                                        } else {
+                                            Arrangement.spacedBy(0.dp)
+                                        },
+                                    ) {
+                                        if (targetIsGrid) {
+                                            items(displayEntries, key = { it.path }) { entry ->
+                                                val entryDownloadStatus = state.downloadStatusByPath[entry.path]
+                                                val sharedDirModifier = if (entry.isDirectory) {
+                                                    Modifier.sharedBounds(
+                                                        sharedContentState = rememberSharedContentState(
+                                                            key = "remote_dir:${entry.path}",
+                                                        ),
+                                                        animatedVisibilityScope = this@AnimatedContent,
+                                                        boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                                            contentScale = ContentScale.Fit,
+                                                            alignment = Alignment.Center,
+                                                        ),
                                                     )
-                                                }
-                                            }
-
-                                            else -> {
-                                                val kind = entry.entryKind()
-                                                val typeLabel = when (kind) {
-                                                    RemoteEntryKind.SUBTITLE -> stringResource(R.string.remote_file_type_subtitle)
-                                                    RemoteEntryKind.AUDIO -> stringResource(R.string.remote_file_type_audio)
-                                                    else -> null
-                                                }
-                                                val rowSubtitle = if (typeLabel != null) {
-                                                    "$typeLabel  ${formattedSize(entry.sizeBytes)}"
                                                 } else {
-                                                    formattedSize(entry.sizeBytes)
+                                                    Modifier
                                                 }
-                                                MediaFolderRow(
-                                                    name = entry.name,
-                                                    subtitle = rowSubtitle,
-                                                    // 非视频文件不可播放：置灰、不可点。
-                                                    onClick = {},
-                                                    enabled = false,
-                                                    showDivider = false,
-                                                    leading = {
-                                                        Icon(
-                                                            imageVector = when (kind) {
-                                                                RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
-                                                                RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
-                                                                else -> GyroIcons.Info
-                                                            },
-                                                            contentDescription = null,
-                                                            tint = GyroColors.TextSecondary,
-                                                            modifier = Modifier.size(24.dp),
-                                                        )
+                                                val sharedThumbModifier = if (entry.isPlayableVideo) {
+                                                    Modifier.sharedElement(
+                                                        sharedContentState = rememberSharedContentState(
+                                                            key = "remote_video:${entry.path}",
+                                                        ),
+                                                        animatedVisibilityScope = this@AnimatedContent,
+                                                        boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                                RemoteGridCard(
+                                                    entry = entry,
+                                                    downloadStatus = entryDownloadStatus,
+                                                    imageLoader = thumbnailImageLoader,
+                                                    iconModifier = sharedDirModifier,
+                                                    thumbnailModifier = sharedThumbModifier,
+                                                    onClick = {
+                                                        when {
+                                                            entry.isDirectory -> viewModel.navigateTo(entry.path)
+                                                            entry.isPlayableVideo -> playEntry(entry)
+                                                        }
                                                     },
+                                                    onLongClick = if (entry.isDirectory || entry.isPlayableVideo) {
+                                                        { actionTargetEntry = entry }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    onMoreClick = if (entry.isPlayableVideo) {
+                                                        { actionTargetEntry = entry }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
                                                 )
+                                            }
+                                        } else {
+                                            itemsIndexed(
+                                                items = displayEntries,
+                                                key = { _, entry -> entry.path },
+                                                span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                            ) { _, entry ->
+                                                when {
+                                                    entry.isDirectory -> {
+                                                        val sharedDirModifier = Modifier.sharedBounds(
+                                                            sharedContentState = rememberSharedContentState(
+                                                                key = "remote_dir:${entry.path}",
+                                                            ),
+                                                            animatedVisibilityScope = this@AnimatedContent,
+                                                            boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                                                contentScale = ContentScale.Fit,
+                                                                alignment = Alignment.Center,
+                                                            ),
+                                                        )
+                                                        MediaFolderRow(
+                                                            name = entry.name,
+                                                            subtitle = "",
+                                                            onClick = { viewModel.navigateTo(entry.path) },
+                                                            onLongClick = { actionTargetEntry = entry },
+                                                            showDivider = false,
+                                                            iconModifier = sharedDirModifier,
+                                                        )
+                                                    }
+
+                                                    entry.isPlayableVideo -> {
+                                                        val badge = when (state.downloadStatusByPath[entry.path]) {
+                                                            DownloadStatus.COMPLETED -> stringResource(R.string.downloads_badge_offline)
+                                                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING ->
+                                                                stringResource(R.string.downloads_badge_downloading)
+                                                            else -> null
+                                                        }
+                                                        val sharedThumbModifier = Modifier.sharedElement(
+                                                            sharedContentState = rememberSharedContentState(
+                                                                key = "remote_video:${entry.path}",
+                                                            ),
+                                                            animatedVisibilityScope = this@AnimatedContent,
+                                                            boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                                        )
+                                                        MediaItemCard(
+                                                            title = entry.displayTitle,
+                                                            subtitle = formattedSize(entry.sizeBytes),
+                                                            accentBadge = badge,
+                                                            onClick = { playEntry(entry) },
+                                                            onMoreClick = { actionTargetEntry = entry },
+                                                            showDivider = false,
+                                                            thumbnailModifier = sharedThumbModifier,
+                                                        ) {
+                                                            RemoteVideoThumbnail(
+                                                                thumbnailUrl = entry.thumbnailUrl,
+                                                                imageLoader = thumbnailImageLoader,
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
+                                                    }
+
+                                                    else -> {
+                                                        val kind = entry.entryKind()
+                                                        val typeLabel = when (kind) {
+                                                            RemoteEntryKind.SUBTITLE -> stringResource(R.string.remote_file_type_subtitle)
+                                                            RemoteEntryKind.AUDIO -> stringResource(R.string.remote_file_type_audio)
+                                                            else -> null
+                                                        }
+                                                        val rowSubtitle = if (typeLabel != null) {
+                                                            "$typeLabel  ${formattedSize(entry.sizeBytes)}"
+                                                        } else {
+                                                            formattedSize(entry.sizeBytes)
+                                                        }
+                                                        MediaFolderRow(
+                                                            name = entry.name,
+                                                            subtitle = rowSubtitle,
+                                                            // 非视频文件不可播放：置灰、不可点。
+                                                            onClick = {},
+                                                            enabled = false,
+                                                            showDivider = false,
+                                                            leading = {
+                                                                Icon(
+                                                                    imageVector = when (kind) {
+                                                                        RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
+                                                                        RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
+                                                                        else -> GyroIcons.Info
+                                                                    },
+                                                                    contentDescription = null,
+                                                                    tint = GyroColors.TextSecondary,
+                                                                    modifier = Modifier.size(24.dp),
+                                                                )
+                                                            },
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -959,6 +1039,8 @@ private fun RemoteGridCard(
     onLongClick: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
     imageLoader: ImageLoader? = null,
+    iconModifier: Modifier = Modifier,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
     if (kind == RemoteEntryKind.DIRECTORY) {
@@ -966,6 +1048,7 @@ private fun RemoteGridCard(
             name = entry.name,
             onClick = onClick,
             onLongClick = onLongClick,
+            iconModifier = iconModifier,
             modifier = modifier,
         )
         return
@@ -999,6 +1082,7 @@ private fun RemoteGridCard(
             else -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
         },
         modifier = modifier,
+        thumbnailModifier = thumbnailModifier,
     ) {
         when (kind) {
             RemoteEntryKind.VIDEO -> {

@@ -120,6 +120,7 @@ internal fun DownloadFolderRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     showDivider: Boolean = false,
+    iconModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val countText = stringResource(R.string.playlist_item_count_fmt, folder.tasks.size)
@@ -135,15 +136,7 @@ internal fun DownloadFolderRow(
         onLongClick = onLongClick,
         showDivider = showDivider,
         showChevron = !selectionMode,
-        iconModifier = Modifier.size(50.dp),
-        leading = {
-            Icon(
-                imageVector = GyroIcons.Folder,
-                contentDescription = null,
-                tint = GyroColors.Primary,
-                modifier = Modifier.size(30.dp),
-            )
-        },
+        iconModifier = iconModifier,
         trailing = if (selectionMode) {
             {
                 GyroSelectionCheckBadge(
@@ -165,6 +158,7 @@ internal fun DownloadFolderGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val countText = stringResource(R.string.playlist_item_count_fmt, folder.tasks.size)
@@ -182,6 +176,7 @@ internal fun DownloadFolderGridCard(
             subtitle = subtitle,
             onClick = onClick,
             onLongClick = onLongClick,
+            iconModifier = iconModifier,
             previewContent = previewPath?.let { path ->
                 {
                     VideoThumbnail(
@@ -214,6 +209,7 @@ internal fun DownloadTaskRow(
     onPause: () -> Unit,
     onResume: () -> Unit,
     showDivider: Boolean,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     if (task.status == DownloadStatus.COMPLETED) {
         CompletedDownloadTaskRow(
@@ -224,6 +220,7 @@ internal fun DownloadTaskRow(
             onClick = onClick,
             onLongClick = onLongClick,
             showDivider = showDivider,
+            thumbnailModifier = thumbnailModifier,
         )
     } else {
         ActiveDownloadTaskRow(
@@ -249,6 +246,7 @@ private fun CompletedDownloadTaskRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     showDivider: Boolean,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val isWatched = watchProgress?.isCompleted == true
@@ -264,6 +262,7 @@ private fun CompletedDownloadTaskRow(
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
         progressFraction = watchBar,
         showDivider = showDivider,
+        thumbnailModifier = thumbnailModifier,
         trailing = if (selectionMode) {
             {
                 GyroSelectionCheckBadge(
@@ -541,6 +540,7 @@ internal fun DownloadTaskGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val percent = task.progressFraction?.let { (it * 100).toInt().coerceIn(0, 100) }
@@ -575,6 +575,7 @@ internal fun DownloadTaskGridCard(
             GyroColors.Primary.copy(alpha = 0.12f)
         },
         modifier = modifier,
+        thumbnailModifier = thumbnailModifier,
     ) {
         DownloadThumbnailOrIcon(task = task, localPath = localPath)
         if (selectionMode) {

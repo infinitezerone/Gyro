@@ -2,6 +2,10 @@ package dev.gyro.feature.playlist
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -37,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.selection.GyroAnimatedFloatingSelectionBar
 import dev.gyro.core.designsystem.component.control.GyroButton
+import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
+import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
 import dev.gyro.core.designsystem.component.chrome.GyroLargePageHeader
@@ -117,6 +124,7 @@ fun HomePlaylistTab(
     onOpenCreatePlaylistDialog: () -> Unit = {},
     onDismissCreatePlaylistDialog: () -> Unit = {},
     gridState: LazyGridState = rememberLazyGridState(),
+    listState: LazyGridState = rememberLazyGridState(),
     collapseProgressProvider: () -> Float = { 0f },
     selectionState: PlaylistSelectionState = remember { PlaylistSelectionState() },
 ) {
@@ -172,36 +180,50 @@ fun HomePlaylistTab(
         selectionState.clear()
     }
 
-    val isGrid = viewMode == PlaylistViewMode.GRID
     val layoutDirection = LocalLayoutDirection.current
-    val resolvedPadding = PaddingValues(
-        start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-        top = contentPadding.calculateTopPadding(),
-        end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
-        bottom = contentPadding.calculateBottomPadding() + if (showSelectionBar) 96.dp else 0.dp,
-    )
+    val viewModeMotion = rememberViewModeMotionSpecs()
 
     Box(modifier = modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = if (isGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = resolvedPadding,
-            horizontalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
-        ) {
-            item(key = "playlist_large_title", span = { GridItemSpan(maxLineSpan) }) {
-                val largeTitle = when {
-                    !isSelectionMode -> stringResource(R.string.home_tab_playlist)
-                    selectedNodes.isEmpty() -> stringResource(R.string.action_select)
-                    else -> stringResource(R.string.downloads_selected_fmt, selectedNodes.size)
+        @OptIn(ExperimentalSharedTransitionApi::class)
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = viewMode,
+            transitionSpec = { viewModeSharedContentTransform() },
+            label = "home_playlist_view_mode",
+        ) { targetMode ->
+            val targetIsGrid = targetMode == PlaylistViewMode.GRID
+            val resolvedPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
+                top = contentPadding.calculateTopPadding(),
+                end = contentPadding.calculateEndPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
+                bottom = contentPadding.calculateBottomPadding() + if (showSelectionBar) 96.dp else 0.dp,
+            )
+            val headerInsetModifier = if (targetIsGrid) Modifier else Modifier.padding(horizontal = 16.dp)
+
+            LazyVerticalGrid(
+                state = if (targetIsGrid) gridState else listState,
+                columns = if (targetIsGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = resolvedPadding,
+                horizontalArrangement = Arrangement.spacedBy(if (targetIsGrid) 14.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                item(key = "playlist_large_title", span = { GridItemSpan(maxLineSpan) }) {
+                    val largeTitle = when {
+                        !isSelectionMode -> stringResource(R.string.home_tab_playlist)
+                        selectedNodes.isEmpty() -> stringResource(R.string.action_select)
+                        else -> stringResource(R.string.downloads_selected_fmt, selectedNodes.size)
+                    }
+                    GyroLargePageHeader(
+                        title = largeTitle,
+                        collapseProgressProvider = collapseProgressProvider,
+                        horizontalPadding = 0.dp,
+                        modifier = headerInsetModifier.sharedElement(
+                            sharedContentState = rememberSharedContentState(key = "playlist_header"),
+                            animatedVisibilityScope = this@AnimatedContent,
+                        ),
+                    )
                 }
-                GyroLargePageHeader(
-                    title = largeTitle,
-                    collapseProgressProvider = collapseProgressProvider,
-                    horizontalPadding = if (isGrid) 0.dp else 16.dp,
-                )
-            }
             when {
                 favoritesState.isLoading -> {
                     item(key = "playlist_loading", span = { GridItemSpan(maxLineSpan) }) {
@@ -233,9 +255,13 @@ fun HomePlaylistTab(
                             viewMode = viewMode,
                             onSelectViewMode = onSelectViewMode,
                             showItemCountOption = displayedNodes.any { it.isFolder },
-                            horizontalPadding = if (isGrid) 0.dp else 16.dp,
+                            horizontalPadding = 0.dp,
                             onEnterSelection = { selectionState.enter() },
                             showControls = !isSelectionMode,
+                            modifier = headerInsetModifier.sharedElement(
+                                sharedContentState = rememberSharedContentState(key = "playlist_toolbar"),
+                                animatedVisibilityScope = this@AnimatedContent,
+                            ),
                         )
                     }
 
@@ -243,14 +269,27 @@ fun HomePlaylistTab(
                         items = displayedNodes,
                         key = { node -> "playlist:${node.id}" },
                     ) { node ->
-                        if (isGrid) {
+                        if (targetIsGrid) {
                             if (node.isFolder) {
                                 val childCount = favoritesState.childCounts[node.id] ?: 0
+                                val sharedIconModifier = Modifier.sharedBounds(
+                                    sharedContentState = rememberSharedContentState(
+                                        key = "playlist_folder:${node.id}",
+                                    ),
+                                    animatedVisibilityScope = this@AnimatedContent,
+                                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                        contentScale = ContentScale.Fit,
+                                        alignment = Alignment.Center,
+                                    ),
+                                )
                                 FavoriteFolderGridCard(
                                     node = node,
                                     childCount = childCount,
+                                    iconModifier = sharedIconModifier,
                                     selected = node.id in selectedIds,
                                     selectionMode = isSelectionMode,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                                     onClick = {
                                         if (isSelectionMode) {
                                             selectionState.toggle(node.id)
@@ -268,10 +307,19 @@ fun HomePlaylistTab(
                                 )
                             } else {
                                 val siblingsForNode = displayedNodes
+                                val sharedThumbModifier = Modifier.sharedElement(
+                                    sharedContentState = rememberSharedContentState(
+                                        key = "playlist_thumb:${node.id}",
+                                    ),
+                                    animatedVisibilityScope = this@AnimatedContent,
+                                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                )
                                 FavoriteItemGridCard(
                                     node = node,
+                                    thumbnailModifier = sharedThumbModifier,
                                     selected = node.id in selectedIds,
                                     selectionMode = isSelectionMode,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                                     onClick = {
                                         if (isSelectionMode) {
                                             selectionState.toggle(node.id)
@@ -298,6 +346,17 @@ fun HomePlaylistTab(
                         } else if (node.isFolder) {
                             val childCount = favoritesState.childCounts[node.id] ?: 0
                             val isSelected = node.id in selectedIds
+                            val sharedIconModifier = Modifier.sharedBounds(
+                                sharedContentState = rememberSharedContentState(
+                                    key = "playlist_folder:${node.id}",
+                                ),
+                                animatedVisibilityScope = this@AnimatedContent,
+                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                    contentScale = ContentScale.Fit,
+                                    alignment = Alignment.Center,
+                                ),
+                            )
                             MediaFolderRow(
                                 name = node.title,
                                 subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
@@ -317,6 +376,7 @@ fun HomePlaylistTab(
                                 },
                                 showDivider = false,
                                 showChevron = !isSelectionMode,
+                                iconModifier = sharedIconModifier,
                                 leading = {
                                     Icon(
                                         imageVector = GyroIcons.PlaylistPlay,
@@ -338,8 +398,16 @@ fun HomePlaylistTab(
                             )
                         } else {
                             val siblingsForNode = displayedNodes
+                            val sharedThumbModifier = Modifier.sharedElement(
+                                sharedContentState = rememberSharedContentState(
+                                    key = "playlist_thumb:${node.id}",
+                                ),
+                                animatedVisibilityScope = this@AnimatedContent,
+                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                            )
                             FavoriteItemRow(
                                 node = node,
+                                thumbnailModifier = sharedThumbModifier,
                                 selected = node.id in selectedIds,
                                 selectionMode = isSelectionMode,
                                 onClick = {
@@ -369,6 +437,8 @@ fun HomePlaylistTab(
                     }
                 }
             }
+        }
+        }
         }
 
         val moveLabel = stringResource(R.string.favorite_move_to)

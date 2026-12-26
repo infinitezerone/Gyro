@@ -351,19 +351,37 @@ fun HomeContent(
     val hideBottomChrome = isPlaylistSelectionMode
 
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
+    val playlistViewMode = favoritesViewModel?.viewMode?.collectAsStateWithLifecycle()?.value
+        ?: dev.gyro.feature.playlist.PlaylistViewMode.LIST
 
     val localGridState = rememberLazyGridState()
+    val localListState = rememberLazyGridState()
     val networkListState = rememberLazyListState()
     val playlistGridState = rememberLazyGridState()
+    val playlistListState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
     val localCollapseState = rememberCollapseProgress(localGridState)
+    val localListCollapseState = rememberCollapseProgress(localListState)
     val networkCollapseState = rememberCollapseProgress(networkListState)
     val playlistCollapseState = rememberCollapseProgress(playlistGridState)
+    val playlistListCollapseState = rememberCollapseProgress(playlistListState)
     val collapseProgressProvider: () -> Float = {
         when (currentTab) {
-            HomeTab.LOCAL -> localCollapseState.value
+            HomeTab.LOCAL -> {
+                if (uiState.localFolderViewMode == dev.gyro.core.ui.FolderViewMode.GRID) {
+                    localCollapseState.value
+                } else {
+                    localListCollapseState.value
+                }
+            }
             HomeTab.NETWORK -> networkCollapseState.value
-            HomeTab.PLAYLIST -> playlistCollapseState.value
+            HomeTab.PLAYLIST -> {
+                if (playlistViewMode == dev.gyro.feature.playlist.PlaylistViewMode.GRID) {
+                    playlistCollapseState.value
+                } else {
+                    playlistListCollapseState.value
+                }
+            }
         }
     }
     val topScrimAlphaProvider: () -> Float = {
@@ -505,6 +523,7 @@ fun HomeContent(
                     onRefresh = onRefresh,
                     isPermissionPermanentlyDenied = isPermissionPermanentlyDenied,
                     gridState = localGridState,
+                    listState = localListState,
                     collapseProgressProvider = collapseProgressProvider,
                     contentPadding = contentPadding,
                 )
@@ -552,6 +571,7 @@ fun HomeContent(
                     onOpenCreatePlaylistDialog = { showCreatePlaylistDialog = true },
                     onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
                     gridState = playlistGridState,
+                    listState = playlistListState,
                     collapseProgressProvider = collapseProgressProvider,
                     selectionState = playlistSelectionState,
                     contentPadding = contentPadding,

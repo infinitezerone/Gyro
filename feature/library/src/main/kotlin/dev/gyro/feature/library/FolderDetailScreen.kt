@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -43,6 +45,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
+import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
@@ -158,12 +162,14 @@ fun FolderDetailScreen(
 
     val viewMode = uiState.viewMode
     val gridState = rememberLazyGridState()
+    val listState = rememberLazyGridState()
+    val activeGridState = if (viewMode == FolderViewMode.GRID) gridState else listState
 
     val hasMore = readyFeed?.hasMore == true
     val loadedCount = readyFeed?.filteredVideos?.size ?: 0
-    LaunchedEffect(gridState, hasMore, loadedCount) {
+    LaunchedEffect(activeGridState, hasMore, loadedCount) {
         if (!hasMore || loadedCount <= 0) return@LaunchedEffect
-        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+        snapshotFlow { activeGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .distinctUntilChanged()
             .filter { lastVisible -> lastVisible != null && lastVisible >= loadedCount - 5 }
             .collect {
@@ -257,99 +263,94 @@ fun FolderDetailScreen(
                 )
             }
             is MediaFeedState.Ready -> {
-                val layoutDirection = LocalLayoutDirection.current
-                val isGridMode = viewMode == FolderViewMode.GRID && feed.filteredVideos.isNotEmpty()
-                val gridContentPadding = if (isGridMode) {
-                    PaddingValues(
-                        start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                        top = contentPadding.calculateTopPadding() + 7.dp,
-                        end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                        bottom = contentPadding.calculateBottomPadding() + 7.dp,
-                    )
+                if (feed.filteredVideos.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(contentPadding),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GyroEmptyState(
+                            icon = if (uiState.isSearching) GyroIcons.Search else GyroIcons.Movie,
+                            title = stringResource(
+                                if (uiState.isSearching) R.string.home_empty_search_title
+                                else R.string.home_empty_videos_title
+                            ),
+                        )
+                    }
                 } else {
-                    contentPadding
-                }
+                    val layoutDirection = LocalLayoutDirection.current
+                    val viewModeMotion = rememberViewModeMotionSpecs()
 
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 152.dp),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = gridContentPadding,
-                    horizontalArrangement = if (isGridMode) {
-                        Arrangement.spacedBy(12.dp)
-                    } else {
-                        Arrangement.spacedBy(0.dp)
-                    },
-                    verticalArrangement = if (isGridMode) {
-                        Arrangement.spacedBy(14.dp)
-                    } else {
-                        Arrangement.spacedBy(0.dp)
-                    },
-                ) {
-                    if (feed.filteredVideos.isEmpty()) {
-                        item(
-                            key = "folder_empty",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            GyroEmptyState(
-                                icon = if (uiState.isSearching) GyroIcons.Search else GyroIcons.Movie,
-                                title = stringResource(
-                                    if (uiState.isSearching) R.string.home_empty_search_title
-                                    else R.string.home_empty_videos_title
-                                ),
-                            )
-                        }
-                    } else if (viewMode == FolderViewMode.GRID) {
-                        items(
-                            items = feed.filteredVideos,
-                            key = { item -> item.uriString },
-                            contentType = { "video_grid" },
-                        ) { videoItem ->
-                            val progress = feed.playbackMap[videoItem.uriString]
-                            val onClick = remember(videoItem, onPlayVideoHandler) {
-                                { onPlayVideoHandler(videoItem) }
+                    @OptIn(ExperimentalSharedTransitionApi::class)
+                    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                        AnimatedContent(
+                            targetState = viewMode == FolderViewMode.GRID,
+                            transitionSpec = { viewModeSharedContentTransform() },
+                            label = "folder_detail_view_mode",
+                        ) { targetIsGrid ->
+                            val targetPadding = if (targetIsGrid) {
+                                PaddingValues(
+                                    start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                                    top = contentPadding.calculateTopPadding() + 7.dp,
+                                    end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                                    bottom = contentPadding.calculateBottomPadding() + 7.dp,
+                                )
+                            } else {
+                                contentPadding
                             }
-                            val onPlayFromStart = remember(videoItem, onPlayFromStartHandler) {
-                                { onPlayFromStartHandler(videoItem) }
+
+                            LazyVerticalGrid(
+                                columns = if (targetIsGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
+                                state = if (targetIsGrid) gridState else listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = targetPadding,
+                                horizontalArrangement = if (targetIsGrid) {
+                                    Arrangement.spacedBy(12.dp)
+                                } else {
+                                    Arrangement.spacedBy(0.dp)
+                                },
+                                verticalArrangement = if (targetIsGrid) {
+                                    Arrangement.spacedBy(14.dp)
+                                } else {
+                                    Arrangement.spacedBy(0.dp)
+                                },
+                            ) {
+                                items(
+                                    items = feed.filteredVideos,
+                                    key = { item -> item.uriString },
+                                    contentType = { if (targetIsGrid) "video_grid" else "video_list" },
+                                ) { videoItem ->
+                                    val progress = feed.playbackMap[videoItem.uriString]
+                                    val onClick = remember(videoItem, onPlayVideoHandler) {
+                                        { onPlayVideoHandler(videoItem) }
+                                    }
+                                    val onPlayFromStart = remember(videoItem, onPlayFromStartHandler) {
+                                        { onPlayFromStartHandler(videoItem) }
+                                    }
+                                    val onMoreClick = remember(videoItem, onMoreClickHandler) {
+                                        { onMoreClickHandler(videoItem) }
+                                    }
+                                    val sharedThumbModifier = Modifier.sharedElement(
+                                        sharedContentState = rememberSharedContentState(
+                                            key = "folder_video_thumb:${videoItem.uriString}",
+                                        ),
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                        boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                    )
+                                    VideoCard(
+                                        item = videoItem,
+                                        playbackProgress = progress,
+                                        onClick = onClick,
+                                        onPlayFromStart = onPlayFromStart,
+                                        onMoreClick = onMoreClick,
+                                        isGrid = targetIsGrid,
+                                        showDivider = false,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        thumbnailModifier = sharedThumbModifier,
+                                    )
+                                }
                             }
-                            val onMoreClick = remember(videoItem, onMoreClickHandler) {
-                                { onMoreClickHandler(videoItem) }
-                            }
-                            VideoCard(
-                                item = videoItem,
-                                playbackProgress = progress,
-                                onClick = onClick,
-                                onPlayFromStart = onPlayFromStart,
-                                onMoreClick = onMoreClick,
-                                isGrid = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    } else {
-                        items(
-                            items = feed.filteredVideos,
-                            key = { item -> item.uriString },
-                            contentType = { "video_list" },
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) { videoItem ->
-                            val progress = feed.playbackMap[videoItem.uriString]
-                            val onClick = remember(videoItem, onPlayVideoHandler) {
-                                { onPlayVideoHandler(videoItem) }
-                            }
-                            val onPlayFromStart = remember(videoItem, onPlayFromStartHandler) {
-                                { onPlayFromStartHandler(videoItem) }
-                            }
-                            val onMoreClick = remember(videoItem, onMoreClickHandler) {
-                                { onMoreClickHandler(videoItem) }
-                            }
-                            VideoCard(
-                                item = videoItem,
-                                playbackProgress = progress,
-                                onClick = onClick,
-                                onPlayFromStart = onPlayFromStart,
-                                onMoreClick = onMoreClick,
-                                showDivider = false,
-                            )
                         }
                     }
                 }
