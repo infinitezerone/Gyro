@@ -13,9 +13,11 @@ import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.HlsSegment
 import dev.gyro.core.model.HlsVariant
 import dev.gyro.core.network.di.BaseHttpClient
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.math.BigInteger
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,6 +37,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -380,22 +383,143 @@ class HlsDownloadEngine @Inject constructor(
             async(ioDispatcher) {
                 val segFile = segmentFile(hlsDir, prefix, index)
                 if (segFile.isFile && segFile.length() > 0L) {
-                    progress.onSegmentComplete(segFile.length())
+                    progress.onSegmentComplete(segmentBytes = segFile.length())
                     return@async
                 }
                 semaphore.withPermit {
-                    val bytesWritten = retryWithBackoff {
+                    val result = retryWithBackoff {
                         currentCoroutineContext().ensureActive()
-                        val rawBytes = fetchBytes(segment.uri, headers, segment.byteRange)
-                        val plainBytes = decryptIfNeeded(rawBytes, segment, keyCache)
-                        writeAtomically(segFile, plainBytes)
-                        plainBytes.size.toLong()
+                        downloadSegmentToFile(
+                            segment = segment,
+                            segFile = segFile,
+                            headers = headers,
+                            keyCache = keyCache,
+                            onBytesDelta = progress::onBytesDelta,
+                        )
                     }
-                    progress.onSegmentComplete(bytesWritten)
+                    progress.onSegmentComplete(
+                        segmentBytes = result.writtenBytes,
+                        streamedBytes = result.streamedBytes,
+                    )
                 }
             }
         }.awaitAll()
     }
+
+    private suspend fun downloadSegmentToFile(
+        segment: HlsSegment,
+        segFile: File,
+        headers: Map<String, String>,
+        keyCache: HlsKeyCache,
+        onBytesDelta: suspend (Long) -> Unit,
+    ): SegmentDownloadResult {
+        val request = buildSegmentRequest(segment.uri, headers, segment.byteRange)
+        val call = httpClient.newCall(request)
+        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        var streamed = 0L
+        try {
+            return call.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IOException("HTTP ${resp.code} for ${resp.request.url}")
+                }
+                val body = resp.body ?: throw IOException("Empty response body")
+                val canStreamDirect = segment.byteRange == null &&
+                    segment.key?.isNone != false
+                if (canStreamDirect) {
+                    streamDirectToSegmentFile(body.byteStream(), segFile) { delta ->
+                        streamed += delta
+                        onBytesDelta(delta)
+                    }
+                    SegmentDownloadResult(writtenBytes = streamed, streamedBytes = streamed)
+                } else {
+                    val rawBytes = readStreamBytes(body.byteStream()) { delta ->
+                        streamed += delta
+                        onBytesDelta(delta)
+                    }
+                    val sliced = sliceIfFullResponseForByteRange(resp.code, rawBytes, segment.byteRange)
+                    val plainBytes = decryptIfNeeded(sliced, segment, keyCache)
+                    writeAtomically(segFile, plainBytes)
+                    SegmentDownloadResult(writtenBytes = plainBytes.size.toLong(), streamedBytes = streamed)
+                }
+            }
+        } catch (t: Throwable) {
+            if (streamed > 0L) {
+                runCatching { onBytesDelta(-streamed) }
+            }
+            throw t
+        } finally {
+            cancelHandle.dispose()
+        }
+    }
+
+    private suspend fun streamDirectToSegmentFile(
+        input: InputStream,
+        target: File,
+        onDelta: suspend (Long) -> Unit,
+    ) {
+        val part = File(target.parentFile, "${target.name}.part")
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        try {
+            input.use { stream ->
+                FileOutputStream(part).use { out ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = stream.read(buffer)
+                        if (read < 0) break
+                        if (read > 0) {
+                            out.write(buffer, 0, read)
+                            onDelta(read.toLong())
+                        }
+                    }
+                    out.fd.sync()
+                }
+            }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) {
+                throw IOException("Failed to commit segment file ${target.name}")
+            }
+        } catch (t: Throwable) {
+            part.delete()
+            throw t
+        }
+    }
+
+    private suspend fun readStreamBytes(
+        input: InputStream,
+        onDelta: suspend (Long) -> Unit,
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        input.use { stream ->
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = stream.read(buffer)
+                if (read < 0) break
+                if (read > 0) {
+                    out.write(buffer, 0, read)
+                    onDelta(read.toLong())
+                }
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun buildSegmentRequest(
+        url: String,
+        headers: Map<String, String>,
+        byteRange: HlsByteRange?,
+    ): Request = Request.Builder()
+        .url(url)
+        .header("Accept-Encoding", "identity")
+        .apply {
+            headers.forEach { (name, value) -> header(name, value) }
+            if (byteRange != null) {
+                header("Range", byteRange.rangeHeaderValue)
+            }
+        }
+        .build()
 
     private suspend fun decryptIfNeeded(
         rawBytes: ByteArray,
@@ -732,19 +856,52 @@ class HlsDownloadEngine @Inject constructor(
         }
     }
 
+    private data class SegmentDownloadResult(
+        val writtenBytes: Long,
+        val streamedBytes: Long,
+    )
+
     private class ProgressTracker(
         private val totalSegments: Int,
         private val initialEstimatedBytes: Long,
         private val onProgress: suspend (HlsDownloadProgress) -> Unit,
     ) {
         private val completed = AtomicInteger(0)
-        private val bytes = AtomicLong(0L)
+        private val committedBytes = AtomicLong(0L)
+        private val inFlightBytes = AtomicLong(0L)
         private val lastEmitMs = AtomicLong(0L)
         private val emitMutex = Mutex()
 
-        suspend fun onSegmentComplete(segmentBytes: Long) {
+        suspend fun onBytesDelta(delta: Long) {
+            inFlightBytes.addAndGet(delta)
+            if (delta <= 0L) return
+            val now = System.nanoTime() / 1_000_000L
+            if (now - lastEmitMs.get() < PROGRESS_THROTTLE_MS) return
+            if (!emitMutex.tryLock()) return
+            try {
+                val done = completed.get()
+                val totalDownloaded = (committedBytes.get() + inFlightBytes.get()).coerceAtLeast(0L)
+                lastEmitMs.set(now)
+                onProgress(
+                    HlsDownloadProgress(
+                        downloadedBytes = totalDownloaded,
+                        estimatedTotalBytes = estimateTotal(done, totalDownloaded),
+                        completedSegments = done,
+                        totalSegments = totalSegments,
+                    ),
+                )
+            } finally {
+                emitMutex.unlock()
+            }
+        }
+
+        suspend fun onSegmentComplete(segmentBytes: Long, streamedBytes: Long = 0L) {
+            if (streamedBytes > 0L) {
+                inFlightBytes.addAndGet(-streamedBytes)
+            }
             val done = completed.incrementAndGet()
-            val totalDownloaded = bytes.addAndGet(segmentBytes)
+            val committed = committedBytes.addAndGet(segmentBytes)
+            val totalDownloaded = (committed + inFlightBytes.get()).coerceAtLeast(committed)
             val now = System.nanoTime() / 1_000_000L
             val prev = lastEmitMs.get()
             if (done < totalSegments && now - prev < PROGRESS_THROTTLE_MS) return
@@ -776,12 +933,14 @@ class HlsDownloadEngine @Inject constructor(
         }
 
         private fun estimateTotal(done: Int, totalDownloaded: Long): Long {
-            if (done <= 0 || totalSegments <= 0) return initialEstimatedBytes
+            val baseline = initialEstimatedBytes.takeIf { it > 0L } ?: 0L
+            if (totalSegments <= 0) return maxOf(totalDownloaded, baseline)
+            if (done <= 0) return maxOf(totalDownloaded, baseline)
             val extrapolated = (totalDownloaded.toDouble() / done * totalSegments).toLong()
             return if (done >= totalSegments) {
                 totalDownloaded
             } else {
-                maxOf(extrapolated, totalDownloaded, initialEstimatedBytes.takeIf { it > 0L } ?: 0L)
+                maxOf(extrapolated, totalDownloaded, baseline)
             }
         }
     }
@@ -817,6 +976,7 @@ class HlsDownloadEngine @Inject constructor(
         private const val MAX_RETRIES = 3
         private const val RETRY_BASE_DELAY_MS = 500L
         private const val PROGRESS_THROTTLE_MS = 400L
+        private const val STREAM_BUFFER_BYTES = 64 * 1024
         private const val MERGE_BUFFER_BYTES = 128 * 1024
         private const val AES_KEY_BYTES = 16
         private const val DEFAULT_LOCAL_BANDWIDTH = 1_000_000L

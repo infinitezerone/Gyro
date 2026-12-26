@@ -300,6 +300,7 @@ private fun ActiveDownloadTaskRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isFailed = task.status == DownloadStatus.FAILED
     val isDownloading = task.status == DownloadStatus.DOWNLOADING
+    val isQueued = task.status == DownloadStatus.QUEUED
     val isPaused = task.status == DownloadStatus.PAUSED
     val fraction = task.progressFraction
 
@@ -370,8 +371,11 @@ private fun ActiveDownloadTaskRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (isDownloading || isPaused) {
-                    val barColor = if (isDownloading) GyroColors.Primary else GyroColors.TextMuted.copy(alpha = 0.55f)
+                if (isDownloading || isPaused || (isQueued && fraction != null)) {
+                    val barColor = when {
+                        isDownloading -> GyroColors.Primary
+                        else -> GyroColors.TextMuted.copy(alpha = 0.55f)
+                    }
                     val trackColor = GyroColors.PanelTrack
                     val barModifier = Modifier
                         .fillMaxWidth()
@@ -474,15 +478,32 @@ private fun ActiveTaskPrimaryAction(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(GyroColors.SurfaceVariant)
+                    .then(
+                        if (fraction == null) {
+                            Modifier.background(GyroColors.PanelTrack)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable(role = Role.Button, onClick = onPause),
                 contentAlignment = Alignment.Center,
             ) {
+                if (fraction != null) {
+                    CircularProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.size(34.dp),
+                        color = GyroColors.TextSecondary,
+                        trackColor = GyroColors.PanelTrack,
+                        strokeWidth = 2.5.dp,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                    )
+                }
                 Icon(
                     imageVector = GyroIcons.Pause,
                     contentDescription = stringResource(R.string.downloads_action_pause),
                     tint = GyroColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(if (fraction != null) 16.dp else 18.dp),
                 )
             }
         }
