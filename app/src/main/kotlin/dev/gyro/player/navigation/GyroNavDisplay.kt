@@ -1,6 +1,7 @@
 package dev.gyro.player.navigation
 
 import android.net.Uri
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +43,10 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.navigation.SearchScope
 import dev.gyro.core.navigation.isHomeDestination
+import dev.gyro.core.ui.HomeBottomChromeHostState
+import dev.gyro.core.ui.HomeBottomChromeOverlay
 import dev.gyro.core.ui.HomeTab
+import dev.gyro.core.ui.LocalHomeBottomChromeHost
 import dev.gyro.feature.downloads.DownloadsScreen
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
@@ -174,28 +179,44 @@ fun GyroNavDisplay(
     }
 
 
-    NavDisplay(
-        backStack = appState.backStack,
-        modifier = modifier.fillMaxSize(),
-        sceneStrategies = listOf(sceneStrategy),
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator()
-            ),
-            onBack = {
-                val popped = appState.popBack()
-                if (popped == null) {
-                    onFinish()
-                }
-            },
-        transitionSpec = {
-            val isHomeTabSwitch = initialState.entries.size == 1 &&
-                targetState.entries.size == 1 &&
-                GyroListDetailSceneStrategy.isHomeListPane(initialState.entries.first()) &&
-                GyroListDetailSceneStrategy.isHomeListPane(targetState.entries.first())
-            if (isHomeTabSwitch) {
-                fadeIn(tween(150)) togetherWith fadeOut(tween(120))
-            } else {
+    val homeBottomChromeHost = remember { HomeBottomChromeHostState() }
+    val activeHomeTab = if (!isTwoPane && appState.backStack.size == 1) {
+        when (appState.backStack.lastOrNull()) {
+            Screen.Local -> HomeTab.LOCAL
+            Screen.Network -> HomeTab.NETWORK
+            Screen.Playlist -> HomeTab.PLAYLIST
+            else -> null
+        }
+    } else {
+        null
+    }
+
+    CompositionLocalProvider(
+        LocalHomeBottomChromeHost provides (if (!isTwoPane) homeBottomChromeHost else null),
+    ) {
+        Box(modifier = modifier.fillMaxSize()) {
+            NavDisplay(
+                backStack = appState.backStack,
+                modifier = Modifier.fillMaxSize(),
+                sceneStrategies = listOf(sceneStrategy),
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator()
+                ),
+                onBack = {
+                    val popped = appState.popBack()
+                    if (popped == null) {
+                        onFinish()
+                    }
+                },
+                transitionSpec = {
+                    val isHomeTabSwitch = initialState.entries.size == 1 &&
+                        targetState.entries.size == 1 &&
+                        GyroListDetailSceneStrategy.isHomeListPane(initialState.entries.first()) &&
+                        GyroListDetailSceneStrategy.isHomeListPane(targetState.entries.first())
+                    if (isHomeTabSwitch) {
+                        fadeIn(tween(160)) togetherWith ExitTransition.KeepUntilTransitionsFinished
+                    } else {
                 slideInHorizontally(
                     initialOffsetX = { fullWidth -> fullWidth },
                     animationSpec = GyroMotion.navSlideSpec,
@@ -875,5 +896,14 @@ fun GyroNavDisplay(
                 )
             }
         }
-    )
+            )
+            if (!isTwoPane) {
+                HomeBottomChromeOverlay(
+                    hostState = homeBottomChromeHost,
+                    activeTab = activeHomeTab,
+                    onSelectTab = ::selectHomeTab,
+                )
+            }
+        }
+    }
 }

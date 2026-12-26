@@ -94,6 +94,7 @@ fun GyroFloatingPageScaffold(
     floatingBottomBar: (@Composable () -> Unit)? = null,
     floatingBottomBarSink: Dp = GyroFloatingPageScaffoldDefaults.FloatingChromeSink,
     floatingActionButton: (@Composable () -> Unit)? = null,
+    reserveFloatingBottomBarSpace: Boolean = false,
     applyImePadding: Boolean = true,
     content: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
@@ -108,15 +109,16 @@ fun GyroFloatingPageScaffold(
     } else {
         floatingBottomBarSink
     }
+    val hasBottomBarSpace = floatingBottomBar != null || reserveFloatingBottomBarSpace
     val bottomClearance = when {
-        floatingBottomBar == null -> GyroFloatingPageScaffoldDefaults.ContentBottomClearanceNoBar
+        !hasBottomBarSpace -> GyroFloatingPageScaffoldDefaults.ContentBottomClearanceNoBar
         windowMetrics.isCompactHeight -> GyroFloatingPageScaffoldDefaults.ContentBottomClearanceCompactHeight
         else -> GyroFloatingPageScaffoldDefaults.ContentBottomClearance
     }
 
     val statusBarTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val imeBottom = if (floatingBottomBar == null && applyImePadding) {
+    val imeBottom = if (!hasBottomBarSpace && applyImePadding) {
         WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     } else {
         0.dp
@@ -156,7 +158,7 @@ fun GyroFloatingPageScaffold(
                 }
             ),
     ) {
-        if (floatingBottomBar == null && applyImePadding) {
+        if (!hasBottomBarSpace && applyImePadding) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
