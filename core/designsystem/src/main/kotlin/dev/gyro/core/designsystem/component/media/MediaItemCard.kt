@@ -72,6 +72,7 @@ fun MediaItemCard(
     isCompleted: Boolean = false,
     showDivider: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    thumbnailModifier: Modifier = Modifier,
     thumbnail: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -108,7 +109,7 @@ fun MediaItemCard(
             val thumbnailWidth = 124.dp
             val thumbnailHeight = 70.dp
             Box(
-                modifier = Modifier
+                modifier = thumbnailModifier
                     .width(thumbnailWidth)
                     .height(thumbnailHeight)
                     .clip(GyroShapes.Chip)
@@ -169,13 +170,13 @@ fun MediaItemCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // 2. 中部文字块垂直居中，主标题与元数据保持紧凑间距（接近性原则）
+            // 2. 中部文字块与 16:9 封面等高：标题顶对齐封面顶部，元数据底对齐封面底部
             val hasMetaRow = !accentBadge.isNullOrBlank() || subtitle.isNotBlank()
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = thumbnailHeight),
-                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
                     text = title,

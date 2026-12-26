@@ -1,10 +1,24 @@
 package dev.gyro.core.designsystem.component.control
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntOffset
+import dev.gyro.core.designsystem.theme.GyroMotion
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -202,3 +216,87 @@ internal class ExpressivePressNode(
         }
     }
 }
+
+private val ViewModeEmphasizedEasing = FastOutSlowInEasing
+
+val ViewModePlacementSpec = tween<IntOffset>(
+    durationMillis = 300,
+    easing = ViewModeEmphasizedEasing,
+)
+
+val ViewModeFadeInSpec = tween<Float>(
+    durationMillis = 200,
+    easing = ViewModeEmphasizedEasing,
+)
+
+val ViewModeFadeOutSpec = tween<Float>(
+    durationMillis = 150,
+    easing = ViewModeEmphasizedEasing,
+)
+
+@Immutable
+data class ViewModeMotionSpecs(
+    val placementSpec: FiniteAnimationSpec<IntOffset>,
+    val fadeInSpec: FiniteAnimationSpec<Float>,
+    val fadeOutSpec: FiniteAnimationSpec<Float>,
+    val boundsSpec: FiniteAnimationSpec<Rect>,
+)
+
+@Composable
+fun rememberViewModeMotionSpecs(): ViewModeMotionSpecs {
+    val isExpressive = LocalGyroExpressive.current
+    return remember(isExpressive) {
+        if (isExpressive) {
+            ViewModeMotionSpecs(
+                placementSpec = GyroMotion.expressiveScheme.slowSpatialSpec(),
+                fadeInSpec = GyroMotion.expressiveScheme.defaultEffectsSpec(),
+                fadeOutSpec = GyroMotion.expressiveScheme.fastEffectsSpec(),
+                boundsSpec = spring(dampingRatio = 0.9f, stiffness = 360f),
+            )
+        } else {
+            ViewModeMotionSpecs(
+                placementSpec = ViewModePlacementSpec,
+                fadeInSpec = ViewModeFadeInSpec,
+                fadeOutSpec = ViewModeFadeOutSpec,
+                boundsSpec = tween(durationMillis = 300, easing = ViewModeEmphasizedEasing),
+            )
+        }
+    }
+}
+
+/**
+ * Shared transition spec for containers that swap between separate list and grid panes.
+ */
+fun viewModeContentTransform(isExpressive: Boolean = false): ContentTransform =
+    if (isExpressive) {
+        (fadeIn(GyroMotion.expressiveScheme.defaultEffectsSpec()) +
+            scaleIn(
+                initialScale = 0.97f,
+                animationSpec = GyroMotion.expressiveScheme.defaultSpatialSpec(),
+            )) togetherWith
+            fadeOut(GyroMotion.expressiveScheme.fastEffectsSpec())
+    } else {
+        (fadeIn(tween(durationMillis = 200, delayMillis = 50, easing = ViewModeEmphasizedEasing)) +
+            scaleIn(
+                initialScale = 0.985f,
+                animationSpec = tween(durationMillis = 200, delayMillis = 50, easing = ViewModeEmphasizedEasing),
+            )) togetherWith
+            fadeOut(tween(durationMillis = 150, easing = ViewModeEmphasizedEasing))
+    }
+
+/**
+ * Shared clean crossfade spec for [SharedTransitionLayout] + [AnimatedContent] list/grid swaps.
+ */
+fun viewModeSharedContentTransform(): ContentTransform =
+    fadeIn(
+        tween(
+            durationMillis = 200,
+            delayMillis = 60,
+            easing = ViewModeEmphasizedEasing,
+        ),
+    ) togetherWith fadeOut(
+        tween(
+            durationMillis = 160,
+            easing = ViewModeEmphasizedEasing,
+        ),
+    )

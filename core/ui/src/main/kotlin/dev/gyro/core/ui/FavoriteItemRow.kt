@@ -38,6 +38,7 @@ fun FavoriteItemRow(
     selectionMode: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
         node.targetUri.startsWith("file://", ignoreCase = true)
@@ -52,6 +53,7 @@ fun FavoriteItemRow(
         durationBadge = null,
         progressFraction = null,
         showDivider = showDivider,
+        thumbnailModifier = thumbnailModifier,
         trailing = if (selectionMode) {
             {
                 GyroSelectionCheckBadge(

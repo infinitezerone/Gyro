@@ -115,6 +115,36 @@ data class FolderTabbedFrontShape(
     }
 }
 
+private data class FolderMaterialPalette(
+    val backColor: Color,
+    val dividerColor: Color,
+    val frontTopColor: Color,
+    val frontBottomColor: Color,
+    val frontBorderColor: Color,
+    val highlightAlpha: Float,
+)
+
+private fun folderMaterialPalette(isDark: Boolean): FolderMaterialPalette =
+    if (isDark) {
+        FolderMaterialPalette(
+            backColor = Color(0xFF1A1A1E),
+            dividerColor = Color(0xFF33333A),
+            frontTopColor = Color(0xFF2C2C32),
+            frontBottomColor = Color(0xFF242429),
+            frontBorderColor = Color.White.copy(alpha = 0.14f),
+            highlightAlpha = 0.35f,
+        )
+    } else {
+        FolderMaterialPalette(
+            backColor = Color(0xFFD4D4DC),
+            dividerColor = Color(0xFFC0C0CA),
+            frontTopColor = Color(0xFFF5F5F7),
+            frontBottomColor = Color(0xFFEAEAEF),
+            frontBorderColor = Color.White.copy(alpha = 0.72f),
+            highlightAlpha = 0.65f,
+        )
+    }
+
 /**
  * Pure skeuomorphic 3D folder graphic (`100dp x 84dp`) without label text, shared across local
  * folder grids and remote directory grids.
@@ -136,6 +166,7 @@ fun GyroFolderIcon(
     }
 
     val isDark = GyroColors.IsDark
+    val palette = remember(isDark) { folderMaterialPalette(isDark) }
     val coverShadow = remember(isDark) {
         Shadow(
             radius = 3.dp,
@@ -143,9 +174,6 @@ fun GyroFolderIcon(
             alpha = if (isDark) 0.28f else 0.12f,
         )
     }
-
-    val folderBackColor = if (isDark) Color(0xFF1A1A1E) else Color(0xFFD4D4DC)
-    val dividerColor = if (isDark) Color(0xFF33333A) else Color(0xFFC0C0CA)
 
     Box(
         modifier = modifier
@@ -158,9 +186,9 @@ fun GyroFolderIcon(
                 .offset(y = 36.dp)
                 .height(38.dp)
                 .clip(backFlapShape)
-                .background(folderBackColor)
+                .background(palette.backColor)
                 .border(
-                    BorderStroke(0.8.dp, dividerColor),
+                    BorderStroke(0.8.dp, palette.dividerColor),
                     backFlapShape,
                 ),
         )
@@ -236,6 +264,7 @@ fun FolderCardFrontFlap(
     }
 
     val isDark = GyroColors.IsDark
+    val palette = remember(isDark) { folderMaterialPalette(isDark) }
     val flapShadow = remember(isDark) {
         Shadow(
             radius = 4.dp,
@@ -243,10 +272,6 @@ fun FolderCardFrontFlap(
             alpha = if (isDark) 0.30f else 0.12f,
         )
     }
-    val highlightAlpha = if (isDark) 0.35f else 0.65f
-    val frontFlapTopColor = if (isDark) Color(0xFF2C2C32) else Color(0xFFF5F5F7)
-    val folderFrontColor = if (isDark) Color(0xFF242429) else Color(0xFFEAEAEF)
-    val frontBorderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.72f)
 
     Box(
         modifier = modifier
@@ -256,13 +281,13 @@ fun FolderCardFrontFlap(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        frontFlapTopColor,
-                        folderFrontColor,
+                        palette.frontTopColor,
+                        palette.frontBottomColor,
                     )
                 )
             )
             .border(
-                BorderStroke(0.8.dp, frontBorderColor),
+                BorderStroke(0.8.dp, palette.frontBorderColor),
                 frontFlapShape,
             )
             .drawWithContent {
@@ -272,8 +297,8 @@ fun FolderCardFrontFlap(
                 drawLine(
                     brush = Brush.horizontalGradient(
                         listOf(
-                            Color.White.copy(alpha = highlightAlpha * 0.9f),
-                            Color.White.copy(alpha = highlightAlpha * 0.4f),
+                            Color.White.copy(alpha = palette.highlightAlpha * 0.9f),
+                            Color.White.copy(alpha = palette.highlightAlpha * 0.4f),
                         )
                     ),
                     start = Offset(0f, 0f),
@@ -284,9 +309,9 @@ fun FolderCardFrontFlap(
                 drawLine(
                     brush = Brush.horizontalGradient(
                         listOf(
-                            Color.White.copy(alpha = highlightAlpha * 0.5f),
-                            Color.White.copy(alpha = highlightAlpha * 0.9f),
-                            Color.White.copy(alpha = highlightAlpha * 0.5f),
+                            Color.White.copy(alpha = palette.highlightAlpha * 0.5f),
+                            Color.White.copy(alpha = palette.highlightAlpha * 0.9f),
+                            Color.White.copy(alpha = palette.highlightAlpha * 0.5f),
                         )
                     ),
                     start = Offset(tabWPx + 3f, tabHPx),
@@ -296,4 +321,132 @@ fun FolderCardFrontFlap(
                 )
             },
     )
+}
+
+/**
+ * Compact, closed 3D skeuomorphic folder graphic (`54dp x 46dp`) for list rows.
+ * Shares the same material palette and pocket silhouette as [GyroFolderIcon], with a single
+ * tucked default card instead of an expanded preview.
+ */
+@Composable
+fun GyroCompactFolderIcon(
+    modifier: Modifier = Modifier,
+) {
+    val flareWidth = 2.5.dp
+    val tabWidth = 19.dp
+    val tabHeight = 5.5.dp
+    val backFlapShape = remember {
+        FolderTrapezoidBackShape(
+            flareDp = flareWidth,
+            cornerRadiusDp = 5.dp,
+        )
+    }
+    val cardShape = remember { RoundedCornerShape(4.5.dp) }
+    val frontFlapShape = remember {
+        FolderTabbedFrontShape(
+            flareDp = flareWidth,
+            tabWidthDp = tabWidth,
+            tabHeightDp = tabHeight,
+            cornerRadiusDp = 5.5.dp,
+        )
+    }
+
+    val isDark = GyroColors.IsDark
+    val palette = remember(isDark) { folderMaterialPalette(isDark) }
+    val cardShadow = remember(isDark) {
+        Shadow(
+            radius = 2.5.dp,
+            offset = DpOffset(0.dp, 0.75.dp),
+            alpha = if (isDark) 0.24f else 0.10f,
+        )
+    }
+    val flapShadow = remember(isDark) {
+        Shadow(
+            radius = 3.dp,
+            offset = DpOffset(0.dp, 1.25.dp),
+            alpha = if (isDark) 0.28f else 0.12f,
+        )
+    }
+    val cardBrush = remember(isDark) {
+        Brush.linearGradient(
+            if (isDark) {
+                listOf(Color(0xFF34343C), Color(0xFF202026))
+            } else {
+                listOf(Color(0xFFFFFFFF), Color(0xFFE4E4EC))
+            }
+        )
+    }
+    val cardBorderColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.85f)
+
+    Box(
+        modifier = modifier.size(width = 54.dp, height = 46.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = 4.dp)
+                .width(50.dp)
+                .height(37.dp)
+                .clip(backFlapShape)
+                .background(palette.backColor)
+                .border(BorderStroke(0.7.dp, palette.dividerColor), backFlapShape),
+        )
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = 7.dp)
+                .size(width = 44.dp, height = 28.dp)
+                .dropShadow(shape = cardShape, shadow = cardShadow)
+                .clip(cardShape)
+                .background(cardBrush)
+                .border(BorderStroke(0.7.dp, cardBorderColor), cardShape),
+        )
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = (-1.5).dp)
+                .fillMaxWidth()
+                .height(34.dp)
+                .dropShadow(shape = frontFlapShape, shadow = flapShadow)
+                .clip(frontFlapShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(palette.frontTopColor, palette.frontBottomColor)
+                    )
+                )
+                .border(BorderStroke(0.7.dp, palette.frontBorderColor), frontFlapShape)
+                .drawWithContent {
+                    drawContent()
+                    val tabWPx = tabWidth.toPx()
+                    val tabHPx = tabHeight.toPx()
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                Color.White.copy(alpha = palette.highlightAlpha * 0.9f),
+                                Color.White.copy(alpha = palette.highlightAlpha * 0.4f),
+                            )
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(tabWPx, 0f),
+                        strokeWidth = 1.1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                Color.White.copy(alpha = palette.highlightAlpha * 0.5f),
+                                Color.White.copy(alpha = palette.highlightAlpha * 0.9f),
+                                Color.White.copy(alpha = palette.highlightAlpha * 0.5f),
+                            )
+                        ),
+                        start = Offset(tabWPx + 2.5f, tabHPx),
+                        end = Offset(size.width, tabHPx),
+                        strokeWidth = 0.85.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                },
+        )
+    }
 }

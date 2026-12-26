@@ -37,12 +37,7 @@ import dev.gyro.core.designsystem.component.control.expressivePress
 
 @Composable
 fun DefaultMediaFolderIcon(modifier: Modifier = Modifier) {
-    Icon(
-        imageVector = GyroIcons.Folder,
-        contentDescription = null,
-        tint = GyroColors.Primary,
-        modifier = modifier.size(32.dp),
-    )
+    GyroCompactFolderIcon(modifier = modifier)
 }
 
 /**
@@ -97,7 +92,7 @@ fun MediaFolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -108,7 +103,7 @@ fun MediaFolderRow(
                             .clip(GyroShapes.Group)
                             .background(GyroColors.Primary.copy(alpha = 0.12f))
                     } else {
-                        Modifier.size(46.dp)
+                        Modifier.size(width = 54.dp, height = 46.dp)
                     }
                 ),
                 contentAlignment = Alignment.Center,
@@ -162,7 +157,7 @@ fun MediaFolderRow(
 
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = if (hasIconBackground) 82.dp else 74.dp, end = 16.dp),
+                modifier = Modifier.padding(start = 82.dp, end = 16.dp),
                 thickness = 0.5.dp,
                 color = GyroColors.PanelDivider,
             )

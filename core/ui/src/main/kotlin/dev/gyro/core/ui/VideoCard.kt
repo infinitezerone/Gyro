@@ -36,6 +36,7 @@ fun VideoCard(
     onMoreClick: (() -> Unit)? = null,
     showDivider: Boolean = false,
     isGrid: Boolean = false,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val (cleanTitle, formatBadge) = remember(item.displayName) {
         parseLocalTitleAndFormat(item.displayName)
@@ -86,6 +87,7 @@ fun VideoCard(
             onClick = onClick,
             onMoreClick = effectiveOnMoreClick,
             modifier = modifier,
+            thumbnailModifier = thumbnailModifier,
         ) {
             VideoThumbnail(
                 uri = thumbnailUri,
@@ -104,6 +106,7 @@ fun VideoCard(
             progressFraction = progressFraction,
             isCompleted = isCompleted,
             showDivider = showDivider,
+            thumbnailModifier = thumbnailModifier,
         ) {
             VideoThumbnail(
                 uri = thumbnailUri,

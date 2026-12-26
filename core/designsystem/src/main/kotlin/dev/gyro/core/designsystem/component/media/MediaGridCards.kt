@@ -52,6 +52,7 @@ fun MediaFolderGridCard(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onLongClick: (() -> Unit)? = null,
+    iconModifier: Modifier = Modifier,
     previewContent: (@Composable () -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -77,7 +78,10 @@ fun MediaFolderGridCard(
                 .aspectRatio(16f / 9f),
             contentAlignment = Alignment.Center,
         ) {
-            GyroFolderIcon(previewContent = previewContent)
+            GyroFolderIcon(
+                modifier = iconModifier,
+                previewContent = previewContent,
+            )
         }
         Spacer(modifier = Modifier.height(7.dp))
         Text(
@@ -129,6 +133,7 @@ fun MediaItemGridCard(
     onLongClick: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
     thumbnailBackground: Color = GyroColors.SurfaceVariant,
+    thumbnailModifier: Modifier = Modifier,
     thumbnailContent: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -153,7 +158,7 @@ fun MediaItemGridCard(
             ),
     ) {
         Box(
-            modifier = Modifier
+            modifier = thumbnailModifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(12.dp))
