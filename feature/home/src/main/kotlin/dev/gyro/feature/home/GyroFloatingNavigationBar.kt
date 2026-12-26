@@ -40,9 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.CombinedInteractionSource
-import dev.gyro.core.designsystem.component.aquamorphicPress
-import dev.gyro.core.designsystem.component.aquamorphicShadow
+import dev.gyro.core.designsystem.component.control.CombinedInteractionSource
+import dev.gyro.core.designsystem.component.control.aquamorphicPress
+import dev.gyro.core.designsystem.component.control.aquamorphicShadow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.feature.home.HomeTab

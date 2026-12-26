@@ -1,6 +1,6 @@
 package dev.gyro.feature.player
 
-import dev.gyro.core.designsystem.component.LocalNetworkPermissionRunner
+import dev.gyro.core.designsystem.component.platform.LocalNetworkPermissionRunner
 
 /**
  * Runs a cast LAN action only after Android's local-network permission has been granted.

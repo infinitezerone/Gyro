@@ -1,7 +1,7 @@
 package dev.gyro.player
 
-import dev.gyro.core.designsystem.component.LocalSnackbarHostState
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.chrome.GyroSnackbarHost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.imePadding
@@ -36,8 +36,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.permission.primaryMediaPermission
 import dev.gyro.core.data.repository.MediaRepository
-import dev.gyro.core.designsystem.component.GyroBottomSheetHost
-import dev.gyro.core.designsystem.component.GyroThemeRevealHost
+import dev.gyro.core.designsystem.component.overlay.GyroBottomSheetHost
+import dev.gyro.core.designsystem.component.chrome.GyroThemeRevealHost
 import javax.inject.Inject
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme

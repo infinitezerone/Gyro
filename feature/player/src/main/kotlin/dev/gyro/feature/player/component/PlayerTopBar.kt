@@ -48,9 +48,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCapsuleContainer
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
-import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
+import dev.gyro.core.designsystem.component.control.GyroCapsuleContainer
+import dev.gyro.core.designsystem.component.control.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.chrome.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.HwdecMode

@@ -36,7 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.control.GyroCircleActionButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.feature.player.GalleryRangeMode

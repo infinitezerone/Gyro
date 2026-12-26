@@ -14,8 +14,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroSelectionCheckBadge
-import dev.gyro.core.designsystem.component.MediaItemCard
+import dev.gyro.core.designsystem.component.selection.GyroSelectionCheckBadge
+import dev.gyro.core.designsystem.component.media.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FavoriteNode

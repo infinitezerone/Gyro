@@ -59,10 +59,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.gyro.core.designsystem.R as DesignR
-import dev.gyro.core.designsystem.component.GyroBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
-import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
+import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
+import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.settings.GyroOptionItem
+import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme

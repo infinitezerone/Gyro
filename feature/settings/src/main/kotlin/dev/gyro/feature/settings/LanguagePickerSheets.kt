@@ -13,9 +13,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroAlertDialog
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroTextField
+import dev.gyro.core.designsystem.component.overlay.GyroAlertDialog
+import dev.gyro.core.designsystem.component.control.GyroButton
+import dev.gyro.core.designsystem.component.control.GyroTextField
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 

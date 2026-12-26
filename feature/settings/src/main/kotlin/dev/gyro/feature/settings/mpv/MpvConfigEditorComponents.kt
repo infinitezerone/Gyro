@@ -43,8 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.control.GyroButton
+import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.MpvConfig

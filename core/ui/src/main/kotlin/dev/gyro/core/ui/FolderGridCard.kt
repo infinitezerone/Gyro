@@ -22,8 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import dev.gyro.core.designsystem.component.GyroFolderIcon
-import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.media.GyroFolderIcon
+import dev.gyro.core.designsystem.component.control.expressivePress
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings

@@ -27,9 +27,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroChip
-import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
-import dev.gyro.core.designsystem.component.GyroSectionHeader
+import dev.gyro.core.designsystem.component.settings.GyroChip
+import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
+import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import java.util.Locale

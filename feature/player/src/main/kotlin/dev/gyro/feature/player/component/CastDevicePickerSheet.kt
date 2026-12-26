@@ -25,9 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
+import dev.gyro.core.designsystem.component.settings.GyroNavigationRow
+import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens

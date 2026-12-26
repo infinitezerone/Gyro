@@ -1,0 +1,59 @@
+package dev.gyro.core.designsystem.component.chrome
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.theme.GyroColors
+
+/**
+ * 悬浮导航背后的底部渐隐层（与 [GyroTopChromeScrim] 首尾对称）。
+ *
+ * 位于内容层之上、悬浮底栏之下：
+ * - 底部安全区与悬浮下沉隙（solidHeight）保持 100% 页面底色，避免内容碎裂地卡在药丸下方缝隙里；
+ * - 向上跨过悬浮药丸高度平滑渐隐至完全透明，不再向列表上方溢出大片暗雾。
+ */
+@Composable
+fun GyroFloatingChromeScrim(
+    modifier: Modifier = Modifier,
+    height: Dp? = null,
+    solidHeight: Dp? = null,
+) {
+    val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 24dp sink + 56dp pill = 80dp，向上留出 28dp 渐隐缓冲刚好对齐 ContentBottomClearance (108dp)
+    val resolvedTotalHeight = height ?: (navBarHeight + 108.dp)
+    val resolvedSolidHeight = solidHeight ?: (navBarHeight + 24.dp)
+
+    val bottomColor = GyroColors.Background
+    val solidRatio =
+        if (resolvedTotalHeight > 0.dp) {
+            (resolvedSolidHeight / resolvedTotalHeight).coerceIn(0f, 0.90f)
+        } else {
+            0.3f
+        }
+    val fadeSpan = (1f - solidRatio).coerceAtLeast(0.05f)
+
+    val colorStops =
+        arrayOf(
+            0.0f to Color.Transparent,
+            fadeSpan * 0.28f to bottomColor.copy(alpha = 0.30f),
+            fadeSpan * 0.62f to bottomColor.copy(alpha = 0.76f),
+            fadeSpan to bottomColor,
+            1.0f to bottomColor,
+        )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(resolvedTotalHeight)
+            .background(Brush.verticalGradient(colorStops = colorStops)),
+    )
+}

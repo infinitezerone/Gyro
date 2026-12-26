@@ -1,6 +1,6 @@
 package dev.gyro.feature.player
 
-import dev.gyro.core.designsystem.component.LocalNetworkPermissionRunner
+import dev.gyro.core.designsystem.component.platform.LocalNetworkPermissionRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

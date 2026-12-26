@@ -9,8 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import dev.gyro.core.designsystem.component.GyroFloatingSelectionBar
-import dev.gyro.core.designsystem.component.GyroSelectionActionItem
+import dev.gyro.core.designsystem.component.selection.GyroFloatingSelectionBar
+import dev.gyro.core.designsystem.component.selection.GyroSelectionActionItem
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme

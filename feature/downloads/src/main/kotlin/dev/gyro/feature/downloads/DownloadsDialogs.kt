@@ -7,10 +7,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
-import dev.gyro.core.designsystem.component.MediaDetailRow
-import dev.gyro.core.designsystem.component.MediaDetailSection
-import dev.gyro.core.designsystem.component.formatMediaDateTime
+import dev.gyro.core.designsystem.component.overlay.GyroMediaDetailsDialog
+import dev.gyro.core.designsystem.component.overlay.MediaDetailRow
+import dev.gyro.core.designsystem.component.overlay.MediaDetailSection
+import dev.gyro.core.designsystem.component.overlay.formatMediaDateTime
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask

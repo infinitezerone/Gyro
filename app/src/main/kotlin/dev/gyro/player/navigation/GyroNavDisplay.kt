@@ -25,9 +25,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroEmptyState
-import dev.gyro.core.designsystem.component.GyroWindowWidthClass
-import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
+import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
+import dev.gyro.core.designsystem.component.chrome.GyroWindowWidthClass
+import dev.gyro.core.designsystem.component.chrome.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.model.PlaybackProgress

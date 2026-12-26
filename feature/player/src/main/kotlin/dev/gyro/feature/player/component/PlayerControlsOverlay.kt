@@ -32,7 +32,7 @@ import androidx.compose.ui.res.stringResource
 import dev.gyro.core.designsystem.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.control.GyroCircleActionButton
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode

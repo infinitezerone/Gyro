@@ -6,9 +6,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.stringResource
 import dev.gyro.core.data.media.LocalMediaStreamProber
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.MediaDetailRow
-import dev.gyro.core.designsystem.component.MediaDetailSection
-import dev.gyro.core.designsystem.component.formatMediaDateTime
+import dev.gyro.core.designsystem.component.overlay.MediaDetailRow
+import dev.gyro.core.designsystem.component.overlay.MediaDetailSection
+import dev.gyro.core.designsystem.component.overlay.formatMediaDateTime
 import dev.gyro.core.model.AudioTrackSummary
 import dev.gyro.core.model.LocalMediaStreamInfo
 import dev.gyro.core.model.PlaybackProgress

@@ -26,11 +26,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroFloatingMenu
-import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
-import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
-import dev.gyro.core.designsystem.component.GyroTopBarTextPill
+import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenu
+import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuItem
+import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.selection.GyroTopBarTextPill
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography

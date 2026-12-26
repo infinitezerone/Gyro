@@ -62,8 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
-import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
+import dev.gyro.core.designsystem.component.control.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.chrome.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange

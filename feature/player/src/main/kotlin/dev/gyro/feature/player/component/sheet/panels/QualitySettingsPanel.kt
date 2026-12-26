@@ -9,9 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroRadioRow
-import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
+import dev.gyro.core.designsystem.component.settings.GyroRadioRow
+import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.feature.player.PlayerQualitySettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.common.sortEditionsForDisplay

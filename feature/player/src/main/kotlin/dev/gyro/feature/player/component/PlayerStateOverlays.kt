@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import dev.gyro.core.designsystem.component.chrome.GyroSnackbarHost
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.PlaybackFailureReason

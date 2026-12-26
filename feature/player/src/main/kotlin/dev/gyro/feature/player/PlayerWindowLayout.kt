@@ -6,8 +6,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.gyro.core.designsystem.component.GyroWindowWidthClass
-import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
+import dev.gyro.core.designsystem.component.chrome.GyroWindowWidthClass
+import dev.gyro.core.designsystem.component.chrome.rememberGyroWindowMetrics
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 
 /**

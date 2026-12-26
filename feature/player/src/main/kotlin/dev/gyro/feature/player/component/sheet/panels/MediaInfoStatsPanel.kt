@@ -26,10 +26,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroSectionHeader
-import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.setPlainText
+import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
+import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
+import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.platform.setPlainText
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.MediaInfo
