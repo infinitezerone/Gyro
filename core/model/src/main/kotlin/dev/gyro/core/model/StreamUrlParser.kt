@@ -17,6 +17,13 @@ data class StreamBadgeInfo(
     val isLiveLikely: Boolean = false,
 )
 
+enum class StreamUrlKind {
+    DIRECT_STREAM,
+    NON_MEDIA_FILE,
+    WEB_PAGE,
+    UNKNOWN_HTTP,
+}
+
 /**
  * 网络流智能解析与格式识别工具：支持纯 URL、混合文本提取、cURL 命令拆分、无协议地址补全及标题推导。
  */
@@ -49,6 +56,23 @@ object StreamUrlParser {
         "manifest.mpd", "index.mpd",
     )
     private val PERCENT_ENCODED_REGEX = Regex("%[0-9A-Fa-f]{2}")
+    private val DIRECT_MEDIA_EXTENSIONS = setOf(
+        ".m3u8", ".m3u", ".mpd", ".mp4", ".m4v", ".mkv", ".webm", ".ts", ".mov",
+        ".flv", ".avi", ".wmv", ".rmvb", ".3gp", ".ogg", ".ogv",
+        ".mp3", ".aac", ".flac", ".wav", ".opus", ".m4a",
+    )
+    private val NON_MEDIA_EXTENSIONS = setOf(
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".ico",
+        ".pdf", ".zip", ".rar", ".7z", ".tar", ".gz", ".apk", ".exe", ".dmg",
+        ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        ".css", ".js", ".json", ".xml", ".txt", ".md",
+    )
+    private val WEB_PAGE_EXTENSIONS = setOf(".html", ".htm", ".php", ".asp", ".aspx", ".jsp")
+    private val KNOWN_WEB_VIDEO_HOSTS = setOf(
+        "x.com", "twitter.com", "youtube.com", "youtu.be", "bilibili.com", "b23.tv",
+        "twitch.tv", "vimeo.com", "dailymotion.com", "tiktok.com", "douyin.com",
+        "weibo.com", "xiaohongshu.com", "instagram.com",
+    )
 
     fun isValidStreamUrl(url: String): Boolean {
         val trimmed = url.trim()
@@ -57,8 +81,68 @@ object StreamUrlParser {
         if (colonIdx <= 0) return false
         val scheme = trimmed.substring(0, colonIdx).lowercase()
         val rest = trimmed.substring(colonIdx + 3)
-        return scheme in SUPPORTED_SCHEMES && rest.isNotEmpty()
+        if (scheme !in SUPPORTED_SCHEMES || rest.isEmpty()) return false
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        val hostPort = authority.substringAfterLast('@')
+        if (hostPort.isEmpty()) return false
+        if (hostPort.startsWith('[')) {
+            val closeBracket = hostPort.indexOf(']')
+            if (closeBracket <= 1) return false
+            val portPart = hostPort.substring(closeBracket + 1)
+            if (portPart.isNotEmpty()) {
+                if (!portPart.startsWith(':')) return false
+                val port = portPart.substring(1).toIntOrNull() ?: return false
+                if (port !in 1..65535) return false
+            }
+            return true
+        }
+        val colonPortIdx = hostPort.indexOf(':')
+        if (colonPortIdx == 0) return false
+        if (colonPortIdx > 0) {
+            val port = hostPort.substring(colonPortIdx + 1).toIntOrNull() ?: return false
+            if (port !in 1..65535) return false
+        }
+        return true
     }
+
+    fun classifyStreamUrl(url: String): StreamUrlKind {
+        val resolved = parseSmartInput(url)?.url ?: url.trim()
+        val scheme = resolved.substringBefore("://", "").lowercase()
+        if (scheme != "http" && scheme != "https") {
+            return StreamUrlKind.DIRECT_STREAM
+        }
+        val afterScheme = resolved.substringAfter("://", "")
+        val pathWithoutQuery = afterScheme
+            .substringAfter('/', missingDelimiterValue = "")
+            .substringBefore('?')
+            .substringBefore('#')
+            .lowercase()
+        val fileExtension = pathWithoutQuery.substringAfterLast('/', pathWithoutQuery)
+            .let { seg -> if ('.' in seg) ".${seg.substringAfterLast('.')}" else "" }
+
+        return when {
+            fileExtension in DIRECT_MEDIA_EXTENSIONS -> StreamUrlKind.DIRECT_STREAM
+            fileExtension in NON_MEDIA_EXTENSIONS -> StreamUrlKind.NON_MEDIA_FILE
+            fileExtension in WEB_PAGE_EXTENSIONS -> StreamUrlKind.WEB_PAGE
+            pathWithoutQuery.isEmpty() || pathWithoutQuery == "/" -> StreamUrlKind.WEB_PAGE
+            isKnownWebVideoHost(extractHost(resolved)) -> StreamUrlKind.WEB_PAGE
+            else -> StreamUrlKind.UNKNOWN_HTTP
+        }
+    }
+
+    private fun extractHost(url: String): String {
+        val afterScheme = url.substringAfter("://", "")
+        val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        val hostPort = authority.substringAfterLast('@')
+        return if (hostPort.startsWith('[')) {
+            hostPort.substringAfter('[').substringBefore(']').lowercase()
+        } else {
+            hostPort.substringBefore(':').lowercase()
+        }
+    }
+
+    private fun isKnownWebVideoHost(host: String): Boolean =
+        KNOWN_WEB_VIDEO_HOSTS.any { domain -> host == domain || host.endsWith(".$domain") }
 
     fun parseSmartInput(raw: String): ParsedStreamInput? {
         val trimmed = raw.trim()

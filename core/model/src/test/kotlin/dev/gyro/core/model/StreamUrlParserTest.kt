@@ -140,4 +140,26 @@ class StreamUrlParserTest {
         assertNull(StreamUrlParser.parseSmartInput("   "))
         assertNull(StreamUrlParser.parseSmartInput("not a url"))
     }
+
+    @Test
+    fun `isValidStreamUrl rejects missing host and invalid ports`() {
+        assertFalse(StreamUrlParser.isValidStreamUrl("http:///"))
+        assertFalse(StreamUrlParser.isValidStreamUrl("https://:8080/live"))
+        assertFalse(StreamUrlParser.isValidStreamUrl("https://example.com:70000/stream.m3u8"))
+        assertTrue(StreamUrlParser.isValidStreamUrl("http://192.168.1.10:8080/live.ts"))
+        assertTrue(StreamUrlParser.isValidStreamUrl("http://[::1]:8080/live.m3u8"))
+    }
+
+    @Test
+    fun `classifyStreamUrl distinguishes streams non-media web pages and opaque http`() {
+        assertEquals(StreamUrlKind.DIRECT_STREAM, StreamUrlParser.classifyStreamUrl("https://cdn.example.com/live/master.m3u8?token=abc"))
+        assertEquals(StreamUrlKind.DIRECT_STREAM, StreamUrlParser.classifyStreamUrl("rtmp://live.example.com/app/key"))
+        assertEquals(StreamUrlKind.NON_MEDIA_FILE, StreamUrlParser.classifyStreamUrl("https://example.com/poster.jpg"))
+        assertEquals(StreamUrlKind.NON_MEDIA_FILE, StreamUrlParser.classifyStreamUrl("https://example.com/app.apk"))
+        assertEquals(StreamUrlKind.WEB_PAGE, StreamUrlParser.classifyStreamUrl("https://x.com/i/broadcasts/1RDGlA"))
+        assertEquals(StreamUrlKind.WEB_PAGE, StreamUrlParser.classifyStreamUrl("https://www.bilibili.com/video/BV1xx411c7mD"))
+        assertEquals(StreamUrlKind.WEB_PAGE, StreamUrlParser.classifyStreamUrl("https://baidu.com"))
+        assertEquals(StreamUrlKind.WEB_PAGE, StreamUrlParser.classifyStreamUrl("https://example.com/watch.html"))
+        assertEquals(StreamUrlKind.UNKNOWN_HTTP, StreamUrlParser.classifyStreamUrl("https://emby.local/Videos/123/stream?static=true"))
+    }
 }

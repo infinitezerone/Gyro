@@ -64,6 +64,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.ParsedStreamInput
+import dev.gyro.core.model.StreamUrlKind
 import dev.gyro.core.model.StreamUrlParser
 
 fun isValidStreamUrl(url: String): Boolean = StreamUrlParser.isValidStreamUrl(url)
@@ -100,6 +101,7 @@ fun OpenNetworkStreamDialog(
     var pendingFavoritePlay by remember { mutableStateOf<Pair<String, Map<String, String>>?>(null) }
 
     val invalidUrlMessage = stringResource(R.string.network_stream_invalid_url)
+    val nonMediaErrorMessage = stringResource(R.string.network_stream_non_media_error)
     val invalidHeadersMessage = stringResource(R.string.network_stream_headers_error)
 
     val clipboard = LocalClipboard.current
@@ -115,6 +117,7 @@ fun OpenNetworkStreamDialog(
     }
 
     val liveParsed = remember(inputUrl) { StreamUrlParser.parseSmartInput(inputUrl) }
+    val urlKind = remember(liveParsed?.url) { liveParsed?.url?.let(StreamUrlParser::classifyStreamUrl) }
     val formatBadge = remember(inputUrl) { StreamUrlParser.detectFormatBadge(inputUrl) }
     val parsedHeaderCount = remember(headersInput) { CustomHttpHeaders.parse(headersInput).size }
 
@@ -191,6 +194,10 @@ fun OpenNetworkStreamDialog(
             errorMessage = invalidUrlMessage
             return
         }
+        if (StreamUrlParser.classifyStreamUrl(resolved.url) == StreamUrlKind.NON_MEDIA_FILE) {
+            errorMessage = nonMediaErrorMessage
+            return
+        }
         if (CustomHttpHeaders.validate(headersInput) != null) {
             headersExpanded = true
             headersErrorMessage = invalidHeadersMessage
@@ -233,7 +240,7 @@ fun OpenNetworkStreamDialog(
             GyroTextField(
                 state = inputUrlState,
                 placeholder = stringResource(R.string.network_stream_url_placeholder),
-                errorText = errorMessage,
+                errorText = errorMessage ?: if (urlKind == StreamUrlKind.NON_MEDIA_FILE) nonMediaErrorMessage else null,
                 showClearButton = true,
                 trailingContent = {
                     IconButton(
@@ -424,7 +431,7 @@ fun OpenNetworkStreamDialog(
                         },
                     ),
                     icon = if (isResolving) null else GyroIcons.Play,
-                    enabled = liveParsed != null && !isResolving,
+                    enabled = liveParsed != null && urlKind != StreamUrlKind.NON_MEDIA_FILE && !isResolving,
                     onClick = { submitPlay() },
                     height = 48.dp,
                     modifier = Modifier.weight(1f),
