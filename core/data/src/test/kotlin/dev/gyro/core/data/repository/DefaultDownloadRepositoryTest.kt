@@ -520,6 +520,52 @@ class DefaultDownloadRepositoryTest {
         assertEquals(masterUrl, replaced.path)
         assertEquals(newVariant, hlsEngine.readSelectedVariant(File(File(filesDir, "offline_downloads"), replaced.id)))
     }
+
+    @Test
+    fun runPending_executesUpToThreeTasksConcurrentlyAndRespectsLimit() = runBlocking {
+        val current = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val payload = ByteArray(1024) { (it % 127).toByte() }
+        val concurrentFactory = object : DownloadRangeReaderFactory {
+            override suspend fun open(sourceId: String, path: String): DownloadRangeReader = reader()
+            override suspend fun openUrl(url: String, headers: Map<String, String>): DownloadRangeReader = reader()
+            private fun reader() = object : DownloadRangeReader {
+                override suspend fun snapshot() = RangeReaderSnapshot(totalBytes = payload.size.toLong())
+                override fun read(offset: Long, length: Long): Flow<ByteArray> = flow {
+                    val active = current.incrementAndGet()
+                    peak.accumulateAndGet(active, ::maxOf)
+                    try {
+                        delay(120)
+                        emit(payload.copyOfRange(offset.toInt(), (offset + minOf(length, payload.size - offset)).toInt()))
+                    } finally {
+                        current.decrementAndGet()
+                    }
+                }
+            }
+        }
+        val repo = DefaultDownloadRepository(
+            dao = dao,
+            readerFactory = concurrentFactory,
+            hlsEngine = hlsEngine,
+            serviceLauncher = DownloadServiceLauncher { },
+            credentialsCipher = cipher,
+            context = FakeContext(filesDir),
+            clock = FakeGyroClock(),
+            ioDispatcher = Dispatchers.IO,
+        )
+        val tasks = (1..5).map { idx ->
+            repo.enqueue("src-$idx", RemoteSourceType.WEBDAV, "/Movies/video_$idx.bin", payload.size.toLong())
+        }
+
+        repo.runPending()
+
+        assertEquals(3, peak.get())
+        tasks.forEach { task ->
+            val done = repo.getTask(task.id)!!
+            assertEquals(DownloadStatus.COMPLETED, done.status)
+            assertArrayEquals(payload, File(done.localPath!!).readBytes())
+        }
+    }
 }
 
 private class FakeRangeReaderFactory : DownloadRangeReaderFactory {

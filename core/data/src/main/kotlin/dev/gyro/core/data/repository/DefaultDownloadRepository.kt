@@ -33,14 +33,17 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -79,12 +82,13 @@ class DefaultDownloadRepository @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
 
-    private val queueMutex = Mutex()
-    private val activeTaskId = AtomicReference<String?>(null)
-    private val activeJob = AtomicReference<Job?>(null)
+    private val dispatchMutex = Mutex()
+    private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val taskSignal = Channel<Unit>(Channel.CONFLATED)
+    private val drainingCount = AtomicInteger(0)
 
-    @Volatile
-    private var queueRunning = false
+    private val isQueueActive: Boolean
+        get() = drainingCount.get() > 0 || activeJobs.isNotEmpty()
 
     private val downloadsRoot: File
         get() = File(context.filesDir, DOWNLOADS_DIR)
@@ -194,9 +198,7 @@ class DefaultDownloadRepository @Inject constructor(
         val existing = dao.findByRemote(sourceId, path)
         if (existing != null) {
             if (replaceExisting) {
-                if (activeTaskId.get() == existing.id) {
-                    activeJob.get()?.cancel()
-                }
+                activeJobs[existing.id]?.cancel()
                 dao.deleteById(existing.id)
                 File(downloadsRoot, existing.id).deleteRecursively()
             } else {
@@ -205,6 +207,7 @@ class DefaultDownloadRepository @Inject constructor(
                         hlsEngine.saveSelectedVariant(File(downloadsRoot, existing.id), hlsVariantUrl)
                     }
                     dao.requeue(existing.id, clock.nowEpochMs())
+                    taskSignal.trySend(Unit)
                     serviceLauncher.start()
                     return@withContext dao.getById(existing.id)?.toModel() ?: existing.toModel()
                 }
@@ -236,6 +239,7 @@ class DefaultDownloadRepository @Inject constructor(
             credentialHeadersCipher = credentialHeadersCipher,
         )
         dao.upsert(entity)
+        taskSignal.trySend(Unit)
         serviceLauncher.start()
         entity.toModel()
     }
@@ -249,9 +253,7 @@ class DefaultDownloadRepository @Inject constructor(
         // Cancel even if the row we read was still QUEUED: the queue runner may have claimed it
         // concurrently after our read. If execute() has not started yet it re-checks the row and
         // bails out; if it is already transferring this cancels its child coroutine.
-        if (activeTaskId.get() == id) {
-            activeJob.get()?.cancel()
-        }
+        activeJobs[id]?.cancel()
         val part = partFile(task)
         if (part.exists()) {
             dao.updateDownloadedBytes(id, part.length(), clock.nowEpochMs())
@@ -269,24 +271,26 @@ class DefaultDownloadRepository @Inject constructor(
         when (task.status) {
             DownloadStatus.PAUSED.name, DownloadStatus.FAILED.name -> {
                 dao.requeue(id, now)
+                taskSignal.trySend(Unit)
                 serviceLauncher.start()
             }
-            DownloadStatus.QUEUED.name -> serviceLauncher.start()
+            DownloadStatus.QUEUED.name -> {
+                taskSignal.trySend(Unit)
+                serviceLauncher.start()
+            }
             else -> Unit
         }
     }
 
     override suspend fun remove(id: String): Unit = withContext(ioDispatcher) {
-        if (activeTaskId.get() == id) {
-            activeJob.get()?.cancel()
-        }
+        activeJobs[id]?.cancel()
         dao.deleteById(id)
         File(downloadsRoot, id).deleteRecursively()
     }
 
     override suspend fun recoverInterrupted(): Int = withContext(ioDispatcher) {
         repairCompletedFileNames()
-        if (queueRunning) return@withContext 0
+        if (isQueueActive) return@withContext 0
         val count = dao.recoverInterrupted(clock.nowEpochMs())
         if (count > 0) serviceLauncher.start()
         count
@@ -318,7 +322,7 @@ class DefaultDownloadRepository @Inject constructor(
     }
 
     override suspend fun requeueInterrupted(): Int = withContext(ioDispatcher) {
-        if (queueRunning) return@withContext 0
+        if (isQueueActive) return@withContext 0
         dao.recoverInterrupted(clock.nowEpochMs())
     }
 
@@ -411,37 +415,50 @@ class DefaultDownloadRepository @Inject constructor(
         VideoFileTypes.videoMimeTypeForFileNameOrNull(fileName) ?: "video/*"
 
     override fun abortActive() {
-        activeJob.get()?.cancel()
+        activeJobs.values.toList().forEach { it.cancel() }
     }
 
     override suspend fun runPending() = withContext(ioDispatcher) {
-        queueMutex.withLock {
-            queueRunning = true
-            try {
+        drainingCount.incrementAndGet()
+        try {
+            coroutineScope {
                 while (currentCoroutineContext().isActive) {
-                    val next = dao.nextByStatus(DownloadStatus.QUEUED.name) ?: break
-                    if (dao.claimQueued(next.id, clock.nowEpochMs()) == 0) continue
-                    runClaimed(next.id)
+                    val claimedId = claimNextQueuedTask()
+                    if (claimedId != null) {
+                        launchTask(claimedId)
+                        continue
+                    }
+                    if (activeJobs.isEmpty()) break
+                    taskSignal.receive()
                 }
-            } finally {
-                queueRunning = false
             }
+        } finally {
+            drainingCount.decrementAndGet()
         }
     }
 
-    private suspend fun runClaimed(taskId: String) {
-        coroutineScope {
-            val child = launch(start = CoroutineStart.LAZY) { execute(taskId) }
-            activeTaskId.set(taskId)
-            activeJob.set(child)
+    private suspend fun claimNextQueuedTask(): String? = dispatchMutex.withLock {
+        if (activeJobs.size >= MAX_CONCURRENT_TASKS) return@withLock null
+        while (true) {
+            val next = dao.nextByStatus(DownloadStatus.QUEUED.name) ?: return@withLock null
+            if (activeJobs.containsKey(next.id)) return@withLock null
+            if (dao.claimQueued(next.id, clock.nowEpochMs()) != 0) return@withLock next.id
+        }
+        @Suppress("UNREACHABLE_CODE")
+        null
+    }
+
+    private fun CoroutineScope.launchTask(taskId: String) {
+        val child = launch(start = CoroutineStart.LAZY) {
             try {
-                child.start()
-                child.join()
+                execute(taskId)
             } finally {
-                activeTaskId.compareAndSet(taskId, null)
-                activeJob.compareAndSet(child, null)
+                activeJobs.remove(taskId)
+                taskSignal.trySend(Unit)
             }
         }
+        activeJobs[taskId] = child
+        child.start()
     }
 
     private suspend fun execute(taskId: String) {
@@ -747,6 +764,7 @@ class DefaultDownloadRepository @Inject constructor(
     private companion object {
         const val DOWNLOADS_DIR = "offline_downloads"
         const val UNKNOWN_TOTAL = -1L
+        const val MAX_CONCURRENT_TASKS = 3
         const val PROGRESS_BYTES = 1024L * 1024L
         const val PROGRESS_INTERVAL_MS = 500L
     }
