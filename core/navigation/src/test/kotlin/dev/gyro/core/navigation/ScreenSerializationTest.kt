@@ -35,13 +35,14 @@ class ScreenSerializationTest {
     }
 
     @Test
-    fun testSerializeAndDeserialize_home() {
-        val original: Screen = Screen.Home
-        val encoded = json.encodeToString(Screen.serializer(), original)
-        assertTrue(encoded.contains("Home"))
-
-        val decoded = json.decodeFromString(Screen.serializer(), encoded)
-        assertEquals(Screen.Home, decoded)
+    fun testSerializeAndDeserialize_homeDestinations() {
+        val destinations = listOf(Screen.Local, Screen.Network, Screen.Playlist)
+        for (original in destinations) {
+            val encoded = json.encodeToString(Screen.serializer(), original)
+            val decoded = json.decodeFromString(Screen.serializer(), encoded)
+            assertEquals(original, decoded)
+            assertTrue(decoded.isHomeDestination)
+        }
     }
 
     @Test

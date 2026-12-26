@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import dev.gyro.core.navigation.Screen
+import dev.gyro.core.navigation.isHomeDestination
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -228,7 +229,7 @@ class MainActivity : AppCompatActivity() {
                                 Box(modifier = Modifier.fillMaxSize())
                             }
                         }
-                        val snackbarBottomPadding = if (appState.currentScreen is Screen.Home) 84.dp else 16.dp
+                        val snackbarBottomPadding = if (appState.currentScreen?.isHomeDestination == true) 84.dp else 16.dp
                         GyroSnackbarHost(
                             hostState = LocalSnackbarHostState.current,
                             modifier = Modifier

@@ -1,4 +1,4 @@
-package dev.gyro.feature.home
+package dev.gyro.core.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,7 +34,6 @@ import dev.gyro.core.designsystem.component.selection.GyroTopBarTextPill
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
-import dev.gyro.core.navigation.SearchScope
 
 /**
  * 首页顶栏。
@@ -48,7 +47,7 @@ fun HomeTopBar(
     currentTab: HomeTab,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenSearch: (SearchScope) -> Unit,
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
     onOpenDownloads: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
@@ -66,11 +65,7 @@ fun HomeTopBar(
 ) {
     val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val searchScope = when (currentTab) {
-        HomeTab.LOCAL -> SearchScope.LOCAL
-        HomeTab.PLAYLIST -> SearchScope.PLAYLIST
-        HomeTab.NETWORK -> null // 远程内容在 RemoteBrowser 的「当前目录」里搜索
-    }
+    val showSearch = currentTab != HomeTab.NETWORK // 远程内容在 RemoteBrowser 的「当前目录」里搜索
     val selectionProgress by animateFloatAsState(
         targetValue = if (isSelectionMode) 1f else 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -157,9 +152,9 @@ fun HomeTopBar(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     // 网络 Tab 不设搜索入口：远程内容的搜索放在 RemoteBrowser 的「当前目录」里。
-                    if (searchScope != null) {
+                    if (showSearch) {
                         GyroFloatingTopBarActionButton(
-                            onClick = { if (!isSelectionMode) onOpenSearch(searchScope) },
+                            onClick = { if (!isSelectionMode) onOpenSearch() },
                             icon = GyroIcons.Search,
                             contentDescription = stringResource(R.string.action_search),
                             tint = GyroColors.TextPrimary.copy(alpha = normalProgress),

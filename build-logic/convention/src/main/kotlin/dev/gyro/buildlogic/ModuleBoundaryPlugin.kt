@@ -368,7 +368,6 @@ class ModuleBoundaryPlugin : Plugin<Project> {
      */
     private fun leafFeatureBoundary(selfPackage: String): Boundary {
         val siblingFeatures = listOf(
-            "dev.gyro.feature.home",
             "dev.gyro.feature.library",
             "dev.gyro.feature.remote",
             "dev.gyro.feature.playlist",
@@ -479,16 +478,6 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
             ),
             engineAllowlist = listOf("dev.gyro.engine.api.", "dev.gyro.engine.model."),
-        ),
-        // 首页只剩 3-Tab 容器壳：它只允许组合三个 Tab 业务模块，绝不反向依赖独立页面模块。
-        ":feature:home" to Boundary(
-            forbidden = listOf(
-                "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",
-                "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
-                "dev.gyro.feature.history", "dev.gyro.feature.search",
-                "dev.gyro.feature.player", "dev.gyro.feature.settings",
-                "dev.gyro.feature.downloads",
-            )
         ),
         // 叶子业务模块：彼此零依赖，只能向下看见 core 层。
         ":feature:library" to leafFeatureBoundary("dev.gyro.feature.library"),

@@ -27,7 +27,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             add("implementation", project(":core:navigation"))
             add("implementation", project(":core:engine"))
             add("implementation", project(":core:designsystem"))
-            add("implementation", project(":feature:home"))
+            add("implementation", project(":core:ui"))
             add("implementation", project(":feature:player"))
             add("implementation", project(":feature:settings"))
             add("implementation", project(":feature:remote"))

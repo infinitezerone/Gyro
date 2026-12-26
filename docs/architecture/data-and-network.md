@@ -13,7 +13,6 @@ flowchart LR
     mod_core_ui[":core:ui"]
     mod_feature_downloads[":feature:downloads"]
     mod_feature_history[":feature:history"]
-    mod_feature_home[":feature:home"]
     mod_feature_library[":feature:library"]
     mod_feature_player[":feature:player"]
     mod_feature_playlist[":feature:playlist"]
@@ -50,7 +49,6 @@ flowchart LR
   mod_core_ui --> mod_core_data
   mod_feature_downloads --> mod_core_data
   mod_feature_history --> mod_core_data
-  mod_feature_home --> mod_core_data
   mod_feature_library --> mod_core_data
   mod_feature_player --> mod_core_data
   mod_feature_playlist --> mod_core_data

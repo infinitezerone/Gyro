@@ -35,14 +35,14 @@ class GyroAppStateTest {
 
     @Test
     fun navigateToPlayer_pushesPlayerWhenNotPresent() {
-        val backStack = NavBackStack<NavKey>(Screen.Home)
+        val backStack = NavBackStack<NavKey>(Screen.Local)
         val appState = GyroAppState(backStack, testScope)
 
         val uri = TestUri("file:///test/video1.mp4")
         appState.navigateToPlayer(uri)
 
         assertEquals(2, backStack.size)
-        assertEquals(Screen.Home, backStack[0])
+        assertEquals(Screen.Local, backStack[0])
         assertEquals(Screen.Player(uri), backStack[1])
         assertTrue(appState.isPlayerOnStack)
     }
@@ -51,21 +51,21 @@ class GyroAppStateTest {
     fun navigateToPlayer_replacesTopWhenAlreadyOnPlayer_singleTop() {
         val uri1 = TestUri("file:///test/video1.mp4")
         val uri2 = TestUri("file:///test/video2.mp4")
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Player(uri1))
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Player(uri1))
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToPlayer(uri2)
 
         // Stack size must remain 2 (single-top replacement, no duplicate Player stacking)
         assertEquals(2, backStack.size)
-        assertEquals(Screen.Home, backStack[0])
+        assertEquals(Screen.Local, backStack[0])
         assertEquals(Screen.Player(uri2), backStack[1])
     }
 
     @Test
     fun navigateToPlayer_ignoresWhenSameUriAlreadyTop() {
         val uri = TestUri("file:///test/video1.mp4")
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Player(uri))
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Player(uri))
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToPlayer(uri)
@@ -76,7 +76,7 @@ class GyroAppStateTest {
 
     @Test
     fun popBack_popsUntilRoot() {
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings)
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Settings)
         val appState = GyroAppState(backStack, testScope)
 
         val popped = appState.popBack()
@@ -87,12 +87,12 @@ class GyroAppStateTest {
         val poppedRoot = appState.popBack()
         assertNull(poppedRoot)
         assertEquals(1, backStack.size)
-        assertEquals(Screen.Home, backStack[0])
+        assertEquals(Screen.Local, backStack[0])
     }
 
     @Test
     fun navigateToSettings_pushesSettings() {
-        val backStack = NavBackStack<NavKey>(Screen.Home)
+        val backStack = NavBackStack<NavKey>(Screen.Local)
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToSettings()
@@ -104,7 +104,7 @@ class GyroAppStateTest {
 
     @Test
     fun navigateToVideoRenderingSettings_pushesRenderingRoute() {
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings)
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Settings)
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToVideoRenderingSettings()
@@ -116,7 +116,7 @@ class GyroAppStateTest {
 
     @Test
     fun navigateToAudioSettings_pushesAudioRoute() {
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings)
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Settings)
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToAudioSettings()
@@ -128,7 +128,7 @@ class GyroAppStateTest {
 
     @Test
     fun navigateToSubtitleSettings_pushesSubtitleRoute() {
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings)
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Settings)
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToSubtitleSettings()
@@ -140,7 +140,7 @@ class GyroAppStateTest {
 
     @Test
     fun navigateToSubtitleFonts_pushesFontsRoute() {
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings, Screen.SubtitleSettings)
+        val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Settings, Screen.SubtitleSettings)
         val appState = GyroAppState(backStack, testScope)
 
         appState.navigateToSubtitleFonts()
@@ -154,13 +154,13 @@ class GyroAppStateTest {
     fun removePlayerScreens_removesPlayerAndPreservesNonPlayerEntries() {
         val uri1 = TestUri("file:///test/video1.mp4")
 
-        val stackHomePlayer = NavBackStack<NavKey>(Screen.Home, Screen.Player(uri1))
+        val stackHomePlayer = NavBackStack<NavKey>(Screen.Local, Screen.Player(uri1))
         GyroAppState(stackHomePlayer, testScope).removePlayerScreens()
-        assertEquals(listOf(Screen.Home), stackHomePlayer.toList())
+        assertEquals(listOf(Screen.Local), stackHomePlayer.toList())
 
         val stackOnlyPlayer = NavBackStack<NavKey>(Screen.Player(uri1))
         assertTrue(GyroAppState(stackOnlyPlayer, testScope).removePlayerScreens())
-        assertEquals(listOf(Screen.Home), stackOnlyPlayer.toList())
+        assertEquals(listOf(Screen.Local), stackOnlyPlayer.toList())
 
         val stackExternalPlayer = NavBackStack<NavKey>(Screen.Player(uri1))
         assertFalse(
@@ -169,9 +169,9 @@ class GyroAppStateTest {
         )
         assertEquals(listOf(Screen.Player(uri1)), stackExternalPlayer.toList())
 
-        val stackHomePlayerSettings = NavBackStack<NavKey>(Screen.Home, Screen.Player(uri1), Screen.Settings)
+        val stackHomePlayerSettings = NavBackStack<NavKey>(Screen.Local, Screen.Player(uri1), Screen.Settings)
         assertTrue(GyroAppState(stackHomePlayerSettings, testScope).removePlayerScreens())
-        assertEquals(listOf(Screen.Home, Screen.Settings), stackHomePlayerSettings.toList())
+        assertEquals(listOf(Screen.Local, Screen.Settings), stackHomePlayerSettings.toList())
     }
 
     @Test
@@ -183,7 +183,7 @@ class GyroAppStateTest {
             GyroAppState(stackPlayerSettings, testScope, startedFromExternalIntent = true)
                 .removePlayerScreens()
         )
-        assertEquals(listOf(Screen.Home, Screen.Settings), stackPlayerSettings.toList())
+        assertEquals(listOf(Screen.Local, Screen.Settings), stackPlayerSettings.toList())
 
         val stackPlayerSettingsSub = NavBackStack<NavKey>(Screen.Player(uri1), Screen.Settings, Screen.SubtitleSettings)
         assertTrue(
@@ -191,8 +191,26 @@ class GyroAppStateTest {
                 .removePlayerScreens()
         )
         assertEquals(
-            listOf(Screen.Home, Screen.Settings, Screen.SubtitleSettings),
+            listOf(Screen.Local, Screen.Settings, Screen.SubtitleSettings),
             stackPlayerSettingsSub.toList(),
         )
+    }
+
+    @Test
+    fun selectHomeDestination_switchesInPlaceAndClearsDetail() {
+        val backStack = NavBackStack<NavKey>(Screen.Local)
+        val appState = GyroAppState(backStack, testScope)
+
+        appState.selectHomeDestination(Screen.Network, isTwoPane = false)
+        assertEquals(listOf(Screen.Network), backStack.toList())
+
+        appState.selectHomeDestination(Screen.Playlist, isTwoPane = false)
+        assertEquals(listOf(Screen.Playlist), backStack.toList())
+
+        // With an open detail pane in two-pane mode, switching clears the detail and swaps in-place
+        val twoPaneStack = NavBackStack<NavKey>(Screen.Network, Screen.History)
+        val twoPaneState = GyroAppState(twoPaneStack, testScope)
+        twoPaneState.selectHomeDestination(Screen.Local, isTwoPane = true)
+        assertEquals(listOf(Screen.Local), twoPaneStack.toList())
     }
 }

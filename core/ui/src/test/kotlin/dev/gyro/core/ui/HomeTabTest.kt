@@ -1,4 +1,4 @@
-package dev.gyro.feature.home
+package dev.gyro.core.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

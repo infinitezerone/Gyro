@@ -1,19 +1,23 @@
-package dev.gyro.feature.home
+package dev.gyro.feature.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.feature.library.LocalLibraryUiState
+import dev.gyro.core.ui.HomeScaffold
+import dev.gyro.core.ui.HomeTab
 
 private fun createMockVideos(): List<VideoMediaItem> {
     val sampleUri1 = "content://media/external/video/media/1".toUri()
@@ -83,6 +87,29 @@ private fun createMockState(): LocalLibraryUiState {
 }
 
 @Composable
+private fun HomeLocalPreviewContent(uiState: LocalLibraryUiState) {
+    HomeScaffold(
+        currentTab = HomeTab.LOCAL,
+        onSelectTab = {},
+        onOpenHistory = {},
+        onOpenSettings = {},
+        onOpenSearch = {},
+        collapseProgressProvider = { 0f },
+        fabIcon = GyroIcons.Play,
+        fabContentDescription = stringResource(R.string.home_continue_watching),
+        onFabClick = {},
+    ) { contentPadding ->
+        LocalLibraryScreen(
+            uiState = uiState,
+            onOpenFolder = {},
+            onOpenAllVideos = {},
+            onRequestPermission = {},
+            contentPadding = contentPadding,
+        )
+    }
+}
+
+@Composable
 private fun HomeContentPreviewFrame(darkTheme: Boolean, content: @Composable () -> Unit) {
     GyroTheme(darkTheme = darkTheme) {
         Box(
@@ -106,17 +133,7 @@ fun HomeScreenPreview() {
     val mockState = createMockState()
 
     HomeContentPreviewFrame(darkTheme = true) {
-        HomeContent(
-            uiState = mockState,
-            remoteSources = emptyList(),
-            onOpenFolder = {},
-            onOpenAllVideos = {},
-            onPlayVideo = { _, _ -> },
-            onOpenSettings = {},
-            onRequestPermission = {},
-            onRefresh = {},
-            onPlayNetworkStream = {},
-        )
+        HomeLocalPreviewContent(uiState = mockState)
     }
 }
 
@@ -131,17 +148,7 @@ fun HomeScreenLightPreview() {
     val mockState = createMockState()
 
     HomeContentPreviewFrame(darkTheme = false) {
-        HomeContent(
-            uiState = mockState,
-            remoteSources = emptyList(),
-            onOpenFolder = {},
-            onOpenAllVideos = {},
-            onPlayVideo = { _, _ -> },
-            onOpenSettings = {},
-            onRequestPermission = {},
-            onRefresh = {},
-            onPlayNetworkStream = {},
-        )
+        HomeLocalPreviewContent(uiState = mockState)
     }
 }
 
@@ -156,17 +163,7 @@ fun HomeFoldersPreview() {
     val mockState = createMockState()
 
     HomeContentPreviewFrame(darkTheme = true) {
-        HomeContent(
-            uiState = mockState,
-            remoteSources = emptyList(),
-            onOpenFolder = {},
-            onOpenAllVideos = {},
-            onPlayVideo = { _, _ -> },
-            onOpenSettings = {},
-            onRequestPermission = {},
-            onRefresh = {},
-            onPlayNetworkStream = {},
-        )
+        HomeLocalPreviewContent(uiState = mockState)
     }
 }
 
@@ -188,16 +185,6 @@ fun HomeFolderDetailPreview() {
     )
 
     HomeContentPreviewFrame(darkTheme = true) {
-        HomeContent(
-            uiState = detailState,
-            remoteSources = emptyList(),
-            onOpenFolder = {},
-            onOpenAllVideos = {},
-            onPlayVideo = { _, _ -> },
-            onOpenSettings = {},
-            onRequestPermission = {},
-            onRefresh = {},
-            onPlayNetworkStream = {},
-        )
+        HomeLocalPreviewContent(uiState = detailState)
     }
 }

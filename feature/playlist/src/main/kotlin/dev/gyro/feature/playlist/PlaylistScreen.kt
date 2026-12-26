@@ -110,7 +110,7 @@ class PlaylistSelectionState {
 }
 
 @Composable
-fun HomePlaylistTab(
+fun PlaylistScreen(
     favoritesState: FavoritesUiState,
     favoritesViewModel: FavoritesViewModel?,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,

@@ -1,4 +1,4 @@
-package dev.gyro.feature.home
+package dev.gyro.core.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -45,7 +45,6 @@ import dev.gyro.core.designsystem.component.control.aquamorphicPress
 import dev.gyro.core.designsystem.component.control.aquamorphicShadow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.feature.home.HomeTab
 
 @Composable
 fun GyroFloatingNavigationBar(

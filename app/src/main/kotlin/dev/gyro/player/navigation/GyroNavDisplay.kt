@@ -1,6 +1,7 @@
 package dev.gyro.player.navigation
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -12,13 +13,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -34,14 +39,22 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
+import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.navigation.isHomeDestination
+import dev.gyro.core.ui.HomeTab
 import dev.gyro.feature.downloads.DownloadsScreen
-import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
+import dev.gyro.feature.library.LocalLibraryRoute
+import dev.gyro.feature.library.LocalLibraryViewModel
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
 import dev.gyro.feature.playlist.CollectionDetailScreen
 import dev.gyro.feature.playlist.CollectionDetailViewModel
+import dev.gyro.feature.playlist.FavoritesViewModel
+import dev.gyro.feature.playlist.PlaylistRoute
+import dev.gyro.feature.remote.NetworkSourcesRoute
+import dev.gyro.feature.remote.NetworkSourcesViewModel
 import dev.gyro.feature.remote.RemoteBrowserScreen
 import dev.gyro.feature.remote.RemoteBrowserViewModel
 import dev.gyro.feature.remote.RemoteSourceEditorScreen
@@ -86,10 +99,31 @@ fun GyroNavDisplay(
     onPlayerExited: () -> Unit = {},
 ) {
     val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
+    val activityViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val windowMetrics = rememberGyroWindowMetrics()
     val isTwoPane = windowMetrics.widthClass == GyroWindowWidthClass.Expanded
     val sceneStrategy = remember(isTwoPane) {
         GyroListDetailSceneStrategy<NavKey>(isTwoPaneEnabled = isTwoPane)
+    }
+
+    // 首页就绪且短暂空闲后预热 mpv native 核心（仅执行一次，保留外部 VIEW/SEND 零库启动路径）
+    var playerWarmedUp by rememberSaveable { mutableStateOf(false) }
+    val isOnHome = appState.currentScreen?.isHomeDestination == true
+    LaunchedEffect(isOnHome) {
+        if (isOnHome && !playerWarmedUp) {
+            kotlinx.coroutines.delay(1_500)
+            viewModel.warmUpPlayerEngine()
+            playerWarmedUp = true
+        }
+    }
+
+    fun selectHomeTab(tab: HomeTab) {
+        val target = when (tab) {
+            HomeTab.LOCAL -> Screen.Local
+            HomeTab.NETWORK -> Screen.Network
+            HomeTab.PLAYLIST -> Screen.Playlist
+        }
+        appState.selectHomeDestination(target, isTwoPane)
     }
 
     fun launchVideo(
@@ -155,18 +189,26 @@ fun GyroNavDisplay(
                 }
             },
         transitionSpec = {
-            slideInHorizontally(
-                initialOffsetX = { fullWidth -> fullWidth },
-                animationSpec = GyroMotion.navSlideSpec,
-            ) togetherWith
-                slideOutHorizontally(
-                    targetOffsetX = { fullWidth -> -fullWidth / 4 },
+            val isHomeTabSwitch = initialState.entries.size == 1 &&
+                targetState.entries.size == 1 &&
+                GyroListDetailSceneStrategy.isHomeListPane(initialState.entries.first()) &&
+                GyroListDetailSceneStrategy.isHomeListPane(targetState.entries.first())
+            if (isHomeTabSwitch) {
+                fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+            } else {
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> fullWidth },
                     animationSpec = GyroMotion.navSlideSpec,
-                ) +
-                fadeOut(
-                    targetAlpha = 0.0f,
-                    animationSpec = GyroMotion.navFadeSpec,
-                )
+                ) togetherWith
+                    slideOutHorizontally(
+                        targetOffsetX = { fullWidth -> -fullWidth / 4 },
+                        animationSpec = GyroMotion.navSlideSpec,
+                    ) +
+                    fadeOut(
+                        targetAlpha = 0.0f,
+                        animationSpec = GyroMotion.navFadeSpec,
+                    )
+            }
         },
         popTransitionSpec = {
             slideInHorizontally(
@@ -197,13 +239,14 @@ fun GyroNavDisplay(
                 )
         },
         entryProvider = entryProvider {
-            entry<Screen.Home>(
+            entry<Screen.Local>(
                 metadata = GyroListDetailSceneStrategy.listPane(GyroListDetailSceneStrategy.GROUP_HOME),
             ) {
-                HomeScreen(
-                    localViewModel = hiltViewModel(),
-                    networkViewModel = hiltViewModel(),
-                    favoritesViewModel = hiltViewModel(),
+                LocalLibraryRoute(
+                    viewModel = hiltViewModel<LocalLibraryViewModel>(
+                        viewModelStoreOwner = activityViewModelStoreOwner,
+                    ),
+                    onSelectTab = ::selectHomeTab,
                     onOpenFolder = { folderId ->
                         appState.openHomeDetail(Screen.FolderDetail(folderId), isTwoPane)
                     },
@@ -218,23 +261,39 @@ fun GyroNavDisplay(
                     onOpenSingleUriWithTitle = { uri, title ->
                         launchUri(uri, displayTitle = title)
                     },
-                    onOpenStreamWithHeaders = { uri, headers ->
-                        launchUri(uri, httpHeaders = headers, httpHeadersExplicit = true)
-                    },
                     onOpenSettings = {
                         appState.navigateToSettings()
+                    },
+                    onOpenHistory = {
+                        appState.openHomeDetail(Screen.History, isTwoPane)
+                    },
+                    onOpenDownloads = {
+                        appState.openHomeDetail(Screen.Downloads, isTwoPane)
                     },
                     onOpenFolderManagement = {
                         appState.openHomeDetail(Screen.FolderManagement, isTwoPane)
                     },
+                    onOpenSearch = {
+                        appState.backStack.add(Screen.Search(scope = SearchScope.LOCAL))
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            entry<Screen.Network>(
+                metadata = GyroListDetailSceneStrategy.listPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
+                val favoritesVm: FavoritesViewModel = hiltViewModel(
+                    viewModelStoreOwner = activityViewModelStoreOwner,
+                )
+                val favState by favoritesVm.state.collectAsStateWithLifecycle()
+                NetworkSourcesRoute(
+                    viewModel = hiltViewModel<NetworkSourcesViewModel>(
+                        viewModelStoreOwner = activityViewModelStoreOwner,
+                    ),
+                    favoriteFolders = favState.allFolders,
+                    onSelectTab = ::selectHomeTab,
                     onOpenRemoteSource = { sourceId ->
                         appState.openHomeDetail(Screen.RemoteBrowser(sourceId), isTwoPane)
-                    },
-                    onOpenRemoteBrowser = { sourceId, initialPath ->
-                        appState.openHomeDetail(Screen.RemoteBrowser(sourceId, initialPath), isTwoPane)
-                    },
-                    onOpenCollection = { folderId, title ->
-                        appState.openHomeDetail(Screen.CollectionDetail(folderId, title), isTwoPane)
                     },
                     onEditRemoteSource = { sourceId ->
                         appState.openHomeDetail(Screen.RemoteSourceEditor(sourceId), isTwoPane)
@@ -245,11 +304,15 @@ fun GyroNavDisplay(
                     onOpenDownloads = {
                         appState.openHomeDetail(Screen.Downloads, isTwoPane)
                     },
-                    onOpenSearch = { scope ->
-                        appState.backStack.add(Screen.Search(scope = scope))
+                    onOpenSettings = {
+                        appState.navigateToSettings()
                     },
-                    onWarmUpPlayer = {
-                        viewModel.warmUpPlayerEngine()
+                    onOpenSingleUri = { uri -> launchUri(uri) },
+                    onOpenStreamWithHeaders = { uri, headers ->
+                        launchUri(uri, httpHeaders = headers, httpHeadersExplicit = true)
+                    },
+                    onPlayPlaylistWithHeaders = { item, currentList, headers ->
+                        launchVideo(item, currentList, httpHeaders = headers)
                     },
                     selectedRemoteSourceId = if (isTwoPane) {
                         (appState.currentScreen as? Screen.RemoteBrowser)?.sourceId
@@ -257,7 +320,37 @@ fun GyroNavDisplay(
                     } else {
                         null
                     },
-                    onTabChanged = { appState.clearHomeDetail(isTwoPane) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            entry<Screen.Playlist>(
+                metadata = GyroListDetailSceneStrategy.listPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
+                PlaylistRoute(
+                    viewModel = hiltViewModel<FavoritesViewModel>(
+                        viewModelStoreOwner = activityViewModelStoreOwner,
+                    ),
+                    onSelectTab = ::selectHomeTab,
+                    onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
+                    onOpenUri = { uri -> launchUri(uri) },
+                    onOpenRemoteBrowser = { sourceId, initialPath ->
+                        appState.openHomeDetail(Screen.RemoteBrowser(sourceId, initialPath), isTwoPane)
+                    },
+                    onOpenCollection = { folderId, title ->
+                        appState.openHomeDetail(Screen.CollectionDetail(folderId, title), isTwoPane)
+                    },
+                    onOpenHistory = {
+                        appState.openHomeDetail(Screen.History, isTwoPane)
+                    },
+                    onOpenDownloads = {
+                        appState.openHomeDetail(Screen.Downloads, isTwoPane)
+                    },
+                    onOpenSettings = {
+                        appState.navigateToSettings()
+                    },
+                    onOpenSearch = {
+                        appState.backStack.add(Screen.Search(scope = SearchScope.PLAYLIST))
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

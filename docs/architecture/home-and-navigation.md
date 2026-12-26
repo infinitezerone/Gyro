@@ -14,7 +14,6 @@ flowchart LR
     mod_core_navigation[":core:navigation"]
     mod_feature_downloads[":feature:downloads"]
     mod_feature_history[":feature:history"]
-    mod_feature_home[":feature:home"]
     mod_feature_library[":feature:library"]
     mod_feature_playlist[":feature:playlist"]
     mod_feature_remote[":feature:remote"]
@@ -30,7 +29,6 @@ flowchart LR
   mod_app --> mod_core_navigation
   mod_app --> mod_feature_downloads
   mod_app --> mod_feature_history
-  mod_app --> mod_feature_home
   mod_app --> mod_feature_library
   mod_app --> mod_feature_playlist
   mod_app --> mod_feature_remote
@@ -45,15 +43,6 @@ flowchart LR
   mod_feature_history --> mod_core_domain
   mod_feature_history --> mod_core_model
   mod_feature_history --> mod_core_ui
-  mod_feature_home --> mod_core_data
-  mod_feature_home --> mod_core_designsystem
-  mod_feature_home --> mod_core_domain
-  mod_feature_home --> mod_core_model
-  mod_feature_home --> mod_core_navigation
-  mod_feature_home --> mod_core_ui
-  mod_feature_home --> mod_feature_library
-  mod_feature_home --> mod_feature_playlist
-  mod_feature_home --> mod_feature_remote
   mod_feature_library --> mod_core_data
   mod_feature_library --> mod_core_designsystem
   mod_feature_library --> mod_core_domain
@@ -109,7 +98,9 @@ flowchart TB
 <!-- GENERATED:NAV_ROUTES:START -->
 | Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |
 |---|---|---|---|
-| `Screen.Home` | — | Home list | `CollectionDetail`, `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Search`, `Settings` |
+| `Screen.Local` | — | Home list | `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `Search`, `Settings` |
+| `Screen.Network` | — | Home list | `Downloads`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Settings` |
+| `Screen.Playlist` | — | Home list | `CollectionDetail`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `Search`, `Settings` |
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |
 | `Screen.History` | — | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
@@ -161,9 +152,9 @@ flowchart TB
 ```mermaid
 flowchart LR
   subgraph sg_tabs["Per-Tab & Screen ViewModels"]
-    Home["HomeScreen"] --> LocalVM["LocalLibraryViewModel"]
-    Home --> NetVM["NetworkSourcesViewModel"]
-    Home --> FavVM["FavoritesViewModel"]
+    HomeLocal["LocalLibraryRoute"] --> LocalVM["LocalLibraryViewModel"]
+    HomeNetwork["NetworkSourcesRoute"] --> NetVM["NetworkSourcesViewModel"]
+    HomePlaylist["PlaylistRoute"] --> FavVM["FavoritesViewModel"]
     History["HistoryScreen"] --> HistVM["HistoryViewModel"]
     NetVM --> Actions["ManageMediaItemActionsUseCase"]
     HistVM --> Actions

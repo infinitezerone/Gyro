@@ -133,7 +133,6 @@ LAYERS: tuple[Layer, ...] = (
         key="feature",
         title="Feature",
         modules=(
-            ":feature:home",
             ":feature:library",
             ":feature:remote",
             ":feature:playlist",
@@ -143,9 +142,9 @@ LAYERS: tuple[Layer, ...] = (
             ":feature:player",
             ":feature:settings",
         ),
-        constraints=("leaf modules isolated", "home aggregates 3 tabs"),
+        constraints=("leaf modules isolated",),
         emphasis=True,
-        one_liner="home · library · remote · playlist · history · search · downloads · player · settings",
+        one_liner="library · remote · playlist · history · search · downloads · player · settings",
     ),
     Layer(
         key="domain",
@@ -812,7 +811,6 @@ def build_generators(modules: dict[str, ModuleInfo]) -> dict[str, str]:
         "EGO_HOME_NAV": render_ego_graph(
             modules,
             [
-                ":feature:home",
                 ":feature:library",
                 ":feature:remote",
                 ":feature:playlist",

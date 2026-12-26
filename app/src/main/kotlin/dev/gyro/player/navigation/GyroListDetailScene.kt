@@ -112,6 +112,9 @@ class GyroListDetailSceneStrategy<T : Any>(
 
         fun detailPane(vararg groups: String): Map<String, Any> =
             mapOf(DETAIL_GROUPS_KEY to groups.toSet())
+
+        fun isHomeListPane(entry: NavEntry<*>): Boolean =
+            entry.metadata[LIST_GROUP_KEY] == GROUP_HOME
     }
 }
 

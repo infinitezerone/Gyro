@@ -11,7 +11,6 @@ flowchart LR
     mod_app[":app"]
     mod_core_ui[":core:ui"]
     mod_feature_history[":feature:history"]
-    mod_feature_home[":feature:home"]
     mod_feature_library[":feature:library"]
     mod_feature_player[":feature:player"]
     mod_feature_remote[":feature:remote"]
@@ -34,7 +33,6 @@ flowchart LR
   mod_core_domain --> mod_core_network
   mod_core_ui --> mod_core_domain
   mod_feature_history --> mod_core_domain
-  mod_feature_home --> mod_core_domain
   mod_feature_library --> mod_core_domain
   mod_feature_player --> mod_core_domain
   mod_feature_remote --> mod_core_domain

@@ -3,6 +3,7 @@ package dev.gyro.player.navigation
 import androidx.navigation3.runtime.NavKey
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.navigation.Screen
+import dev.gyro.core.navigation.isHomeDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,20 +14,20 @@ class GyroAppStateTwoPaneTest {
     @Test
     fun replaceEntriesAbove_replacesExistingHomeDetailInTwoPaneMode() {
         val stack: MutableList<NavKey> = mutableListOf(
-            Screen.Home,
+            Screen.Local,
             Screen.FolderDetail(FolderId("Movies")),
         )
 
-        val replaced = replaceEntriesAbove<Screen.Home>(stack, Screen.History)
+        val replaced = replaceEntriesAbove(stack, Screen.History) { it is Screen && it.isHomeDestination }
 
         assertTrue(replaced)
-        assertEquals(listOf(Screen.Home, Screen.History), stack)
+        assertEquals(listOf(Screen.Local, Screen.History), stack)
     }
 
     @Test
     fun replaceEntriesAbove_replacesExistingSettingsSubtreeInTwoPaneMode() {
         val stack: MutableList<NavKey> = mutableListOf(
-            Screen.Home,
+            Screen.Local,
             Screen.Settings,
             Screen.VideoRenderingSettings,
             Screen.MpvConfigEditor,
@@ -35,39 +36,39 @@ class GyroAppStateTwoPaneTest {
         val replaced = replaceEntriesAbove<Screen.Settings>(stack, Screen.GestureSettings)
 
         assertTrue(replaced)
-        assertEquals(listOf(Screen.Home, Screen.Settings, Screen.GestureSettings), stack)
+        assertEquals(listOf(Screen.Local, Screen.Settings, Screen.GestureSettings), stack)
     }
 
     @Test
     fun replaceEntriesAbove_returnsFalseWhenAnchorMissing() {
-        val stack: MutableList<NavKey> = mutableListOf(Screen.Home)
+        val stack: MutableList<NavKey> = mutableListOf(Screen.Local)
 
         val replaced = replaceEntriesAbove<Screen.Settings>(stack, Screen.GestureSettings)
 
         assertFalse(replaced)
-        assertEquals(listOf(Screen.Home), stack)
+        assertEquals(listOf(Screen.Local), stack)
     }
 
     @Test
     fun clearEntriesAbove_removesDetailEntriesAboveHome() {
         val stack: MutableList<NavKey> = mutableListOf(
-            Screen.Home,
+            Screen.Local,
             Screen.FolderDetail(FolderId("Movies")),
         )
 
-        val cleared = clearEntriesAbove<Screen.Home>(stack)
+        val cleared = clearEntriesAbove(stack) { it is Screen && it.isHomeDestination }
 
         assertTrue(cleared)
-        assertEquals(listOf(Screen.Home), stack)
+        assertEquals(listOf(Screen.Local), stack)
     }
 
     @Test
     fun clearEntriesAbove_returnsFalseWhenHomeIsAtTop() {
-        val stack: MutableList<NavKey> = mutableListOf(Screen.Home)
+        val stack: MutableList<NavKey> = mutableListOf(Screen.Local)
 
-        val cleared = clearEntriesAbove<Screen.Home>(stack)
+        val cleared = clearEntriesAbove(stack) { it is Screen && it.isHomeDestination }
 
         assertFalse(cleared)
-        assertEquals(listOf(Screen.Home), stack)
+        assertEquals(listOf(Screen.Local), stack)
     }
 }

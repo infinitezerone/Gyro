@@ -136,7 +136,7 @@ data class NetworkSourceSortOrder(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeNetworkTab(
+fun NetworkSourcesScreen(
     remoteSources: List<RemoteSource>,
     favoriteFolders: List<FavoriteNode>,
     onOpenRemoteSource: (String) -> Unit,

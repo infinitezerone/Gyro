@@ -50,8 +50,17 @@ enum class SearchScope {
 @Serializable
 sealed interface Screen : NavKey {
 
+    /** 首页「本地」一级目的地。 */
     @Serializable
-    data object Home : Screen
+    data object Local : Screen
+
+    /** 首页「网络」一级目的地。 */
+    @Serializable
+    data object Network : Screen
+
+    /** 首页「播单」一级目的地。 */
+    @Serializable
+    data object Playlist : Screen
 
     @Serializable
     data class Player(
@@ -157,3 +166,7 @@ sealed interface Screen : NavKey {
         val title: String,
     ) : Screen
 }
+
+/** 是否为首页三大一级目的地（本地 / 网络 / 播单）。 */
+val Screen.isHomeDestination: Boolean
+    get() = this is Screen.Local || this is Screen.Network || this is Screen.Playlist

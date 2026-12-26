@@ -12,7 +12,7 @@
 | [Playback Session](playback-session.md) | `SessionPhase`, load orchestration, recovery policy, playlist, skip & DLNA cast handover | `:core:domain` |
 | [Data & Network](data-and-network.md) | Room v5 schema, MediaStore/SAF sync, SMB/WebDAV/OpenList relay, DLNA discovery & proxy, `GyroClock` | `:core:data`, `:core:network`, `:core:database`, `:core:datastore` |
 | [Player UI](player-ui.md) | `PlayerWindowLayout`, `PlayerGestureNode`, `ControlsGestureGuard`, HUD, overlays & cast sheets | `:feature:player`, `:core:designsystem` |
-| [Home & Navigation](home-and-navigation.md) | Navigation 3 routes, per-tab ViewModels, `FolderId` boundary | `:app`, `:feature:home`, `:feature:library`, `:feature:remote`, `:feature:playlist`, `:feature:history`, `:feature:search`, `:core:navigation` |
+| [Home & Navigation](home-and-navigation.md) | Navigation 3 routes, per-tab ViewModels, `FolderId` boundary | `:app`, `:feature:library`, `:feature:remote`, `:feature:playlist`, `:feature:history`, `:feature:search`, `:core:navigation` |
 
 ## Global Module Topology & Enforced Boundaries
 
@@ -34,7 +34,6 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 <!-- GENERATED:MODULE_MATRIX:START -->
 | Module | `core:data` | `core:designsystem` | `core:domain` | `core:engine-api` | `core:model` | `core:navigation` | `core:ui` |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `:feature:home` | ⚠ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
 | `:feature:library` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:remote` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:playlist` | ✓ | ✓ |  |  | ✓ |  | ✓ |
@@ -43,20 +42,18 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 | `:feature:downloads` | ✓ | ✓ |  |  | ✓ |  | ✓ |
 | `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
 | `:feature:settings` | ✓ | ✓ | ✓ |  | ✓ |  |  |
-| **dependents** | 9 | 9 | 7 | 1 | 9 | 2 | 7 |
+| **dependents** | 8 | 8 | 6 | 1 | 8 | 1 | 6 |
 
 `✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
 
-**Declared-but-unused candidates** — swept in by the convention plugin:
-
-- `:core:data` — unused in 1 feature: `home`
+No declared-but-unused feature dependencies.
 <!-- GENERATED:MODULE_MATRIX:END -->
 
 ## Enforced Architectural Guardrails
 
 All checks below run in Gradle `check`, `:app:preBuild`, and CI:
 
-- **`:verifyModuleBoundaries`**: Enforces module isolation and `engineAllowlist` (for example `:core:domain` sees only `:core:engine-api`, `:feature:player` sees only `RenderController` + engine models, and `Dispatchers` hardcoding is blocked in Domain/Data/Network/Features). Leaf features (`:feature:library`, `:feature:remote`, `:feature:playlist`, `:feature:history`, `:feature:search`) may not reference each other, and `:feature:home` may only compose the three Tab modules.
+- **`:verifyModuleBoundaries`**: Enforces module isolation and `engineAllowlist` (for example `:core:domain` sees only `:core:engine-api`, `:feature:player` sees only `RenderController` + engine models, and `Dispatchers` hardcoding is blocked in Domain/Data/Network/Features). Leaf features (`:feature:library`, `:feature:remote`, `:feature:playlist`, `:feature:history`, `:feature:search`, `:feature:downloads`) may not reference each other.
 - **`:verifyUiTokens`**: Blocks raw `Color(...)` palette declarations inside `:feature:*` modules; tokens live in `:core:designsystem`.
 - **`:verifyJniContract`**: Enforces 1:1 method name and JNI descriptor parity across `GyroNative.kt`, `jni.rs`, and `events.rs`.
 - **`:verifyPureJvmMinSdkApi`**: Prevents Android API 33+/34+ JDK overloads inside pure-JVM `:core:model` (`minSdk = 29`).

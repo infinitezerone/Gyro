@@ -10,6 +10,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import dev.gyro.core.navigation.Screen
+import dev.gyro.core.navigation.isHomeDestination
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -17,7 +18,7 @@ import kotlinx.coroutines.CoroutineScope
  *
  * Note: [initialSessionActive] and [initialActiveUri] serve solely as initial state seeds
  * on the very first composition or process resurrection to restore the backstack to
- * `[Screen.Home, Screen.Player(initialActiveUri)]`. They are intentionally captured once inside
+ * `[Screen.Local, Screen.Player(initialActiveUri)]`. They are intentionally captured once inside
  * `remember` and do NOT reactively drive backstack mutations during runtime.
  *
  * @param initialSessionActive Initial playback session presence on app launch/restoration.
@@ -32,21 +33,21 @@ fun rememberGyroAppState(
     coroutineScope: CoroutineScope = rememberCoroutineScope(),
 ): GyroAppState {
     // Determine the initial backstack keys ONCE at initial composition / restoration.
-    // - Restoring with an active session: [Home, Player(activeUri)].
+    // - Restoring with an active session: [Local, Player(activeUri)].
     // - Cold-starting from an external VIEW/SEND intent: [Player(uri)] - the library is skipped
     //   entirely, so Back leaves the app and no repository ever opens on this path.
-    // - Otherwise: [Home].
+    // - Otherwise: [Local].
     val isExternalStart = rememberSaveable {
         !(initialSessionActive && initialActiveUri != null) && initialExternalUri != null
     }
     val initialKeys = remember {
         when {
             initialSessionActive && initialActiveUri != null ->
-                arrayOf(Screen.Home, Screen.Player(initialActiveUri))
+                arrayOf(Screen.Local, Screen.Player(initialActiveUri))
             initialExternalUri != null ->
                 arrayOf(Screen.Player(initialExternalUri))
             else ->
-                arrayOf(Screen.Home)
+                arrayOf(Screen.Local)
         }
     }
 
@@ -175,25 +176,45 @@ class GyroAppState(
     }
 
     /**
+     * Switches between the three top-level Home destinations ([Screen.Local], [Screen.Network],
+     * [Screen.Playlist]) in-place without stacking multiple backstacks, clearing any open detail
+     * pane entries above the Home anchor.
+     */
+    fun selectHomeDestination(destination: Screen, isTwoPane: Boolean) {
+        require(destination.isHomeDestination)
+        val homeIdx = backStack.indexOfLast { it is Screen && it.isHomeDestination }
+        if (homeIdx >= 0) {
+            if (backStack[homeIdx] == destination && homeIdx == backStack.lastIndex) return
+            while (backStack.lastIndex > homeIdx) {
+                backStack.removeAt(backStack.lastIndex)
+            }
+            backStack[homeIdx] = destination
+        } else {
+            backStack.clear()
+            backStack.add(destination)
+        }
+    }
+
+    /**
      * Opens a Home detail destination ([Screen.FolderDetail], [Screen.RemoteBrowser],
      * [Screen.RemoteSourceEditor], [Screen.History], [Screen.FolderManagement]).
-     * In single-pane mode, guards against duplicate pushes when not on [Screen.Home].
-     * In two-pane mode, replaces any existing detail entries above [Screen.Home] in place.
+     * In single-pane mode, guards against duplicate pushes when not on a Home destination.
+     * In two-pane mode, replaces any existing detail entries above the Home destination in place.
      */
     fun openHomeDetail(detail: Screen, isTwoPane: Boolean) {
         if (currentScreen == detail) return
-        if (isTwoPane && replaceEntriesAbove<Screen.Home>(backStack, detail)) {
+        if (isTwoPane && replaceEntriesAbove(backStack, detail) { it is Screen && it.isHomeDestination }) {
             return
         }
-        if (currentScreen is Screen.Home) {
+        if (currentScreen?.isHomeDestination == true) {
             backStack.add(detail)
         }
     }
 
-    /** Clears any Home detail entry above [Screen.Home] when switching tabs in two-pane mode. */
+    /** Clears any Home detail entry above the Home destination when switching tabs in two-pane mode. */
     fun clearHomeDetail(isTwoPane: Boolean): Boolean {
         if (!isTwoPane) return false
-        return clearEntriesAbove<Screen.Home>(backStack)
+        return clearEntriesAbove(backStack) { it is Screen && it.isHomeDestination }
     }
 
     /**
@@ -250,7 +271,7 @@ class GyroAppState(
         if (!sourceId.isNullOrEmpty()) {
             backStack.removeAll { it is Screen.RemoteBrowser && it.sourceId == sourceId }
             if (backStack.isEmpty()) {
-                backStack.add(Screen.Home)
+                backStack.add(Screen.Local)
             }
         }
     }
@@ -269,12 +290,12 @@ class GyroAppState(
         }
         backStack.removeAll { it is Screen.Player }
         if (backStack.isEmpty()) {
-            backStack.add(Screen.Home)
-        } else if (backStack.firstOrNull() !is Screen.Home) {
+            backStack.add(Screen.Local)
+        } else if (backStack.firstOrNull()?.let { it is Screen && it.isHomeDestination } != true) {
             // An external-start stack roots on Player; once the Player entries are removed a
             // detail screen (e.g. Settings opened from the player) would be left as the root
-            // with no way back to the library. Re-anchor on Home.
-            backStack.add(0, Screen.Home)
+            // with no way back to the library. Re-anchor on Local.
+            backStack.add(0, Screen.Local)
         }
         return true
     }
@@ -283,8 +304,14 @@ class GyroAppState(
 internal inline fun <reified Anchor : Screen> replaceEntriesAbove(
     stack: MutableList<NavKey>,
     detail: Screen,
+): Boolean = replaceEntriesAbove(stack, detail) { it is Anchor }
+
+internal inline fun replaceEntriesAbove(
+    stack: MutableList<NavKey>,
+    detail: Screen,
+    isAnchor: (NavKey) -> Boolean,
 ): Boolean {
-    val anchorIndex = stack.indexOfLast { it is Anchor }
+    val anchorIndex = stack.indexOfLast(isAnchor)
     if (anchorIndex < 0) return false
     while (stack.lastIndex > anchorIndex) {
         stack.removeAt(stack.lastIndex)
@@ -295,8 +322,13 @@ internal inline fun <reified Anchor : Screen> replaceEntriesAbove(
 
 internal inline fun <reified Anchor : Screen> clearEntriesAbove(
     stack: MutableList<NavKey>,
+): Boolean = clearEntriesAbove(stack) { it is Anchor }
+
+internal inline fun clearEntriesAbove(
+    stack: MutableList<NavKey>,
+    isAnchor: (NavKey) -> Boolean,
 ): Boolean {
-    val anchorIndex = stack.indexOfLast { it is Anchor }
+    val anchorIndex = stack.indexOfLast(isAnchor)
     if (anchorIndex < 0 || anchorIndex == stack.lastIndex) return false
     while (stack.lastIndex > anchorIndex) {
         stack.removeAt(stack.lastIndex)
