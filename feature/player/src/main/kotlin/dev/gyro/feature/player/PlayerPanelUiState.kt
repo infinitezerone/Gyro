@@ -99,6 +99,7 @@ data class PlayerSettingsHubUiState(
 data class PlayerVideoSettingsPanelUiState(
     val currentResizeMode: ResizeMode = ResizeMode.FIT,
     val videoHFlip: Boolean = false,
+    val ambientMode: Boolean = false,
     val editions: List<EditionInfo> = emptyList(),
     val hwdecMode: HwdecMode = HwdecMode.SOFTWARE,
     val mpvConfOverriddenKeys: Set<String> = emptySet(),
@@ -297,9 +298,11 @@ internal fun isDownloadablePlaybackItem(item: VideoMediaItem?): Boolean {
 internal fun toPlayerVideoSettingsPanelUiState(
     playback: PlayerPlaybackUiState,
     customShaders: List<File>,
+    ambientMode: Boolean = false,
 ): PlayerVideoSettingsPanelUiState = PlayerVideoSettingsPanelUiState(
     currentResizeMode = playback.snapshot.resizeMode,
     videoHFlip = playback.snapshot.videoHFlip,
+    ambientMode = ambientMode,
     editions = playback.snapshot.editions,
     hwdecMode = playback.snapshot.hwdecMode,
     mpvConfOverriddenKeys = playback.mpvConfOverriddenKeys,

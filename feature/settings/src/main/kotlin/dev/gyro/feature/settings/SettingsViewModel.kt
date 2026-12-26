@@ -155,6 +155,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAmbientMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAmbientMode(enabled)
+        }
+    }
+
     fun setDanmakuEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setDanmakuEnabled(enabled)

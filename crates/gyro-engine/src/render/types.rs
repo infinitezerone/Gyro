@@ -57,6 +57,7 @@ pub const GL_EXTENSIONS: u32 = 0x1F03;
 
 pub const GL_TEXTURE_2D: u32 = 0x0DE1;
 pub const GL_TEXTURE0: u32 = 0x84C0;
+pub const GL_TEXTURE1: u32 = 0x84C1;
 pub const GL_CULL_FACE: u32 = 0x0B44;
 pub const GL_DEPTH_TEST: u32 = 0x0B71;
 pub const GL_BLEND: u32 = 0x0BE2;
@@ -246,8 +247,11 @@ extern "C" {
     pub fn glDeleteProgram(program: u32);
     pub fn glGetUniformLocation(program: u32, name: *const c_char) -> i32;
     pub fn glGetAttribLocation(program: u32, name: *const c_char) -> i32;
+    pub fn glBindAttribLocation(program: u32, index: u32, name: *const c_char);
     pub fn glUniformMatrix4fv(location: i32, count: i32, transpose: u8, value: *const f32);
     pub fn glUniform1i(location: i32, v0: i32);
+    pub fn glUniform1f(location: i32, v0: f32);
+    pub fn glUniform2f(location: i32, v0: f32, v1: f32);
     pub fn glEnableVertexAttribArray(index: u32);
     pub fn glVertexAttribPointer(
         index: u32,

@@ -347,6 +347,7 @@ internal fun createPlayerSheetCallbacks(
         onSetPlaylistRepeatMode = viewModel::setPlaylistRepeatMode,
         onOpenGalleryMode = onOpenGalleryMode,
         onToggleVideoHFlip = viewModel::toggleVideoHFlip,
+        onSetAmbientMode = viewModel::setAmbientMode,
         onAddExternalAudio = onAddExternalAudio,
         onOpenOnlineSubtitleSearch = onOpenOnlineSubtitleSearch,
         onSearchOnlineSubtitles = viewModel::searchOnlineSubtitles,

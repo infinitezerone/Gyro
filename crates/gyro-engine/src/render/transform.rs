@@ -2,6 +2,7 @@
 //!
 //! 支持 SurfaceView 内原生任意角度旋转、各向同性缩放与平移，并在无手势变换时零开销直通 FBO 0。
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,6 +23,15 @@ impl ContentTransform {
 }
 
 static G_CONTENT_TRANSFORM: Mutex<ContentTransform> = Mutex::new(ContentTransform::identity());
+static G_AMBIENT_MODE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_ambient_mode(enabled: bool) {
+    G_AMBIENT_MODE.store(enabled, Ordering::Release);
+}
+
+pub fn is_ambient_mode() -> bool {
+    G_AMBIENT_MODE.load(Ordering::Acquire)
+}
 
 pub fn set_content_transform(matrix: [f32; 16], is_identity: bool) {
     if let Ok(mut lock) = G_CONTENT_TRANSFORM.lock() {
@@ -54,5 +64,13 @@ mod tests {
         set_content_transform(ContentTransform::identity().matrix, true);
         let t2 = get_content_transform();
         assert!(t2.is_identity);
+    }
+
+    #[test]
+    fn test_ambient_mode_roundtrip() {
+        set_ambient_mode(true);
+        assert!(is_ambient_mode());
+        set_ambient_mode(false);
+        assert!(!is_ambient_mode());
     }
 }

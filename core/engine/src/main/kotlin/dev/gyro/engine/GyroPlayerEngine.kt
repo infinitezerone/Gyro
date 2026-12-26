@@ -286,6 +286,9 @@ class GyroPlayerEngine(
         override fun setContentTransform(matrix: FloatArray, isIdentity: Boolean) =
             GyroNative.setContentTransform(matrix, isIdentity)
 
+        override fun setAmbientMode(enabled: Boolean) =
+            GyroNative.setAmbientMode(enabled)
+
         override fun updateDisplayRefreshRate(rate: Float) =
             geometry.updateDisplayRefreshRate(rate)
 

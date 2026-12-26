@@ -63,6 +63,8 @@ interface SettingsRepository {
     suspend fun setGamutMappingMode(mode: GamutMappingMode): UserSettings
     suspend fun setInverseToneMapping(enabled: Boolean): UserSettings
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
+    suspend fun setAmbientMode(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(ambientMode = enabled) }
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setRenderBackend(mode: RenderBackendMode): UserSettings
     suspend fun setVerboseLogging(enabled: Boolean): UserSettings =

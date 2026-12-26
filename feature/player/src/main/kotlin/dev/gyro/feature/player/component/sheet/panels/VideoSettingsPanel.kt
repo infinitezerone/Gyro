@@ -93,6 +93,8 @@ internal fun VideoSettingsPanelContent(
                 onSelectMode = callbacks.onSelectResizeMode,
                 videoHFlip = state.videoHFlip,
                 onToggleHFlip = callbacks.onToggleVideoHFlip,
+                ambientMode = state.ambientMode,
+                onSetAmbientMode = callbacks.onSetAmbientMode,
             )
         }
 
@@ -146,6 +148,8 @@ private fun VideoGeometryCard(
     onSelectMode: (ResizeMode) -> Unit,
     videoHFlip: Boolean,
     onToggleHFlip: () -> Unit,
+    ambientMode: Boolean,
+    onSetAmbientMode: (Boolean) -> Unit,
 ) {
     val options = listOf(
         ResizeMode.FIT,
@@ -185,6 +189,17 @@ private fun VideoGeometryCard(
             icon = GyroIcons.Flip,
             checked = videoHFlip,
             onCheckedChange = { onToggleHFlip() },
+        )
+
+        GyroGroupDivider()
+
+        // 3. 氛围模式
+        GyroSwitchRow(
+            title = stringResource(R.string.video_ambient_mode),
+            subtitle = stringResource(R.string.video_ambient_mode_desc),
+            icon = GyroIcons.AutoAwesome,
+            checked = ambientMode,
+            onCheckedChange = onSetAmbientMode,
         )
     }
 }

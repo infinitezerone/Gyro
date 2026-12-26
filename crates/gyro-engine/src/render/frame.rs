@@ -710,8 +710,10 @@ pub unsafe fn draw_frame_native(
         }
 
         let active_backend = super::active_mpv_renderer();
-        let use_hybrid_blit =
-            active_backend == super::MPV_RENDERER_GPU_NEXT && !transform.is_identity;
+        let ambient_enabled = super::transform::is_ambient_mode();
+        let use_hybrid_blit = (active_backend == super::MPV_RENDERER_GPU_NEXT
+            && !transform.is_identity)
+            || ambient_enabled;
 
         let presentation_ns = if has_new_mpv_frame
             && have_info
@@ -741,6 +743,11 @@ pub unsafe fn draw_frame_native(
             let video_rotate = G_SESSION.cached_rotate.load(Ordering::Acquire);
             let (off_w, off_h) =
                 super::blit::compute_offscreen_dimensions(w, h, video_dw, video_dh, video_rotate);
+            let fit_matrix = if transform.is_identity {
+                super::blit::compute_fit_matrix(w, h, off_w, off_h)
+            } else {
+                transform.matrix
+            };
             let Some(res) = super::blit::render_and_blit_transformed(
                 api,
                 ctx,
@@ -753,7 +760,8 @@ pub unsafe fn draw_frame_native(
                     viewport_width: w,
                     viewport_height: h,
                     has_new_mpv_frame,
-                    matrix: &transform.matrix,
+                    matrix: &fit_matrix,
+                    ambient_mode: ambient_enabled,
                     context_major,
                 },
             ) else {
@@ -761,9 +769,7 @@ pub unsafe fn draw_frame_native(
             };
             (MPV_ERROR_SUCCESS, res.mpv_rendered)
         } else {
-            if active_backend == super::MPV_RENDERER_GPU_NEXT {
-                super::blit::invalidate_cache();
-            }
+            super::blit::invalidate_cache();
             let fbo = MpvOpenGLFbo {
                 fbo: 0,
                 w,

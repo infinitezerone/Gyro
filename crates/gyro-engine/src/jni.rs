@@ -235,6 +235,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_set_content_transform as *mut c_void,
         },
         jni::NativeMethod {
+            name: "setAmbientMode".into(),
+            sig: "(Z)V".into(),
+            fn_ptr: native_set_ambient_mode as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "setRenderBackend".into(),
             sig: "(I)V".into(),
             fn_ptr: native_set_render_backend as *mut c_void,
@@ -672,6 +677,17 @@ jni_fn! {
         ) {
             crate::render::request_redraw();
         }
+    }
+}
+
+jni_fn! {
+    fn native_set_ambient_mode(
+        _env: JNIEnv,
+        _class: JClass,
+        enabled: jboolean
+    ) {
+        crate::render::transform::set_ambient_mode(enabled != 0);
+        crate::render::request_redraw();
     }
 }
 

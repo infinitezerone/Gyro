@@ -1012,6 +1012,9 @@ class PlayerViewModel @Inject constructor(
 
     fun setVideoRotation(degrees: Int) = session.setVideoRotation(degrees)
     fun setVideoHFlip(enabled: Boolean) = session.setVideoHFlip(enabled)
+    fun setAmbientMode(enabled: Boolean) {
+        persistSetting { setAmbientMode(enabled) }
+    }
 
     fun refreshMediaInfo(
         fallbackTitle: String = "",

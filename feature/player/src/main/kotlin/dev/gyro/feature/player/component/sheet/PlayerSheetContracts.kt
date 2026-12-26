@@ -106,6 +106,7 @@ class PlayerSheetCallbacks(
     /** 一级入口直接打开逐帧画廊，并预选对应区间类型。 */
     val onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
+    val onSetAmbientMode: (Boolean) -> Unit = {},
     val onAddExternalAudio: () -> Unit = {},
     val onOpenOnlineSubtitleSearch: () -> Unit = {},
     val onSearchOnlineSubtitles: (String) -> Unit = {},

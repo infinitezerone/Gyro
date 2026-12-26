@@ -79,6 +79,7 @@ internal object GyroNative {
     external fun getRenderBackendSnapshot(): Long
     external fun captureFrameIntoBitmap(bitmap: Bitmap, includeSubtitles: Boolean): Boolean
     external fun setContentTransform(matrix: FloatArray, isIdentity: Boolean)
+    external fun setAmbientMode(enabled: Boolean)
 
     external fun command(cmd: Array<out String>)
     external fun setOptionString(name: String, value: String): Int

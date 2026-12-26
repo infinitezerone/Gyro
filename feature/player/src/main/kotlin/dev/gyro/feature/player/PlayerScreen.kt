@@ -666,6 +666,7 @@ fun PlayerScreen(
             gestureModifier = gestureModifier,
             isPipLayout = isPipLayout,
             isLandscape = isLandscape,
+            ambientMode = liveSettings.ambientMode,
             freezeViewportFullscreen = freezeViewportFullscreen,
             onSurfaceViewAvailable = { surfaceViewRef = it },
         )

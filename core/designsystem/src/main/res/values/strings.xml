@@ -110,6 +110,8 @@
     <string name="track_add_external_sub">添加本地字幕</string>
     <string name="track_add_external_audio">添加音轨</string>
     <string name="video_mirror_flip">镜像翻转</string>
+    <string name="video_ambient_mode">氛围模式</string>
+    <string name="video_ambient_mode_desc">用画面边缘的柔和环境光填充黑边</string>
     <string name="sub_pos_title">位置</string>
     <string name="sync_audio_delay">音频延迟</string>
     <string name="sync_sub_delay">字幕延迟</string>

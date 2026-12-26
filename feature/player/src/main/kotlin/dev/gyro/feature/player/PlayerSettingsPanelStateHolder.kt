@@ -36,8 +36,9 @@ internal class PlayerSettingsPanelStateHolder(
     val videoSettings: StateFlow<PlayerVideoSettingsPanelUiState?> = combine(
         playback,
         customShaders,
-    ) { playback, customShaders ->
-        toPlayerVideoSettingsPanelUiState(playback, customShaders)
+        settings,
+    ) { playback, customShaders, userSettings ->
+        toPlayerVideoSettingsPanelUiState(playback, customShaders, ambientMode = userSettings.ambientMode)
     }.stateIn<PlayerVideoSettingsPanelUiState?>(scope, started, null)
 
     val audioSettings: StateFlow<PlayerAudioSettingsPanelUiState?> = playback

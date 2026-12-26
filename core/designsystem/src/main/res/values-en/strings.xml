@@ -107,6 +107,8 @@
     <string name="track_add_external_sub">Add local subtitle</string>
     <string name="track_add_external_audio">Add Audio Track</string>
     <string name="video_mirror_flip">Mirror Flip</string>
+    <string name="video_ambient_mode">Ambient mode</string>
+    <string name="video_ambient_mode_desc">Fill black bars with a soft glow from the video</string>
     <string name="sub_pos_title">Position</string>
     <string name="sync_audio_delay">Audio Delay</string>
     <string name="sync_sub_delay">Subtitle Delay</string>

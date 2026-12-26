@@ -85,6 +85,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     gestureModifier: Modifier,
     isPipLayout: Boolean,
     isLandscape: Boolean,
+    ambientMode: Boolean = false,
     freezeViewportFullscreen: Boolean = false,
     onSurfaceViewAvailable: (GyroSurfaceView?) -> Unit,
 ) {
@@ -124,9 +125,15 @@ internal fun BoxScope.PlayerVideoFeedLayer(
         computeBlitContentGeometry(screenW, screenH, videoAspect, effectiveResizeMode)
     }
 
+    val effectiveAmbientMode = ambientMode && !isPipLayout
+    LaunchedEffect(renderController, effectiveAmbientMode) {
+        renderController.setAmbientMode(effectiveAmbientMode)
+    }
+
     DisposableEffect(renderController) {
         onDispose {
             renderController.setContentTransform(PlayerZoomState.IDENTITY_MATRIX, isIdentity = true)
+            renderController.setAmbientMode(false)
         }
     }
 

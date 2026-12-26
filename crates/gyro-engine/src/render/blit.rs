@@ -80,6 +80,32 @@ pub fn compute_offscreen_dimensions(
     }
 }
 
+/// Computes a column-major 4x4 fit matrix that scales the tight offscreen video quad (`off_w x off_h`)
+/// to fit cleanly inside the SurfaceView (`view_w x view_h`) without distortion.
+pub fn compute_fit_matrix(view_w: i32, view_h: i32, off_w: i32, off_h: i32) -> [f32; 16] {
+    if view_w <= 0 || view_h <= 0 || off_w <= 0 || off_h <= 0 {
+        return [
+            1.0, 0.0, 0.0, 0.0, //
+            0.0, 1.0, 0.0, 0.0, //
+            0.0, 0.0, 1.0, 0.0, //
+            0.0, 0.0, 0.0, 1.0, //
+        ];
+    }
+    let view_aspect = view_w as f32 / view_h as f32;
+    let video_aspect = off_w as f32 / off_h as f32;
+    let (sx, sy) = if view_aspect > video_aspect {
+        (video_aspect / view_aspect, 1.0)
+    } else {
+        (1.0, view_aspect / video_aspect)
+    };
+    [
+        sx, 0.0, 0.0, 0.0, //
+        0.0, sy, 0.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, //
+        0.0, 0.0, 0.0, 1.0, //
+    ]
+}
+
 #[cfg(target_os = "android")]
 type GlGenVertexArraysFn = unsafe extern "C" fn(n: i32, arrays: *mut u32);
 #[cfg(target_os = "android")]
@@ -88,19 +114,53 @@ type GlBindVertexArrayFn = unsafe extern "C" fn(array: u32);
 type GlDeleteVertexArraysFn = unsafe extern "C" fn(n: i32, arrays: *const u32);
 
 #[cfg(target_os = "android")]
+const AMBIENT_MID_SIZE: i32 = 16;
+#[cfg(target_os = "android")]
+const AMBIENT_SMALL_SIZE: i32 = 2;
+#[cfg(target_os = "android")]
+const AMBIENT_KEYFRAME_INTERVAL_MS: i64 = 1200;
+#[cfg(target_os = "android")]
+const AMBIENT_KEYFRAME_BLEND: f32 = 0.50;
+
+#[cfg(target_os = "android")]
 struct BlitState {
     fbo: u32,
     tex: u32,
     spec: Option<OffscreenSpec>,
     internal_format: i32,
     valid: bool,
+    ambient_mid_fbo: u32,
+    ambient_mid_tex: u32,
+    ambient_smooth_fbo: [u32; 2],
+    ambient_smooth_tex: [u32; 2],
+    ambient_smooth_idx: usize,
+    ambient_valid: bool,
+    last_ambient_update_ms: i64,
     program: u32,
+    ambient_program: u32,
+    downsample_program: u32,
+    blend_program: u32,
     vbo: u32,
     vao: u32,
     pos_loc: i32,
     tex_loc: i32,
     matrix_loc: i32,
     sampler_loc: i32,
+    ambient_pos_loc: i32,
+    ambient_tex_loc: i32,
+    ambient_sampler_loc: i32,
+    ambient_prev_loc: i32,
+    ambient_mix_loc: i32,
+    downsample_pos_loc: i32,
+    downsample_tex_loc: i32,
+    downsample_sampler_loc: i32,
+    downsample_offset_loc: i32,
+    blend_pos_loc: i32,
+    blend_tex_loc: i32,
+    blend_sampler_loc: i32,
+    blend_prev_loc: i32,
+    blend_offset_loc: i32,
+    blend_alpha_loc: i32,
     vao_procs_resolved: bool,
     gl_gen_vaos: Option<GlGenVertexArraysFn>,
     gl_bind_vao: Option<GlBindVertexArrayFn>,
@@ -116,13 +176,38 @@ impl BlitState {
             spec: None,
             internal_format: 0,
             valid: false,
+            ambient_mid_fbo: 0,
+            ambient_mid_tex: 0,
+            ambient_smooth_fbo: [0, 0],
+            ambient_smooth_tex: [0, 0],
+            ambient_smooth_idx: 0,
+            ambient_valid: false,
+            last_ambient_update_ms: 0,
             program: 0,
+            ambient_program: 0,
+            downsample_program: 0,
+            blend_program: 0,
             vbo: 0,
             vao: 0,
             pos_loc: -1,
             tex_loc: -1,
             matrix_loc: -1,
             sampler_loc: -1,
+            ambient_pos_loc: -1,
+            ambient_tex_loc: -1,
+            ambient_sampler_loc: -1,
+            ambient_prev_loc: -1,
+            ambient_mix_loc: -1,
+            downsample_pos_loc: -1,
+            downsample_tex_loc: -1,
+            downsample_sampler_loc: -1,
+            downsample_offset_loc: -1,
+            blend_pos_loc: -1,
+            blend_tex_loc: -1,
+            blend_sampler_loc: -1,
+            blend_prev_loc: -1,
+            blend_offset_loc: -1,
+            blend_alpha_loc: -1,
             vao_procs_resolved: false,
             gl_gen_vaos: None,
             gl_bind_vao: None,
@@ -140,6 +225,8 @@ pub fn invalidate_cache() {
     #[cfg(target_os = "android")]
     if let Ok(mut state) = BLIT_STATE.lock() {
         state.valid = false;
+        state.ambient_valid = false;
+        state.last_ambient_update_ms = 0;
     }
 }
 
@@ -152,13 +239,38 @@ pub fn forget_blit_resources() {
         state.spec = None;
         state.internal_format = 0;
         state.valid = false;
+        state.ambient_mid_fbo = 0;
+        state.ambient_mid_tex = 0;
+        state.ambient_smooth_fbo = [0, 0];
+        state.ambient_smooth_tex = [0, 0];
+        state.ambient_smooth_idx = 0;
+        state.ambient_valid = false;
+        state.last_ambient_update_ms = 0;
         state.program = 0;
+        state.ambient_program = 0;
+        state.downsample_program = 0;
+        state.blend_program = 0;
         state.vbo = 0;
         state.vao = 0;
         state.pos_loc = -1;
         state.tex_loc = -1;
         state.matrix_loc = -1;
         state.sampler_loc = -1;
+        state.ambient_pos_loc = -1;
+        state.ambient_tex_loc = -1;
+        state.ambient_sampler_loc = -1;
+        state.ambient_prev_loc = -1;
+        state.ambient_mix_loc = -1;
+        state.downsample_pos_loc = -1;
+        state.downsample_tex_loc = -1;
+        state.downsample_sampler_loc = -1;
+        state.downsample_offset_loc = -1;
+        state.blend_pos_loc = -1;
+        state.blend_tex_loc = -1;
+        state.blend_sampler_loc = -1;
+        state.blend_prev_loc = -1;
+        state.blend_offset_loc = -1;
+        state.blend_alpha_loc = -1;
     }
 }
 
@@ -177,9 +289,39 @@ pub unsafe fn destroy_blit_resources() {
             glDeleteTextures(1, &state.tex);
             state.tex = 0;
         }
+        if state.ambient_mid_fbo != 0 {
+            glDeleteFramebuffers(1, &state.ambient_mid_fbo);
+            state.ambient_mid_fbo = 0;
+        }
+        if state.ambient_mid_tex != 0 {
+            glDeleteTextures(1, &state.ambient_mid_tex);
+            state.ambient_mid_tex = 0;
+        }
+        for i in 0..2 {
+            if state.ambient_smooth_fbo[i] != 0 {
+                glDeleteFramebuffers(1, &state.ambient_smooth_fbo[i]);
+                state.ambient_smooth_fbo[i] = 0;
+            }
+            if state.ambient_smooth_tex[i] != 0 {
+                glDeleteTextures(1, &state.ambient_smooth_tex[i]);
+                state.ambient_smooth_tex[i] = 0;
+            }
+        }
         if state.program != 0 {
             glDeleteProgram(state.program);
             state.program = 0;
+        }
+        if state.ambient_program != 0 {
+            glDeleteProgram(state.ambient_program);
+            state.ambient_program = 0;
+        }
+        if state.downsample_program != 0 {
+            glDeleteProgram(state.downsample_program);
+            state.downsample_program = 0;
+        }
+        if state.blend_program != 0 {
+            glDeleteProgram(state.blend_program);
+            state.blend_program = 0;
         }
         if state.vbo != 0 {
             glDeleteBuffers(1, &state.vbo);
@@ -194,10 +336,28 @@ pub unsafe fn destroy_blit_resources() {
         state.spec = None;
         state.internal_format = 0;
         state.valid = false;
+        state.ambient_smooth_idx = 0;
+        state.ambient_valid = false;
+        state.last_ambient_update_ms = 0;
         state.pos_loc = -1;
         state.tex_loc = -1;
         state.matrix_loc = -1;
         state.sampler_loc = -1;
+        state.ambient_pos_loc = -1;
+        state.ambient_tex_loc = -1;
+        state.ambient_sampler_loc = -1;
+        state.ambient_prev_loc = -1;
+        state.ambient_mix_loc = -1;
+        state.downsample_pos_loc = -1;
+        state.downsample_tex_loc = -1;
+        state.downsample_sampler_loc = -1;
+        state.downsample_offset_loc = -1;
+        state.blend_pos_loc = -1;
+        state.blend_tex_loc = -1;
+        state.blend_sampler_loc = -1;
+        state.blend_prev_loc = -1;
+        state.blend_offset_loc = -1;
+        state.blend_alpha_loc = -1;
     }
 }
 
@@ -209,6 +369,7 @@ struct SavedGlState {
     vbo: i32,
     active_texture: i32,
     tex_2d: i32,
+    tex_2d_1: i32,
     viewport: [i32; 4],
     clear_color: [f32; 4],
     scissor_enabled: bool,
@@ -227,6 +388,7 @@ impl SavedGlState {
         let mut vbo = 0;
         let mut active_texture = GL_TEXTURE0 as i32;
         let mut tex_2d = 0;
+        let mut tex_2d_1 = 0;
         let mut viewport = [0i32; 4];
         let mut clear_color = [0f32; 4];
 
@@ -239,6 +401,8 @@ impl SavedGlState {
         glGetIntegerv(GL_ACTIVE_TEXTURE, &mut active_texture);
         glActiveTexture(GL_TEXTURE0);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &mut tex_2d);
+        glActiveTexture(GL_TEXTURE1);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &mut tex_2d_1);
         glGetIntegerv(GL_VIEWPORT, viewport.as_mut_ptr());
         glGetFloatv(GL_COLOR_CLEAR_VALUE, clear_color.as_mut_ptr());
 
@@ -254,6 +418,7 @@ impl SavedGlState {
             vbo,
             active_texture,
             tex_2d,
+            tex_2d_1,
             viewport,
             clear_color,
             scissor_enabled,
@@ -269,6 +434,8 @@ impl SavedGlState {
             bind_vao(self.vao as u32);
         }
         glBindBuffer(GL_ARRAY_BUFFER, self.vbo as u32);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, self.tex_2d_1 as u32);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, self.tex_2d as u32);
         glActiveTexture(self.active_texture as u32);
@@ -390,6 +557,8 @@ void main() {
     }
     glAttachShader(program, vs);
     glAttachShader(program, fs);
+    glBindAttribLocation(program, 0, c"aPos".as_ptr().cast());
+    glBindAttribLocation(program, 1, c"aTexCoord".as_ptr().cast());
     glLinkProgram(program);
     glDeleteShader(vs);
     glDeleteShader(fs);
@@ -470,7 +639,301 @@ void main() {
     state.tex_loc = tex_loc;
     state.matrix_loc = matrix_loc;
     state.sampler_loc = sampler_loc;
+
+    ensure_ambient_program(state);
     true
+}
+
+#[cfg(target_os = "android")]
+unsafe fn link_quad_program(
+    vs_src: &std::ffi::CStr,
+    fs_src: &std::ffi::CStr,
+    tag: &str,
+) -> Option<u32> {
+    let vs = compile_shader(GL_VERTEX_SHADER, vs_src)?;
+    let Some(fs) = compile_shader(GL_FRAGMENT_SHADER, fs_src) else {
+        glDeleteShader(vs);
+        return None;
+    };
+    let program = glCreateProgram();
+    if program == 0 {
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        return None;
+    }
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glBindAttribLocation(program, 0, c"aPos".as_ptr().cast());
+    glBindAttribLocation(program, 1, c"aTexCoord".as_ptr().cast());
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+
+    let mut linked = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &mut linked);
+    if linked == 0 {
+        glDeleteProgram(program);
+        nlog(&format!("BLIT: {tag} shader program 链接失败"));
+        return None;
+    }
+    Some(program)
+}
+
+#[cfg(target_os = "android")]
+unsafe fn ensure_ambient_program(state: &mut BlitState) {
+    let vs_src = c"attribute vec2 aPos;
+attribute vec2 aTexCoord;
+varying vec2 vTexCoord;
+void main() {
+    gl_Position = vec4(aPos, 0.0, 1.0);
+    vTexCoord = aTexCoord;
+}";
+
+    if state.downsample_program == 0 {
+        let ds_fs_src = c"precision mediump float;
+uniform sampler2D uTexture;
+uniform vec2 uOffset;
+varying vec2 vTexCoord;
+void main() {
+    vec3 c = texture2D(uTexture, clamp(vTexCoord + vec2(-uOffset.x, -uOffset.y), 0.0, 1.0)).rgb;
+    c += texture2D(uTexture, clamp(vTexCoord + vec2( uOffset.x, -uOffset.y), 0.0, 1.0)).rgb;
+    c += texture2D(uTexture, clamp(vTexCoord + vec2(-uOffset.x,  uOffset.y), 0.0, 1.0)).rgb;
+    c += texture2D(uTexture, clamp(vTexCoord + vec2( uOffset.x,  uOffset.y), 0.0, 1.0)).rgb;
+    gl_FragColor = vec4(c * 0.25, 1.0);
+}";
+        if let Some(program) = link_quad_program(vs_src, ds_fs_src, "downsample") {
+            let pos_loc = glGetAttribLocation(program, c"aPos".as_ptr().cast());
+            let tex_loc = glGetAttribLocation(program, c"aTexCoord".as_ptr().cast());
+            let sampler_loc = glGetUniformLocation(program, c"uTexture".as_ptr().cast());
+            let offset_loc = glGetUniformLocation(program, c"uOffset".as_ptr().cast());
+            if pos_loc >= 0 && tex_loc >= 0 && sampler_loc >= 0 && offset_loc >= 0 {
+                state.downsample_program = program;
+                state.downsample_pos_loc = pos_loc;
+                state.downsample_tex_loc = tex_loc;
+                state.downsample_sampler_loc = sampler_loc;
+                state.downsample_offset_loc = offset_loc;
+            } else {
+                glDeleteProgram(program);
+                nlog("BLIT: downsample shader 获取 uniform/attrib 失败");
+            }
+        }
+    }
+
+    if state.blend_program == 0 {
+        let blend_fs_src = c"precision mediump float;
+uniform sampler2D uTexture;
+uniform sampler2D uPrevTexture;
+uniform vec2 uOffset;
+uniform float uAlpha;
+varying vec2 vTexCoord;
+void main() {
+    vec3 curr = texture2D(uTexture, clamp(vTexCoord + vec2(-uOffset.x, -uOffset.y), 0.0, 1.0)).rgb;
+    curr += texture2D(uTexture, clamp(vTexCoord + vec2( uOffset.x, -uOffset.y), 0.0, 1.0)).rgb;
+    curr += texture2D(uTexture, clamp(vTexCoord + vec2(-uOffset.x,  uOffset.y), 0.0, 1.0)).rgb;
+    curr += texture2D(uTexture, clamp(vTexCoord + vec2( uOffset.x,  uOffset.y), 0.0, 1.0)).rgb;
+    curr *= 0.25;
+    vec3 prev = texture2D(uPrevTexture, vTexCoord).rgb;
+    gl_FragColor = vec4(clamp(mix(prev, curr, uAlpha), 0.0, 1.0), 1.0);
+}";
+        if let Some(program) = link_quad_program(vs_src, blend_fs_src, "ambient_blend") {
+            let pos_loc = glGetAttribLocation(program, c"aPos".as_ptr().cast());
+            let tex_loc = glGetAttribLocation(program, c"aTexCoord".as_ptr().cast());
+            let sampler_loc = glGetUniformLocation(program, c"uTexture".as_ptr().cast());
+            let prev_loc = glGetUniformLocation(program, c"uPrevTexture".as_ptr().cast());
+            let offset_loc = glGetUniformLocation(program, c"uOffset".as_ptr().cast());
+            let alpha_loc = glGetUniformLocation(program, c"uAlpha".as_ptr().cast());
+            if pos_loc >= 0
+                && tex_loc >= 0
+                && sampler_loc >= 0
+                && prev_loc >= 0
+                && offset_loc >= 0
+                && alpha_loc >= 0
+            {
+                state.blend_program = program;
+                state.blend_pos_loc = pos_loc;
+                state.blend_tex_loc = tex_loc;
+                state.blend_sampler_loc = sampler_loc;
+                state.blend_prev_loc = prev_loc;
+                state.blend_offset_loc = offset_loc;
+                state.blend_alpha_loc = alpha_loc;
+            } else {
+                glDeleteProgram(program);
+                nlog("BLIT: ambient_blend shader 获取 uniform/attrib 失败");
+            }
+        }
+    }
+
+    if state.ambient_program == 0 {
+        let amb_fs_src = c"precision mediump float;
+uniform sampler2D uTexture;
+uniform sampler2D uPrevTexture;
+uniform float uMix;
+varying vec2 vTexCoord;
+void main() {
+    vec2 t = vTexCoord * 2.0 - 0.5;
+    vec2 f = fract(t);
+    vec2 smoothUv = clamp((floor(t) + f * f * (3.0 - 2.0 * f) + 0.5) / 2.0, 0.0, 1.0);
+    vec3 prevRgb = texture2D(uPrevTexture, smoothUv).rgb;
+    vec3 currRgb = texture2D(uTexture, smoothUv).rgb;
+    float w = uMix * uMix * (3.0 - 2.0 * uMix);
+    vec3 rgb = mix(prevRgb, currRgb, w);
+    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+    rgb = mix(vec3(luma), rgb, 1.25);
+    vec2 centered = (vTexCoord - 0.5) * 2.0;
+    float dist = clamp(length(centered) * 0.78, 0.0, 1.0);
+    float brightness = mix(0.36, 0.04, pow(dist, 1.4));
+    rgb = clamp(rgb * brightness, 0.0, 0.32);
+    gl_FragColor = vec4(rgb, 1.0);
+}";
+        if let Some(program) = link_quad_program(vs_src, amb_fs_src, "ambient") {
+            let pos_loc = glGetAttribLocation(program, c"aPos".as_ptr().cast());
+            let tex_loc = glGetAttribLocation(program, c"aTexCoord".as_ptr().cast());
+            let sampler_loc = glGetUniformLocation(program, c"uTexture".as_ptr().cast());
+            let prev_loc = glGetUniformLocation(program, c"uPrevTexture".as_ptr().cast());
+            let mix_loc = glGetUniformLocation(program, c"uMix".as_ptr().cast());
+            if pos_loc >= 0 && tex_loc >= 0 && sampler_loc >= 0 && prev_loc >= 0 && mix_loc >= 0 {
+                state.ambient_program = program;
+                state.ambient_pos_loc = pos_loc;
+                state.ambient_tex_loc = tex_loc;
+                state.ambient_sampler_loc = sampler_loc;
+                state.ambient_prev_loc = prev_loc;
+                state.ambient_mix_loc = mix_loc;
+            } else {
+                glDeleteProgram(program);
+                nlog("BLIT: ambient shader 获取 uniform/attrib 失败");
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+unsafe fn ensure_ambient_targets(state: &mut BlitState) -> bool {
+    if state.ambient_mid_fbo != 0
+        && state.ambient_mid_tex != 0
+        && state.ambient_smooth_fbo[0] != 0
+        && state.ambient_smooth_tex[0] != 0
+        && state.ambient_smooth_fbo[1] != 0
+        && state.ambient_smooth_tex[1] != 0
+    {
+        return true;
+    }
+    if state.ambient_mid_fbo != 0 {
+        glDeleteFramebuffers(1, &state.ambient_mid_fbo);
+        state.ambient_mid_fbo = 0;
+    }
+    if state.ambient_mid_tex != 0 {
+        glDeleteTextures(1, &state.ambient_mid_tex);
+        state.ambient_mid_tex = 0;
+    }
+    for i in 0..2 {
+        if state.ambient_smooth_fbo[i] != 0 {
+            glDeleteFramebuffers(1, &state.ambient_smooth_fbo[i]);
+            state.ambient_smooth_fbo[i] = 0;
+        }
+        if state.ambient_smooth_tex[i] != 0 {
+            glDeleteTextures(1, &state.ambient_smooth_tex[i]);
+            state.ambient_smooth_tex[i] = 0;
+        }
+    }
+    let Some((mid_fbo, mid_tex)) = allocate_offscreen_fbo(
+        AMBIENT_MID_SIZE,
+        AMBIENT_MID_SIZE,
+        GL_RGBA8,
+        GL_UNSIGNED_BYTE,
+    ) else {
+        return false;
+    };
+    let Some((s0_fbo, s0_tex)) = allocate_offscreen_fbo(
+        AMBIENT_SMALL_SIZE,
+        AMBIENT_SMALL_SIZE,
+        GL_RGBA8,
+        GL_UNSIGNED_BYTE,
+    ) else {
+        glDeleteFramebuffers(1, &mid_fbo);
+        glDeleteTextures(1, &mid_tex);
+        return false;
+    };
+    let Some((s1_fbo, s1_tex)) = allocate_offscreen_fbo(
+        AMBIENT_SMALL_SIZE,
+        AMBIENT_SMALL_SIZE,
+        GL_RGBA8,
+        GL_UNSIGNED_BYTE,
+    ) else {
+        glDeleteFramebuffers(1, &mid_fbo);
+        glDeleteTextures(1, &mid_tex);
+        glDeleteFramebuffers(1, &s0_fbo);
+        glDeleteTextures(1, &s0_tex);
+        return false;
+    };
+    state.ambient_mid_fbo = mid_fbo;
+    state.ambient_mid_tex = mid_tex;
+    state.ambient_smooth_fbo = [s0_fbo, s1_fbo];
+    state.ambient_smooth_tex = [s0_tex, s1_tex];
+    state.ambient_smooth_idx = 0;
+    state.ambient_valid = false;
+    state.last_ambient_update_ms = 0;
+    true
+}
+
+#[cfg(target_os = "android")]
+unsafe fn update_ambient_pyramid(state: &mut BlitState, has_new_frame: bool) {
+    if state.downsample_program == 0 || state.blend_program == 0 || !ensure_ambient_targets(state) {
+        return;
+    }
+    let now_ms = crate::monotonic_ms() as i64;
+    if state.ambient_valid
+        && (!has_new_frame || now_ms - state.last_ambient_update_ms < AMBIENT_KEYFRAME_INTERVAL_MS)
+    {
+        return;
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+
+    // Pass A: Full video FBO -> 16x16
+    glUseProgram(state.downsample_program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, state.tex);
+    glUniform1i(state.downsample_sampler_loc, 0);
+    glUniform2f(state.downsample_offset_loc, 0.03125, 0.03125);
+    glBindFramebuffer(GL_FRAMEBUFFER, state.ambient_mid_fbo);
+    glViewport(0, 0, AMBIENT_MID_SIZE, AMBIENT_MID_SIZE);
+    draw_bound_quad(state, state.downsample_pos_loc, state.downsample_tex_loc);
+
+    // Pass B: 16x16 -> 2x2 keyframe
+    glUseProgram(state.blend_program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, state.ambient_mid_tex);
+    glUniform1i(state.blend_sampler_loc, 0);
+    glUniform2f(state.blend_offset_loc, 0.125, 0.125);
+    glViewport(0, 0, AMBIENT_SMALL_SIZE, AMBIENT_SMALL_SIZE);
+
+    if !state.ambient_valid {
+        // Seed both ping-pong buffers with the initial frame so prev == curr on frame 0
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, state.ambient_smooth_tex[0]);
+        glUniform1i(state.blend_prev_loc, 1);
+        glUniform1f(state.blend_alpha_loc, 1.0);
+        for i in 0..2 {
+            glBindFramebuffer(GL_FRAMEBUFFER, state.ambient_smooth_fbo[i]);
+            draw_bound_quad(state, state.blend_pos_loc, state.blend_tex_loc);
+        }
+        state.ambient_smooth_idx = 0;
+    } else {
+        let curr_idx = state.ambient_smooth_idx;
+        let next_idx = 1 - curr_idx;
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, state.ambient_smooth_tex[curr_idx]);
+        glUniform1i(state.blend_prev_loc, 1);
+        glUniform1f(state.blend_alpha_loc, AMBIENT_KEYFRAME_BLEND);
+        glBindFramebuffer(GL_FRAMEBUFFER, state.ambient_smooth_fbo[next_idx]);
+        draw_bound_quad(state, state.blend_pos_loc, state.blend_tex_loc);
+        state.ambient_smooth_idx = next_idx;
+    }
+
+    state.ambient_valid = true;
+    state.last_ambient_update_ms = now_ms;
 }
 
 #[cfg(target_os = "android")]
@@ -541,6 +1004,8 @@ unsafe fn ensure_offscreen_target(state: &mut BlitState, w: i32, h: i32, prefer_
     }
     state.spec = None;
     state.valid = false;
+    state.ambient_valid = false;
+    state.last_ambient_update_ms = 0;
     state.internal_format = 0;
 
     let allocated = if prefer_hdr {
@@ -582,6 +1047,7 @@ pub struct BlitDrawParams<'a> {
     pub viewport_height: i32,
     pub has_new_mpv_frame: bool,
     pub matrix: &'a [f32; 16],
+    pub ambient_mode: bool,
     pub context_major: i32,
 }
 
@@ -658,12 +1124,18 @@ pub unsafe fn render_and_blit_transformed(
         state.valid = true;
         // Re-capture after mpv_render_context_render so we restore libplacebo's latest bindings.
         let after_mpv = SavedGlState::capture(state.gl_bind_vao);
-        draw_quad_to_fbo0(&state, view_w, view_h, params.matrix);
+        if params.ambient_mode {
+            update_ambient_pyramid(&mut state, true);
+        }
+        draw_quad_to_fbo0(&state, view_w, view_h, params.matrix, params.ambient_mode);
         after_mpv.restore();
         return Some(BlitDrawResult { mpv_rendered: true });
     }
 
-    draw_quad_to_fbo0(&state, view_w, view_h, params.matrix);
+    if params.ambient_mode {
+        update_ambient_pyramid(&mut state, false);
+    }
+    draw_quad_to_fbo0(&state, view_w, view_h, params.matrix, params.ambient_mode);
     saved.restore();
     Some(BlitDrawResult {
         mpv_rendered: false,
@@ -671,7 +1143,47 @@ pub unsafe fn render_and_blit_transformed(
 }
 
 #[cfg(target_os = "android")]
-unsafe fn draw_quad_to_fbo0(state: &BlitState, w: i32, h: i32, matrix: &[f32; 16]) {
+unsafe fn draw_bound_quad(state: &BlitState, pos_loc: i32, tex_loc: i32) {
+    if state.vao != 0 {
+        if let Some(bind_vao) = state.gl_bind_vao {
+            bind_vao(state.vao);
+        }
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    } else {
+        glBindBuffer(GL_ARRAY_BUFFER, state.vbo);
+        let stride = (4 * std::mem::size_of::<f32>()) as i32;
+        glEnableVertexAttribArray(pos_loc as u32);
+        glVertexAttribPointer(
+            pos_loc as u32,
+            2,
+            GL_FLOAT,
+            GL_FALSE,
+            stride,
+            std::ptr::null(),
+        );
+        glEnableVertexAttribArray(tex_loc as u32);
+        glVertexAttribPointer(
+            tex_loc as u32,
+            2,
+            GL_FLOAT,
+            GL_FALSE,
+            stride,
+            (2 * std::mem::size_of::<f32>()) as *const c_void,
+        );
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDisableVertexAttribArray(pos_loc as u32);
+        glDisableVertexAttribArray(tex_loc as u32);
+    }
+}
+
+#[cfg(target_os = "android")]
+unsafe fn draw_quad_to_fbo0(
+    state: &BlitState,
+    w: i32,
+    h: i32,
+    matrix: &[f32; 16],
+    ambient_mode: bool,
+) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w, h);
     glDisable(GL_SCISSOR_TEST);
@@ -681,47 +1193,40 @@ unsafe fn draw_quad_to_fbo0(state: &BlitState, w: i32, h: i32, matrix: &[f32; 16
     glClearColor(0.0, 0.0, 0.0, 1.0);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    glUseProgram(state.program);
     glActiveTexture(GL_TEXTURE0);
+
+    let curr_ambient_tex = state.ambient_smooth_tex[state.ambient_smooth_idx];
+    let prev_ambient_tex = state.ambient_smooth_tex[1 - state.ambient_smooth_idx];
+    if ambient_mode
+        && state.ambient_program != 0
+        && curr_ambient_tex != 0
+        && prev_ambient_tex != 0
+        && state.ambient_valid
+    {
+        let elapsed_ms = (crate::monotonic_ms() as i64 - state.last_ambient_update_ms).max(0);
+        let mix_t = (elapsed_ms as f32 / AMBIENT_KEYFRAME_INTERVAL_MS as f32).clamp(0.0, 1.0);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, curr_ambient_tex);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, prev_ambient_tex);
+        glUseProgram(state.ambient_program);
+        glUniform1i(state.ambient_sampler_loc, 0);
+        glUniform1i(state.ambient_prev_loc, 1);
+        glUniform1f(state.ambient_mix_loc, mix_t);
+        draw_bound_quad(state, state.ambient_pos_loc, state.ambient_tex_loc);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
     glBindTexture(GL_TEXTURE_2D, state.tex);
+    glUseProgram(state.program);
     glUniform1i(state.sampler_loc, 0);
     glUniformMatrix4fv(state.matrix_loc, 1, GL_FALSE, matrix.as_ptr());
-
-    if state.vao != 0 {
-        if let Some(bind_vao) = state.gl_bind_vao {
-            bind_vao(state.vao);
-        }
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    } else {
-        glBindBuffer(GL_ARRAY_BUFFER, state.vbo);
-        let stride = (4 * std::mem::size_of::<f32>()) as i32;
-        glEnableVertexAttribArray(state.pos_loc as u32);
-        glVertexAttribPointer(
-            state.pos_loc as u32,
-            2,
-            GL_FLOAT,
-            GL_FALSE,
-            stride,
-            std::ptr::null(),
-        );
-        glEnableVertexAttribArray(state.tex_loc as u32);
-        glVertexAttribPointer(
-            state.tex_loc as u32,
-            2,
-            GL_FLOAT,
-            GL_FALSE,
-            stride,
-            (2 * std::mem::size_of::<f32>()) as *const c_void,
-        );
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        glDisableVertexAttribArray(state.pos_loc as u32);
-        glDisableVertexAttribArray(state.tex_loc as u32);
-    }
+    draw_bound_quad(state, state.pos_loc, state.tex_loc);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{compute_offscreen_dimensions, OffscreenSpec};
+    use super::{compute_fit_matrix, compute_offscreen_dimensions, OffscreenSpec};
 
     #[test]
     fn offscreen_spec_matches_identical_dimensions_and_hdr_only() {
@@ -782,5 +1287,23 @@ mod tests {
             compute_offscreen_dimensions(1272, 2772, 1080, 1920, 90),
             (2261, 1272)
         );
+    }
+
+    #[test]
+    fn compute_fit_matrix_preserves_aspect_ratio() {
+        // 9:16 portrait video in 16:9 landscape screen -> pillarbox (sx < 1, sy == 1)
+        let pillar = compute_fit_matrix(1920, 1080, 720, 1280);
+        assert!((pillar[0] - (9.0 / 16.0) / (16.0 / 9.0)).abs() < 1e-4);
+        assert!((pillar[5] - 1.0).abs() < 1e-4);
+
+        // 16:9 landscape video in 9:16 portrait screen -> letterbox (sx == 1, sy < 1)
+        let letter = compute_fit_matrix(1080, 1920, 1920, 1080);
+        assert!((letter[0] - 1.0).abs() < 1e-4);
+        assert!((letter[5] - (9.0 / 16.0) / (16.0 / 9.0)).abs() < 1e-4);
+
+        // Equal aspect -> identity
+        let eq = compute_fit_matrix(1920, 1080, 1280, 720);
+        assert!((eq[0] - 1.0).abs() < 1e-4);
+        assert!((eq[5] - 1.0).abs() < 1e-4);
     }
 }

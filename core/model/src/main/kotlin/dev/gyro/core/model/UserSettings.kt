@@ -72,6 +72,7 @@ data class UserSettings(
     val gamutMappingMode: String = GAMUT_MAPPING_AUTO,
     val inverseToneMapping: Boolean = false,
     val highQualityRendering: Boolean = false,
+    val ambientMode: Boolean = false,
     val interpolation: Boolean = false,
     val renderBackend: String = RENDER_BACKEND_GPU,
     val audioPassthrough: Boolean = false,

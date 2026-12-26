@@ -20,6 +20,7 @@ interface RenderController {
     fun redraw()
     fun requestSurfaceRebuild()
     fun setContentTransform(matrix: FloatArray, isIdentity: Boolean) {}
+    fun setAmbientMode(enabled: Boolean) {}
     fun updateDisplayRefreshRate(rate: Float) {}
     fun updateSurfaceSize(width: Int, height: Int) {}
 

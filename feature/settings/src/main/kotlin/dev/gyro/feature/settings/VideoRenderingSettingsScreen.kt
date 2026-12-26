@@ -23,7 +23,9 @@ import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
+import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.designsystem.component.settings.HwdecSelectorControl
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.HdrOutputMode
@@ -46,6 +48,7 @@ fun VideoRenderingSettingsScreen(
         onUpdateHwdec = { viewModel.setDefaultHwdec(it) },
         onUpdateHdrOutput = { viewModel.setHdrOutputMode(it) },
         onUpdateHighQuality = { viewModel.setHighQualityRendering(it) },
+        onUpdateAmbientMode = { viewModel.setAmbientMode(it) },
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
@@ -59,6 +62,7 @@ fun VideoRenderingSettingsContent(
     onUpdateHwdec: (HwdecMode) -> Unit,
     onUpdateHdrOutput: (HdrOutputMode) -> Unit,
     onUpdateHighQuality: (Boolean) -> Unit,
+    onUpdateAmbientMode: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
@@ -176,6 +180,22 @@ fun VideoRenderingSettingsContent(
                                 end = 16.dp,
                                 bottom = 12.dp,
                             ),
+                        )
+                    }
+                }
+            }
+
+            // 4. 氛围模式
+            item {
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.video_ambient_mode))
+                    GyroSettingsGroup {
+                        GyroSwitchRow(
+                            title = stringResource(R.string.video_ambient_mode),
+                            subtitle = stringResource(R.string.video_ambient_mode_desc),
+                            icon = GyroIcons.AutoAwesome,
+                            checked = settings.ambientMode,
+                            onCheckedChange = onUpdateAmbientMode,
                         )
                     }
                 }
