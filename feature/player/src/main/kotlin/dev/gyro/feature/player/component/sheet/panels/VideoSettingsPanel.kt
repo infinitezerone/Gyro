@@ -404,7 +404,7 @@ private fun CustomShaderCheckRow(
         }
         IconButton(
             onClick = onDelete,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 imageVector = GyroIcons.Delete,

@@ -875,7 +875,7 @@ fun GyroFineTuneSliderRow(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 3.dp),
             )
 
             FineTuneStepButton(
@@ -1263,19 +1263,26 @@ private fun FineTuneStepButton(
     symbol: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = GyroColors.PanelCardElevated,
-        modifier = Modifier.size(30.dp),
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = symbol,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = GyroColors.PrimaryLight,
-            )
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = GyroColors.PanelCardElevated,
+            modifier = Modifier.size(30.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = symbol,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroColors.PrimaryLight,
+                )
+            }
         }
     }
 }

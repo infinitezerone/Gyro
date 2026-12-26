@@ -288,7 +288,7 @@ internal fun PlaylistPanelContent(
                             IconButton(
                                 onClick = { callbacks.onMovePlaylistItem(index, index - 1) },
                                 enabled = canMoveUp,
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Icon(
                                     imageVector = GyroIcons.ArrowUpward,
@@ -304,7 +304,7 @@ internal fun PlaylistPanelContent(
                             IconButton(
                                 onClick = { callbacks.onMovePlaylistItem(index, index + 1) },
                                 enabled = canMoveDown,
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Icon(
                                     imageVector = GyroIcons.ArrowDownward,
@@ -320,7 +320,7 @@ internal fun PlaylistPanelContent(
                             IconButton(
                                 onClick = { callbacks.onRemovePlaylistItem(index) },
                                 enabled = canRemove,
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Icon(
                                     imageVector = GyroIcons.Delete,
@@ -346,7 +346,7 @@ internal fun PlaylistPanelContent(
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             },
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(44.dp),
                         ) {
                             Icon(
                                 imageVector = GyroIcons.ArrowDownward,

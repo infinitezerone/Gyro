@@ -121,7 +121,7 @@ private fun CopyableMediaInfoRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -144,7 +144,7 @@ private fun CopyableMediaInfoRow(
                 scope.launch { clipboard.setPlainText(value, label = label) }
                 copied = true
             },
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 imageVector = if (copied) GyroIcons.Check else GyroIcons.ContentCopy,
