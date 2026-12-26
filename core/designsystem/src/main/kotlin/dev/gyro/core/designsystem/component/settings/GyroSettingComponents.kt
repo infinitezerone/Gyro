@@ -1182,11 +1182,13 @@ fun GyroOptionBottomSheet(
     options: List<GyroOptionItem>,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     dismissOnSelect: Boolean = true,
 ) {
     GyroBottomSheet(
         title = title,
         onDismissRequest = onDismiss,
+        modifier = modifier,
     ) {
         Column(
             modifier = Modifier

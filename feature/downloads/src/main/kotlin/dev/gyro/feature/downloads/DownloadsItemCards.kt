@@ -119,6 +119,7 @@ internal fun DownloadFolderRow(
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
     showDivider: Boolean = false,
     iconModifier: Modifier = Modifier,
 ) {
@@ -133,6 +134,7 @@ internal fun DownloadFolderRow(
         name = folder.title,
         subtitle = subtitle,
         onClick = onClick,
+        modifier = modifier,
         onLongClick = onLongClick,
         showDivider = showDivider,
         showChevron = !selectionMode,
@@ -209,6 +211,7 @@ internal fun DownloadTaskRow(
     onPause: () -> Unit,
     onResume: () -> Unit,
     showDivider: Boolean,
+    modifier: Modifier = Modifier,
     thumbnailModifier: Modifier = Modifier,
 ) {
     if (task.status == DownloadStatus.COMPLETED) {
@@ -220,6 +223,7 @@ internal fun DownloadTaskRow(
             onClick = onClick,
             onLongClick = onLongClick,
             showDivider = showDivider,
+            modifier = modifier,
             thumbnailModifier = thumbnailModifier,
         )
     } else {
@@ -233,6 +237,7 @@ internal fun DownloadTaskRow(
             onPause = onPause,
             onResume = onResume,
             showDivider = showDivider,
+            modifier = modifier,
         )
     }
 }
@@ -246,6 +251,7 @@ private fun CompletedDownloadTaskRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     showDivider: Boolean,
+    modifier: Modifier = Modifier,
     thumbnailModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -257,6 +263,7 @@ private fun CompletedDownloadTaskRow(
         title = task.fileName,
         subtitle = downloadCompactSubtitle(task, speed = null, context = context),
         onClick = onClick,
+        modifier = modifier,
         onMoreClick = null,
         onLongClick = onLongClick,
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
@@ -295,6 +302,7 @@ private fun ActiveDownloadTaskRow(
     onPause: () -> Unit,
     onResume: () -> Unit,
     showDivider: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -312,7 +320,7 @@ private fun ActiveDownloadTaskRow(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .expressivePress(interactionSource = interactionSource, pressedScale = 0.985f)
             .combinedClickable(
