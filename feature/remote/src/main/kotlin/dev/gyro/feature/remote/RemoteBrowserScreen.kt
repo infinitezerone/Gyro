@@ -70,7 +70,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +81,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
+import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
 import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
+import dev.gyro.core.ui.PortraitAwareThumbnailImage
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
@@ -1149,26 +1151,24 @@ private fun RemoteVideoThumbnail(
             )
         }
         if (!thumbnailUrl.isNullOrBlank()) {
-            val request = ImageRequest.Builder(LocalContext.current)
-                .data(thumbnailUrl)
-                .crossfade(true)
-                .build()
-            if (imageLoader != null) {
-                AsyncImage(
-                    model = request,
-                    imageLoader = imageLoader,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                AsyncImage(
-                    model = request,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            val context = LocalContext.current
+            val request = remember(thumbnailUrl, context) {
+                ImageRequest.Builder(context)
+                    .data(thumbnailUrl)
+                    .size(ContentThumbnailFetcher.DEFAULT_WIDTH, ContentThumbnailFetcher.DEFAULT_HEIGHT)
+                    .crossfade(true)
+                    .build()
             }
+            val painter = if (imageLoader != null) {
+                rememberAsyncImagePainter(model = request, imageLoader = imageLoader)
+            } else {
+                rememberAsyncImagePainter(model = request)
+            }
+            PortraitAwareThumbnailImage(
+                painter = painter,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
