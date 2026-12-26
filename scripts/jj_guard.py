@@ -40,7 +40,7 @@ FORBIDDEN_PATTERN = re.compile(
 )
 ANDROID_PREFIXES = ("app/", "core/", "feature/", "baselineprofile/", "build-logic/", "gradle/")
 ANDROID_SUFFIXES = (".kt", ".kts", ".xml")
-RUST_PREFIXES = ("rust/",)
+RUST_PREFIXES = ("crates/", "rust/")
 RUST_FILES = ("Cargo.toml", "Cargo.lock")
 RECORD_SEP = "\x1e"
 FIELD_SEP = "\x1f"
