@@ -200,6 +200,7 @@ fun DownloadsScreen(
     val exportFailedMessage = stringResource(R.string.downloads_export_failed)
     val pauseActionLabel = stringResource(R.string.downloads_action_pause)
     val resumeActionLabel = stringResource(R.string.downloads_action_resume)
+    val retryActionLabel = stringResource(R.string.downloads_action_retry)
     val favoriteActionLabel = stringResource(R.string.action_add_favorite)
     val exportPublicActionLabel = stringResource(R.string.downloads_action_export_short)
     val openWithShortLabel = stringResource(R.string.downloads_action_open_short)
@@ -212,6 +213,8 @@ fun DownloadsScreen(
     val canResumeSelected = selectedTasks.any {
         it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED
     }
+    val allResumableFailed = selectedTasks.any { it.status == DownloadStatus.FAILED } &&
+        selectedTasks.none { it.status == DownloadStatus.PAUSED }
     val hasCompletedSelected = selectedTasks.any { it.status == DownloadStatus.COMPLETED }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -275,7 +278,7 @@ fun DownloadsScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     GyroEmptyState(
-                        icon = GyroIcons.ArrowDownward,
+                        icon = GyroIcons.Download,
                         title = stringResource(R.string.downloads_empty_title),
                         description = stringResource(R.string.downloads_empty_description),
                     )
@@ -330,8 +333,8 @@ fun DownloadsScreen(
                 if (canResumeSelected) {
                     add(
                         GyroSelectionActionItem(
-                            icon = GyroIcons.Refresh,
-                            label = resumeActionLabel,
+                            icon = if (allResumableFailed) GyroIcons.Refresh else GyroIcons.Play,
+                            label = if (allResumableFailed) retryActionLabel else resumeActionLabel,
                             onClick = { viewModel.resumeTasks(selectedTasks.map { it.id }) },
                         ),
                     )
@@ -352,7 +355,7 @@ fun DownloadsScreen(
                     if (singleTask.status == DownloadStatus.COMPLETED) {
                         add(
                             GyroSelectionActionItem(
-                                icon = GyroIcons.Save,
+                                icon = GyroIcons.FileSave,
                                 label = exportPublicActionLabel,
                                 onClick = {
                                     viewModel.exportToPublicDownloads(singleTask.id) { result ->

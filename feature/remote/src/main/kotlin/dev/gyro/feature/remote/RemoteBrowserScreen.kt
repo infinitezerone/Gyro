@@ -273,7 +273,7 @@ fun RemoteBrowserScreen(
                             add(
                                 MediaActionItem(
                                     label = stringResource(R.string.downloads_action_view),
-                                    icon = GyroIcons.ArrowDownward,
+                                    icon = GyroIcons.Download,
                                     onClick = {
                                         actionTargetEntry = null
                                         onOpenDownloads()
@@ -284,7 +284,7 @@ fun RemoteBrowserScreen(
                             add(
                                 MediaActionItem(
                                     label = stringResource(R.string.download_action),
-                                    icon = GyroIcons.ArrowDownward,
+                                    icon = GyroIcons.Download,
                                     onClick = {
                                         actionTargetEntry = null
                                         viewModel.enqueueDownload(entry)
@@ -543,7 +543,7 @@ fun RemoteBrowserScreen(
                                     if (displayEntries.any { it.isPlayableVideo }) {
                                         GyroFloatingMenuItem(
                                             label = stringResource(R.string.downloads_action_download_all_videos),
-                                            leadingIcon = GyroIcons.ArrowDownward,
+                                            leadingIcon = GyroIcons.Download,
                                             onClick = {
                                                 showMoreMenu = false
                                                 val allVideos = displayEntries.filter { it.isPlayableVideo }
@@ -567,7 +567,7 @@ fun RemoteBrowserScreen(
                                     if (onOpenDownloads != null) {
                                         GyroFloatingMenuItem(
                                             label = stringResource(R.string.downloads_title),
-                                            leadingIcon = GyroIcons.ArrowDownward,
+                                            leadingIcon = GyroIcons.Download,
                                             onClick = {
                                                 showMoreMenu = false
                                                 onOpenDownloads()

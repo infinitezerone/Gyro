@@ -92,7 +92,7 @@ fun FavoriteThumbnailBox(
         Icon(
             imageVector = when (RemoteUri.type(node.targetUri)) {
                 RemoteSourceType.SMB -> GyroIcons.FolderOpen
-                RemoteSourceType.WEBDAV, RemoteSourceType.OPENLIST -> GyroIcons.Globe
+                RemoteSourceType.WEBDAV, RemoteSourceType.OPENLIST -> GyroIcons.GlobeFilled
                 null -> GyroIcons.Link
             },
             contentDescription = null,

@@ -338,7 +338,7 @@ fun SettingsContent(
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.downloads_title),
-                            icon = GyroIcons.ArrowDownward,
+                            icon = GyroIcons.Download,
                             onClick = onNavigateToDownloads,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

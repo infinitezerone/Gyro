@@ -184,11 +184,11 @@ fun HomePlaylistTab(
     Box(modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = gridState,
-            columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
+            columns = if (isGrid) GridCells.Adaptive(minSize = 152.dp) else GridCells.Fixed(1),
             modifier = Modifier.fillMaxSize(),
             contentPadding = resolvedPadding,
-            horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isGrid) 14.dp else 0.dp),
         ) {
             item(key = "playlist_large_title", span = { GridItemSpan(maxLineSpan) }) {
                 val largeTitle = when {
@@ -375,31 +375,38 @@ fun HomePlaylistTab(
         val renameLabel = stringResource(R.string.favorite_rename)
         val deleteLabel = stringResource(R.string.favorite_remove)
         val selectionActions = if (showSelectionBar) {
-            listOf(
-                GyroSelectionActionItem(
-                    icon = GyroIcons.FolderOpen,
-                    label = moveLabel,
-                    onClick = {
-                        moveTargetIds = selectedNodes.map { it.id }
-                    },
-                ),
-                GyroSelectionActionItem(
-                    icon = GyroIcons.Edit,
-                    label = renameLabel,
-                    enabled = selectedNodes.size == 1,
-                    onClick = {
-                        selectedNodes.singleOrNull()?.let { renameTargetNode = it }
-                    },
-                ),
-                GyroSelectionActionItem(
-                    icon = GyroIcons.Delete,
-                    label = deleteLabel,
-                    isDestructive = true,
-                    onClick = {
-                        deleteTargetNodes = selectedNodes
-                    },
-                ),
-            )
+            buildList {
+                add(
+                    GyroSelectionActionItem(
+                        icon = GyroIcons.DriveFileMove,
+                        label = moveLabel,
+                        onClick = {
+                            moveTargetIds = selectedNodes.map { it.id }
+                        },
+                    ),
+                )
+                if (selectedNodes.size == 1) {
+                    add(
+                        GyroSelectionActionItem(
+                            icon = GyroIcons.Edit,
+                            label = renameLabel,
+                            onClick = {
+                                selectedNodes.singleOrNull()?.let { renameTargetNode = it }
+                            },
+                        ),
+                    )
+                }
+                add(
+                    GyroSelectionActionItem(
+                        icon = GyroIcons.Delete,
+                        label = deleteLabel,
+                        isDestructive = true,
+                        onClick = {
+                            deleteTargetNodes = selectedNodes
+                        },
+                    ),
+                )
+            }
         } else {
             emptyList()
         }
@@ -517,7 +524,7 @@ fun HomePlaylistTab(
                 add(
                     MediaActionItem(
                         label = stringResource(R.string.favorite_move_to),
-                        icon = GyroIcons.FolderOpen,
+                        icon = GyroIcons.DriveFileMove,
                         onClick = {
                             actionTargetNode = null
                             moveTargetNode = node

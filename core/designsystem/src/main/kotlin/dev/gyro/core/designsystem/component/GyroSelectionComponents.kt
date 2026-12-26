@@ -35,8 +35,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -309,37 +307,24 @@ fun GyroFloatingSelectionBar(
             if (hasOverflow) {
                 Box {
                     SelectionPillActionButton(
-                        icon = GyroIcons.MoreVert,
+                        icon = GyroIcons.More,
                         label = moreLabel,
                         enabled = true,
                         isDestructive = false,
                         onClick = { overflowExpanded = true },
                     )
-                    DropdownMenu(
+                    GyroFloatingMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
-                        containerColor = containerColor,
                     ) {
                         overflowItems.forEach { item ->
-                            val itemColor = if (item.isDestructive) GyroColors.Error else GyroColors.TextPrimary
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = item.label,
-                                        color = itemColor,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = null,
-                                        tint = if (item.isDestructive) GyroColors.Error else GyroColors.TextSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                enabled = item.enabled,
+                            GyroFloatingMenuItem(
+                                label = item.label,
+                                leadingIcon = item.icon,
+                                isDestructive = item.isDestructive,
+                                modifier = if (item.enabled) Modifier else Modifier.alpha(0.4f),
                                 onClick = {
+                                    if (!item.enabled) return@GyroFloatingMenuItem
                                     overflowExpanded = false
                                     item.onClick()
                                 },

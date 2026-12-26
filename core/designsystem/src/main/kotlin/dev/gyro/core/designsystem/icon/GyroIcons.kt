@@ -282,6 +282,15 @@ object GyroIcons {
 
         /** Material Symbols `open_in_new` · fill=1 · wght=500 */
         @DrawableRes val OpenInNew: Int = R.drawable.ic_open_in_new
+
+        /** Material Symbols `download` · fill=1 · wght=500 */
+        @DrawableRes val Download: Int = R.drawable.ic_download
+
+        /** Material Symbols `drive_file_move` · fill=1 · wght=500 · autoMirrored */
+        @DrawableRes val DriveFileMove: Int = R.drawable.ic_drive_file_move
+
+        /** Material Symbols `file_save` · fill=1 · wght=500 */
+        @DrawableRes val FileSave: Int = R.drawable.ic_file_save
         // endregion
     }
 
@@ -556,6 +565,15 @@ object GyroIcons {
     val OpenInNew: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.OpenInNew)
 
+    val Download: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Download)
+
+    val DriveFileMove: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.DriveFileMove)
+
+    val FileSave: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.FileSave)
+
     // endregion
 
     internal val allDrawableNames: List<String> = listOf(
@@ -642,6 +660,9 @@ object GyroIcons {
         "ic_view_list",
         "ic_share",
         "ic_open_in_new",
+        "ic_download",
+        "ic_drive_file_move",
+        "ic_file_save",
     )
 
     internal val allDrawableIds: List<Int> = listOf(
@@ -728,5 +749,9 @@ object GyroIcons {
         Res.ViewList,
         Res.Share,
         Res.OpenInNew,
-    )
-}
+        Res.Download,
+        Res.DriveFileMove,
+        Res.FileSave,
+    )}
+
+

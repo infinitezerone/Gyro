@@ -215,7 +215,7 @@ fun AboutContent(
                     )
                     AboutCardDivider()
                     AboutCardRow(
-                        icon = GyroIcons.ArrowDownward,
+                        icon = GyroIcons.Download,
                         title = stringResource(R.string.about_releases),
                         subtitle = stringResource(R.string.about_releases_subtitle),
                         trailingIcon = GyroIcons.OpenInNew,

@@ -171,20 +171,19 @@ private fun CompletedDownloadTaskRow(
         onLongClick = onLongClick,
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
         progressFraction = watchBar,
-        isCompleted = isWatched,
         showDivider = showDivider,
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            DownloadThumbnailOrIcon(task = task, localPath = localPath)
-            if (selectionMode) {
-                SelectionBadgeOverlay(
+        trailing = if (selectionMode) {
+            {
+                GyroSelectionCheckBadge(
                     selected = selected,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp),
+                    onThumbnail = false,
                 )
             }
-        }
+        } else {
+            null
+        },
+    ) {
+        DownloadThumbnailOrIcon(task = task, localPath = localPath)
     }
 }
 
@@ -248,7 +247,7 @@ private fun ActiveDownloadTaskRow(
             ) {
                 Icon(
                     imageVector = when (task.status) {
-                        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> GyroIcons.ArrowDownward
+                        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> GyroIcons.Download
                         DownloadStatus.PAUSED -> GyroIcons.Pause
                         DownloadStatus.FAILED -> GyroIcons.Error
                         DownloadStatus.COMPLETED -> GyroIcons.Play
@@ -257,14 +256,6 @@ private fun ActiveDownloadTaskRow(
                     tint = if (isPaused) GyroColors.TextSecondary else leadingTint,
                     modifier = Modifier.size(22.dp),
                 )
-                if (selectionMode) {
-                    SelectionBadgeOverlay(
-                        selected = selected,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(2.dp),
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -317,9 +308,14 @@ private fun ActiveDownloadTaskRow(
                 }
             }
 
-            // 3. Single primary action control (hidden in multi-select mode)
-            if (!selectionMode) {
-                Spacer(modifier = Modifier.width(12.dp))
+            // 3. Single primary action control (or selection check badge in multi-select mode)
+            Spacer(modifier = Modifier.width(12.dp))
+            if (selectionMode) {
+                GyroSelectionCheckBadge(
+                    selected = selected,
+                    onThumbnail = false,
+                )
+            } else {
                 ActiveTaskPrimaryAction(
                     status = task.status,
                     fraction = fraction,
@@ -477,7 +473,6 @@ internal fun DownloadTaskGridCard(
         subtitle = downloadCompactSubtitle(task, speed, context),
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
         progressFraction = watchBarFraction,
-        isCompleted = isWatched,
         topEndBadge = if (selectionMode) null else badge,
         onClick = onClick,
         onMoreClick = null,
@@ -494,7 +489,7 @@ internal fun DownloadTaskGridCard(
             SelectionBadgeOverlay(
                 selected = selected,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopEnd)
                     .padding(8.dp),
             )
         }
@@ -541,7 +536,7 @@ private fun DownloadThumbnailOrIcon(
         ) {
             Icon(
                 imageVector = when (task.status) {
-                    DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> GyroIcons.ArrowDownward
+                    DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> GyroIcons.Download
                     DownloadStatus.PAUSED -> GyroIcons.Pause
                     DownloadStatus.FAILED -> GyroIcons.Error
                     DownloadStatus.COMPLETED -> GyroIcons.Play

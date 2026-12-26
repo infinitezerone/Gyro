@@ -393,7 +393,7 @@ fun HomeLocalTab(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = GyroIcons.ArrowDownward,
+                                            imageVector = GyroIcons.Download,
                                             contentDescription = null,
                                             tint = GyroColors.Primary,
                                             modifier = Modifier.size(24.dp),
@@ -456,7 +456,7 @@ fun HomeLocalTab(
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Icon(
-                                                        imageVector = GyroIcons.ArrowDownward,
+                                                        imageVector = GyroIcons.Download,
                                                         contentDescription = null,
                                                         tint = GyroColors.Primary,
                                                         modifier = Modifier.size(24.dp),
@@ -544,7 +544,7 @@ fun HomeLocalTab(
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
-                                                    imageVector = GyroIcons.ArrowDownward,
+                                                    imageVector = GyroIcons.Download,
                                                     contentDescription = null,
                                                     tint = GyroColors.Primary,
                                                     modifier = Modifier.size(24.dp),

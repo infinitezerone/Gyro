@@ -6,7 +6,6 @@ import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,8 +30,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -54,7 +51,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.showTransient
@@ -66,6 +62,8 @@ import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroFloatingMenu
+import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
@@ -79,7 +77,6 @@ import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.DownloadStatus
@@ -202,7 +199,11 @@ fun CollectionDetailScreen(
         GyroFloatingPageScaffold(
             modifier = Modifier.fillMaxSize(),
             topBarMode = GyroTopBarMode.Immersive,
-            contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+            contentMaxWidth = if (viewMode == PlaylistViewMode.GRID) {
+                GyroAdaptiveWidthDefaults.VideoGridMaxWidth
+            } else {
+                GyroAdaptiveWidthDefaults.MediaListMaxWidth
+            },
             topBar = {
                 CollectionDetailTopBar(
                     title = state.title,
@@ -245,34 +246,19 @@ fun CollectionDetailScreen(
                             contentColor = GyroColors.Primary,
                             border = null,
                         )
-                        DropdownMenu(
+                        GyroFloatingMenu(
                             expanded = addMenuExpanded,
                             onDismissRequest = { addMenuExpanded = false },
-                            containerColor = GyroColors.PanelCardElevated,
-                            border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
-                            shape = GyroShapes.Card,
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.collection_add_files),
-                                        fontSize = 14.sp,
-                                        color = GyroColors.TextPrimary,
-                                    )
-                                },
+                            GyroFloatingMenuItem(
+                                label = stringResource(R.string.collection_add_files),
                                 onClick = {
                                     addMenuExpanded = false
                                     addFilesLauncher.launch(arrayOf("*/*"))
                                 },
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.collection_add_link),
-                                        fontSize = 14.sp,
-                                        color = GyroColors.TextPrimary,
-                                    )
-                                },
+                            GyroFloatingMenuItem(
+                                label = stringResource(R.string.collection_add_link),
                                 onClick = {
                                     addMenuExpanded = false
                                     showAddLinkDialog = true
@@ -504,7 +490,7 @@ fun CollectionDetailScreen(
             buildList {
                 add(
                     GyroSelectionActionItem(
-                        icon = GyroIcons.FolderOpen,
+                        icon = GyroIcons.DriveFileMove,
                         label = moveLabel,
                         onClick = { moveTargetIds = selectedNodes.map { it.id } },
                     ),
@@ -512,7 +498,7 @@ fun CollectionDetailScreen(
                 if (canDownloadSelected) {
                     add(
                         GyroSelectionActionItem(
-                            icon = GyroIcons.ArrowDownward,
+                            icon = GyroIcons.Download,
                             label = downloadLabel,
                             onClick = {
                                 val downloadable = selectedNodes.filter { viewModel.canDownload(it) }
@@ -672,7 +658,7 @@ fun CollectionDetailScreen(
                     add(
                         MediaActionItem(
                             label = stringResource(R.string.downloads_action_view),
-                            icon = GyroIcons.ArrowDownward,
+                            icon = GyroIcons.Download,
                             onClick = {
                                 actionTargetNode = null
                                 onOpenDownloads()
@@ -695,7 +681,7 @@ fun CollectionDetailScreen(
                     add(
                         MediaActionItem(
                             label = stringResource(R.string.download_action),
-                            icon = GyroIcons.ArrowDownward,
+                            icon = GyroIcons.Download,
                             onClick = {
                                 actionTargetNode = null
                                 viewModel.download(node)
@@ -726,7 +712,7 @@ fun CollectionDetailScreen(
                 add(
                     MediaActionItem(
                         label = stringResource(R.string.favorite_move_to),
-                        icon = GyroIcons.FolderOpen,
+                        icon = GyroIcons.DriveFileMove,
                         onClick = {
                             actionTargetNode = null
                             moveTargetNode = node
