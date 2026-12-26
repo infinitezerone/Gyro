@@ -1148,5 +1148,7 @@
     <string name="network_stream_probe_http_error_fmt">Link check failed (HTTP %1$d)</string>
     <string name="network_stream_probe_network_error">Could not reach this link. Check the URL or network.</string>
     <string name="network_stream_play_anyway">Play anyway</string>
+    <string name="player_scope_session">This video</string>
+    <string name="player_scope_global">Global</string>
 
 </resources>

@@ -34,7 +34,6 @@ import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.settings.GyroRadioRow
-import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.LoudnessLevelingSwitchRow
@@ -108,7 +107,10 @@ internal fun AudioSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            SheetSectionHeader(title = stringResource(R.string.sheet_section_audio_effects))
+            SheetSectionHeader(
+                title = stringResource(R.string.sheet_section_audio_effects),
+                scopeLabel = stringResource(R.string.player_scope_global),
+            )
             GyroSettingsGroup {
                 LoudnessLevelingSwitchRow(
                     checked = state.nightMode,
@@ -147,10 +149,13 @@ internal fun AudioSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            SheetSectionHeader(title = stringResource(R.string.sheet_section_audio_sync_output))
+            SheetSectionHeader(
+                title = stringResource(R.string.sheet_section_audio_sync_output),
+                scopeLabel = stringResource(R.string.player_scope_global),
+            )
             GyroSettingsGroup {
                 DelayCalibrationBlock(
-                    label = stringResource(R.string.sync_audio_delay),
+                    label = "${stringResource(R.string.sync_audio_delay)} · ${stringResource(R.string.player_scope_session)}",
                     currentSec = state.audioDelaySec,
                     onValueChange = callbacks.onSetAudioDelay,
                 )
@@ -187,7 +192,10 @@ private fun AudioTracksSection(
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.settings_audio_track))
+        SheetSectionHeader(
+            title = stringResource(R.string.settings_audio_track),
+            scopeLabel = stringResource(R.string.player_scope_session),
+        )
         GyroSettingsGroup {
             GyroActionRow(
                 title = stringResource(R.string.track_add_external_audio),
@@ -226,43 +234,43 @@ private fun SoftwareVolumeCard(
     val roundedVolume = round(state.softwareVolume).toInt()
     val isBoosted = roundedVolume != 100
 
-    GyroSettingsGroup {
-        GyroSectionHeader(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SheetSectionHeader(
             title = stringResource(R.string.settings_audio_boost),
+            scopeLabel = stringResource(R.string.player_scope_session),
             actionLabel = stringResource(R.string.action_reset),
             onActionClick = { callbacks.onSetSoftwareVolume(100.0) },
             actionEnabled = isBoosted,
-            horizontalPadding = 16.dp,
-            modifier = Modifier.padding(top = 8.dp),
         )
-
-        val volumePresets = listOf(100.0 to "100%", 125.0 to "125%", 150.0 to "150%", 200.0 to "200%")
-        GyroSegmentedControl(
-            options = volumePresets.map { it.second },
-            selectedIndex = volumePresets.indexOfFirst { (v, _) -> abs(state.softwareVolume - v) < 2.0 },
-            onSelect = { idx -> callbacks.onSetSoftwareVolume(volumePresets[idx].first) },
-            modifier = Modifier.padding(horizontal = GyroDimens.ContentInset, vertical = 8.dp),
-        )
-
-        AnimatedVisibility(
-            visible = roundedVolume > 100,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            GyroFineTuneSliderRow(
-                label = stringResource(R.string.audio_boost_levels),
-                valueText = "$roundedVolume%",
-                value = state.softwareVolume.toFloat(),
-                valueRange = 100f..200f,
-                step = 5f,
-                snapValue = 100f,
-                snapThreshold = 3f,
-                isModified = isBoosted,
-                onValueChange = { raw ->
-                    callbacks.onSetSoftwareVolume(round(raw).toDouble().coerceIn(100.0, 200.0))
-                },
-                modifier = Modifier.padding(bottom = 4.dp),
+        GyroSettingsGroup {
+            val volumePresets = listOf(100.0 to "100%", 125.0 to "125%", 150.0 to "150%", 200.0 to "200%")
+            GyroSegmentedControl(
+                options = volumePresets.map { it.second },
+                selectedIndex = volumePresets.indexOfFirst { (v, _) -> abs(state.softwareVolume - v) < 2.0 },
+                onSelect = { idx -> callbacks.onSetSoftwareVolume(volumePresets[idx].first) },
+                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset, vertical = 8.dp),
             )
+
+            AnimatedVisibility(
+                visible = roundedVolume > 100,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.audio_boost_levels),
+                    valueText = "$roundedVolume%",
+                    value = state.softwareVolume.toFloat(),
+                    valueRange = 100f..200f,
+                    step = 5f,
+                    snapValue = 100f,
+                    snapThreshold = 3f,
+                    isModified = isBoosted,
+                    onValueChange = { raw ->
+                        callbacks.onSetSoftwareVolume(round(raw).toDouble().coerceIn(100.0, 200.0))
+                    },
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
         }
     }
 }

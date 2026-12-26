@@ -105,6 +105,7 @@ internal fun SheetToolHeader(
 internal fun SheetSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
+    scopeLabel: String? = null,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
@@ -149,6 +150,9 @@ internal fun SheetSectionHeader(
                         },
                     ),
             )
+            if (!scopeLabel.isNullOrBlank()) {
+                SheetScopeBadge(label = scopeLabel)
+            }
             if (showMpvConfBadge) {
                 GyroMpvConfBadge()
             }
@@ -183,6 +187,24 @@ internal fun SheetSectionHeader(
             )
         }
     }
+}
+
+@Composable
+internal fun SheetScopeBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = label,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Medium,
+        color = GyroColors.TextSecondary,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(GyroColors.PanelTrack)
+            .padding(horizontal = 5.dp, vertical = 1.5.dp),
+    )
 }
 
 /**

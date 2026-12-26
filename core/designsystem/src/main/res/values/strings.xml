@@ -1157,5 +1157,7 @@
     <string name="network_stream_probe_http_error_fmt">链接探测失败（HTTP %1$d）</string>
     <string name="network_stream_probe_network_error">无法连接该链接，请检查网络或地址</string>
     <string name="network_stream_play_anyway">仍尝试播放</string>
+    <string name="player_scope_session">仅当前视频</string>
+    <string name="player_scope_global">全局默认</string>
 
 </resources>

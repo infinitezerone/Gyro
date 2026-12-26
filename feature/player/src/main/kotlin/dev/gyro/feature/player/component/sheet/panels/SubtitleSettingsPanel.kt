@@ -101,6 +101,7 @@ internal fun SubtitleSettingsPanelContent(
             Column(modifier = Modifier.fillMaxWidth()) {
                 SheetSectionHeader(
                     title = stringResource(R.string.sync_sub_delay),
+                    scopeLabel = stringResource(R.string.player_scope_session),
                     actionLabel = stringResource(R.string.action_reset),
                     onActionClick = { callbacks.onSetSubDelay(0.0) },
                     actionEnabled = abs(state.subDelaySec) >= 0.05,
@@ -138,7 +139,10 @@ private fun PrimarySubtitlesSection(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.settings_subtitle_track))
+        SheetSectionHeader(
+            title = stringResource(R.string.settings_subtitle_track),
+            scopeLabel = stringResource(R.string.player_scope_session),
+        )
         GyroSettingsGroup {
             GyroRadioRow(
                 title = stringResource(R.string.track_none_subtitle),
@@ -177,7 +181,7 @@ private fun PrimarySubtitlesSection(
                         stringResource(R.string.sub_secondary_pos_pct_fmt, state.secondarySubPos.toInt())
                     }
                     GyroFineTuneSliderRow(
-                        label = stringResource(R.string.sub_secondary_pos_label),
+                        label = "${stringResource(R.string.sub_secondary_pos_label)} · ${stringResource(R.string.player_scope_global)}",
                         valueText = posLabel,
                         value = state.secondarySubPos.toFloat(),
                         valueRange = 0f..100f,
@@ -368,6 +372,7 @@ private fun SubtitleStyleSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(
             title = stringResource(R.string.sheet_section_sub_style),
+            scopeLabel = stringResource(R.string.player_scope_global),
             actionLabel = stringResource(R.string.action_reset),
             onActionClick = {
                 callbacks.onSetSubScale(1.0)
@@ -421,7 +426,10 @@ private fun SubtitleFontsEncodingSection(
     val fontCount = state.subtitleFonts.size
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.sheet_section_sub_fonts_encoding))
+        SheetSectionHeader(
+            title = stringResource(R.string.sheet_section_sub_fonts_encoding),
+            scopeLabel = stringResource(R.string.player_scope_global),
+        )
         GyroSettingsGroup {
             // 与全局设置页保持同一套交互：选择类配置一律「行 → 弹层」。
             GyroNavigationRow(

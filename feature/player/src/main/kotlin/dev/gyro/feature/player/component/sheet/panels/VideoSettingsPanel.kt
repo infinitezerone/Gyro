@@ -49,6 +49,7 @@ import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
+import dev.gyro.feature.player.component.sheet.common.SheetScopeBadge
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import dev.gyro.feature.player.component.sheet.common.displayLabel
@@ -86,8 +87,12 @@ internal fun VideoSettingsPanelContent(
             )
         }
 
+        val sessionScope = stringResource(R.string.player_scope_session)
         Column(modifier = Modifier.fillMaxWidth()) {
-            SheetSectionHeader(title = stringResource(R.string.aspect_title))
+            SheetSectionHeader(
+                title = stringResource(R.string.aspect_title),
+                scopeLabel = sessionScope,
+            )
             VideoGeometryCard(
                 currentMode = state.currentResizeMode,
                 onSelectMode = callbacks.onSelectResizeMode,
@@ -106,7 +111,10 @@ internal fun VideoSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            SheetSectionHeader(title = stringResource(R.string.settings_default_hwdec))
+            SheetSectionHeader(
+                title = stringResource(R.string.settings_default_hwdec),
+                scopeLabel = sessionScope,
+            )
             GyroSettingsGroup {
                 HwdecSelectorControl(
                     selectedMode = state.hwdecMode,
@@ -122,6 +130,7 @@ internal fun VideoSettingsPanelContent(
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(
                 title = stringResource(R.string.settings_video_color_calibration),
+                scopeLabel = sessionScope,
                 actionLabel = stringResource(R.string.action_reset),
                 onActionClick = callbacks.onResetColors,
                 actionEnabled = hasColorModifications,
@@ -182,10 +191,10 @@ private fun VideoGeometryCard(
 
         GyroGroupDivider()
 
-        // 3. 氛围模式
+        // 3. 氛围模式（全局默认）
         GyroSwitchRow(
             title = stringResource(R.string.video_ambient_mode),
-            subtitle = stringResource(R.string.video_ambient_mode_desc),
+            subtitle = "${stringResource(R.string.video_ambient_mode_desc)} · ${stringResource(R.string.player_scope_global)}",
             icon = GyroIcons.AutoAwesome,
             checked = ambientMode,
             onCheckedChange = onSetAmbientMode,
@@ -235,13 +244,19 @@ private fun VideoEnhanceSection(
                 onClick = callbacks.onImportCustomShader,
             )
             GyroGroupDivider()
-            Text(
-                text = stringResource(R.string.settings_deband),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = GyroColors.TextSecondary,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            )
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_deband),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextSecondary,
+                )
+                SheetScopeBadge(label = stringResource(R.string.player_scope_global))
+            }
             DebandSelectorControl(
                 selectedStrength = state.debandStrength,
                 onSelectStrength = callbacks.onSetDebandStrength,
@@ -253,7 +268,7 @@ private fun VideoEnhanceSection(
             GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.settings_deinterlace),
-                subtitle = stringResource(R.string.settings_deinterlace_desc),
+                subtitle = "${stringResource(R.string.settings_deinterlace_desc)} · ${stringResource(R.string.player_scope_global)}",
                 checked = state.deinterlace,
                 onCheckedChange = callbacks.onSetDeinterlace,
             )
