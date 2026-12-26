@@ -13,6 +13,7 @@ data class RangeReaderSnapshot(
     val version: String? = null,
     val suggestedFileName: String? = null,
     val suggestedExtension: String? = null,
+    val supportsRanges: Boolean = false,
 )
 
 /**
@@ -33,6 +34,12 @@ interface DownloadRangeReader {
      * EOF"). The flow ends at EOF, at [length] bytes, or when cancelled.
      */
     fun read(offset: Long, length: Long): Flow<ByteArray>
+
+    /**
+     * Bounded range read used by multi-part parallel downloads; HTTP implementations send
+     * `Range: bytes=offset-(offset+length-1)` so servers stop at the chunk boundary.
+     */
+    fun readBounded(offset: Long, length: Long): Flow<ByteArray> = read(offset, length)
 }
 
 /** Resolves a download source reference into a fresh reader for one download attempt. */

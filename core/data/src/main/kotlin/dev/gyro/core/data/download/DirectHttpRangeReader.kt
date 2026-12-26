@@ -55,14 +55,25 @@ internal class DirectHttpRangeReader(
                 version = versionOf(response),
                 suggestedFileName = parseContentDispositionFileName(response.header("Content-Disposition")),
                 suggestedExtension = extensionForContentType(response.header("Content-Type")),
+                supportsRanges = code == 206,
             )
         }
     }
 
-    override fun read(offset: Long, length: Long): Flow<ByteArray> = flow {
+    override fun read(offset: Long, length: Long): Flow<ByteArray> =
+        streamRange(offset, length, bounded = false)
+
+    override fun readBounded(offset: Long, length: Long): Flow<ByteArray> =
+        streamRange(offset, length, bounded = true)
+
+    private fun streamRange(offset: Long, length: Long, bounded: Boolean): Flow<ByteArray> = flow {
         if (length <= 0L) return@flow
         val call = client.newCall(baseRequestBuilder().apply {
-            if (offset > 0L) header("Range", "bytes=$offset-")
+            if (bounded && length != Long.MAX_VALUE) {
+                header("Range", "bytes=$offset-${offset + length - 1}")
+            } else if (offset > 0L) {
+                header("Range", "bytes=$offset-")
+            }
         }.build())
         val cancelRegistration = coroutineContext[Job]?.invokeOnCompletion { cause ->
             if (cause is CancellationException) call.cancel()

@@ -15,6 +15,7 @@ import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadServiceLauncher
 import dev.gyro.core.data.download.HlsDownloadEngine
+import dev.gyro.core.data.download.MultiPartDownloadRunner
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.data.storage.measureDirectoryUsage
 import dev.gyro.core.database.dao.DownloadTaskDao
@@ -255,10 +256,13 @@ class DefaultDownloadRepository @Inject constructor(
         // bails out; if it is already transferring this cancels its child coroutine.
         activeJobs[id]?.cancel()
         val part = partFile(task)
+        val taskDir = File(downloadsRoot, task.id)
         if (part.exists()) {
             dao.updateDownloadedBytes(id, part.length(), clock.nowEpochMs())
+        } else if (MultiPartDownloadRunner.hasChunks(taskDir)) {
+            dao.updateDownloadedBytes(id, MultiPartDownloadRunner.measureDownloadedBytes(taskDir), clock.nowEpochMs())
         } else if (isHlsTask(task)) {
-            val hlsBytes = hlsEngine.measureDownloadedBytes(File(downloadsRoot, task.id))
+            val hlsBytes = hlsEngine.measureDownloadedBytes(taskDir)
             if (hlsBytes > 0L) {
                 dao.updateDownloadedBytes(id, hlsBytes, clock.nowEpochMs())
             }
@@ -590,7 +594,12 @@ class DefaultDownloadRepository @Inject constructor(
         }
 
         val state = DownloadAttempt(partFile, finalFile)
-        state.downloaded = if (partFile.exists()) partFile.length() else 0L
+        val hasChunks = !partFile.exists() && MultiPartDownloadRunner.hasChunks(taskDir)
+        state.downloaded = when {
+            partFile.exists() -> partFile.length()
+            hasChunks -> MultiPartDownloadRunner.measureDownloadedBytes(taskDir)
+            else -> 0L
+        }
         state.total = task.totalBytes
         state.version = task.etag
         state.lastPersistedBytes = state.downloaded
@@ -637,6 +646,29 @@ class DefaultDownloadRepository @Inject constructor(
         )
         state.lastPersistedBytes = state.downloaded
         state.lastPersistedUptime = clock.uptimeMs()
+
+        val taskDir = state.partFile.parentFile ?: File(downloadsRoot, task.id)
+        val useMultiPart = MultiPartDownloadRunner.hasMatchingChunks(taskDir, snapshot.totalBytes, snapshot.version) ||
+            (
+                state.downloaded == 0L &&
+                    snapshot.supportsRanges &&
+                    snapshot.totalBytes >= MultiPartDownloadRunner.DEFAULT_MIN_BYTES
+                )
+        if (useMultiPart) {
+            MultiPartDownloadRunner.downloadAndMerge(
+                taskDir = taskDir,
+                targetPartFile = state.partFile,
+                totalBytes = state.total,
+                version = state.version,
+                reader = reader,
+                onProgress = { bytes ->
+                    state.downloaded = bytes
+                    reportProgressIfDue(task, state)
+                },
+            )
+            completeTask(task.id, state, clock.nowEpochMs())
+            return
+        }
 
         val length = if (state.total > 0L) state.total - state.downloaded else Long.MAX_VALUE
         FileOutputStream(state.partFile, state.downloaded > 0L).use { output ->
@@ -692,6 +724,7 @@ class DefaultDownloadRepository @Inject constructor(
 
     private fun resetPartial(state: DownloadAttempt) {
         state.partFile.delete()
+        state.partFile.parentFile?.let { MultiPartDownloadRunner.clearChunks(it) }
         state.downloaded = 0L
     }
 
@@ -709,7 +742,13 @@ class DefaultDownloadRepository @Inject constructor(
 
     private suspend fun persistPartialProgress(task: DownloadTaskEntity, state: DownloadAttempt) {
         withContext(NonCancellable) {
-            val actual = if (state.partFile.exists()) state.partFile.length() else state.downloaded
+            val taskDir = state.partFile.parentFile
+            val actual = when {
+                state.partFile.exists() -> state.partFile.length()
+                taskDir != null && MultiPartDownloadRunner.hasChunks(taskDir) ->
+                    MultiPartDownloadRunner.measureDownloadedBytes(taskDir)
+                else -> state.downloaded
+            }
             try {
                 dao.updateProgress(task.id, actual, state.total, state.version, null, clock.nowEpochMs())
             } catch (_: Exception) {
