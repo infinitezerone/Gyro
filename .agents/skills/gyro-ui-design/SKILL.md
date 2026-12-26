@@ -45,3 +45,12 @@ All shared UI primitives live under `core/designsystem/src/main/kotlin/dev/gyro/
 ## 4. Low-Context Visual Verification
 
 - Render `@Preview` functions via the `compose-preview` sidecar and, when reviewing multiple screens, delegate visual inspection to a `flash` research subagent to keep main context lean.
+
+## 5. Player Sheet & Drawer Guardrails
+
+1. **One-way sheet navigation & back guards**: Secondary+ panels inside `PlayerSettingsSheet` intentionally have no back button; system Back dismisses the entire sheet. Every standalone `AnchoredSheetScaffold` host (e.g. `CastDevicePickerSheet`) must declare its own `BackHandler` and register with `PlayerState.setExternalSheetOpen` and `setSheetMotionActive(token, active)` so background gestures, auto-hide, skip pills, and high-refresh-rate tracking stay synchronized.
+2. **Trailing navigation row hints**: Leave default, off, or unset states blank (`null`) on `GyroNavigationRow` / inline badges; display a value only when active, selected, or modified from default.
+3. **Landscape translucency via tokens**: Landscape sheet cards and controls derive translucency from `GyroPlayer.Tokens.translucentSheetColorScheme` injected in `AnchoredSheetScaffold` via `LocalGyroColorScheme` — never hand-tune alpha per panel, and guard horizontal edge fades when `GyroColors.PanelCard.alpha < 0.95f`.
+4. **Monochrome player theme contrast**: Inside `GyroTheme(darkTheme = true, monochrome = true)`, use `GyroColors.Error` for error banners (never `AccentOrange`), `GyroColors.PanelTrack` for disabled buttons and thumbnail placeholders (never `SurfaceVariant`), and `GyroColors.PanelCardElevated` for `GyroSearchBar` nested inside `GyroSettingsGroup`.
+5. **In-window `GyroBottomSheet` inheritance**: `GyroBottomSheet` captures the caller's `LocalGyroColorScheme` and `MaterialTheme.colorScheme` into `GyroSheetEntry`, caps height at `85%`, and wraps option lists in a `verticalScroll` container.
+6. **Gesture & scroll safety**: `SleekFineTuneSlider` must wait for horizontal `touchSlop` (`dx >= dy`) before consuming pointer events so vertical scrolling and sheet pull-to-dismiss are never hijacked. All sheet panels and pickers must be vertically scrollable, and `AnchoredSheetScaffold` must pad `WindowInsets.ime`.
