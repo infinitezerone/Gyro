@@ -41,18 +41,6 @@
     <string name="home_folder_unknown">Other</string>
     <string name="home_delete_video_title">Delete video?</string>
     <string name="home_delete_video_confirm_fmt">Permanently deletes &quot;%1$s&quot;. This cannot be undone.</string>
-    <string name="sort_date_desc">Date (Newest)</string>
-    <string name="sort_date_asc">Date (Oldest)</string>
-    <string name="sort_name_asc">Name (A–Z)</string>
-    <string name="sort_name_desc">Name (Z–A)</string>
-    <string name="sort_size_desc">Size (Largest)</string>
-    <string name="sort_duration_desc">Duration (Longest)</string>
-    <string name="sort_short_date_desc">Newest</string>
-    <string name="sort_short_date_asc">Oldest</string>
-    <string name="sort_short_name_asc">A–Z</string>
-    <string name="sort_short_name_desc">Z–A</string>
-    <string name="sort_short_size_desc">Size</string>
-    <string name="sort_short_duration_desc">Duration</string>
     <string name="sort_field_name">Name</string>
     <string name="sort_field_modified">Date modified</string>
     <string name="sort_field_size">Size</string>
@@ -969,7 +957,6 @@
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_description">Choose Download from a remote file\'s menu, then watch it offline from here.</string>
     <string name="downloads_section_active">In progress</string>
-    <string name="downloads_section_completed">Completed</string>
     <string name="downloads_source_direct">Direct link</string>
     <string name="downloads_status_queued">Queued</string>
     <string name="downloads_status_waiting_wifi">Waiting for Wi-Fi</string>
