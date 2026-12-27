@@ -109,6 +109,20 @@ interface PlayerEngine {
      */
     fun extractVideoFrame(path: String, maxWidth: Int, maxHeight: Int): ByteArray? = null
 
+    /**
+     * Decodes a video frame near [timeMs] from a local file using a cached native FFmpeg demuxer
+     * session for fast repeated filmstrip seeks. Returns packed RGBA8888 bytes or `null`.
+     */
+    fun extractVideoFrameAt(
+        path: String,
+        timeMs: Long,
+        maxWidth: Int,
+        maxHeight: Int,
+    ): ByteArray? = null
+
+    /** Releases any cached native FFmpeg frame-extractor session held for filmstrip scrubbing. */
+    fun releaseVideoFrameExtractor() {}
+
     fun play()
     fun pause()
 

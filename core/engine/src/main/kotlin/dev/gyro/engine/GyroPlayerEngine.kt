@@ -177,6 +177,28 @@ class GyroPlayerEngine(
             null
         }
 
+    override fun extractVideoFrameAt(
+        path: String,
+        timeMs: Long,
+        maxWidth: Int,
+        maxHeight: Int,
+    ): ByteArray? =
+        try {
+            GyroNative.preload()
+            GyroNative.extractVideoFrameAtRgba(path, timeMs, maxWidth, maxHeight)
+        } catch (_: Exception) {
+            null
+        }
+
+    override fun releaseVideoFrameExtractor() {
+        try {
+            GyroNative.preload()
+            GyroNative.releaseVideoFrameExtractor()
+        } catch (_: Exception) {
+            // Native library unavailable in host tests or uninitialized environments.
+        }
+    }
+
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
     override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 

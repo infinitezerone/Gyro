@@ -125,6 +125,15 @@ internal object GyroNative {
         maxHeight: Int
     ): ByteArray?
 
+    external fun extractVideoFrameAtRgba(
+        path: String,
+        timeMs: Long,
+        maxWidth: Int,
+        maxHeight: Int
+    ): ByteArray?
+
+    external fun releaseVideoFrameExtractor()
+
     // ---------- Diagnostic Log Ring Buffer ----------
     external fun getNativeLogs(): String
     external fun clearNativeLogs()

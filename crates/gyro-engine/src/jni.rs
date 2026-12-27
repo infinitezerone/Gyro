@@ -380,6 +380,16 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_extract_video_frame_rgba as *mut c_void,
         },
         jni::NativeMethod {
+            name: "extractVideoFrameAtRgba".into(),
+            sig: "(Ljava/lang/String;JII)[B".into(),
+            fn_ptr: native_extract_video_frame_at_rgba as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "releaseVideoFrameExtractor".into(),
+            sig: "()V".into(),
+            fn_ptr: native_release_video_frame_extractor as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "getNativeLogs".into(),
             sig: "()Ljava/lang/String;".into(),
             fn_ptr: native_get_native_logs as *mut c_void,
@@ -1343,6 +1353,28 @@ jni_fn! {
     }
 }
 
+fn pack_extracted_frame(
+    env: &mut JNIEnv,
+    result: Result<crate::frame_extract::ExtractedFrame, String>,
+) -> jni::sys::jbyteArray {
+    match result {
+        Ok(frame) => {
+            let mut packed = Vec::with_capacity(8 + frame.rgba.len());
+            packed.extend_from_slice(&(frame.width as i32).to_le_bytes());
+            packed.extend_from_slice(&(frame.height as i32).to_le_bytes());
+            packed.extend_from_slice(&frame.rgba);
+            match env.byte_array_from_slice(&packed) {
+                Ok(arr) => arr.into_raw(),
+                Err(_) => std::ptr::null_mut(),
+            }
+        }
+        Err(err) => {
+            nlog(&format!("frame_extract: {err}"));
+            std::ptr::null_mut()
+        }
+    }
+}
+
 jni_fn! {
     fn native_extract_video_frame_rgba(
         env: JNIEnv,
@@ -1356,22 +1388,41 @@ jni_fn! {
             Ok(c) => c.to_string_lossy().into_owned(),
             Err(_) => return std::ptr::null_mut(),
         };
-        match crate::frame_extract::extract_video_frame(&path_str, max_width, max_height) {
-            Ok(frame) => {
-                let mut packed = Vec::with_capacity(8 + frame.rgba.len());
-                packed.extend_from_slice(&(frame.width as i32).to_le_bytes());
-                packed.extend_from_slice(&(frame.height as i32).to_le_bytes());
-                packed.extend_from_slice(&frame.rgba);
-                match env.byte_array_from_slice(&packed) {
-                    Ok(arr) => arr.into_raw(),
-                    Err(_) => std::ptr::null_mut(),
-                }
-            }
-            Err(err) => {
-                nlog(&format!("frame_extract: {err}"));
-                std::ptr::null_mut()
-            }
-        }
+        let res = crate::frame_extract::extract_video_frame(&path_str, max_width, max_height);
+        pack_extracted_frame(&mut env, res)
+    }
+}
+
+jni_fn! {
+    fn native_extract_video_frame_at_rgba(
+        env: JNIEnv,
+        _class: JClass,
+        path: JString,
+        time_ms: jlong,
+        max_width: jint,
+        max_height: jint
+    ) -> jni::sys::jbyteArray, default = std::ptr::null_mut(); {
+        let mut env = env;
+        let path_str = match jstr_to_cstring(&mut env, &path) {
+            Ok(c) => c.to_string_lossy().into_owned(),
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let res = crate::frame_extract::extract_video_frame_at(
+            &path_str,
+            time_ms,
+            max_width,
+            max_height,
+        );
+        pack_extracted_frame(&mut env, res)
+    }
+}
+
+jni_fn! {
+    fn native_release_video_frame_extractor(
+        _env: JNIEnv,
+        _class: JClass
+    ) {
+        crate::frame_extract::release_frame_extractor();
     }
 }
 

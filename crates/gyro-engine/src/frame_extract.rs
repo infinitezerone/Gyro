@@ -1,15 +1,36 @@
-//! Native FFmpeg single-frame video thumbnail extractor (`c/ffmpeg_audio_stream.c`).
+//! Native FFmpeg video thumbnail extractor (`c/ffmpeg_audio_stream.c`).
 //!
-//! Decodes one representative frame from any local container supported by the bundled FFmpeg
-//! libraries (including MPEG-TS H.264/HEVC, MKV, MP4, MOV, WebM, FLV, AVI) and returns tightly
-//! packed RGBA8888 pixels scaled to fit within `(max_width, max_height)`.
+//! Supports both one-shot representative cover extraction and a cached single-session extractor
+//! for smooth filmstrip scrubbing across any local container supported by the bundled FFmpeg
+//! libraries (including HLS `.m3u8`, MPEG-TS `.ts`, MKV, MP4, MOV, WebM, FLV, AVI).
 
 #![cfg_attr(not(gyro_ffmpeg_stream), allow(dead_code, unused_imports))]
 
-use std::ffi::{c_char, CStr, CString};
+use std::ffi::{c_char, c_void, CStr, CString};
+use std::sync::Mutex;
 
 #[cfg(gyro_ffmpeg_stream)]
 extern "C" {
+    fn gyro_ff_frame_extractor_open(
+        path: *const c_char,
+        err_buf: *mut c_char,
+        err_cap: usize,
+    ) -> *mut c_void;
+
+    fn gyro_ff_frame_extractor_decode_at(
+        handle: *mut c_void,
+        time_ms: i64,
+        max_width: i32,
+        max_height: i32,
+        out_rgba: *mut *mut u8,
+        out_width: *mut i32,
+        out_height: *mut i32,
+        err_buf: *mut c_char,
+        err_cap: usize,
+    ) -> i32;
+
+    fn gyro_ff_frame_extractor_close(handle: *mut c_void);
+
     fn gyro_ff_extract_video_frame(
         path: *const c_char,
         max_width: i32,
@@ -23,6 +44,31 @@ extern "C" {
 
     fn gyro_ff_free_frame_buf(ptr: *mut u8);
 }
+
+#[cfg(gyro_ffmpeg_stream)]
+struct FrameExtractorHandle(*mut c_void);
+
+#[cfg(gyro_ffmpeg_stream)]
+unsafe impl Send for FrameExtractorHandle {}
+
+#[cfg(gyro_ffmpeg_stream)]
+impl Drop for FrameExtractorHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { gyro_ff_frame_extractor_close(self.0) };
+            self.0 = std::ptr::null_mut();
+        }
+    }
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+struct CachedExtractor {
+    path: String,
+    handle: FrameExtractorHandle,
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+static CACHED_EXTRACTOR: Mutex<Option<CachedExtractor>> = Mutex::new(None);
 
 pub struct ExtractedFrame {
     pub width: u32,
@@ -55,6 +101,55 @@ pub(crate) fn clamp_bounds(max_width: i32, max_height: i32) -> (i32, i32) {
     (w, h)
 }
 
+/// Clamps seek timestamp for filmstrip extraction so negative values never trigger cover mode.
+pub(crate) fn clamp_seek_time_ms(time_ms: i64) -> i64 {
+    time_ms.max(0)
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+fn read_c_error(err_buf: &[c_char]) -> String {
+    unsafe { CStr::from_ptr(err_buf.as_ptr()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+fn finalize_frame(
+    rc: i32,
+    out_rgba: *mut u8,
+    out_w: i32,
+    out_h: i32,
+    err_buf: &[c_char],
+) -> Result<ExtractedFrame, String> {
+    if rc != 0 || out_rgba.is_null() || out_w <= 0 || out_h <= 0 {
+        if !out_rgba.is_null() {
+            unsafe { gyro_ff_free_frame_buf(out_rgba) };
+        }
+        let msg = read_c_error(err_buf);
+        return Err(if msg.is_empty() {
+            format!("frame extraction failed rc={rc}")
+        } else {
+            msg
+        });
+    }
+
+    let byte_len = (out_w as usize)
+        .checked_mul(out_h as usize)
+        .and_then(|px| px.checked_mul(4));
+    let Some(byte_len) = byte_len else {
+        unsafe { gyro_ff_free_frame_buf(out_rgba) };
+        return Err("extracted frame size overflow".to_string());
+    };
+
+    let rgba = unsafe { std::slice::from_raw_parts(out_rgba, byte_len).to_vec() };
+    unsafe { gyro_ff_free_frame_buf(out_rgba) };
+    Ok(ExtractedFrame {
+        width: out_w as u32,
+        height: out_h as u32,
+        rgba,
+    })
+}
+
 #[cfg(gyro_ffmpeg_stream)]
 pub fn extract_video_frame(
     path: &str,
@@ -83,35 +178,77 @@ pub fn extract_video_frame(
             err_buf.len(),
         )
     };
-    if rc != 0 || out_rgba.is_null() || out_w <= 0 || out_h <= 0 {
-        if !out_rgba.is_null() {
-            unsafe { gyro_ff_free_frame_buf(out_rgba) };
+    finalize_frame(rc, out_rgba, out_w, out_h, &err_buf)
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+pub fn extract_video_frame_at(
+    path: &str,
+    time_ms: i64,
+    max_width: i32,
+    max_height: i32,
+) -> Result<ExtractedFrame, String> {
+    let local_path =
+        normalize_local_path(path).ok_or_else(|| "non-local or empty path".to_string())?;
+    let (w, h) = clamp_bounds(max_width, max_height);
+    let clamped_ms = clamp_seek_time_ms(time_ms);
+
+    let mut guard = CACHED_EXTRACTOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let needs_open = guard
+        .as_ref()
+        .map(|entry| entry.path != local_path)
+        .unwrap_or(true);
+    if needs_open {
+        *guard = None;
+        let path_cstr = CString::new(local_path.as_str()).map_err(|_| "invalid path".to_string())?;
+        let mut err_buf = [0 as c_char; 256];
+        let raw = unsafe {
+            gyro_ff_frame_extractor_open(path_cstr.as_ptr(), err_buf.as_mut_ptr(), err_buf.len())
+        };
+        if raw.is_null() {
+            let msg = read_c_error(&err_buf);
+            return Err(if msg.is_empty() {
+                "frame extractor open failed".to_string()
+            } else {
+                msg
+            });
         }
-        let msg = unsafe { CStr::from_ptr(err_buf.as_ptr()) }
-            .to_string_lossy()
-            .into_owned();
-        return Err(if msg.is_empty() {
-            format!("frame extraction failed rc={rc}")
-        } else {
-            msg
+        *guard = Some(CachedExtractor {
+            path: local_path,
+            handle: FrameExtractorHandle(raw),
         });
     }
 
-    let byte_len = (out_w as usize)
-        .checked_mul(out_h as usize)
-        .and_then(|px| px.checked_mul(4));
-    let Some(byte_len) = byte_len else {
-        unsafe { gyro_ff_free_frame_buf(out_rgba) };
-        return Err("extracted frame size overflow".to_string());
-    };
+    let entry = guard.as_ref().expect("extractor initialized");
+    let mut out_rgba: *mut u8 = std::ptr::null_mut();
+    let mut out_w: i32 = 0;
+    let mut out_h: i32 = 0;
+    let mut err_buf = [0 as c_char; 256];
 
-    let rgba = unsafe { std::slice::from_raw_parts(out_rgba, byte_len).to_vec() };
-    unsafe { gyro_ff_free_frame_buf(out_rgba) };
-    Ok(ExtractedFrame {
-        width: out_w as u32,
-        height: out_h as u32,
-        rgba,
-    })
+    let rc = unsafe {
+        gyro_ff_frame_extractor_decode_at(
+            entry.handle.0,
+            clamped_ms,
+            w,
+            h,
+            &mut out_rgba,
+            &mut out_w,
+            &mut out_h,
+            err_buf.as_mut_ptr(),
+            err_buf.len(),
+        )
+    };
+    finalize_frame(rc, out_rgba, out_w, out_h, &err_buf)
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+pub fn release_frame_extractor() {
+    let mut guard = CACHED_EXTRACTOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = None;
 }
 
 #[cfg(not(gyro_ffmpeg_stream))]
@@ -122,6 +259,19 @@ pub fn extract_video_frame(
 ) -> Result<ExtractedFrame, String> {
     Err("native FFmpeg frame extraction unavailable".to_string())
 }
+
+#[cfg(not(gyro_ffmpeg_stream))]
+pub fn extract_video_frame_at(
+    _path: &str,
+    _time_ms: i64,
+    _max_width: i32,
+    _max_height: i32,
+) -> Result<ExtractedFrame, String> {
+    Err("native FFmpeg frame extraction unavailable".to_string())
+}
+
+#[cfg(not(gyro_ffmpeg_stream))]
+pub fn release_frame_extractor() {}
 
 #[cfg(test)]
 mod tests {
@@ -150,5 +300,12 @@ mod tests {
         assert_eq!(clamp_bounds(0, -10), (2, 2));
         assert_eq!(clamp_bounds(320, 180), (320, 180));
         assert_eq!(clamp_bounds(4096, 2048), (1024, 1024));
+    }
+
+    #[test]
+    fn clamp_seek_time_ms_prevents_cover_mode_sentinel() {
+        assert_eq!(clamp_seek_time_ms(-500), 0);
+        assert_eq!(clamp_seek_time_ms(0), 0);
+        assert_eq!(clamp_seek_time_ms(12_345), 12_345);
     }
 }
