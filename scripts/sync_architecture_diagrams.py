@@ -20,6 +20,7 @@ import argparse
 import html
 import re
 import sys
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -794,9 +795,199 @@ def render_mpv_options_summary() -> str:
     )
 
 
+def _count_source_stats(base_dir: Path, suffixes: tuple[str, ...]) -> tuple[int, int, str]:
+    files = 0
+    lines = 0
+    largest_name = "-"
+    largest_loc = 0
+    if not base_dir.is_dir():
+        return 0, 0, "-"
+    for path in sorted(base_dir.rglob("*")):
+        if not path.is_file() or path.suffix not in suffixes:
+            continue
+        if any(part in {"build", "target", ".gradle", "ffmpeg-include"} for part in path.parts):
+            continue
+        loc = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+        files += 1
+        lines += loc
+        if loc > largest_loc:
+            largest_loc = loc
+            largest_name = f"{path.name} ({loc})"
+    return files, lines, largest_name
+
+
+def render_module_health(modules: dict[str, ModuleInfo]) -> str:
+    rows = [
+        "### 模块体量与健康度",
+        "",
+        "| 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
+    ]
+    total_files = 0
+    total_loc = 0
+    total_tests = 0
+    for layer, mod_paths in present_modules(modules):
+        for mod_path in mod_paths:
+            mod_dir = ROOT / mod_path.strip(":").replace(":", "/")
+            src_files, src_loc, largest = _count_source_stats(mod_dir / "src" / "main", (".kt", ".java"))
+            test_files, _, _ = _count_source_stats(mod_dir / "src" / "test", (".kt", ".java"))
+            total_files += src_files
+            total_loc += src_loc
+            total_tests += test_files
+            flag = " ⚠" if re.search(r"\((\d+)\)$", largest) and int(re.search(r"\((\d+)\)$", largest).group(1)) >= 800 else ""
+            rows.append(
+                f"| `{mod_path}` | {layer.title} | {src_files} | {src_loc:,} | {test_files} | `{largest}`{flag} |"
+            )
+
+    rust_dir = ROOT / "crates" / "gyro-engine"
+    if rust_dir.is_dir():
+        r_files, r_loc, r_largest = _count_source_stats(rust_dir, (".rs", ".c", ".h"))
+        total_files += r_files
+        total_loc += r_loc
+        rows.append(f"| `crates/gyro-engine` | Native | {r_files} | {r_loc:,} | - | `{r_largest}` |")
+
+    rows.append(f"| **合计** | - | **{total_files}** | **{total_loc:,}** | **{total_tests}** | `⚠` 表示单文件 ≥ 800 行 |")
+    return "\n".join(rows)
+
+
+def render_user_settings_summary() -> str:
+    path = ROOT / "core" / "model" / "src" / "main" / "kotlin" / "dev" / "gyro" / "core" / "model" / "UserSettings.kt"
+    if not path.is_file():
+        return "### 用户设置项\n\n未找到 `UserSettings.kt`。"
+    text = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+    match = re.search(r"data\s+class\s+UserSettings\s*\(", text)
+    if not match:
+        return "### 用户设置项\n\n未解析到 `data class UserSettings`。"
+    body = extract_paren_body(text, match.end() - 1)
+    fields: list[tuple[str, str, str]] = []
+    depth = 0
+    buf: list[str] = []
+    for ch in body:
+        if ch in "(<[":
+            depth += 1
+        elif ch in ")>]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            chunk = "".join(buf).strip()
+            buf.clear()
+            if chunk:
+                m = re.match(r"val\s+(\w+)\s*:\s*([^=]+?)(?:\s*=\s*(.+))?$", chunk, re.DOTALL)
+                if m:
+                    default_val = " ".join((m.group(3) or "-").split())
+                    fields.append((m.group(1), " ".join(m.group(2).split()), default_val))
+        else:
+            buf.append(ch)
+    chunk = "".join(buf).strip()
+    if chunk:
+        m = re.match(r"val\s+(\w+)\s*:\s*([^=]+?)(?:\s*=\s*(.+))?$", chunk, re.DOTALL)
+        if m:
+            default_val = " ".join((m.group(3) or "-").split())
+            fields.append((m.group(1), " ".join(m.group(2).split()), default_val))
+
+    rows = [
+        f"### 用户设置项（`UserSettings`，共 {len(fields)} 项）",
+        "",
+        "| 设置项 | 类型 | 默认值 |",
+        "| --- | --- | --- |",
+    ]
+    for name, ftype, default_val in fields:
+        rows.append(f"| `{name}` | `{ftype}` | `{default_val}` |")
+    return "\n".join(rows)
+
+
+def render_manifest_components() -> str:
+    manifest = ROOT / "app" / "src" / "main" / "AndroidManifest.xml"
+    if not manifest.is_file():
+        return "### 后台组件与权限\n\n未找到 `AndroidManifest.xml`。"
+    android_ns = "{http://schemas.android.com/apk/res/android}"
+    tree = ET.parse(manifest)
+    root = tree.getroot()
+    perms = [
+        el.attrib.get(f"{android_ns}name", "").removeprefix("android.permission.")
+        for el in root.findall("uses-permission")
+    ]
+    app = root.find("application")
+    components: list[tuple[str, str, str]] = []
+    if app is not None:
+        for tag, label in (("service", "Service"), ("receiver", "Receiver")):
+            for el in app.findall(tag):
+                name = el.attrib.get(f"{android_ns}name", "")
+                short = name.rsplit(".", 1)[-1]
+                fgs = el.attrib.get(f"{android_ns}foregroundServiceType", "")
+                perm = el.attrib.get(f"{android_ns}permission", "").removeprefix("android.permission.")
+                exported = el.attrib.get(f"{android_ns}exported", "-")
+                detail = ", ".join(x for x in (f"fgs={fgs}" if fgs else "", f"perm={perm}" if perm else "", f"exported={exported}") if x)
+                components.append((label, short, detail or "-"))
+
+    rows = [
+        "### 后台组件与权限（`AndroidManifest.xml`）",
+        "",
+        f"- **权限（{len(perms)}）**：" + " · ".join(f"`{p}`" for p in perms if p),
+        "",
+        "| 类型 | 组件 | 属性 |",
+        "| --- | --- | --- |",
+    ]
+    for label, short, detail in components:
+        rows.append(f"| {label} | `{short}` | `{detail}` |")
+    return "\n".join(rows)
+
+
+def render_feature_specs_index() -> str:
+    features_dir = ROOT / "docs" / "features"
+    rows = [
+        "### 现行决策与踩坑规格（`docs/features/`）",
+        "",
+        "| 文档 | 标题 | 引用路径校验 |",
+        "| --- | --- | --- |",
+    ]
+    if not features_dir.is_dir():
+        rows.append("| - | 暂无 | - |")
+        return "\n".join(rows)
+
+    path_re = re.compile(r"`((?:app|core|feature|crates|docs|scripts)/[A-Za-z0-9_./-]+)`")
+    for doc in sorted(features_dir.glob("*.md")):
+        if doc.name == "README.md":
+            continue
+        text = doc.read_text(encoding="utf-8")
+        title_line = next((ln.lstrip("# ").strip() for ln in text.splitlines() if ln.startswith("# ")), doc.stem)
+        refs = sorted({m.group(1).rstrip(".,") for m in path_re.finditer(text)})
+        missing = [r for r in refs if not (ROOT / r).exists()]
+        status = f"✓ {len(refs)} 个路径存在" if not missing else f"⚠ 缺失: {', '.join(missing)}"
+        rows.append(f"| [`{doc.name}`](../features/{doc.name}) | {title_line} | {status} |")
+    return "\n".join(rows)
+
+
+def render_open_todos_summary() -> str:
+    todos = sorted((ROOT / "docs").glob("*_todo.md"))
+    rows = [
+        "### 待办文件雷达（`docs/*_todo.md`）",
+        "",
+        "| 文件 | 未完成 `- [ ]` | 已完成 `- [x]` |",
+        "| --- | ---: | ---: |",
+    ]
+    for doc in todos:
+        text = doc.read_text(encoding="utf-8")
+        open_cnt = len(re.findall(r"^\s*-\s*\[\s\]", text, re.MULTILINE))
+        done_cnt = len(re.findall(r"^\s*-\s*\[[xX]\]", text, re.MULTILINE))
+        rows.append(f"| [`{doc.name}`](../{doc.name}) | {open_cnt} | {done_cnt} |")
+    return "\n".join(rows)
+
+
+def render_project_overview(modules: dict[str, ModuleInfo]) -> str:
+    sections = [
+        render_module_health(modules),
+        render_feature_specs_index(),
+        render_open_todos_summary(),
+        render_manifest_components(),
+        render_user_settings_summary(),
+    ]
+    return "\n\n".join(sections)
+
+
 def build_generators(modules: dict[str, ModuleInfo]) -> dict[str, str]:
     return {
         "MODULE_MATRIX": render_dependency_matrix(modules),
+        "PROJECT_OVERVIEW": render_project_overview(modules),
         "NAV_ROUTES": render_nav_routes(),
         "ROOM_SCHEMA": render_room_schema(),
         "JNI_CONTRACT": render_jni_contract(),
@@ -846,6 +1037,24 @@ def validate_symbol_anchors(doc_path: Path, content: str) -> list[str]:
     return errors
 
 
+def validate_feature_spec_paths() -> list[str]:
+    features_dir = ROOT / "docs" / "features"
+    if not features_dir.is_dir():
+        return []
+    errors: list[str] = []
+    path_re = re.compile(r"`((?:app|core|feature|crates|docs|scripts)/[A-Za-z0-9_./-]+)`")
+    for doc in sorted(features_dir.glob("*.md")):
+        if doc.name == "README.md":
+            continue
+        rel_doc = doc.relative_to(ROOT).as_posix()
+        text = doc.read_text(encoding="utf-8")
+        for match in path_re.finditer(text):
+            ref = match.group(1).rstrip(".,")
+            if not (ROOT / ref).exists():
+                errors.append(f"{rel_doc}: referenced path missing -> {ref}")
+    return errors
+
+
 def process_docs(write: bool) -> int:
     if not DOCS_DIR.is_dir():
         print(f"FAIL: missing directory {DOCS_DIR}", file=sys.stderr)
@@ -867,6 +1076,8 @@ def process_docs(write: bool) -> int:
             updated.append(svg_asset)
         else:
             stale.append(svg_asset)
+
+    errors.extend(validate_feature_spec_paths())
 
     for doc_path in sorted(DOCS_DIR.glob("*.md")):
         original = doc_path.read_text(encoding="utf-8")

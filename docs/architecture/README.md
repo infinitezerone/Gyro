@@ -8,6 +8,7 @@
 
 | Document | Scope | Key Modules |
 |---|---|---|
+| [Project Overview](overview.md) | Auto-generated radar: module sizes, oversized files, feature specs, open todos, manifest components, `UserSettings` | Entire repo |
 | [Playback Engine](playback-engine.md) | Kotlin ↔ Rust JNI, `libmpv` lifecycle, EGL/Vulkan backends, `MpvOption` | `:core:engine`, `:core:engine-api`, `crates/gyro-engine` |
 | [Playback Session](playback-session.md) | `SessionPhase`, load orchestration, recovery policy, playlist, skip & DLNA cast handover | `:core:domain` |
 | [Data & Network](data-and-network.md) | Room v5 schema, MediaStore/SAF sync, SMB/WebDAV/OpenList relay, DLNA discovery & proxy, `GyroClock` | `:core:data`, `:core:network`, `:core:database`, `:core:datastore` |

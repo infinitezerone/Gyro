@@ -1,0 +1,138 @@
+# Gyro Project Overview (Auto-Generated)
+
+> 单页全局雷达：打开这一页即可看清项目当前的**模块体量、超大文件、现行决策规格、待办余量、后台组件、权限和全部设置项**。
+> 所有表格均由 [`scripts/sync_architecture_diagrams.py`](../../scripts/sync_architecture_diagrams.py) 确定性抽取，并由 `jj_guard.py check` 与 CI 自动校验防漂移。
+
+<!-- GENERATED:PROJECT_OVERVIEW:START -->
+### 模块体量与健康度
+
+| 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
+| --- | --- | ---: | ---: | ---: | --- |
+| `:app` | App Shell | 20 | 4,079 | 7 | `GyroNavDisplay.kt (909)` ⚠ |
+| `:feature:library` | Feature | 8 | 2,449 | 4 | `LocalLibraryScreen.kt (819)` ⚠ |
+| `:feature:remote` | Feature | 11 | 5,950 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
+| `:feature:playlist` | Feature | 6 | 3,079 | 2 | `CollectionDetailScreen.kt (1142)` ⚠ |
+| `:feature:history` | Feature | 4 | 782 | 2 | `RecentTab.kt (295)` |
+| `:feature:search` | Feature | 2 | 1,054 | 1 | `SearchScreen.kt (669)` |
+| `:feature:downloads` | Feature | 8 | 3,755 | 2 | `DownloadsScreen.kt (1543)` ⚠ |
+| `:feature:player` | Feature | 100 | 26,383 | 57 | `PlayerViewModel.kt (1193)` ⚠ |
+| `:feature:settings` | Feature | 36 | 12,202 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
+| `:core:domain` | Domain & Engine | 57 | 8,744 | 25 | `LiveSubtitleOrchestrator.kt (758)` |
+| `:core:engine` | Domain & Engine | 40 | 9,092 | 40 | `GyroPlayerEngine.kt (846)` ⚠ |
+| `:core:engine-api` | Domain & Engine | 24 | 1,240 | 2 | `PlayerEngine.kt (208)` |
+| `:core:ai-runtime` | Domain & Engine | 3 | 796 | 1 | `SherpaOnnxSpeechRuntime.kt (615)` |
+| `:core:navigation` | Domain & Engine | 1 | 172 | 1 | `Screen.kt (172)` |
+| `:core:data` | Data | 79 | 14,257 | 40 | `DefaultDownloadRepository.kt (1087)` ⚠ |
+| `:core:network` | Data | 38 | 6,857 | 22 | `CastMediaServer.kt (619)` |
+| `:core:database` | Data | 20 | 1,111 | 1 | `GyroDatabase.kt (214)` |
+| `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
+| `:core:designsystem` | Foundation | 54 | 11,967 | 8 | `GyroSettingComponents.kt (1296)` ⚠ |
+| `:core:ui` | Foundation | 12 | 2,311 | 3 | `VideoThumbnail.kt (361)` |
+| `:core:common` | Foundation | 10 | 621 | 3 | `MediaPermissions.kt (193)` |
+| `:core:model` | Foundation | 52 | 5,357 | 29 | `HlsPlaylist.kt (502)` |
+| `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
+| `crates/gyro-engine` | Native | 21 | 13,635 | - | `jni.rs (1539)` |
+| **合计** | - | **621** | **136,946** | **269** | `⚠` 表示单文件 ≥ 800 行 |
+
+### 现行决策与踩坑规格（`docs/features/`）
+
+| 文档 | 标题 | 引用路径校验 |
+| --- | --- | --- |
+| [`gallery-thumbnails.md`](../features/gallery-thumbnails.md) | Gallery & Video Thumbnails 决策、约束与不变量 | ✓ 11 个路径存在 |
+| [`offline-downloads.md`](../features/offline-downloads.md) | Offline Downloads 决策、约束与不变量 | ✓ 6 个路径存在 |
+
+### 待办文件雷达（`docs/*_todo.md`）
+
+| 文件 | 未完成 `- [ ]` | 已完成 `- [x]` |
+| --- | ---: | ---: |
+| [`ai_live_subtitles_todo.md`](../ai_live_subtitles_todo.md) | 9 | 31 |
+| [`download_audit_todo.md`](../download_audit_todo.md) | 1 | 12 |
+
+### 后台组件与权限（`AndroidManifest.xml`）
+
+- **权限（15）**：`INTERNET` · `CHANGE_WIFI_MULTICAST_STATE` · `ACCESS_LOCAL_NETWORK` · `VIBRATE` · `ACCESS_NETWORK_STATE` · `READ_EXTERNAL_STORAGE` · `READ_MEDIA_VIDEO` · `READ_MEDIA_VISUAL_USER_SELECTED` · `READ_MEDIA_AUDIO` · `FOREGROUND_SERVICE` · `FOREGROUND_SERVICE_MEDIA_PLAYBACK` · `FOREGROUND_SERVICE_DATA_SYNC` · `RUN_USER_INITIATED_JOBS` · `POST_NOTIFICATIONS` · `POST_PROMOTED_NOTIFICATIONS`
+
+| 类型 | 组件 | 属性 |
+| --- | --- | --- |
+| Service | `AppLocalesMetadataHolderService` | `exported=false` |
+| Service | `PlaybackService` | `fgs=mediaPlayback, exported=true` |
+| Service | `DownloadService` | `fgs=dataSync, exported=false` |
+| Service | `DownloadJobService` | `perm=BIND_JOB_SERVICE, exported=false` |
+| Receiver | `DownloadActionReceiver` | `exported=false` |
+
+### 用户设置项（`UserSettings`，共 71 项）
+
+| 设置项 | 类型 | 默认值 |
+| --- | --- | --- |
+| `themeMode` | `ThemeMode` | `ThemeMode.SYSTEM` |
+| `dynamicColor` | `Boolean` | `false` |
+| `expressiveUi` | `Boolean` | `false` |
+| `autoResume` | `Boolean` | `true` |
+| `autoPip` | `Boolean` | `true` |
+| `playbackOrientation` | `String` | `"by_video"` |
+| `backgroundAudio` | `Boolean` | `false` |
+| `screenshotIncludeSubtitles` | `Boolean` | `true` |
+| `seekStepSeconds` | `Int` | `10` |
+| `defaultHwdec` | `String` | `HWDEC_HARDWARE` |
+| `hdrOutputMode` | `String` | `HDR_OUTPUT_AUTO` |
+| `toneMappingAlgorithm` | `String` | `TONE_MAPPING_AUTO` |
+| `gamutMappingMode` | `String` | `GAMUT_MAPPING_AUTO` |
+| `inverseToneMapping` | `Boolean` | `false` |
+| `highQualityRendering` | `Boolean` | `false` |
+| `ambientMode` | `Boolean` | `false` |
+| `interpolation` | `Boolean` | `false` |
+| `renderBackend` | `String` | `RENDER_BACKEND_GPU` |
+| `audioPassthrough` | `Boolean` | `false` |
+| `stereoDownmix` | `Boolean` | `false` |
+| `audioNormalizeDownmix` | `Boolean` | `false` |
+| `equalizerGains` | `List<Double>` | `emptyList()` |
+| `preferredAudioLanguages` | `String` | `""` |
+| `subAutoLoad` | `Boolean` | `true` |
+| `preferredSubtitleLanguages` | `String` | `""` |
+| `subtitleScale` | `Double` | `1.0` |
+| `subtitlePositionPercent` | `Long` | `100L` |
+| `secondarySubtitlePositionPercent` | `Long` | `0L` |
+| `subAssOverrideMode` | `String` | `SUB_ASS_OVERRIDE_RESPECT` |
+| `subtitleCodepage` | `String` | `SUBTITLE_CODEPAGE_AUTO` |
+| `subtitleColor` | `String` | `SUBTITLE_COLOR_WHITE` |
+| `subtitleBorderSize` | `Double` | `SUBTITLE_BORDER_SIZE_DEFAULT` |
+| `subtitleBackColor` | `String` | `SUBTITLE_BACK_COLOR_TRANSPARENT` |
+| `subtitleFontFamily` | `String` | `""` |
+| `debandStrength` | `String` | `"off"` |
+| `deinterlace` | `Boolean` | `false` |
+| `nightMode` | `Boolean` | `false` |
+| `gesturesEnabled` | `Boolean` | `true` |
+| `gestureConfig` | `PlayerGestureConfig` | `PlayerGestureConfig()` |
+| `skipIntroSeconds` | `Int` | `0` |
+| `skipOutroSeconds` | `Int` | `0` |
+| `autoSkipIntroOutro` | `Boolean` | `false` |
+| `playlistRepeatMode` | `String` | `""` |
+| `hiddenFolders` | `Set<FolderId>` | `emptySet()` |
+| `recentSearchQueries` | `List<String>` | `emptyList()` |
+| `onlineSubtitleSources` | `Map<String, OnlineSubtitleSourceConfig>` | `emptyMap()` |
+| `customOnlineSubtitleSources` | `List<CustomOnlineSubtitleSource>` | `emptyList()` |
+| `subtitleStylePresets` | `List<SubtitleStylePreset>` | `emptyList()` |
+| `aiSubtitle` | `AiSubtitleSettings` | `AiSubtitleSettings()` |
+| `localFolderViewMode` | `String` | `VIEW_MODE_GRID` |
+| `localFolderSortOrder` | `String` | `"NAME_ASC"` |
+| `folderDetailViewMode` | `String` | `VIEW_MODE_LIST` |
+| `folderDetailSortOrder` | `String` | `"DATE_MODIFIED_DESC"` |
+| `networkSourceViewMode` | `String` | `VIEW_MODE_GRID` |
+| `networkSourceSortOrder` | `String` | `"NAME_ASC"` |
+| `remoteBrowserViewMode` | `String` | `VIEW_MODE_LIST` |
+| `remoteBrowserSortOrder` | `String` | `"NAME_ASC"` |
+| `playlistViewMode` | `String` | `VIEW_MODE_LIST` |
+| `playlistSortOrder` | `String` | `"CREATED_AT_DESC"` |
+| `collectionDetailViewMode` | `String` | `VIEW_MODE_LIST` |
+| `collectionDetailSortOrder` | `String` | `"CREATED_AT_DESC"` |
+| `subtitleFontsSortOrder` | `String` | `"NAME_ASC"` |
+| `danmakuEnabled` | `Boolean` | `false` |
+| `danmakuConfig` | `DanmakuConfig` | `DanmakuConfig()` |
+| `danmakuDisplay` | `DanmakuDisplaySettings` | `DanmakuDisplaySettings()` |
+| `downloadWifiOnly` | `Boolean` | `false` |
+| `downloadAutoResume` | `Boolean` | `true` |
+| `downloadMaxConcurrentTasks` | `Int` | `DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS` |
+| `downloadSpeedLimitKbps` | `Int` | `0` |
+| `verboseLogging` | `Boolean` | `false` |
+| `developerOptionsEnabled` | `Boolean` | `false` |
+<!-- GENERATED:PROJECT_OVERVIEW:END -->
