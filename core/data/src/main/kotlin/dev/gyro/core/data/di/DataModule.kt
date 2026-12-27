@@ -64,11 +64,19 @@ import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.data.util.ConnectivityManagerNetworkMonitor
+import dev.gyro.core.data.util.NetworkMonitor
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 interface DataModule {
+
+    @Binds
+    @Singleton
+    fun bindNetworkMonitor(
+        impl: ConnectivityManagerNetworkMonitor,
+    ): NetworkMonitor
 
     @Binds
     @Singleton
