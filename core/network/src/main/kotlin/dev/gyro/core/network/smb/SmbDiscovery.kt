@@ -1,8 +1,6 @@
 package dev.gyro.core.network.smb
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -12,6 +10,7 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.DiscoveredSmbHost
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.network.hasLocalNetworkInterface
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -282,22 +281,7 @@ class SmbDiscovery @Inject constructor(
         InetAddress.getAllByName(hostName).firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
     }.getOrNull()
 
-    private fun hasLocalNetworkInterface(): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        if (caps != null) {
-            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        }
-        return runCatching {
-            NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty().any { ni ->
-                ni.isUp && !ni.isLoopback && ni.inetAddresses.asSequence().any { addr ->
-                    addr is Inet4Address && addr.isSiteLocalAddress
-                }
-            }
-        }.getOrDefault(true)
-    }
+    private fun hasLocalNetworkInterface(): Boolean = hasLocalNetworkInterface(context)
 
     private fun createMulticastLock(): WifiManager.MulticastLock? {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager

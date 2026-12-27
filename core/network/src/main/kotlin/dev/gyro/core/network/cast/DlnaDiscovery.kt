@@ -10,6 +10,7 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.network.di.BaseHttpClient
+import dev.gyro.core.network.hasLocalNetworkInterface
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -253,22 +254,7 @@ class DlnaDiscovery @Inject constructor(
         }
     }
 
-    private fun hasLocalNetworkInterface(): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        if (caps != null) {
-            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        }
-        return runCatching {
-            NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty().any { ni ->
-                ni.isUp && !ni.isLoopback && ni.inetAddresses.asSequence().any { addr ->
-                    addr is Inet4Address && addr.isSiteLocalAddress
-                }
-            }
-        }.getOrDefault(true)
-    }
+    private fun hasLocalNetworkInterface(): Boolean = hasLocalNetworkInterface(context)
 
     private fun createMulticastLock(): WifiManager.MulticastLock? {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
