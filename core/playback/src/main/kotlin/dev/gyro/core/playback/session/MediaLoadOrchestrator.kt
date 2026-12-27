@@ -200,7 +200,7 @@ internal class MediaLoadOrchestrator(
             defaultHwdecMode = settings.defaultHwdecMode,
         )
 
-        val resolvedTitle = metadata.knownTitle ?: mediaRepository.getDisplayName(targetUri)
+        val resolvedTitle = resolveLoadTitle(metadata, targetUri)
         currentCoroutineContext().ensureActive()
         if (!isCurrentLoad()) return
 
@@ -209,38 +209,29 @@ internal class MediaLoadOrchestrator(
         externalSubtitleHolder.setForUri(targetUri, savedExternalSubs)
 
         val effectiveHeaders = resolveEffectiveHeaders(source, targetUri, metadata.httpHeaders, progress?.httpHeaders)
-        if (effectiveHeaders.isNotEmpty()) {
-            sessionStateHolder.rememberSessionHeaders(targetUri.toString(), effectiveHeaders)
-        }
+        rememberSessionHeadersIfPresent(targetUri, effectiveHeaders)
         currentCoroutineContext().ensureActive()
         if (!isCurrentLoad()) return
 
-        if (source is PlaybackSource.Single && metadata.knownTitle == null) {
-            playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
-        }
+        maybeSetSinglePlaylistTitle(source, targetUri, metadata, resolvedTitle)
         val offlineLocalPath = resolveOfflineLocalPath(source, targetUri)
         currentCoroutineContext().ensureActive()
         if (!isCurrentLoad()) return
 
-        val resolvedUri = offlineLocalPath?.let { Uri.fromFile(File(it)) } ?: targetUri
-        sessionStateHolder.setResolvedMediaUri(resolvedUri)
+        sessionStateHolder.setResolvedMediaUri(resolvePlaybackUri(offlineLocalPath, targetUri))
 
         engine.load(
-            MediaItem(
-                uri = targetUri,
-                title = resolvedTitle,
-                startPositionMs = resolveStartPosition(metadata.startPosOverrideMs, settings.autoResume, progress),
-                initialDurationMs = progress?.durationMs?.takeIf { it > 0L }
-                    ?: if (metadata.startPosOverrideMs != null) engine.state.value.durationMs else 0L,
-                initialWidth = if (metadata.width > 0) metadata.width else (progress?.videoWidth ?: 0),
-                initialHeight = if (metadata.height > 0) metadata.height else (progress?.videoHeight ?: 0),
-                target = offlineLocalPath ?: targetUri.toString(),
-                httpHeaders = if (offlineLocalPath != null) emptyMap() else effectiveHeaders,
+            buildLoadMediaItem(
+                targetUri = targetUri,
+                resolvedTitle = resolvedTitle,
+                metadata = metadata,
+                settingsAutoResume = settings.autoResume,
+                progress = progress,
+                offlineLocalPath = offlineLocalPath,
+                effectiveHeaders = effectiveHeaders,
             )
         )
-        if (source is PlaybackSource.Single) {
-            scope.launch { hydrateSiblingPlaylist(targetUri, isCurrentLoad) }
-        }
+        maybeHydrateSiblingPlaylist(source, targetUri, isCurrentLoad)
 
         applySavedDelays(targetUri, progress?.perFileState, isCurrentLoad)
         val savedSubTrackId = progress?.perFileState?.subtitleTrackId
@@ -259,6 +250,67 @@ internal class MediaLoadOrchestrator(
             externalSubtitles = metadata.externalSubtitles,
             isCurrentLoad = isCurrentLoad,
         )
+    }
+
+    private suspend fun resolveLoadTitle(metadata: LoadSourceMetadata, targetUri: Uri): String? =
+        metadata.knownTitle ?: mediaRepository.getDisplayName(targetUri)
+
+    private fun rememberSessionHeadersIfPresent(targetUri: Uri, headers: Map<String, String>) {
+        if (headers.isNotEmpty()) {
+            sessionStateHolder.rememberSessionHeaders(targetUri.toString(), headers)
+        }
+    }
+
+    private fun maybeSetSinglePlaylistTitle(
+        source: PlaybackSource,
+        targetUri: Uri,
+        metadata: LoadSourceMetadata,
+        resolvedTitle: String?,
+    ) {
+        if (source is PlaybackSource.Single && metadata.knownTitle == null) {
+            playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
+        }
+    }
+
+    private fun resolvePlaybackUri(offlineLocalPath: String?, targetUri: Uri): Uri =
+        offlineLocalPath?.let { Uri.fromFile(File(it)) } ?: targetUri
+
+    private fun buildLoadMediaItem(
+        targetUri: Uri,
+        resolvedTitle: String?,
+        metadata: LoadSourceMetadata,
+        settingsAutoResume: Boolean,
+        progress: dev.gyro.core.model.PlaybackProgress?,
+        offlineLocalPath: String?,
+        effectiveHeaders: Map<String, String>,
+    ): MediaItem = MediaItem(
+        uri = targetUri,
+        title = resolvedTitle,
+        startPositionMs = resolveStartPosition(metadata.startPosOverrideMs, settingsAutoResume, progress),
+        initialDurationMs = resolveInitialDuration(progress, metadata.startPosOverrideMs),
+        initialWidth = resolveInitialDimension(metadata.width, progress?.videoWidth),
+        initialHeight = resolveInitialDimension(metadata.height, progress?.videoHeight),
+        target = offlineLocalPath ?: targetUri.toString(),
+        httpHeaders = if (offlineLocalPath != null) emptyMap() else effectiveHeaders,
+    )
+
+    private fun resolveInitialDuration(
+        progress: dev.gyro.core.model.PlaybackProgress?,
+        startPosOverrideMs: Long?,
+    ): Long = progress?.durationMs?.takeIf { it > 0L }
+        ?: if (startPosOverrideMs != null) engine.state.value.durationMs else 0L
+
+    private fun resolveInitialDimension(metadataValue: Int, progressValue: Int?): Int =
+        if (metadataValue > 0) metadataValue else (progressValue ?: 0)
+
+    private fun maybeHydrateSiblingPlaylist(
+        source: PlaybackSource,
+        targetUri: Uri,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        if (source is PlaybackSource.Single) {
+            scope.launch { hydrateSiblingPlaylist(targetUri, isCurrentLoad) }
+        }
     }
 
     private suspend fun resolveOfflineLocalPath(source: PlaybackSource, targetUri: Uri): String? =
