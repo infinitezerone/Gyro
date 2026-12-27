@@ -202,7 +202,8 @@ pub fn extract_video_frame_at(
         .unwrap_or(true);
     if needs_open {
         *guard = None;
-        let path_cstr = CString::new(local_path.as_str()).map_err(|_| "invalid path".to_string())?;
+        let path_cstr =
+            CString::new(local_path.as_str()).map_err(|_| "invalid path".to_string())?;
         let mut err_buf = [0 as c_char; 256];
         let raw = unsafe {
             gyro_ff_frame_extractor_open(path_cstr.as_ptr(), err_buf.as_mut_ptr(), err_buf.len())

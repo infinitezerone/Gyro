@@ -33,8 +33,8 @@
 | `:core:common` | Foundation | 10 | 621 | 3 | `MediaPermissions.kt (193)` |
 | `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
-| `crates/gyro-engine` | Native | 21 | 13,635 | - | `jni.rs (1539)` |
-| **合计** | - | **625** | **137,547** | **269** | `⚠` 表示单文件 ≥ 800 行 |
+| `crates/gyro-engine` | Native | 21 | 13,636 | - | `jni.rs (1539)` |
+| **合计** | - | **625** | **137,548** | **269** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
