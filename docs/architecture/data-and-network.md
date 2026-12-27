@@ -42,7 +42,6 @@ flowchart LR
   mod_core_datastore --> mod_core_common
   mod_core_datastore --> mod_core_model
   mod_core_domain --> mod_core_data
-  mod_core_domain --> mod_core_network
   mod_core_network --> mod_core_common
   mod_core_network -. api .-> mod_core_model
   mod_feature_downloads --> mod_core_data

@@ -1,6 +1,7 @@
 package dev.gyro.core.domain.cast
 
 import android.net.Uri
+import dev.gyro.core.data.repository.CastTransportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -19,9 +20,6 @@ import dev.gyro.core.model.CastPositionInfo
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.network.cast.CastMediaServer
-import dev.gyro.core.network.cast.DlnaControlClient
-import dev.gyro.core.network.cast.DlnaDiscovery
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -96,16 +94,13 @@ class DefaultPlaybackSessionCastTest {
                 title = "Movie",
                 isProxied = false,
             )
-            val controlClient = mockk<DlnaControlClient>(relaxed = true)
-            coEvery { controlClient.getTransportInfo(tv) } returns CastTransportState.PLAYING
-            coEvery { controlClient.getPositionInfo(tv) } returns CastPositionInfo(120_000L, 600_000L)
-            val mediaServer = mockk<CastMediaServer>(relaxed = true)
+            val castTransport = mockk<CastTransportRepository>(relaxed = true)
+            coEvery { castTransport.getTransportInfo(tv) } returns CastTransportState.PLAYING
+            coEvery { castTransport.getPositionInfo(tv) } returns CastPositionInfo(120_000L, 600_000L)
 
             val castController = DefaultCastController(
-                dlnaDiscovery = mockk<DlnaDiscovery>(relaxed = true),
-                dlnaControlClient = controlClient,
+                castTransport = castTransport,
                 castMediaResolver = resolver,
-                castMediaServer = mediaServer,
                 scope = backgroundScope,
                 serviceLauncher = serviceLauncher,
             )
@@ -135,16 +130,16 @@ class DefaultPlaybackSessionCastTest {
             assertEquals(PlaybackState.READY, session.playbackState.value)
             assertEquals(80_000L, session.timePosMs.value)
             assertEquals(80_000L, session.state.value.let { session.timePosMs.value })
-            coVerify(atLeast = 1) { controlClient.play(tv) }
-            coVerify(exactly = 1) { controlClient.seek(tv, 80_000L) }
+            coVerify(atLeast = 1) { castTransport.play(tv) }
+            coVerify(exactly = 1) { castTransport.seek(tv, 80_000L) }
             verify(exactly = 0) { engine.play() }
 
             // Loading a different source tears down active cast first.
             session.load(PlaybackSource.Single(mockUri("https://example.com/other.mp4"), "Other"))
             runCurrent()
             assertEquals(CastSessionState.Disconnected, session.cast.sessionState.value)
-            coVerify(exactly = 1) { controlClient.stop(tv) }
-            verify(exactly = 1) { mediaServer.stop() }
+            coVerify(exactly = 1) { castTransport.stop(tv) }
+            verify(exactly = 1) { castTransport.stopMediaServer() }
 
             // Reconnect and verify endSession stops cast + service even if local session was not active.
             session.cast.castCurrentMedia(tv)

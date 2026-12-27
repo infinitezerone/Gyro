@@ -17,12 +17,12 @@
 | `:feature:downloads` | Feature | 8 | 3,755 | 2 | `DownloadsScreen.kt (1543)` ⚠ |
 | `:feature:player` | Feature | 100 | 26,383 | 57 | `PlayerViewModel.kt (1193)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,202 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
-| `:core:domain` | Domain & Engine | 57 | 8,744 | 25 | `LiveSubtitleOrchestrator.kt (758)` |
+| `:core:domain` | Domain & Engine | 57 | 8,727 | 25 | `LiveSubtitleOrchestrator.kt (758)` |
 | `:core:engine` | Domain & Engine | 40 | 9,092 | 40 | `GyroPlayerEngine.kt (846)` ⚠ |
 | `:core:engine-api` | Domain & Engine | 24 | 1,240 | 2 | `PlayerEngine.kt (208)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 796 | 1 | `SherpaOnnxSpeechRuntime.kt (615)` |
 | `:core:navigation` | Domain & Engine | 1 | 172 | 1 | `Screen.kt (172)` |
-| `:core:data` | Data | 79 | 14,257 | 40 | `DefaultDownloadRepository.kt (1087)` ⚠ |
+| `:core:data` | Data | 82 | 14,545 | 40 | `DefaultDownloadRepository.kt (1087)` ⚠ |
 | `:core:network` | Data | 38 | 6,857 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 20 | 1,111 | 1 | `GyroDatabase.kt (214)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
@@ -32,7 +32,7 @@
 | `:core:model` | Foundation | 52 | 5,357 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 13,635 | - | `jni.rs (1539)` |
-| **合计** | - | **621** | **137,011** | **269** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **624** | **137,282** | **269** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

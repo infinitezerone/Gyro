@@ -1,11 +1,9 @@
 package dev.gyro.core.domain.aisubtitle
 
+import dev.gyro.core.data.repository.AiSubtitleCloudRepository
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSettings
-import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
-import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
-import kotlinx.coroutines.Dispatchers
-import okhttp3.OkHttpClient
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,11 +14,10 @@ class OpenAiCompatibleEnginesTest {
     @Test
     fun engines_gateAvailabilityOnRequiredCredentialsAndFallback() {
         var settings = AiSubtitleSettings()
-        val asrClient = OpenAiTranscriptionClient(OkHttpClient(), Dispatchers.IO)
-        val trClient = OpenAiTranslationClient(OkHttpClient(), Dispatchers.IO)
+        val cloudRepo = mockk<AiSubtitleCloudRepository>(relaxed = true)
 
-        val asrEngine = OpenAiCompatibleTranscriptionEngine(asrClient) { settings }
-        val trEngine = OpenAiCompatibleTranslationEngine(trClient) { settings }
+        val asrEngine = OpenAiCompatibleTranscriptionEngine(cloudRepo) { settings }
+        val trEngine = OpenAiCompatibleTranslationEngine(cloudRepo) { settings }
 
         assertEquals(AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE, asrEngine.backendKind)
         assertEquals(AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE, trEngine.backendKind)

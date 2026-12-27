@@ -1,17 +1,16 @@
 package dev.gyro.core.domain.aisubtitle
 
+import dev.gyro.core.data.repository.AiSubtitleCloudRepository
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
-import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
-import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
 
 /**
  * 基于 OpenAI 兼容 `/v1/audio/transcriptions` 接口的云端语音识别引擎。
  */
 class OpenAiCompatibleTranscriptionEngine(
-    private val client: OpenAiTranscriptionClient,
+    private val cloudRepository: AiSubtitleCloudRepository,
     private val settingsProvider: () -> AiSubtitleSettings,
 ) : SpeechTranscriptionEngine {
 
@@ -30,7 +29,7 @@ class OpenAiCompatibleTranscriptionEngine(
         sourceLanguage: String,
     ): List<LiveSubtitleCue> {
         val settings = settingsProvider().sanitized()
-        return client.transcribe(
+        return cloudRepository.transcribe(
             baseUrl = settings.asrBaseUrl,
             apiKey = settings.asrApiKey,
             model = settings.asrModel,
@@ -44,7 +43,7 @@ class OpenAiCompatibleTranscriptionEngine(
  * 基于 OpenAI 兼容 `/v1/chat/completions` 接口的上下文字幕翻译引擎。
  */
 class OpenAiCompatibleTranslationEngine(
-    private val client: OpenAiTranslationClient,
+    private val cloudRepository: AiSubtitleCloudRepository,
     private val settingsProvider: () -> AiSubtitleSettings,
 ) : SubtitleTranslationEngine {
 
@@ -72,7 +71,7 @@ class OpenAiCompatibleTranslationEngine(
         mediaTitle: String?,
     ): List<LiveSubtitleCue> {
         val settings = settingsProvider().sanitized()
-        return client.translate(
+        return cloudRepository.translate(
             baseUrl = settings.effectiveTranslationBaseUrl,
             apiKey = settings.effectiveTranslationApiKey,
             model = settings.translationModel,

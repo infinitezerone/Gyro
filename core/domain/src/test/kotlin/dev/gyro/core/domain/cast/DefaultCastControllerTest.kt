@@ -2,6 +2,7 @@ package dev.gyro.core.domain.cast
 
 import android.net.Uri
 import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.data.repository.CastTransportRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
@@ -13,9 +14,6 @@ import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.DlnaProtocolInfo
 import dev.gyro.core.model.PersistedExternalSubtitle
-import dev.gyro.core.network.cast.CastMediaServer
-import dev.gyro.core.network.cast.DlnaControlClient
-import dev.gyro.core.network.cast.DlnaDiscovery
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -67,11 +65,9 @@ class DefaultCastControllerTest {
         subtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
         subtitleStore: ExternalSubtitleStore = mockk(relaxed = true),
     ): Sut {
-        val discovery = mockk<DlnaDiscovery>()
-        val controlClient = mockk<DlnaControlClient>(relaxed = true)
-        coEvery { controlClient.getSinkProtocolInfo(any()) } returns emptyList()
+        val castTransport = mockk<CastTransportRepository>(relaxed = true)
+        coEvery { castTransport.getSinkProtocolInfo(any()) } returns emptyList()
         val resolver = mockk<CastMediaResolver>()
-        val mediaServer = mockk<CastMediaServer>(relaxed = true)
         val serviceLauncher = mockk<PlaybackServiceLauncher>(relaxed = true)
         val localHost = mockk<DefaultCastController.LocalPlaybackHost>(relaxed = true) {
             every { snapshot() } returns DefaultCastController.LocalMediaSnapshot(
@@ -90,10 +86,8 @@ class DefaultCastControllerTest {
             override fun uptimeMs(): Long = fakeNow[0]
         }
         val controller = DefaultCastController(
-            dlnaDiscovery = discovery,
-            dlnaControlClient = controlClient,
+            castTransport = castTransport,
             castMediaResolver = resolver,
-            castMediaServer = mediaServer,
             scope = scope.backgroundScope,
             serviceLauncher = serviceLauncher,
             externalSubtitleHolder = subtitleHolder,
@@ -101,15 +95,13 @@ class DefaultCastControllerTest {
             clock = clock,
         )
         controller.attachLocalHost(localHost)
-        return Sut(controller, discovery, controlClient, resolver, mediaServer, localHost, serviceLauncher, fakeNow)
+        return Sut(controller, castTransport, resolver, localHost, serviceLauncher, fakeNow)
     }
 
     private data class Sut(
         val controller: DefaultCastController,
-        val discovery: DlnaDiscovery,
-        val controlClient: DlnaControlClient,
+        val castTransport: CastTransportRepository,
         val resolver: CastMediaResolver,
-        val mediaServer: CastMediaServer,
         val localHost: DefaultCastController.LocalPlaybackHost,
         val serviceLauncher: PlaybackServiceLauncher,
         val nowMs: LongArray,
@@ -118,7 +110,7 @@ class DefaultCastControllerTest {
     @Test
     fun `discovery updates devices flow and clears scanning flag`() = runTest(StandardTestDispatcher()) {
         val sut = createSut(this)
-        every { sut.discovery.discoverDevices(any()) } returns flowOf(listOf(tv1))
+        every { sut.castTransport.discoverDevices() } returns flowOf(listOf(tv1))
 
         sut.controller.startDiscovery()
         runCurrent()
@@ -138,18 +130,18 @@ class DefaultCastControllerTest {
                 title = "Episode 01",
                 isProxied = true,
             )
-            coEvery { sut.controlClient.getVolume(tv1) } returns 40
-            coEvery { sut.controlClient.getMute(tv1) } returns false
-            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
-            coEvery { sut.controlClient.getPositionInfo(tv1) } returns CastPositionInfo(100_000L, 1_000_000L)
+            coEvery { sut.castTransport.getVolume(tv1) } returns 40
+            coEvery { sut.castTransport.getMute(tv1) } returns false
+            coEvery { sut.castTransport.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.castTransport.getPositionInfo(tv1) } returns CastPositionInfo(100_000L, 1_000_000L)
 
             sut.controller.castCurrentMedia(tv1)
             runCurrent()
 
             verify(exactly = 1) { sut.localHost.pauseLocal() }
             verify(exactly = 1) { sut.serviceLauncher.start() }
-            coVerify(exactly = 1) { sut.controlClient.setMediaAndPlay(tv1, any()) }
-            coVerify(exactly = 1) { sut.controlClient.seek(tv1, 95_000L) }
+            coVerify(exactly = 1) { sut.castTransport.setMediaAndPlay(tv1, any()) }
+            coVerify(exactly = 1) { sut.castTransport.seek(tv1, 95_000L) }
 
             val connected = sut.controller.sessionState.value as CastSessionState.Connected
             assertEquals("Episode 01", connected.mediaTitle)
@@ -165,16 +157,16 @@ class DefaultCastControllerTest {
 
             sut.controller.togglePlayPause()
             runCurrent()
-            coVerify(exactly = 1) { sut.controlClient.pause(tv1) }
+            coVerify(exactly = 1) { sut.castTransport.pause(tv1) }
             assertEquals(CastTransportState.PAUSED, (sut.controller.sessionState.value as CastSessionState.Connected).transportState)
 
             sut.controller.togglePlayPause()
             runCurrent()
-            coVerify(atLeast = 1) { sut.controlClient.play(tv1) }
+            coVerify(atLeast = 1) { sut.castTransport.play(tv1) }
 
             sut.controller.seekRelative(15_000L)
             runCurrent()
-            coVerify(exactly = 1) { sut.controlClient.seek(tv1, 115_000L) }
+            coVerify(exactly = 1) { sut.castTransport.seek(tv1, 115_000L) }
 
             sut.controller.setVolume(30)
             sut.controller.setVolume(45)
@@ -182,16 +174,16 @@ class DefaultCastControllerTest {
             advanceTimeBy(150L)
             sut.controller.toggleMute()
             runCurrent()
-            coVerify(exactly = 0) { sut.controlClient.setVolume(tv1, 30) }
-            coVerify(exactly = 0) { sut.controlClient.setVolume(tv1, 45) }
-            coVerify(exactly = 1) { sut.controlClient.setVolume(tv1, 65) }
-            coVerify(exactly = 1) { sut.controlClient.setMute(tv1, true) }
+            coVerify(exactly = 0) { sut.castTransport.setVolume(tv1, 30) }
+            coVerify(exactly = 0) { sut.castTransport.setVolume(tv1, 45) }
+            coVerify(exactly = 1) { sut.castTransport.setVolume(tv1, 65) }
+            coVerify(exactly = 1) { sut.castTransport.setMute(tv1, true) }
 
             sut.controller.disconnect(resumeLocal = true)
             runCurrent()
             assertEquals(CastSessionState.Disconnected, sut.controller.sessionState.value)
-            coVerify(exactly = 1) { sut.controlClient.stop(tv1) }
-            verify(exactly = 1) { sut.mediaServer.stop() }
+            coVerify(exactly = 1) { sut.castTransport.stop(tv1) }
+            verify(exactly = 1) { sut.castTransport.stopMediaServer() }
             verify(exactly = 1) { sut.localHost.onCastDisconnected("gyrosmb://nas/movies/ep01.mkv", 115_000L, true) }
         }
 
@@ -211,18 +203,18 @@ class DefaultCastControllerTest {
                 title = "Episode 01",
                 isProxied = true,
             )
-            coEvery { sut.controlClient.getVolume(tv1) } returns 35
-            coEvery { sut.controlClient.getMute(tv1) } returns false
-            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
-            coEvery { sut.controlClient.getSinkProtocolInfo(tv1) } coAnswers { gate.await() }
+            coEvery { sut.castTransport.getVolume(tv1) } returns 35
+            coEvery { sut.castTransport.getMute(tv1) } returns false
+            coEvery { sut.castTransport.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.castTransport.getSinkProtocolInfo(tv1) } coAnswers { gate.await() }
 
             sut.controller.castCurrentMedia(tv1)
             runCurrent()
 
             val connected = sut.controller.sessionState.value as CastSessionState.Connected
             assertTrue(connected.sinkProtocolInfo.isEmpty())
-            coVerify(exactly = 1) { sut.controlClient.setMediaAndPlay(tv1, any()) }
-            coVerify(exactly = 1) { sut.controlClient.getSinkProtocolInfo(tv1) }
+            coVerify(exactly = 1) { sut.castTransport.setMediaAndPlay(tv1, any()) }
+            coVerify(exactly = 1) { sut.castTransport.getSinkProtocolInfo(tv1) }
 
             gate.complete(reported)
             runCurrent()
@@ -243,17 +235,17 @@ class DefaultCastControllerTest {
                 title = "Episode 01",
                 isProxied = true,
             )
-            coEvery { sut.controlClient.getVolume(tv1) } returns 25
-            coEvery { sut.controlClient.getMute(tv1) } returns false
-            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
-            coEvery { sut.controlClient.getSinkProtocolInfo(tv1) } throws IllegalStateException("CM unsupported")
+            coEvery { sut.castTransport.getVolume(tv1) } returns 25
+            coEvery { sut.castTransport.getMute(tv1) } returns false
+            coEvery { sut.castTransport.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.castTransport.getSinkProtocolInfo(tv1) } throws IllegalStateException("CM unsupported")
 
             sut.controller.castCurrentMedia(tv1)
             runCurrent()
 
             val connected = sut.controller.sessionState.value as CastSessionState.Connected
             assertTrue(connected.sinkProtocolInfo.isEmpty())
-            coVerify(exactly = 1) { sut.controlClient.getSinkProtocolInfo(tv1) }
+            coVerify(exactly = 1) { sut.castTransport.getSinkProtocolInfo(tv1) }
         }
 
     @Test
@@ -267,10 +259,10 @@ class DefaultCastControllerTest {
                 title = "Episode 01",
                 isProxied = true,
             )
-            coEvery { sut.controlClient.getVolume(tv1) } returns 35
-            coEvery { sut.controlClient.getMute(tv1) } returns false
-            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
-            coEvery { sut.controlClient.getSinkProtocolInfo(tv1) } coAnswers { gate.await() }
+            coEvery { sut.castTransport.getVolume(tv1) } returns 35
+            coEvery { sut.castTransport.getMute(tv1) } returns false
+            coEvery { sut.castTransport.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.castTransport.getSinkProtocolInfo(tv1) } coAnswers { gate.await() }
 
             sut.controller.castCurrentMedia(tv1)
             runCurrent()
@@ -300,8 +292,8 @@ class DefaultCastControllerTest {
             runCurrent()
 
             assertEquals(CastSessionState.Disconnected, sut.controller.sessionState.value)
-            coVerify(exactly = 0) { sut.controlClient.setMediaAndPlay(any(), any()) }
-            verify(atLeast = 1) { sut.mediaServer.stop() }
+            coVerify(exactly = 0) { sut.castTransport.setMediaAndPlay(any(), any()) }
+            verify(atLeast = 1) { sut.castTransport.stopMediaServer() }
         }
 
     @Test
@@ -316,7 +308,7 @@ class DefaultCastControllerTest {
             val err = sut.controller.sessionState.value as CastSessionState.Error
             assertEquals("LAN offline", err.message)
             assertEquals(tv1, err.device)
-            verify(exactly = 1) { sut.mediaServer.stop() }
+            verify(exactly = 1) { sut.castTransport.stopMediaServer() }
         }
 
     @Test

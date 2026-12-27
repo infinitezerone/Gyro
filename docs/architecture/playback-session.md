@@ -23,13 +23,11 @@ flowchart LR
     mod_core_common[":core:common"]
     mod_core_data[":core:data"]
     mod_core_engine_api[":core:engine-api"]
-    mod_core_network[":core:network"]
   end
   mod_app --> mod_core_domain
   mod_core_domain --> mod_core_common
   mod_core_domain --> mod_core_data
   mod_core_domain -. api .-> mod_core_engine_api
-  mod_core_domain --> mod_core_network
   mod_feature_history --> mod_core_domain
   mod_feature_library --> mod_core_domain
   mod_feature_player --> mod_core_domain

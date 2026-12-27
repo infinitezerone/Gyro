@@ -3,6 +3,7 @@ package dev.gyro.core.domain.aisubtitle
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.repository.AiSubtitleCloudRepository
 import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.AiSubtitleBackendKind
@@ -12,8 +13,6 @@ import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.core.model.OnDeviceTranslationModelId
-import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
-import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
 import dev.gyro.engine.api.OnDeviceTranslationRuntime
 import dev.gyro.engine.api.PlayerEngine
@@ -41,7 +40,7 @@ class AiSubtitleSessionController internal constructor(
     private val onDeviceTranslationEngine: SubtitleTranslationEngine? = null,
     private val scope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
-    private val transcriptionClient: OpenAiTranscriptionClient? = null,
+    private val cloudRepository: AiSubtitleCloudRepository? = null,
     private val modelManager: AiSubtitleModelManager? = null,
     private val onDeviceSpeechRuntime: OnDeviceSpeechRuntime? = null,
     private val onDeviceTranslationRuntime: OnDeviceTranslationRuntime? = null,
@@ -54,8 +53,7 @@ class AiSubtitleSessionController internal constructor(
     @Inject
     constructor(
         playerEngine: PlayerEngine,
-        transcriptionClient: OpenAiTranscriptionClient,
-        translationClient: OpenAiTranslationClient,
+        cloudRepository: AiSubtitleCloudRepository,
         settingsRepository: SettingsRepository,
         modelManager: AiSubtitleModelManager,
         @ApplicationScope appScope: CoroutineScope,
@@ -73,7 +71,7 @@ class AiSubtitleSessionController internal constructor(
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
             onLog = ::androidSubtitleLog,
         ),
-        cloudTranscriptionEngine = OpenAiCompatibleTranscriptionEngine(transcriptionClient) {
+        cloudTranscriptionEngine = OpenAiCompatibleTranscriptionEngine(cloudRepository) {
             settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings()
         },
         onDeviceTranscriptionEngine = OnDeviceSherpaTranscriptionEngine(
@@ -81,7 +79,7 @@ class AiSubtitleSessionController internal constructor(
             modelManager = modelManager,
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
         ),
-        translationEngine = OpenAiCompatibleTranslationEngine(translationClient) {
+        translationEngine = OpenAiCompatibleTranslationEngine(cloudRepository) {
             settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings()
         },
         onDeviceTranslationEngine = OnDeviceHyMt3TranslationEngine(
@@ -92,7 +90,7 @@ class AiSubtitleSessionController internal constructor(
         ),
         scope = appScope,
         workerDispatcher = workerDispatcher,
-        transcriptionClient = transcriptionClient,
+        cloudRepository = cloudRepository,
         modelManager = modelManager,
         onDeviceSpeechRuntime = playerEngine.onDeviceSpeechRuntime,
         onDeviceTranslationRuntime = playerEngine.onDeviceTranslationRuntime,
@@ -398,7 +396,7 @@ class AiSubtitleSessionController internal constructor(
         orchestrator.exportSrt(bilingual = bilingual)
 
     suspend fun testConnection(baseUrl: String, apiKey: String): Result<Int> =
-        transcriptionClient?.testConnection(baseUrl, apiKey)
+        cloudRepository?.testTranscriptionConnection(baseUrl, apiKey)
             ?: Result.failure(IllegalStateException("OpenAI transcription client is unavailable"))
 
     suspend fun downloadModel(id: OnDeviceAsrModelId): Result<Unit> =

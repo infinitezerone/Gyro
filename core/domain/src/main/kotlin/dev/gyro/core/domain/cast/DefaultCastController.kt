@@ -3,6 +3,7 @@ package dev.gyro.core.domain.cast
 import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.data.repository.CastTransportRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
@@ -11,9 +12,6 @@ import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastMediaResolver
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
-import dev.gyro.core.network.cast.CastMediaServer
-import dev.gyro.core.network.cast.DlnaControlClient
-import dev.gyro.core.network.cast.DlnaDiscovery
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import java.util.concurrent.atomic.AtomicLong
@@ -36,10 +34,8 @@ import kotlinx.coroutines.launch
  */
 @Singleton
 class DefaultCastController internal constructor(
-    private val dlnaDiscovery: DlnaDiscovery,
-    private val dlnaControlClient: DlnaControlClient,
+    private val castTransport: CastTransportRepository,
     private val castMediaResolver: CastMediaResolver,
-    private val castMediaServer: CastMediaServer,
     private val scope: CoroutineScope,
     private val serviceLauncher: PlaybackServiceLauncher = PlaybackServiceLauncher.NoOp,
     private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
@@ -64,19 +60,15 @@ class DefaultCastController internal constructor(
 
     @Inject
     constructor(
-        dlnaDiscovery: DlnaDiscovery,
-        dlnaControlClient: DlnaControlClient,
+        castTransport: CastTransportRepository,
         castMediaResolver: CastMediaResolver,
-        castMediaServer: CastMediaServer,
         serviceLauncher: PlaybackServiceLauncher,
         externalSubtitleHolder: SessionExternalSubtitleHolder,
         externalSubtitleStore: ExternalSubtitleStore,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
-        dlnaDiscovery = dlnaDiscovery,
-        dlnaControlClient = dlnaControlClient,
+        castTransport = castTransport,
         castMediaResolver = castMediaResolver,
-        castMediaServer = castMediaServer,
         scope = scope,
         serviceLauncher = serviceLauncher,
         externalSubtitleHolder = externalSubtitleHolder,
@@ -118,7 +110,7 @@ class DefaultCastController internal constructor(
         _isScanning.value = true
         discoveryJob = scope.launch {
             try {
-                dlnaDiscovery.discoverDevices().collect { found ->
+                castTransport.discoverDevices().collect { found ->
                     val connectedDevice = (_sessionState.value as? CastSessionState.Connected)?.device
                     _devices.value = if (connectedDevice != null && found.none { it.id == connectedDevice.id }) {
                         (found + connectedDevice).sortedBy { it.name.lowercase() }
@@ -193,23 +185,23 @@ class DefaultCastController internal constructor(
                     subtitlePath = subtitlePath,
                 )
                 if (sessionGeneration.get() != gen) {
-                    if (target.isProxied) castMediaServer.stop()
+                    if (target.isProxied) castTransport.stopMediaServer()
                     return@launch
                 }
 
-                dlnaControlClient.setMediaAndPlay(device, target)
+                castTransport.setMediaAndPlay(device, target)
                 if (sessionGeneration.get() != gen) {
-                    if (target.isProxied) castMediaServer.stop()
+                    if (target.isProxied) castTransport.stopMediaServer()
                     return@launch
                 }
 
                 val initialVolume = if (device.renderingControlUrl != null) {
-                    runCatching { dlnaControlClient.getVolume(device) }.getOrNull() ?: -1
+                    runCatching { castTransport.getVolume(device) }.getOrNull() ?: -1
                 } else {
                     -1
                 }
                 val initialMute = if (device.renderingControlUrl != null) {
-                    runCatching { dlnaControlClient.getMute(device) }.getOrNull() ?: false
+                    runCatching { castTransport.getMute(device) }.getOrNull() ?: false
                 } else {
                     false
                 }
@@ -238,7 +230,7 @@ class DefaultCastController internal constructor(
                 throw ce
             } catch (t: Exception) {
                 if (sessionGeneration.get() == gen) {
-                    castMediaServer.stop()
+                    castTransport.stopMediaServer()
                     _sessionState.value = CastSessionState.Error(
                         device = device,
                         message = t.message.orEmpty().ifBlank { "Cast connection failed" },
@@ -252,7 +244,7 @@ class DefaultCastController internal constructor(
         val connected = _sessionState.value as? CastSessionState.Connected ?: return
         val gen = sessionGeneration.get()
         scope.launch {
-            runCatching { dlnaControlClient.play(connected.device) }.onSuccess {
+            runCatching { castTransport.play(connected.device) }.onSuccess {
                 updateConnectedState(gen) { it.copy(transportState = CastTransportState.PLAYING) }
             }
         }
@@ -262,7 +254,7 @@ class DefaultCastController internal constructor(
         val connected = _sessionState.value as? CastSessionState.Connected ?: return
         val gen = sessionGeneration.get()
         scope.launch {
-            runCatching { dlnaControlClient.pause(connected.device) }.onSuccess {
+            runCatching { castTransport.pause(connected.device) }.onSuccess {
                 updateConnectedState(gen) { it.copy(transportState = CastTransportState.PAUSED) }
             }
         }
@@ -291,7 +283,7 @@ class DefaultCastController internal constructor(
         seekSuppressionUntilMs = clock.nowEpochMs() + SEEK_SUPPRESSION_WINDOW_MS
         updateConnectedState(gen) { it.copy(positionMs = clamped) }
         scope.launch {
-            runCatching { dlnaControlClient.seek(connected.device, clamped) }
+            runCatching { castTransport.seek(connected.device, clamped) }
         }
     }
 
@@ -310,7 +302,7 @@ class DefaultCastController internal constructor(
         volumeJob = scope.launch {
             delay(VOLUME_COALESCE_MS)
             if (sessionGeneration.get() == gen) {
-                runCatching { dlnaControlClient.setVolume(connected.device, clamped) }
+                runCatching { castTransport.setVolume(connected.device, clamped) }
             }
         }
     }
@@ -322,7 +314,7 @@ class DefaultCastController internal constructor(
         val gen = sessionGeneration.get()
         updateConnectedState(gen) { it.copy(isMuted = nextMuted) }
         scope.launch {
-            runCatching { dlnaControlClient.setMute(connected.device, nextMuted) }
+            runCatching { castTransport.setMute(connected.device, nextMuted) }
         }
     }
 
@@ -348,9 +340,9 @@ class DefaultCastController internal constructor(
 
         scope.launch {
             if (device != null) {
-                runCatching { dlnaControlClient.stop(device) }
+                runCatching { castTransport.stop(device) }
             }
-            castMediaServer.stop()
+            castTransport.stopMediaServer()
         }
 
         val lastMediaUri = (previous as? CastSessionState.Connected)?.mediaUri
@@ -377,17 +369,17 @@ class DefaultCastController internal constructor(
     private suspend fun performInitialSeek(device: CastDevice, targetMs: Long, gen: Long) {
         repeat(INITIAL_SEEK_WAIT_ATTEMPTS) {
             if (sessionGeneration.get() != gen) return
-            val state = runCatching { dlnaControlClient.getTransportInfo(device) }.getOrNull()
+            val state = runCatching { castTransport.getTransportInfo(device) }.getOrNull()
             if (state == CastTransportState.PLAYING) {
                 seekSuppressionUntilMs = clock.nowEpochMs() + SEEK_SUPPRESSION_WINDOW_MS
-                runCatching { dlnaControlClient.seek(device, targetMs) }
+                runCatching { castTransport.seek(device, targetMs) }
                 return
             }
             delay(INITIAL_SEEK_POLL_MS)
         }
         if (sessionGeneration.get() == gen) {
             seekSuppressionUntilMs = clock.nowEpochMs() + SEEK_SUPPRESSION_WINDOW_MS
-            runCatching { dlnaControlClient.seek(device, targetMs) }
+            runCatching { castTransport.seek(device, targetMs) }
         }
     }
 
@@ -398,11 +390,11 @@ class DefaultCastController internal constructor(
             while (isActive && sessionGeneration.get() == gen) {
                 delay(POLL_INTERVAL_MS)
                 if (sessionGeneration.get() != gen) break
-                val posInfo = runCatching { dlnaControlClient.getPositionInfo(device) }.getOrNull()
-                val transport = runCatching { dlnaControlClient.getTransportInfo(device) }.getOrNull()
+                val posInfo = runCatching { castTransport.getPositionInfo(device) }.getOrNull()
+                val transport = runCatching { castTransport.getTransportInfo(device) }.getOrNull()
                 val shouldPollAudio = device.renderingControlUrl != null && tick % AUDIO_POLL_STRIDE == 0
-                val volume = if (shouldPollAudio) runCatching { dlnaControlClient.getVolume(device) }.getOrNull() else null
-                val muted = if (shouldPollAudio) runCatching { dlnaControlClient.getMute(device) }.getOrNull() else null
+                val volume = if (shouldPollAudio) runCatching { castTransport.getVolume(device) }.getOrNull() else null
+                val muted = if (shouldPollAudio) runCatching { castTransport.getMute(device) }.getOrNull() else null
                 tick++
 
                 val now = clock.nowEpochMs()
@@ -436,7 +428,7 @@ class DefaultCastController internal constructor(
         protocolInfoJob?.cancel()
         protocolInfoJob = scope.launch {
             val protocols = try {
-                dlnaControlClient.getSinkProtocolInfo(device)
+                castTransport.getSinkProtocolInfo(device)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {

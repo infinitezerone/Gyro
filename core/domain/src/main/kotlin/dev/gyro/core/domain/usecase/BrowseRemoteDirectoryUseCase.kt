@@ -1,14 +1,13 @@
 package dev.gyro.core.domain.usecase
 
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
+import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteOperationException
 import dev.gyro.core.model.Page
 import dev.gyro.core.model.PageRequest
-import dev.gyro.core.network.RemoteBrowserDispatcher
-import dev.gyro.core.network.toRemoteError
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
@@ -17,7 +16,7 @@ import kotlinx.coroutines.CancellationException
  */
 class BrowseRemoteDirectoryUseCase @Inject constructor(
     private val sourceRepository: RemoteSourceRepository,
-    private val browserDispatcher: RemoteBrowserDispatcher,
+    private val remoteAccessRepository: RemoteAccessRepository,
     private val statusStore: RemoteConnectionStatusStore,
 ) {
     suspend operator fun invoke(sourceId: String, path: String): List<RemoteFileEntry> {
@@ -27,7 +26,7 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
                 message = "Remote source missing: $sourceId",
             )
         return try {
-            val entries = browserDispatcher.browserFor(source.type).list(source, path)
+            val entries = remoteAccessRepository.list(source, path)
             statusStore.markConnected(sourceId)
             entries.sortedWith(
                 compareByDescending<RemoteFileEntry> { it.isDirectory }
@@ -36,7 +35,7 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            val error = t.toRemoteError()
+            val error = remoteAccessRepository.mapError(t)
             statusStore.markFailed(sourceId, error)
             throw if (t is RemoteOperationException) t else RemoteOperationException(error, cause = t)
         }
@@ -58,14 +57,13 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
                 message = "Remote source missing: $sourceId",
             )
         return try {
-            val page = browserDispatcher.browserFor(source.type)
-                .listPage(source, path, PageRequest(offset = offset, limit = limit))
+            val page = remoteAccessRepository.listPage(source, path, PageRequest(offset = offset, limit = limit))
             statusStore.markConnected(sourceId)
             page
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            val error = t.toRemoteError()
+            val error = remoteAccessRepository.mapError(t)
             statusStore.markFailed(sourceId, error)
             throw if (t is RemoteOperationException) t else RemoteOperationException(error, cause = t)
         }
@@ -77,8 +75,7 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
      */
     suspend fun peek(sourceId: String, path: String): List<RemoteFileEntry>? {
         val source = sourceRepository.getSource(sourceId) ?: return null
-        val cached = browserDispatcher.browserFor(source.type)
-            .peekCachedListing(sourceId, path) ?: return null
+        val cached = remoteAccessRepository.peekCachedListing(sourceId, source.type, path) ?: return null
         return cached.sortedWith(
             compareByDescending<RemoteFileEntry> { it.isDirectory }
                 .thenBy { it.name.lowercase() }

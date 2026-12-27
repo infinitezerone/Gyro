@@ -5,7 +5,13 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import dev.gyro.core.data.repository.AiSubtitleCloudRepository
 import dev.gyro.core.data.repository.AiSubtitleModelManager
+import dev.gyro.core.data.repository.CastTransportRepository
+import dev.gyro.core.data.repository.DefaultAiSubtitleCloudRepository
+import dev.gyro.core.data.repository.DefaultCastTransportRepository
+import dev.gyro.core.data.repository.DefaultRemoteAccessRepository
+import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
@@ -239,6 +245,24 @@ interface DataModule {
     fun bindOnDeviceAiCapabilityProvider(
         impl: DefaultOnDeviceAiCapabilityProvider,
     ): OnDeviceAiCapabilityProvider
+
+    @Binds
+    @Singleton
+    fun bindRemoteAccessRepository(
+        impl: DefaultRemoteAccessRepository,
+    ): RemoteAccessRepository
+
+    @Binds
+    @Singleton
+    fun bindAiSubtitleCloudRepository(
+        impl: DefaultAiSubtitleCloudRepository,
+    ): AiSubtitleCloudRepository
+
+    @Binds
+    @Singleton
+    fun bindCastTransportRepository(
+        impl: DefaultCastTransportRepository,
+    ): CastTransportRepository
 
     @Binds
     @IntoSet

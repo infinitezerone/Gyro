@@ -1,11 +1,10 @@
 package dev.gyro.core.domain.usecase
 
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
+import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.model.RemoteOperationException
 import dev.gyro.core.model.RemoteSource
-import dev.gyro.core.network.RemoteBrowserDispatcher
-import dev.gyro.core.network.toRemoteError
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
@@ -14,7 +13,7 @@ import kotlinx.coroutines.CancellationException
  * 当 [preserveExistingPassword] 为 true 时由本层按需读取已存凭据，避免明文密码下发到 UI。
  */
 class TestRemoteSourceUseCase @Inject constructor(
-    private val browserDispatcher: RemoteBrowserDispatcher,
+    private val remoteAccessRepository: RemoteAccessRepository,
     private val repository: RemoteSourceRepository,
     private val statusStore: RemoteConnectionStatusStore,
 ) {
@@ -29,14 +28,14 @@ class TestRemoteSourceUseCase @Inject constructor(
             source
         }
         try {
-            browserDispatcher.browserFor(resolvedSource.type).testConnection(resolvedSource)
+            remoteAccessRepository.testConnection(resolvedSource)
             if (resolvedSource.id.isNotBlank()) {
                 statusStore.markConnected(resolvedSource.id)
             }
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            val error = t.toRemoteError()
+            val error = remoteAccessRepository.mapError(t)
             if (resolvedSource.id.isNotBlank()) {
                 statusStore.markFailed(resolvedSource.id, error)
             }

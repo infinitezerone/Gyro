@@ -1,7 +1,7 @@
 package dev.gyro.core.domain.usecase
 
+import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.model.DiscoveredSmbHost
-import dev.gyro.core.network.smb.SmbDiscovery
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.Flow
  * 保留此 UseCase 以隔离 `:feature:remote` 与 `:core:network` 的直接依赖。
  */
 class DiscoverSmbHostsUseCase @Inject constructor(
-    private val discovery: SmbDiscovery,
+    private val remoteAccessRepository: RemoteAccessRepository,
 ) {
-    operator fun invoke(timeoutMs: Long = SmbDiscovery.DEFAULT_DISCOVER_TIMEOUT_MS): Flow<List<DiscoveredSmbHost>> =
-        discovery.discoverHosts(timeoutMs)
+    operator fun invoke(
+        timeoutMs: Long = RemoteAccessRepository.DEFAULT_SMB_DISCOVER_TIMEOUT_MS,
+    ): Flow<List<DiscoveredSmbHost>> =
+        remoteAccessRepository.discoverSmbHosts(timeoutMs)
 }
