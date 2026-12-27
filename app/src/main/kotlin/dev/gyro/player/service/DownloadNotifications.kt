@@ -62,45 +62,10 @@ internal object DownloadNotifications {
         val downloading = active.filter { it.status == DownloadStatus.DOWNLOADING }
         val queued = active.firstOrNull { it.status == DownloadStatus.QUEUED }
         val pct = summary.progressPercent
-        val title = when {
-            summary.downloadingCount > 1 ->
-                context.getString(R.string.download_notification_multi_title_fmt, summary.downloadingCount)
-            else -> context.getString(R.string.download_notification_title)
-        }
-        val baseText = when {
-            summary.downloadingCount > 1 && pct != null ->
-                context.getString(R.string.download_notification_multi_progress_fmt, pct)
-            summary.downloadingCount > 1 ->
-                context.getString(R.string.download_notification_preparing)
-            downloading.size == 1 && pct != null ->
-                context.getString(R.string.download_notification_progress_fmt, downloading[0].fileName, pct)
-            downloading.size == 1 ->
-                context.getString(R.string.download_notification_preparing)
-            queued != null ->
-                context.getString(R.string.download_notification_queued_fmt, queued.fileName)
-            else -> context.getString(R.string.download_notification_preparing)
-        }
-        val speedSuffix = if (summary.bytesPerSecond > 0L) {
-            val speedText = Formatter.formatShortFileSize(context, summary.bytesPerSecond)
-            val eta = summary.etaSeconds
-            if (eta != null) {
-                context.getString(R.string.download_notification_speed_eta_fmt, speedText, formatDuration(eta))
-            } else {
-                context.getString(R.string.downloads_speed_fmt, speedText)
-            }
-        } else {
-            null
-        }
-        val text = if (speedSuffix != null && summary.downloadingCount > 0) {
-            "$baseText · $speedSuffix"
-        } else {
-            baseText
-        }
-
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_arrow_downward)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(notificationTitle(context, summary))
+            .setContentText(notificationText(context, summary, downloading, queued, pct))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -110,24 +75,100 @@ internal object DownloadNotifications {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(launchPendingIntent(context))
 
-        if (summary.downloadingCount > 0) {
-            if (pct != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                val style = NotificationCompat.ProgressStyle()
-                    .setStyledByProgress(true)
-                    .setProgress(pct.coerceIn(0, 100))
-                    .setProgressSegments(
-                        listOf(NotificationCompat.ProgressStyle.Segment(100)),
-                    )
-                builder
-                    .setStyle(style)
-                    .setShortCriticalText("${pct.coerceIn(0, 100)}%")
-                    .setRequestPromotedOngoing(true)
-            } else if (pct != null) {
-                builder.setProgress(100, pct.coerceIn(0, 100), false)
-            } else {
-                builder.setProgress(0, 0, true)
-            }
+        applyProgress(builder, summary.downloadingCount, pct)
+        applyPauseActions(builder, context, active, downloading)
+        return builder.build()
+    }
+
+    private fun notificationTitle(
+        context: Context,
+        summary: ActiveDownloadNotificationSummary,
+    ): String = if (summary.downloadingCount > 1) {
+        context.getString(R.string.download_notification_multi_title_fmt, summary.downloadingCount)
+    } else {
+        context.getString(R.string.download_notification_title)
+    }
+
+    private fun notificationText(
+        context: Context,
+        summary: ActiveDownloadNotificationSummary,
+        downloading: List<DownloadTask>,
+        queued: DownloadTask?,
+        pct: Int?,
+    ): String {
+        val baseText = notificationBaseText(context, summary, downloading, queued, pct)
+        val speedSuffix = notificationSpeedSuffix(context, summary)
+        return if (speedSuffix != null && summary.downloadingCount > 0) {
+            "$baseText · $speedSuffix"
+        } else {
+            baseText
         }
+    }
+
+    private fun notificationBaseText(
+        context: Context,
+        summary: ActiveDownloadNotificationSummary,
+        downloading: List<DownloadTask>,
+        queued: DownloadTask?,
+        pct: Int?,
+    ): String = when {
+        summary.downloadingCount > 1 && pct != null ->
+            context.getString(R.string.download_notification_multi_progress_fmt, pct)
+        summary.downloadingCount > 1 ->
+            context.getString(R.string.download_notification_preparing)
+        downloading.size == 1 && pct != null ->
+            context.getString(R.string.download_notification_progress_fmt, downloading[0].fileName, pct)
+        downloading.size == 1 ->
+            context.getString(R.string.download_notification_preparing)
+        queued != null ->
+            context.getString(R.string.download_notification_queued_fmt, queued.fileName)
+        else -> context.getString(R.string.download_notification_preparing)
+    }
+
+    private fun notificationSpeedSuffix(
+        context: Context,
+        summary: ActiveDownloadNotificationSummary,
+    ): String? {
+        if (summary.bytesPerSecond <= 0L) return null
+        val speedText = Formatter.formatShortFileSize(context, summary.bytesPerSecond)
+        val eta = summary.etaSeconds
+        return if (eta != null) {
+            context.getString(R.string.download_notification_speed_eta_fmt, speedText, formatDuration(eta))
+        } else {
+            context.getString(R.string.downloads_speed_fmt, speedText)
+        }
+    }
+
+    private fun applyProgress(
+        builder: NotificationCompat.Builder,
+        downloadingCount: Int,
+        pct: Int?,
+    ) {
+        if (downloadingCount <= 0) return
+        if (pct != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            val style = NotificationCompat.ProgressStyle()
+                .setStyledByProgress(true)
+                .setProgress(pct.coerceIn(0, 100))
+                .setProgressSegments(
+                    listOf(NotificationCompat.ProgressStyle.Segment(100)),
+                )
+            builder
+                .setStyle(style)
+                .setShortCriticalText("${pct.coerceIn(0, 100)}%")
+                .setRequestPromotedOngoing(true)
+        } else if (pct != null) {
+            builder.setProgress(100, pct.coerceIn(0, 100), false)
+        } else {
+            builder.setProgress(0, 0, true)
+        }
+    }
+
+    private fun applyPauseActions(
+        builder: NotificationCompat.Builder,
+        context: Context,
+        active: List<DownloadTask>,
+        downloading: List<DownloadTask>,
+    ) {
         if (active.size == 1 && downloading.size == 1) {
             builder.addAction(
                 R.drawable.ic_pause,
@@ -141,7 +182,6 @@ internal object DownloadNotifications {
                 pauseAllPendingIntent(context),
             )
         }
-        return builder.build()
     }
 
     fun build(context: Context, tasks: List<DownloadTask>): Notification {
