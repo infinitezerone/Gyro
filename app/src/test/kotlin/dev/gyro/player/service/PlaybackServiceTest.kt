@@ -15,12 +15,12 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
-import dev.gyro.core.domain.model.PlaybackSource
-import dev.gyro.core.domain.model.SessionEndReason
-import dev.gyro.core.domain.service.PlaybackServiceLauncher
-import dev.gyro.core.domain.session.PlaybackSession
-import dev.gyro.core.domain.session.DefaultPlaybackSession
-import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.playback.model.PlaybackSource
+import dev.gyro.core.playback.model.SessionEndReason
+import dev.gyro.core.playback.service.PlaybackServiceLauncher
+import dev.gyro.core.playback.session.PlaybackSession
+import dev.gyro.core.playback.session.DefaultPlaybackSession
+import dev.gyro.core.playback.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
@@ -60,7 +60,7 @@ import java.io.File
 
 /**
  * Verifies [PlaybackService.handleCommand] sticky/stop semantics and [SessionPlayerAdapter]
- * command/state mapping over [dev.gyro.core.domain.session.PlaybackSession].
+ * command/state mapping over [dev.gyro.core.playback.session.PlaybackSession].
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalCoroutinesApi::class)

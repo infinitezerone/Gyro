@@ -18,7 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.feature.player.PlayerSheetPanelStates
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.common.currentEditionShortLabel

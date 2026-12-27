@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Parcelable
 import androidx.core.content.IntentCompat
-import dev.gyro.core.domain.model.ExternalSubtitle
+import dev.gyro.core.playback.model.ExternalSubtitle
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.VideoMediaItem
 

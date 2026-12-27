@@ -440,7 +440,7 @@ def _column_for_module(mod_path: str, layer_key: str) -> str:
         return "app"
     if mod_path.startswith(":feature:"):
         return "feature"
-    if mod_path in (":core:ui", ":core:domain"):
+    if mod_path in (":core:ui", ":core:domain", ":core:playback", ":core:aisubtitle"):
         return "mid"
     if mod_path == ":core:data":
         return "data"

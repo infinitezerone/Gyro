@@ -10,7 +10,7 @@ import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSourceStatus
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleStylePreset
-import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.playback.session.PlaylistRepeatMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.GalleryRangeMode

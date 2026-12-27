@@ -2,9 +2,9 @@ package dev.gyro.player
 
 import android.net.TestUri
 import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.domain.model.PlaybackSessionInfo
-import dev.gyro.core.domain.model.PlaybackSource
-import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.playback.model.PlaybackSessionInfo
+import dev.gyro.core.playback.model.PlaybackSource
+import dev.gyro.core.playback.session.PlaybackSession
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import io.mockk.every

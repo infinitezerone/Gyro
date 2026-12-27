@@ -1,9 +1,9 @@
 package dev.gyro.feature.player
 
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
-import dev.gyro.core.domain.model.PlaybackFailureReason
-import dev.gyro.core.domain.session.PlaylistRepeatMode
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.model.PlaybackFailureReason
+import dev.gyro.core.playback.session.PlaylistRepeatMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.RenderBackendMode

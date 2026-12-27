@@ -5,10 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.domain.model.PlaybackSessionInfo
-import dev.gyro.core.domain.model.PlaybackSource
-import dev.gyro.core.domain.model.SessionEndReason
-import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.playback.model.PlaybackSessionInfo
+import dev.gyro.core.playback.model.PlaybackSource
+import dev.gyro.core.playback.model.SessionEndReason
+import dev.gyro.core.playback.session.PlaybackSession
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.SharingStarted

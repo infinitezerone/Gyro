@@ -22,11 +22,11 @@ import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
-import dev.gyro.core.domain.service.PlaybackServiceLauncher
-import dev.gyro.core.domain.session.DefaultPlaybackSession
-import dev.gyro.core.domain.session.PlaybackSession
-import dev.gyro.core.domain.session.QueueController
-import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.playback.service.PlaybackServiceLauncher
+import dev.gyro.core.playback.session.DefaultPlaybackSession
+import dev.gyro.core.playback.session.PlaybackSession
+import dev.gyro.core.playback.session.QueueController
+import dev.gyro.core.playback.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SubAssOverrideMode

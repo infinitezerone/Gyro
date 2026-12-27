@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
-import dev.gyro.core.domain.model.PlaybackSessionEvent
+import dev.gyro.core.playback.model.PlaybackSessionEvent
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuDisplaySettings

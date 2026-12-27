@@ -175,6 +175,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:domain"))
+    implementation(project(":core:playback"))
     implementation(project(":core:aisubtitle"))
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.media3.common)

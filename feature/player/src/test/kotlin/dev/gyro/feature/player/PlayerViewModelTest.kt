@@ -25,9 +25,9 @@ import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.domain.service.PlaybackServiceLauncher
-import dev.gyro.core.domain.session.DefaultPlaybackSession
-import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.playback.service.PlaybackServiceLauncher
+import dev.gyro.core.playback.session.DefaultPlaybackSession
+import dev.gyro.core.playback.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao

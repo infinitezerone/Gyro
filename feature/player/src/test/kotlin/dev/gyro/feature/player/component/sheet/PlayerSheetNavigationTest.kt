@@ -1,6 +1,6 @@
 package dev.gyro.feature.player.component.sheet
 
-import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.playback.session.PlaylistRepeatMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

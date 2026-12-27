@@ -16,8 +16,8 @@ import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
-import dev.gyro.core.domain.cast.CastController
-import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.playback.cast.CastController
+import dev.gyro.core.playback.session.PlaybackSession
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState

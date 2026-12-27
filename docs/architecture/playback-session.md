@@ -9,6 +9,7 @@ _Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.
 flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
+    mod_core_playback[":core:playback"]
     mod_feature_history[":feature:history"]
     mod_feature_library[":feature:library"]
     mod_feature_player[":feature:player"]
@@ -21,12 +22,11 @@ flowchart LR
   subgraph sg_deps["Direct Dependencies (Focus →)"]
     mod_core_common[":core:common"]
     mod_core_data[":core:data"]
-    mod_core_engine_api[":core:engine-api"]
   end
   mod_app --> mod_core_domain
   mod_core_domain --> mod_core_common
   mod_core_domain --> mod_core_data
-  mod_core_domain -. api .-> mod_core_engine_api
+  mod_core_playback --> mod_core_domain
   mod_feature_history --> mod_core_domain
   mod_feature_library --> mod_core_domain
   mod_feature_player --> mod_core_domain
@@ -54,11 +54,11 @@ stateDiagram-v2
 
 ## Session Orchestration & Recovery Flow
 
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/DefaultPlaybackSession.kt::DefaultPlaybackSession -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/MediaLoadOrchestrator.kt::MediaLoadOrchestrator,load -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaybackRecoveryPolicy.kt::PlaybackRecoveryPolicy,decide,RetryAfterDelay -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaylistStateHolder.kt::PlaylistStateHolder -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/SessionSkipCoordinator.kt::SessionSkipCoordinator -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/DefaultPlaybackSession.kt::DefaultPlaybackSession -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/MediaLoadOrchestrator.kt::MediaLoadOrchestrator,load -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/PlaybackRecoveryPolicy.kt::PlaybackRecoveryPolicy,decide,RetryAfterDelay -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/PlaylistStateHolder.kt::PlaylistStateHolder -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/SessionSkipCoordinator.kt::SessionSkipCoordinator -->
 ```mermaid
 sequenceDiagram
   participant Caller as PlayerViewModel / UI
@@ -88,10 +88,10 @@ sequenceDiagram
 
 `CastController` is owned by `PlaybackSession` as its `cast` sub-facade (matching `queue` and `skip`), keeping `PlayerViewModel` and `SessionPlayerAdapter` bound to a single `PlaybackSession` aggregate rather than branching on separate local vs. remote controllers.
 
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaybackSession.kt::PlaybackSession,cast -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/cast/CastController.kt::CastController,castCurrentMedia,disconnect -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/cast/DefaultCastController.kt::DefaultCastController,LocalPlaybackHost -->
-<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/DefaultPlaybackSession.kt::DefaultPlaybackSession,endSession -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/PlaybackSession.kt::PlaybackSession,cast -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/cast/CastController.kt::CastController,castCurrentMedia,disconnect -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/cast/DefaultCastController.kt::DefaultCastController,LocalPlaybackHost -->
+<!-- SYMBOLS: core/playback/src/main/kotlin/dev/gyro/core/playback/session/DefaultPlaybackSession.kt::DefaultPlaybackSession,endSession -->
 ```mermaid
 sequenceDiagram
   participant UI as PlayerViewModel / Media3 Adapter

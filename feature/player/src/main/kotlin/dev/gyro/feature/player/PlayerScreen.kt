@@ -68,10 +68,10 @@ import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.HlsResolvedVariant
-import dev.gyro.core.domain.model.PlaybackSessionEvent
-import dev.gyro.core.domain.model.PlaybackTriggerSource
-import dev.gyro.core.domain.session.PlaylistRepeatMode
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.model.PlaybackSessionEvent
+import dev.gyro.core.playback.model.PlaybackTriggerSource
+import dev.gyro.core.playback.session.PlaylistRepeatMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipTimeline

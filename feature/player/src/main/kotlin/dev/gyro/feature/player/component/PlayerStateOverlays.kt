@@ -59,7 +59,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.chrome.GyroSnackbarHost
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.domain.model.PlaybackFailureReason
+import dev.gyro.core.playback.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.engine.model.PlaybackDiagnostics

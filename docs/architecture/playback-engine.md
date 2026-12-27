@@ -11,7 +11,7 @@ flowchart LR
     mod_app[":app"]
     mod_core_ai_runtime[":core:ai-runtime"]
     mod_core_aisubtitle[":core:aisubtitle"]
-    mod_core_domain[":core:domain"]
+    mod_core_playback[":core:playback"]
     mod_feature_player[":feature:player"]
   end
   subgraph sg_focus["Subsystem Focus"]
@@ -25,11 +25,11 @@ flowchart LR
   mod_app --> mod_core_engine
   mod_core_ai_runtime -. api .-> mod_core_engine_api
   mod_core_aisubtitle -. api .-> mod_core_engine_api
-  mod_core_domain -. api .-> mod_core_engine_api
   mod_core_engine -. api .-> mod_core_engine_api
   mod_core_engine -. api .-> mod_core_model
   mod_core_engine_api --> mod_core_common
   mod_core_engine_api -. api .-> mod_core_model
+  mod_core_playback -. api .-> mod_core_engine_api
   mod_feature_player --> mod_core_engine_api
 ```
 <!-- GENERATED:EGO_ENGINE:END -->

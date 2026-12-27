@@ -35,8 +35,8 @@ import dev.gyro.core.designsystem.component.platform.rememberNotificationPermiss
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
-import dev.gyro.core.domain.session.PlaylistRepeatMode
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.session.PlaylistRepeatMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT

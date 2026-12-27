@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
-import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.playback.session.PlaybackSession
 import javax.inject.Inject
 
 /**

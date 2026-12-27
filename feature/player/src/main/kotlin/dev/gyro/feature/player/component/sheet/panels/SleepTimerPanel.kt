@@ -41,7 +41,7 @@ import dev.gyro.core.designsystem.component.control.GyroWheelPicker
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroShapes
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerSleepTimerUiState

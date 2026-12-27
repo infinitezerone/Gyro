@@ -16,8 +16,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.ThumbnailRepository
-import dev.gyro.core.domain.model.SessionEndReason
-import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.playback.model.SessionEndReason
+import dev.gyro.core.playback.session.PlaybackSession
 import dev.gyro.player.MainActivity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

@@ -11,7 +11,7 @@
 | 引擎抽象与实现 | `core/engine-api/src/main/kotlin/dev/gyro/engine/api/PlayerEngine.kt` · `core/engine/src/main/kotlin/dev/gyro/engine/GyroPlayerEngine.kt` |
 | 封面池 / 画廊池 / 路由 / 存储注册 | `core/data/src/main/kotlin/dev/gyro/core/data/thumbnail/` · `core/data/src/main/kotlin/dev/gyro/core/data/storage/DefaultStorageBucketProviders.kt` |
 | 画廊取帧仓库 | `core/data/src/main/kotlin/dev/gyro/core/data/repository/DefaultThumbnailRepository.kt` |
-| 离线播放源解析 | `core/domain/src/main/kotlin/dev/gyro/core/domain/session/MediaLoadOrchestrator.kt` |
+| 离线播放源解析 | `core/playback/src/main/kotlin/dev/gyro/core/playback/session/MediaLoadOrchestrator.kt` |
 | 画廊 UI / 防抖 / seek 调度 | `feature/player/src/main/kotlin/dev/gyro/feature/player/component/PreciseSeekingPanel.kt` · `GalleryFilmstripItems.kt` · `feature/player/src/main/kotlin/dev/gyro/feature/player/ScrubSeekCoordinator.kt` |
 
 ## 2. 外部约束与踩过的坑

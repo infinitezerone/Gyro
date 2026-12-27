@@ -476,6 +476,13 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         ":core:domain" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.network", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.core.playback", "dev.gyro.core.aisubtitle", "dev.gyro.engine",
+                "dev.gyro.feature", "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
+            ),
+        ),
+        ":core:playback" to Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.network", "dev.gyro.core.database", "dev.gyro.core.datastore",
                 "dev.gyro.core.aisubtitle", "dev.gyro.feature", "dev.gyro.player",
                 "kotlinx.coroutines.Dispatchers",
             ),
@@ -484,8 +491,8 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         ":core:aisubtitle" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.network", "dev.gyro.core.database", "dev.gyro.core.datastore",
-                "dev.gyro.core.domain", "dev.gyro.feature", "dev.gyro.player",
-                "kotlinx.coroutines.Dispatchers",
+                "dev.gyro.core.domain", "dev.gyro.core.playback", "dev.gyro.feature",
+                "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
             ),
             engineAllowlist = listOf("dev.gyro.engine.api.", "dev.gyro.engine.model."),
         ),

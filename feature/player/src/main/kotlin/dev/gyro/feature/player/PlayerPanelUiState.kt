@@ -2,8 +2,8 @@ package dev.gyro.feature.player
 
 import androidx.compose.runtime.Immutable
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
-import dev.gyro.core.domain.session.PlaylistRepeatMode
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.session.PlaylistRepeatMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.CastSessionState

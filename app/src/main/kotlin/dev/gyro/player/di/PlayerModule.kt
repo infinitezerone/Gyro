@@ -12,7 +12,7 @@ import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineLogProvider
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
-import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.playback.service.PlaybackServiceLauncher
 import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.engine.GyroPlayerEngine

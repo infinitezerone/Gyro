@@ -11,6 +11,7 @@ flowchart LR
     mod_app[":app"]
     mod_core_aisubtitle[":core:aisubtitle"]
     mod_core_domain[":core:domain"]
+    mod_core_playback[":core:playback"]
     mod_feature_downloads[":feature:downloads"]
     mod_feature_history[":feature:history"]
     mod_feature_library[":feature:library"]
@@ -46,6 +47,7 @@ flowchart LR
   mod_core_domain --> mod_core_data
   mod_core_network --> mod_core_common
   mod_core_network -. api .-> mod_core_model
+  mod_core_playback --> mod_core_data
   mod_feature_downloads --> mod_core_data
   mod_feature_history --> mod_core_data
   mod_feature_library --> mod_core_data

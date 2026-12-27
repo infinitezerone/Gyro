@@ -1,0 +1,81 @@
+package dev.gyro.core.playback.usecase
+
+import android.net.Uri
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.playback.session.SessionExternalSubtitleHolder
+import dev.gyro.core.model.PerFilePlaybackState
+import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.engine.api.PlayerEngine
+import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.TrackType
+import javax.inject.Inject
+
+/**
+ * Reusable single-method domain UseCase to snapshot and persist the active media's playback
+ * position into [PlaybackHistoryRepository].
+ *
+ * When [expectedUri] is supplied, validates that the engine has not already transitioned to a
+ * different URI before reading position/duration, preventing cross-video progress corruption.
+ */
+class SavePlaybackProgressUseCase @Inject constructor(
+    private val engine: PlayerEngine,
+    private val historyRepository: PlaybackHistoryRepository,
+    private val externalSubtitleHolder: SessionExternalSubtitleHolder,
+) {
+    constructor(
+        engine: PlayerEngine,
+        historyRepository: PlaybackHistoryRepository,
+    ) : this(engine, historyRepository, SessionExternalSubtitleHolder())
+    operator fun invoke(expectedUri: Uri? = null) {
+        val snapshot = engine.state.value
+        val activeUri = snapshot.currentUri ?: return
+        if (expectedUri != null && activeUri != expectedUri) return
+
+        val curPos = engine.readCurrentPositionMs()
+        val curDur = snapshot.durationMs
+        // mpv 到达 EOF 会把 time-pos 归零：自然播完（ENDED）那一刻的自动存档若落 0，
+        // 会被仓库的「本地媒体进度 <2s 视为误触」规则当作垃圾清掉——整条历史凭空消失。
+        // 播完一律按片长落盘，让记录以「已看完」保留在「最近」，下次播放从头开始。
+        val effectivePos = if (engine.playbackState.value == PlaybackState.ENDED) {
+            maxOf(curPos, curDur)
+        } else {
+            curPos
+        }
+        val isNetwork = PlaybackProgress.isNetworkStreamUri(activeUri.toString())
+        if (curDur > 0L || isNetwork) {
+            val savedAudioTrackId = snapshot.tracks
+                .firstOrNull { it.type == TrackType.AUDIO && it.isSelected }
+                ?.id
+            val subTracks = snapshot.tracks.filter { it.type == TrackType.SUBTITLE }
+            val savedSubTrackId = if (subTracks.isNotEmpty()) {
+                subTracks.firstOrNull { it.isSelected }?.id ?: 0
+            } else {
+                null
+            }
+            val savedSecondarySubTrackId = snapshot.secondarySubId.takeIf {
+                it > 0 && savedSubTrackId != null && savedSubTrackId > 0 && it != savedSubTrackId
+            }
+            // Always persist the state, even all-default: an explicit zero must survive as
+            // "this file was zeroed on purpose", not collapse into "never adjusted" - the
+            // engine resets these properties per file, so a lost zero would let the previous
+            // file's values leak back in on the next open.
+            historyRepository.saveProgress(
+                activeUri,
+                effectivePos,
+                curDur,
+                snapshot.mediaTitle,
+                perFileState = PerFilePlaybackState(
+                    subtitleDelaySec = snapshot.subtitleDelaySec,
+                    audioDelaySec = snapshot.audioDelaySec,
+                    audioTrackId = savedAudioTrackId,
+                    subtitleTrackId = savedSubTrackId,
+                    secondarySubtitleTrackId = savedSecondarySubTrackId,
+                    externalSubtitles = externalSubtitleHolder.getForUri(activeUri),
+                ),
+                videoWidth = snapshot.videoDimensions.width,
+                videoHeight = snapshot.videoDimensions.height,
+                isHdr = snapshot.isHdr,
+            )
+        }
+    }
+}

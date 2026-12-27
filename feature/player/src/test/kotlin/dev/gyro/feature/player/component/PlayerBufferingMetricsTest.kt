@@ -1,7 +1,7 @@
 package dev.gyro.feature.player.component
 
 import android.net.TestUri
-import dev.gyro.core.domain.model.PlaybackFailureReason
+import dev.gyro.core.playback.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

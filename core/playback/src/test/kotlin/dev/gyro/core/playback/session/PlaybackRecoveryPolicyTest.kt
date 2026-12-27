@@ -1,0 +1,94 @@
+package dev.gyro.core.playback.session
+
+import dev.gyro.core.playback.model.PlaybackFailureReason
+import dev.gyro.engine.model.PlaybackFact
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The policy is pure: facts in, action out, and the only accumulating state is the budget it is
+ * handed. These tests build a fresh budget per case unless the case is about spending it.
+ */
+class PlaybackRecoveryPolicyTest {
+
+    private val policy = PlaybackRecoveryPolicy()
+    private val budget = RecoveryBudget()
+
+    private fun decide(fact: PlaybackFact, isNetworkSource: Boolean = false): PlaybackRecoveryPolicy.Action =
+        policy.decide(fact, budget, isNetworkSource = isNetworkSource)
+
+    @Test
+    fun `an mpv end-file error never downgrades hwdec on local sources`() {
+        val action = decide(PlaybackFact.EndFileError("mediacodec", "decode/demux failed"))
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `a failure before any decoder reported is a source problem`() {
+        val action = decide(PlaybackFact.EndFileError(""))
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `an end-file error under software decoding is a source problem`() {
+        val action = decide(PlaybackFact.EndFileError("no"))
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `a source that cannot be opened is not the policy's business`() {
+        // The session layer owns the URI and reports it directly; spending a retry here would
+        // pretend a decoder change could fix a missing file.
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.Ignore,
+            decide(PlaybackFact.SourceUnavailable(permissionDenied = true)),
+        )
+    }
+
+    @Test
+    fun `network source fails immediately on pre-open end-file error without retrying`() {
+        val preOpen = PlaybackFact.EndFileError(
+            decoderInUse = "",
+            detail = "HTTP 403",
+            afterFileLoaded = false,
+            mpvErrorCode = -13,
+        )
+        val action = decide(preOpen, isNetworkSource = true)
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `network source fails immediately on unretryable format end-file error`() {
+        listOf(-12, -17).forEach { code ->
+            val freshBudget = RecoveryBudget()
+            val unsupported = PlaybackFact.EndFileError(
+                decoderInUse = "mediacodec",
+                detail = "unsupported",
+                afterFileLoaded = true,
+                mpvErrorCode = code,
+            )
+            val action = policy.decide(unsupported, freshBudget, isNetworkSource = true)
+            assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+            assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+        }
+    }
+
+    @Test
+    fun `network source retries mid-stream end-file errors up to budget then fails`() {
+        val midStreamDrop = PlaybackFact.EndFileError(
+            decoderInUse = "mediacodec",
+            afterFileLoaded = true,
+            mpvErrorCode = -13,
+        )
+        assertTrue(decide(midStreamDrop, isNetworkSource = true) is PlaybackRecoveryPolicy.Action.RetryAfterDelay)
+        assertTrue(decide(midStreamDrop, isNetworkSource = true) is PlaybackRecoveryPolicy.Action.RetryAfterDelay)
+        val exhausted = decide(midStreamDrop, isNetworkSource = true)
+        assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((exhausted as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+}

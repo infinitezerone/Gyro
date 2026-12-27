@@ -15,8 +15,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import dev.gyro.core.domain.model.PlaylistStep
-import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.playback.model.PlaylistStep
+import dev.gyro.core.playback.session.PlaybackSession
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackState as EnginePlaybackState
 import kotlinx.coroutines.CoroutineDispatcher

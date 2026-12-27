@@ -2,7 +2,7 @@ package dev.gyro.player.service
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.playback.service.PlaybackServiceLauncher
 import javax.inject.Inject
 import javax.inject.Singleton
 

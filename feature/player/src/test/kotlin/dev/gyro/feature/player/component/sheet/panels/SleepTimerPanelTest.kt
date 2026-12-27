@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.feature.player.PlayerSettingsHubUiState
 import dev.gyro.feature.player.PlayerSheetPanelStates
 import dev.gyro.feature.player.PlayerSleepTimerUiState

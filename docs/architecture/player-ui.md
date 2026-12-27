@@ -20,6 +20,7 @@ flowchart LR
     mod_core_domain[":core:domain"]
     mod_core_engine_api[":core:engine-api"]
     mod_core_model[":core:model"]
+    mod_core_playback[":core:playback"]
   end
   mod_app --> mod_feature_player
   mod_feature_player --> mod_core_aisubtitle
@@ -28,6 +29,7 @@ flowchart LR
   mod_feature_player --> mod_core_domain
   mod_feature_player --> mod_core_engine_api
   mod_feature_player --> mod_core_model
+  mod_feature_player --> mod_core_playback
 ```
 <!-- GENERATED:EGO_PLAYER_UI:END -->
 
