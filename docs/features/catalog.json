@@ -1,0 +1,104 @@
+{
+  "features": [
+    {
+      "id": "playback",
+      "name": "视频播放核心",
+      "summary": "基于 libmpv + Rust/JNI 的本地与网络视频播放",
+      "capabilities": ["mpv/GPU/软件渲染切换", "手势调节与倍速", "片头片尾跳过与睡眠定时", "后台播放与画中画", "mpv 自定义配置"],
+      "ownerModules": [":feature:player", ":core:domain", ":core:engine", ":core:engine-api", "crates/gyro-engine"],
+      "screens": ["Player", "VideoRenderingSettings", "AudioSettings", "GestureSettings", "MpvConfigEditor"]
+    },
+    {
+      "id": "gallery-thumbnails",
+      "name": "画廊缩略图与精确预览",
+      "summary": "本地/离线视频封面与拖动进度条胶卷预览",
+      "capabilities": ["32MB 独立 filmstrip_disk_cache", "内存 LRU 秒开", "原生 FFmpeg 可复用抽帧兜底", "防抖与松手精确 seek"],
+      "ownerModules": [":feature:player", ":core:data", ":core:domain", ":core:engine", "crates/gyro-engine"],
+      "screens": ["Player"],
+      "spec": "docs/features/gallery-thumbnails.md"
+    },
+    {
+      "id": "offline-downloads",
+      "name": "离线下载与续传",
+      "summary": "多任务分片/HLS 下载、后台保活与统一文件夹管理",
+      "capabilities": ["HTTP 分片与 HLS m3u8 下载", "杀进程自动续传开关", "WiFi 限制与并发/限速", "进度通知与全状态文件夹归组"],
+      "ownerModules": [":feature:downloads", ":core:data", ":core:database", ":app"],
+      "screens": ["Downloads"],
+      "spec": "docs/features/offline-downloads.md",
+      "todo": "docs/download_audit_todo.md"
+    },
+    {
+      "id": "local-library",
+      "name": "本地媒体库",
+      "summary": "扫描与浏览设备本地视频文件夹和自定义目录",
+      "capabilities": ["权限引导与刷新", "视图与排序切换", "自定义目录添加/隐藏/撤销", "直达播放与收藏"],
+      "ownerModules": [":feature:library", ":core:data", ":core:domain"],
+      "screens": ["Local", "FolderDetail", "FolderManagement"]
+    },
+    {
+      "id": "remote-sources",
+      "name": "远程网络源（SMB / WebDAV / OpenList）",
+      "summary": "连接局域网/云端协议浏览并串流或下载",
+      "capabilities": ["SMB/WebDAV/OpenList 源管理", "TLS 与凭据加密", "连通性测试与目录搜索", "直链播放与加入下载"],
+      "ownerModules": [":feature:remote", ":core:network", ":core:data", ":core:domain"],
+      "screens": ["Network", "RemoteBrowser", "RemoteSourceEditor"]
+    },
+    {
+      "id": "casting",
+      "name": "DLNA 投屏",
+      "summary": "局域网发现设备并将本地/网络视频投屏播放",
+      "capabilities": ["DLNA 设备发现", "内置 CastMediaServer 中继", "音量/静音控制与断开"],
+      "ownerModules": [":feature:player", ":core:domain", ":core:network"],
+      "screens": ["Player"]
+    },
+    {
+      "id": "subtitles-danmaku",
+      "name": "字幕、字体与弹幕",
+      "summary": "本地/在线字幕、外挂字体与弹幕渲染控制",
+      "capabilities": ["在线字幕源管理", "自定义字幕字体", "弹幕开关与样式配置"],
+      "ownerModules": [":feature:player", ":feature:settings", ":core:data"],
+      "screens": ["SubtitleSettings", "SubtitleFonts", "OnlineSubtitleSources", "DanmakuSettings"]
+    },
+    {
+      "id": "ai-subtitles",
+      "name": "AI 实时字幕与翻译",
+      "summary": "播放时实时转写并翻译字幕（OpenAI 兼容 / 本地模型）",
+      "capabilities": ["实时语音转写", "在线/端侧翻译引擎", "模型下载与会话防抖"],
+      "ownerModules": [":feature:player", ":feature:settings", ":core:domain", ":core:data", ":core:network"],
+      "screens": ["AiSubtitleSettings", "Player"],
+      "todo": "docs/ai_live_subtitles_todo.md"
+    },
+    {
+      "id": "collections-history",
+      "name": "片单、收藏与历史",
+      "summary": "多级收藏夹、M3U 导入与播放记录续看",
+      "capabilities": ["目录树新建/重命名/移动/删除", "M3U 片单导入与批量下载", "历史记录删除与续播"],
+      "ownerModules": [":feature:playlist", ":feature:history", ":core:data", ":core:database"],
+      "screens": ["Playlist", "CollectionDetail", "History"]
+    },
+    {
+      "id": "search",
+      "name": "全局搜索",
+      "summary": "跨本地、文件夹与收藏快速检索视频",
+      "capabilities": ["实时关键词与目录筛选", "最近搜索记录管理", "直达播放与收藏"],
+      "ownerModules": [":feature:search", ":core:domain", ":core:data"],
+      "screens": ["Search"]
+    },
+    {
+      "id": "backup-storage",
+      "name": "备份恢复与存储管理",
+      "summary": "本地/WebDAV 加密备份及分桶缓存清理",
+      "capabilities": ["加密导出与预览恢复", "WebDAV 云端备份", "分桶缓存统计与清理"],
+      "ownerModules": [":feature:settings", ":core:data"],
+      "screens": ["BackupRestore", "StorageManagement"]
+    },
+    {
+      "id": "diagnostics",
+      "name": "诊断与调试工具",
+      "summary": "日志采集、问题报告与开发调试菜单",
+      "capabilities": ["日志过滤/清空/导出", "可选附带 logcat", "一键生成 GitHub Issue 链接", "Debug 调试入口"],
+      "ownerModules": [":feature:settings", ":core:data", ":app"],
+      "screens": ["About", "Diagnostics", "DebugMenu"]
+    }
+  ]
+}
