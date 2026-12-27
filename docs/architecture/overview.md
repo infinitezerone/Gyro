@@ -18,6 +18,8 @@
 | `:feature:player` | Feature | 100 | 26,383 | 57 | `PlayerViewModel.kt (1193)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,202 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 823 | 2 | `ObserveMediaFeedUseCase.kt (185)` |
+| `:core:playback` | Domain & Engine | 29 | 3,923 | 9 | `MediaLoadOrchestrator.kt (520)` |
+| `:core:aisubtitle` | Domain & Engine | 15 | 3,981 | 14 | `LiveSubtitleOrchestrator.kt (758)` |
 | `:core:engine` | Domain & Engine | 40 | 9,092 | 40 | `GyroPlayerEngine.kt (846)` ⚠ |
 | `:core:engine-api` | Domain & Engine | 24 | 1,240 | 2 | `PlayerEngine.kt (208)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 796 | 1 | `SherpaOnnxSpeechRuntime.kt (615)` |
@@ -32,7 +34,7 @@
 | `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 13,635 | - | `jni.rs (1539)` |
-| **合计** | - | **581** | **129,643** | **246** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **625** | **137,547** | **269** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

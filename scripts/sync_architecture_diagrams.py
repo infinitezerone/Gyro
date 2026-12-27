@@ -152,13 +152,15 @@ LAYERS: tuple[Layer, ...] = (
         title="Domain & Engine",
         modules=(
             ":core:domain",
+            ":core:playback",
+            ":core:aisubtitle",
             ":core:engine",
             ":core:engine-api",
             ":core:ai-runtime",
             ":core:navigation",
         ),
         constraints=("no Android APIs", "pure Kotlin + JNI contracts"),
-        one_liner="domain · engine · engine-api · ai-runtime · navigation",
+        one_liner="domain · playback · aisubtitle · engine · engine-api · ai-runtime · navigation",
     ),
     Layer(
         key="data",
@@ -175,6 +177,12 @@ LAYERS: tuple[Layer, ...] = (
         one_liner="designsystem · ui · common · model · testing",
     ),
 )
+
+# Modules intentionally outside the layer diagram. Excluding one requires
+# an entry here with a reason; anything else missing from LAYERS fails --check.
+NON_LAYERED_MODULES: dict[str, str] = {
+    ":baselineprofile": "macrobenchmark/baseline-profile test module, not app code",
+}
 
 SVG_FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif"
 
@@ -1055,6 +1063,30 @@ def validate_feature_spec_paths() -> list[str]:
     return errors
 
 
+def validate_layer_coverage(modules: dict[str, ModuleInfo]) -> list[str]:
+    """Every module in settings.gradle.kts must appear in exactly one LAYERS band.
+
+    Without this, a newly added module is silently omitted from the overview
+    and the layer diagram while --check still passes.
+    """
+    errors: list[str] = []
+    listed = [m for layer in LAYERS for m in layer.modules]
+    for mod in sorted(set(modules) - set(listed) - set(NON_LAYERED_MODULES)):
+        errors.append(
+            f"module {mod} is in settings.gradle.kts but missing from LAYERS "
+            "in scripts/sync_architecture_diagrams.py (assign it a layer)"
+        )
+    for mod in sorted(set(listed) - set(modules)):
+        errors.append(
+            f"module {mod} is listed in LAYERS but not in settings.gradle.kts "
+            "(removed or renamed?)"
+        )
+    dupes = sorted({m for m in listed if listed.count(m) > 1})
+    for mod in dupes:
+        errors.append(f"module {mod} appears in more than one LAYERS band")
+    return errors
+
+
 def process_docs(write: bool) -> int:
     if not DOCS_DIR.is_dir():
         print(f"FAIL: missing directory {DOCS_DIR}", file=sys.stderr)
@@ -1077,6 +1109,7 @@ def process_docs(write: bool) -> int:
         else:
             stale.append(svg_asset)
 
+    errors.extend(validate_layer_coverage(modules))
     errors.extend(validate_feature_spec_paths())
 
     for doc_path in sorted(DOCS_DIR.glob("*.md")):
