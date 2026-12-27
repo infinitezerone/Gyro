@@ -1107,12 +1107,97 @@ def collect_catalog(modules: dict[str, sad.ModuleInfo], nav_map: dict) -> list[d
     return out
 
 
+def collect_repo_spine(nodes: dict[str, dict], raw_text: dict[str, str]) -> list[dict]:
+    """Build ViewModel -> UseCase -> Repository -> DataSource matrix for :core:data."""
+    repo_files = sorted(
+        fp for fp, n in nodes.items()
+        if n["m"] == ":core:data"
+        and n["n"].endswith("Repository.kt")
+        and not n["n"].startswith("Default")
+    )
+    usecase_files = [
+        fp for fp, n in nodes.items()
+        if n["m"] == ":core:domain" and (n["k"] in ("UseCase", "Engine") or n["n"].endswith(("UseCase.kt", "UseCases.kt", "Controller.kt", "Session.kt")))
+    ]
+    vm_files = [fp for fp, n in nodes.items() if n["k"] == "ViewModel"]
+
+    spine: list[dict] = []
+    for rfp in repo_files:
+        rn = nodes[rfp]
+        rname = rn["n"].removesuffix(".kt")
+        impls = list(rn.get("impl", []))
+        if not impls:
+            guess = rfp.replace(f"/{rname}.kt", f"/Default{rname}.kt")
+            if guess in nodes:
+                impls = [guess]
+            elif re.search(rf"\bclass\s+Default{re.escape(rname)}\b", raw_text.get(rfp, "")):
+                impls = [rfp]
+        impl_fp = impls[0] if impls else ""
+
+        # Data sources backed by impl
+        sources: list[dict] = []
+        if impl_fp and impl_fp in nodes:
+            in_node = nodes[impl_fp]
+            in_text = raw_text.get(impl_fp, "")
+            # Also peek 1 hop into same-module helpers (e.g. HlsDownloadEngine, MultiPartDownloadRunner)
+            helper_outs = list(in_node.get("out", []))
+            for dep in list(in_node.get("out", [])):
+                dn = nodes.get(dep)
+                if dn and dn["m"] == ":core:data" and dn["k"] in ("Engine", "File"):
+                    helper_outs.extend(dn.get("out", []))
+            all_outs = set(helper_outs)
+
+            daos = sorted({nodes[d]["n"].removesuffix(".kt") for d in all_outs if d in nodes and nodes[d]["m"] == ":core:database"})
+            if daos:
+                sources.append({"kind": "Room", "detail": ", ".join(daos[:3])})
+            if any(d in nodes and nodes[d]["m"] == ":core:datastore" for d in all_outs) or "DataStore" in in_text:
+                sources.append({"kind": "DataStore", "detail": "Preferences"})
+            nets = sorted({nodes[d]["n"].removesuffix(".kt") for d in all_outs if d in nodes and nodes[d]["m"] == ":core:network"})
+            if nets:
+                sources.append({"kind": "Network", "detail": ", ".join(nets[:3])})
+            if re.search(r"\b(ContentResolver|MediaStore|DocumentFile|FileOutputStream|cacheDir|filesDir|openInputStream)\b", in_text):
+                sources.append({"kind": "File/Sys", "detail": "本地文件/系统"})
+            if not sources:
+                sources.append({"kind": "Memory", "detail": "内存/组合"})
+
+        # UseCases & Domain coordinators consuming this repo
+        used_by_uc = sorted(
+            ufp for ufp in usecase_files
+            if rfp in nodes[ufp].get("out", [])
+        )
+        uc_set = set(used_by_uc)
+
+        # ViewModels consuming directly OR via one of its UseCases
+        vm_direct = []
+        vm_via_uc = []
+        for vfp in sorted(vm_files):
+            vouts = set(nodes[vfp].get("out", []))
+            if rfp in vouts:
+                vm_direct.append(vfp)
+            elif vouts & uc_set:
+                vm_via_uc.append(vfp)
+
+        spine.append({
+            "name": rname,
+            "file": rfp,
+            "impl": impl_fp,
+            "implName": nodes[impl_fp]["n"].removesuffix(".kt") if impl_fp and impl_fp in nodes else "",
+            "implTests": len(nodes[impl_fp]["t"]) if impl_fp and impl_fp in nodes else 0,
+            "sources": sources,
+            "useCases": [{"name": nodes[u]["n"].removesuffix(".kt"), "file": u} for u in used_by_uc],
+            "vmsDirect": [{"name": nodes[v]["n"].removesuffix(".kt"), "file": v} for v in vm_direct],
+            "vmsViaUc": [{"name": nodes[v]["n"].removesuffix(".kt"), "file": v} for v in vm_via_uc],
+        })
+    return spine
+
+
 def build_payload(commits: int) -> dict:
     modules = sad.parse_modules()
     churn_map, commit_count, jj_ok = collect_jj_churn(commits)
     graph, code_files = build_symbol_graph(churn_map)
     mod_data, findings, audit_summary = collect_modules_and_audit(modules, graph["edgeImports"])
     mod_internals = collect_module_internals(modules, graph["nodes"], graph["edgeImports"])
+    repo_spine = collect_repo_spine(graph["nodes"], graph["rawTextByFile"])
     specs = collect_feature_specs()
     todos = collect_todos()
     manifest = collect_manifest()
@@ -1138,6 +1223,7 @@ def build_payload(commits: int) -> dict:
         "commitWindow": commit_count,
         "modules": mod_data,
         "moduleInternals": mod_internals,
+        "repoSpine": repo_spine,
         "findings": findings,
         "audit": audit_summary,
         "catalog": catalog,
@@ -1201,6 +1287,13 @@ def format_summary(payload: dict) -> str:
             for sp in info.get("subpackages", [])[:5]
         )
         lines.append(f"  {hub:15s}: {subs}")
+    lines.append("")
+    lines.append(f"Data Layer Spine ({len(payload.get('repoSpine', []))} Repositories: VM -> UC -> Repo -> Source):")
+    for r in payload.get("repoSpine", []):
+        srcs = ",".join(s["kind"] for s in r["sources"])
+        lines.append(
+            f"  - {r['name']:28s} [{srcs:18s}] vm={len(r['vmsDirect'])}+{len(r['vmsViaUc'])}uc uc={len(r['useCases'])}"
+        )
     lines.append("")
     lines.append("Top Fire Files (LOC x churn):")
     for ff in payload["fireFiles"][:8]:
@@ -1545,6 +1638,44 @@ HTML_TEMPLATE = """<!doctype html>
   }
   .pkg-box-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; }
 
+  /* 4-column interactive Repo Spine Flow Board */
+  .spine-wrap { overflow-x: auto; padding-bottom: 4px; }
+  .spine-board {
+    position: relative; display: grid; grid-template-columns: 1.05fr 1fr 1.05fr 0.72fr;
+    gap: 36px; min-width: 820px; padding: 14px 12px;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: radial-gradient(var(--grid) 1px, transparent 1px) 0 0 / 18px 18px;
+    overflow: hidden;
+  }
+  .spine-board svg.spine-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  .spine-col { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 6px; }
+  .spine-col.src-col { justify-content: center; gap: 16px; }
+  .spine-col-title { font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; margin-bottom: 4px; letter-spacing: .4px; }
+  .sp-node {
+    width: 100%; text-align: left; border: 1px solid var(--border); background: var(--panel);
+    color: var(--text); border-radius: 7px; padding: 5px 8px; cursor: pointer;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    transition: opacity .14s, border-color .14s, box-shadow .14s;
+  }
+  .sp-node:hover { border-color: var(--accent); }
+  .sp-node .sp-tag { font-family: sans-serif; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .sp-node.src-big { padding: 11px 12px; font-size: 12.5px; font-weight: 700; flex-direction: column; align-items: flex-start; gap: 3px; }
+  .sp-node.src-Room { border-left: 4px solid var(--ok); }
+  .sp-node.src-DataStore { border-left: 4px solid var(--up); }
+  .sp-node.src-Network { border-left: 4px solid var(--danger); }
+  .sp-node.src-File { border-left: 4px solid var(--warn); }
+  .sp-node.dim { opacity: 0.22; }
+  .sp-node.active-main { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); opacity: 1; }
+  .sp-node.active-up { border-color: var(--up); opacity: 1; }
+  .sp-node.active-mid { border-color: var(--warn); opacity: 1; }
+  .sp-node.active-down { border-color: var(--down); opacity: 1; }
+  .spine-detail {
+    margin-top: 10px; padding: 9px 12px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
   .toast {
     position: fixed; bottom: 18px; right: 18px; background: var(--panel);
     border: 1px solid var(--accent); color: var(--text); padding: 7px 12px;
@@ -1593,6 +1724,7 @@ let activeTab = "alerts";
 let selectedMod = ":core:domain";
 let edgeMode = "focus"; // focus | trans | issues
 let showFoundationEdges = false;
+let spineFocus = { col: "repo", id: "DownloadRepository" };
 let lookupTab = "docs";
 let query = "";
 
@@ -2084,6 +2216,7 @@ function renderDeps() {
           显示底座连线
         </label>
         ${current.path.startsWith(":feature:") ? `<button class="icon-btn" onclick="openSlice('${esc(current.path)}')">🧩 顺藤摸瓜看此功能</button>` : ""}
+        <button class="icon-btn" onclick="selectedMod=':core:data';renderDeps();setTimeout(()=>document.getElementById('repo-spine')?.scrollIntoView({behavior:'smooth'}),60)">📊 查看 ${(DATA.repoSpine || []).length} 个 Repo 数据链路</button>
         <div class="legend">
           <span><i class="dot" style="background:var(--up)"></i>上游调用方</span>
           <span><i class="dot" style="background:var(--down)"></i>下游被依赖</span>
@@ -2189,8 +2322,239 @@ function renderDeps() {
         </div>
       `;
     })()}
+    ${current.path === ":core:data" && (DATA.repoSpine || []).length ? renderSpineSectionHtml() : ""}
   `;
-  requestAnimationFrame(drawEdges);
+  requestAnimationFrame(() => {
+    drawEdges();
+    if (current.path === ":core:data") drawSpineEdges();
+  });
+}
+
+function _buildSpineGraph() {
+  const repos = DATA.repoSpine || [];
+  const vmMap = new Map();
+  const ucMap = new Map();
+  const srcMap = new Map();
+  const edges = []; // { fromCol, fromId, toCol, toId, kind: 'direct'|'uc'|'src' }
+
+  const srcOrder = ["Room", "DataStore", "Network", "File/Sys"];
+  const srcCount = {};
+  repos.forEach(r => {
+    r.vmsDirect.forEach(v => {
+      vmMap.set(v.name, { id: v.name, label: v.name.replace(/ViewModel$/, "VM"), file: v.file });
+      edges.push({ fromCol: "vm", fromId: v.name, toCol: "repo", toId: r.name, kind: "direct" });
+    });
+    r.vmsViaUc.forEach(v => {
+      vmMap.set(v.name, { id: v.name, label: v.name.replace(/ViewModel$/, "VM"), file: v.file });
+    });
+    r.useCases.forEach(u => {
+      ucMap.set(u.name, { id: u.name, label: u.name.replace(/UseCase$/, ""), file: u.file });
+      edges.push({ fromCol: "uc", fromId: u.name, toCol: "repo", toId: r.name, kind: "uc" });
+      // Link ViewModels that import this UseCase
+      const uNode = DATA.nodes[u.file];
+      if (uNode) {
+        uNode.in.forEach(caller => {
+          const cn = DATA.nodes[caller];
+          if (cn && cn.k === "ViewModel") {
+            const vname = cn.n.replace(/\\.kt$/, "");
+            vmMap.set(vname, { id: vname, label: vname.replace(/ViewModel$/, "VM"), file: caller });
+            edges.push({ fromCol: "vm", fromId: vname, toCol: "uc", toId: u.name, kind: "uc" });
+          }
+        });
+      }
+    });
+    r.sources.forEach(s => {
+      srcCount[s.kind] = (srcCount[s.kind] || 0) + 1;
+      srcMap.set(s.kind, { id: s.kind, label: s.kind, count: srcCount[s.kind] });
+      edges.push({ fromCol: "repo", fromId: r.name, toCol: "src", toId: s.kind, kind: "src" });
+    });
+  });
+
+  // Deduplicate edges
+  const seenE = new Set();
+  const uniqEdges = edges.filter(e => {
+    const k = `${e.fromCol}:${e.fromId}->${e.toCol}:${e.toId}`;
+    if (seenE.has(k)) return false;
+    seenE.add(k); return true;
+  });
+
+  // Sort repos grouped by primary source so curves flow cleanly
+  const rank = r => {
+    const first = r.sources[0]?.kind || "Z";
+    const i = srcOrder.indexOf(first);
+    return i >= 0 ? i : 9;
+  };
+  const sortedRepos = [...repos].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const sortedVms = [...vmMap.values()].sort((a, b) => a.label.localeCompare(b.label));
+  const sortedUcs = [...ucMap.values()].sort((a, b) => a.label.localeCompare(b.label));
+  const sortedSrcs = srcOrder.filter(k => srcMap.has(k)).map(k => srcMap.get(k));
+
+  return { repos: sortedRepos, vms: sortedVms, ucs: sortedUcs, srcs: sortedSrcs, edges: uniqEdges };
+}
+
+function _computeActiveSpineSet(g) {
+  const act = { vm: new Set(), uc: new Set(), repo: new Set(), src: new Set(), edges: new Set() };
+  const { col, id } = spineFocus;
+  if (!id) return act;
+  const key = (c, i) => `${c}:${i}`;
+  act[col].add(id);
+
+  // Build adjacency for forward (col -> right) & backward (col -> left)
+  const fwd = new Map();
+  const bwd = new Map();
+  g.edges.forEach((e, idx) => {
+    const fk = key(e.fromCol, e.fromId), tk = key(e.toCol, e.toId);
+    if (!fwd.has(fk)) fwd.set(fk, []);
+    if (!bwd.has(tk)) bwd.set(tk, []);
+    fwd.get(fk).push({ col: e.toCol, id: e.toId, idx });
+    bwd.get(tk).push({ col: e.fromCol, id: e.fromId, idx });
+  });
+
+  const walk = (adj) => {
+    const q = [{ col, id }];
+    const vis = new Set([key(col, id)]);
+    while (q.length) {
+      const cur = q.shift();
+      (adj.get(key(cur.col, cur.id)) || []).forEach(nxt => {
+        act.edges.add(nxt.idx);
+        act[nxt.col].add(nxt.id);
+        const nk = key(nxt.col, nxt.id);
+        if (!vis.has(nk)) { vis.add(nk); q.push({ col: nxt.col, id: nxt.id }); }
+      });
+    }
+  };
+  walk(fwd);
+  walk(bwd);
+  return act;
+}
+
+function focusSpine(col, id) {
+  spineFocus = { col, id };
+  renderDeps();
+  document.getElementById("repo-spine")?.scrollIntoView({ block: "nearest" });
+}
+
+function renderSpineSectionHtml() {
+  const g = _buildSpineGraph();
+  const act = _computeActiveSpineSet(g);
+  const f = spineFocus;
+  const clsFor = (col, id, extra = "") => {
+    if (f.col === col && f.id === id) return `sp-node ${extra} active-main`;
+    if (act[col].has(id)) {
+      const c = col === "vm" ? "active-up" : col === "uc" ? "active-mid" : "active-down";
+      return `sp-node ${extra} ${c}`;
+    }
+    return `sp-node ${extra} dim`;
+  };
+
+  let detailHtml = "";
+  if (f.col === "repo") {
+    const r = g.repos.find(x => x.name === f.id);
+    if (r) {
+      detailHtml = `
+        <div>
+          <strong><code>${esc(r.name)}</code></strong>
+          ${r.implName ? ` ↔ <code>${esc(r.implName)}</code>` : ""}
+          ${r.implTests ? `<span class="badge ok">✓ ${r.implTests} 测</span>` : ""}
+          <span class="badge up">VM ${act.vm.size}</span>
+          <span class="badge warn">UC ${r.useCases.length}</span>
+          ${r.sources.map(s => `<span class="badge">${esc(s.kind)}: ${esc(s.detail)}</span>`).join("")}
+        </div>
+        <div>
+          <button class="icon-btn" onclick="openFileNode('${esc(r.file)}', true)">摸接口</button>
+          ${r.impl ? `<button class="icon-btn" onclick="openFileNode('${esc(r.impl)}', true)">摸实现</button>` : ""}
+        </div>
+      `;
+    }
+  } else if (f.col === "vm") {
+    const v = g.vms.find(x => x.id === f.id);
+    if (v) {
+      detailHtml = `
+        <div><strong><code>${esc(v.id)}</code></strong> <span class="badge down">关联 ${act.repo.size} 个 Repo</span> <span class="badge">${esc([...act.src].join(" · "))}</span></div>
+        <button class="icon-btn" onclick="openFileNode('${esc(v.file)}', true)">🧩 顺藤摸瓜看此 ViewModel</button>
+      `;
+    }
+  } else if (f.col === "uc") {
+    const u = g.ucs.find(x => x.id === f.id);
+    if (u) {
+      detailHtml = `
+        <div><strong><code>${esc(u.id)}</code></strong> <span class="badge up">被 ${act.vm.size} VM 用</span> <span class="badge down">调 ${act.repo.size} Repo</span></div>
+        <button class="icon-btn" onclick="openFileNode('${esc(u.file)}', true)">🧩 顺藤摸瓜看此 UseCase</button>
+      `;
+    }
+  } else if (f.col === "src") {
+    detailHtml = `<div><strong>数据源：<code>${esc(f.id)}</code></strong> <span class="badge down">支撑 ${act.repo.size} 个 Repo</span> <span class="badge up">影响 ${act.vm.size} 个 ViewModel</span></div>`;
+  }
+
+  return `
+    <div class="card" id="repo-spine">
+      <h2>
+        <span>数据链路流图：ViewModel → UseCase → Repository → 数据源 <small>点任意节点，只点亮它自己的完整链路</small></span>
+        <span class="badge">当前：${esc(f.col.toUpperCase())} · ${esc(f.id)}</span>
+      </h2>
+      <div class="spine-wrap">
+        <div class="spine-board" id="spine-board">
+          <svg class="spine-edges" id="spine-edges"></svg>
+          <div class="spine-col">
+            <div class="spine-col-title">ViewModel (${g.vms.length})</div>
+            ${g.vms.map(v => `<button class="${clsFor('vm', v.id)}" data-sp="vm:${esc(v.id)}" onclick="focusSpine('vm','${esc(v.id)}')"><span>${esc(v.label)}</span></button>`).join("")}
+          </div>
+          <div class="spine-col">
+            <div class="spine-col-title">UseCase / 协调器 (${g.ucs.length})</div>
+            ${g.ucs.map(u => `<button class="${clsFor('uc', u.id)}" data-sp="uc:${esc(u.id)}" onclick="focusSpine('uc','${esc(u.id)}')"><span>${esc(u.label)}</span></button>`).join("")}
+          </div>
+          <div class="spine-col">
+            <div class="spine-col-title">Repository (${g.repos.length})</div>
+            ${g.repos.map(r => `<button class="${clsFor('repo', r.name)}" data-sp="repo:${esc(r.name)}" onclick="focusSpine('repo','${esc(r.name)}')"><span>${esc(r.name.replace(/Repository$/, ''))}</span><span class="sp-tag">${r.implTests ? '✓' + r.implTests : ''}</span></button>`).join("")}
+          </div>
+          <div class="spine-col src-col">
+            <div class="spine-col-title">底层数据源</div>
+            ${g.srcs.map(s => `<button class="${clsFor('src', s.id, 'src-big src-' + s.id.replace('/Sys',''))}" data-sp="src:${esc(s.id)}" onclick="focusSpine('src','${esc(s.id)}')"><span>${esc(s.label)}</span><span class="sp-tag">${s.count} 个 Repo</span></button>`).join("")}
+          </div>
+        </div>
+      </div>
+      <div class="spine-detail">${detailHtml}</div>
+    </div>
+  `;
+}
+
+function drawSpineEdges() {
+  const board = document.getElementById("spine-board");
+  const svg = document.getElementById("spine-edges");
+  if (!board || !svg) return;
+  const g = _buildSpineGraph();
+  const act = _computeActiveSpineSet(g);
+  const bRect = board.getBoundingClientRect();
+  svg.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
+  const els = {};
+  board.querySelectorAll("[data-sp]").forEach(el => {
+    const r = el.getBoundingClientRect();
+    els[el.dataset.sp] = {
+      lx: r.left - bRect.left, rx: r.right - bRect.left,
+      cy: r.top - bRect.top + r.height / 2,
+    };
+  });
+  const defs = `
+    <defs>
+      <marker id="sp-arr-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--up)"/></marker>
+      <marker id="sp-arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--warn)"/></marker>
+      <marker id="sp-arr-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--down)"/></marker>
+    </defs>
+  `;
+  const paths = [];
+  g.edges.forEach((e, idx) => {
+    if (!act.edges.has(idx)) return;
+    const a = els[`${e.fromCol}:${e.fromId}`];
+    const b = els[`${e.toCol}:${e.toId}`];
+    if (!a || !b) return;
+    const isDirectSkip = e.fromCol === "vm" && e.toCol === "repo";
+    const stroke = e.kind === "src" ? "var(--down)" : e.kind === "uc" ? "var(--warn)" : "var(--up)";
+    const marker = e.kind === "src" ? "sp-arr-down" : e.kind === "uc" ? "sp-arr-warn" : "sp-arr-up";
+    const ctrl = Math.max(36, Math.abs(b.lx - a.rx) * 0.42);
+    const d = `M${a.rx.toFixed(1)},${a.cy.toFixed(1)} C${(a.rx + ctrl).toFixed(1)},${a.cy.toFixed(1)} ${(b.lx - ctrl).toFixed(1)},${b.cy.toFixed(1)} ${b.lx.toFixed(1)},${b.cy.toFixed(1)}`;
+    paths.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${isDirectSkip ? 1.6 : 1.9}" stroke-opacity="0.88" ${isDirectSkip ? 'stroke-dasharray="4 3"' : ""} marker-end="url(#${marker})" />`);
+  });
+  svg.innerHTML = defs + paths.join("");
 }
 
 function drawEdges() {
@@ -2627,7 +2991,7 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
   el.dataset.theme = el.dataset.theme === "dark" ? "light" : "dark";
 });
 window.addEventListener("resize", () => {
-  if (activeTab === "deps") drawEdges();
+  if (activeTab === "deps") { drawEdges(); drawSpineEdges(); }
   if (activeTab === "navmap") drawNavEdges();
 });
 window.addEventListener("keydown", e => {
