@@ -44,6 +44,13 @@ interface PlaybackSession {
     val isPlaying: StateFlow<Boolean>
     val playbackState: StateFlow<PlaybackState>
     val currentUri: StateFlow<Uri?>
+
+    /**
+     * Actual local or remote media URI currently being decoded (for example `file://...` when an
+     * online/remote [currentUri] resolves to a completed offline download). Falls back to
+     * [currentUri] when no redirect occurred.
+     */
+    val resolvedMediaUri: StateFlow<Uri?> get() = currentUri
     val timePosMs: StateFlow<Long>
     val bufferedPosMs: StateFlow<Long>
 

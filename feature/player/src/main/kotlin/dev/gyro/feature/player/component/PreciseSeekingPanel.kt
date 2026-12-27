@@ -113,6 +113,7 @@ fun PreciseSeekingPanel(
     rangeState: GalleryRangeState,
     actions: GalleryPanelActions,
     modifier: Modifier = Modifier,
+    peekThumbnail: ((timeMs: Long) -> Bitmap?)? = null,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)? = null,
     framePreviewAvailable: Boolean = true,
     videoAspectRatio: Float = 16f / 9f,
@@ -748,7 +749,9 @@ fun PreciseSeekingPanel(
                                     slotWidth = slotActualWidthDp,
                                     fullImageWidth = itemWidthDp,
                                     cardHeight = itemHeightDp,
+                                    peekThumbnail = peekThumbnail,
                                     loadThumbnail = loadThumbnail,
+                                    isScrollingProvider = { listState.isScrollInProgress },
                                 )
                             } else {
                                 TimeRulerCard(

@@ -15,6 +15,9 @@ class PlayerCaptureDelegate @Inject constructor(
     private val thumbnailRepository: ThumbnailRepository,
     private val screenshotRepository: ScreenshotRepository,
 ) {
+    fun peekFilmstripThumbnail(activeUri: Uri?, timeMs: Long): Bitmap? =
+        thumbnailRepository.peekThumbnail(activeUri, timeMs)
+
     suspend fun getFilmstripThumbnail(activeUri: Uri?, timeMs: Long): Bitmap? =
         thumbnailRepository.getThumbnail(activeUri, timeMs)
 

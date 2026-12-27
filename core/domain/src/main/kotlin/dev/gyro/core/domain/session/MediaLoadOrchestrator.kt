@@ -29,6 +29,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Coordinates single-stream media loading, resume/header resolution, per-file state restoration,
@@ -77,6 +78,7 @@ internal class MediaLoadOrchestrator(
 
         if (currentEngineUri != null && currentEngineUri != targetUri) {
             saveProgressUseCase()
+            sessionStateHolder.setResolvedMediaUri(null)
         }
 
         val metadata = preparePlaylistAndMetadata(source, targetUri)
@@ -219,6 +221,9 @@ internal class MediaLoadOrchestrator(
         val offlineLocalPath = resolveOfflineLocalPath(source, targetUri)
         currentCoroutineContext().ensureActive()
         if (!isCurrentLoad()) return
+
+        val resolvedUri = offlineLocalPath?.let { Uri.fromFile(File(it)) } ?: targetUri
+        sessionStateHolder.setResolvedMediaUri(resolvedUri)
 
         engine.load(
             MediaItem(
@@ -447,8 +452,14 @@ internal class MediaLoadOrchestrator(
 
     fun reloadRawTargetForRecovery(rawItem: MediaItem) {
         val reloadTarget = rawItem.uri ?: rawItem.target.toUri()
+        val resolvedTarget = if (rawItem.target.startsWith("/")) {
+            Uri.fromFile(File(rawItem.target))
+        } else {
+            rawItem.target.toUri()
+        }
         sessionStateHolder.launchLoad(uri = reloadTarget, scope = scope) { isCurrent ->
             if (!isCurrent()) return@launchLoad
+            sessionStateHolder.setResolvedMediaUri(resolvedTarget)
             engine.load(rawItem)
         }
     }

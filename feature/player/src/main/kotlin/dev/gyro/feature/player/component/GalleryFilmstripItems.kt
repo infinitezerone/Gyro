@@ -39,6 +39,9 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroPlayerTokens
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.time.formatDuration
+import kotlinx.coroutines.delay
+
+private const val UNCACHED_SCROLL_DEBOUNCE_MS = 60L
 
 /**
  * Degraded stand-in for the filmstrip: ticks sit on each slot's left boundary so time matches
@@ -90,12 +93,23 @@ internal fun FilmstripThumbnailCard(
     slotWidth: Dp,
     fullImageWidth: Dp,
     cardHeight: Dp = 70.dp,
+    peekThumbnail: ((timeMs: Long) -> Bitmap?)? = null,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)?,
+    isScrollingProvider: (() -> Boolean)? = null,
 ) {
-    val frameBitmap by produceState<Bitmap?>(initialValue = fallbackBitmap, key1 = timeMs, key2 = loadThumbnail) {
-        if (loadThumbnail != null) {
-            value = loadThumbnail(timeMs) ?: fallbackBitmap
+    val cachedBitmap = remember(timeMs, peekThumbnail) { peekThumbnail?.invoke(timeMs) }
+    val bitmap = if (cachedBitmap != null) {
+        cachedBitmap
+    } else {
+        val loaded by produceState<Bitmap?>(initialValue = fallbackBitmap, key1 = timeMs, key2 = loadThumbnail) {
+            if (loadThumbnail != null) {
+                if (isScrollingProvider?.invoke() == true) {
+                    delay(UNCACHED_SCROLL_DEBOUNCE_MS)
+                }
+                value = loadThumbnail(timeMs) ?: fallbackBitmap
+            }
         }
+        loaded
     }
 
     Box(
@@ -105,7 +119,6 @@ internal fun FilmstripThumbnailCard(
             .background(Color.Black),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val bitmap = frameBitmap
         if (bitmap != null) {
             val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
             Image(

@@ -254,9 +254,12 @@ fun PlayerScreen(
         onShowNotice = playerState::showNotice,
     )
 
-    // Network sources cannot produce filmstrip frames (the retriever needs a local file), so the
-    // precise seeking panel degrades to a time ruler for them.
-    val framePreviewAvailable = remember(viewModel, activeUri) { viewModel.canPreviewFrames(activeUri) }
+    // Network sources cannot produce filmstrip frames unless resolved to a local offline download,
+    // so key availability on resolvedMediaUri and degrade to a time ruler otherwise.
+    val resolvedMediaUri by viewModel.resolvedMediaUri.collectAsStateWithLifecycle()
+    val framePreviewAvailable = remember(viewModel, activeUri, resolvedMediaUri) {
+        viewModel.canPreviewFrames(activeUri)
+    }
 
     val playlist = uiState.playlist.items
     val currentPlaylistIndex = uiState.playlist.currentIndex
@@ -289,7 +292,11 @@ fun PlayerScreen(
     val hasNext = uiState.playlist.hasNext ||
         (playlistRepeatMode == PlaylistRepeatMode.LOOP_ALL && playlist.size > 1)
 
-    val currentPosterBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, activeUri) {
+    val currentPosterBitmap by produceState<android.graphics.Bitmap?>(
+        initialValue = null,
+        key1 = activeUri,
+        key2 = resolvedMediaUri,
+    ) {
         value = activeUri?.let { viewModel.loadPosterBitmap(it) }
     }
 

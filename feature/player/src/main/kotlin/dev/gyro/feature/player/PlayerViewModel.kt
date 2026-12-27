@@ -1080,15 +1080,27 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
-        captureDelegate.getFilmstripThumbnail(session.currentUri.value, timeMs)
+    val resolvedMediaUri: StateFlow<Uri?> get() = session.resolvedMediaUri
 
-    /** False for network sources, where the filmstrip falls back to a time ruler. */
+    private fun thumbnailSourceUri(canonicalUri: Uri? = session.currentUri.value): Uri? =
+        if (canonicalUri == null || canonicalUri == session.currentUri.value) {
+            session.resolvedMediaUri.value ?: canonicalUri
+        } else {
+            canonicalUri
+        }
+
+    fun peekFilmstripThumbnail(timeMs: Long): Bitmap? =
+        captureDelegate.peekFilmstripThumbnail(thumbnailSourceUri(), timeMs)
+
+    suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
+        captureDelegate.getFilmstripThumbnail(thumbnailSourceUri(), timeMs)
+
+    /** False for network sources without a local offline copy, where the filmstrip falls back to a time ruler. */
     fun canPreviewFrames(uri: Uri? = session.currentUri.value): Boolean =
-        captureDelegate.canPreviewFrames(uri)
+        captureDelegate.canPreviewFrames(thumbnailSourceUri(uri))
 
     suspend fun loadPosterBitmap(uri: Uri): Bitmap? =
-        captureDelegate.loadPosterBitmap(uri)
+        captureDelegate.loadPosterBitmap(thumbnailSourceUri(uri) ?: uri)
 
     suspend fun saveScreenshot(bitmap: Bitmap, mediaTitle: String, positionMs: Long): Boolean =
         captureDelegate.saveScreenshot(bitmap, mediaTitle, positionMs)

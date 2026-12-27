@@ -35,6 +35,9 @@ internal class PlaybackSessionStateHolder {
     private val _sessionActive = MutableStateFlow(false)
     val sessionActive: StateFlow<Boolean> = _sessionActive.asStateFlow()
 
+    private val _resolvedMediaUri = MutableStateFlow<Uri?>(null)
+    val resolvedMediaUri: StateFlow<Uri?> = _resolvedMediaUri.asStateFlow()
+
     private val _events = MutableSharedFlow<PlaybackSessionEvent>(extraBufferCapacity = 64)
     val events: SharedFlow<PlaybackSessionEvent> = _events.asSharedFlow()
 
@@ -122,6 +125,10 @@ internal class PlaybackSessionStateHolder {
         }
     }
 
+    internal fun setResolvedMediaUri(uri: Uri?) {
+        _resolvedMediaUri.value = uri
+    }
+
     internal fun setSessionActive(active: Boolean) {
         val jobToCancel: Job?
         val sleepToCancel: Job?
@@ -131,6 +138,7 @@ internal class PlaybackSessionStateHolder {
             if (!active) {
                 loadGeneration++
                 pendingLoadUri = null
+                _resolvedMediaUri.value = null
                 jobToCancel = activeLoadJob
                 activeLoadJob = null
                 sleepToCancel = sleepTimerJob

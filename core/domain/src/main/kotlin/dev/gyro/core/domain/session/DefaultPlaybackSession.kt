@@ -228,6 +228,7 @@ class DefaultPlaybackSession internal constructor(
     override val isPlaying: StateFlow<Boolean> get() = castBridge.isPlaying
     override val playbackState: StateFlow<PlaybackState> get() = castBridge.playbackState
     override val currentUri: StateFlow<Uri?> get() = engine.currentUri
+    override val resolvedMediaUri: StateFlow<Uri?> get() = sessionStateHolder.resolvedMediaUri
     override val timePosMs: StateFlow<Long> get() = castBridge.timePosMs
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
     override fun readCurrentPositionMs(): Long = castBridge.readCurrentPositionMs()

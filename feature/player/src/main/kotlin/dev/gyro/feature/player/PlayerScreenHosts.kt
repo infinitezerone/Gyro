@@ -253,7 +253,11 @@ internal fun BoxScope.PlayerControlsHost(
     editions: List<EditionInfo> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
-    val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
+    val resolvedMediaUri by viewModel.resolvedMediaUri.collectAsStateWithLifecycle()
+    val peekFilmstripThumbnail: (Long) -> Bitmap? = remember(viewModel, resolvedMediaUri) {
+        { timeMs: Long -> viewModel.peekFilmstripThumbnail(timeMs) }
+    }
+    val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel, resolvedMediaUri) {
         { timeMs: Long -> viewModel.getFilmstripThumbnail(timeMs) }
     }
     val onResetScreenTransform = remember(playerState, scope, zoomState, viewport, composeVideoBounds) {
@@ -300,6 +304,7 @@ internal fun BoxScope.PlayerControlsHost(
         hdrFormat = hdrFormat,
         activeUri = activeUri,
         posterBitmap = posterBitmap,
+        peekFilmstripThumbnail = peekFilmstripThumbnail,
         loadFilmstripThumbnail = loadFilmstripThumbnail,
         framePreviewAvailable = framePreviewAvailable,
         videoAspectRatio = videoAspectRatio,
