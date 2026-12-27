@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
+import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.selection.GyroAnimatedFloatingSelectionBar
@@ -171,6 +172,7 @@ fun CollectionDetailScreen(
     val snackbarHostState = LocalSnackbarHostState.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val notificationPermissionRequester = rememberNotificationPermissionRequester()
     val downloadQueuedMessage = stringResource(R.string.download_queued_message)
     val viewDownloadsShort = stringResource(R.string.downloads_action_view_short)
     val allSkippedMessage = stringResource(R.string.downloads_batch_all_skipped)
@@ -180,6 +182,7 @@ fun CollectionDetailScreen(
             when (event) {
                 is CollectionDetailEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
                 is CollectionDetailEvent.DownloadsQueued -> {
+                    notificationPermissionRequester.requestIfNeeded()
                     val msg = when {
                         event.skippedUnsupported > 0 -> resources.getString(
                             R.string.download_hls_batch_result_fmt,

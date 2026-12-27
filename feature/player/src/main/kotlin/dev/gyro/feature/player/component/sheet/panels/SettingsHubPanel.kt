@@ -31,6 +31,7 @@ import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.designsystem.component.settings.ScreenshotIncludeSubtitlesSwitchRow
+import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -85,12 +86,14 @@ internal fun SettingsHubPanelContent(
         val onDownloadCurrentVideo = callbacks.onDownloadCurrentVideo
         if (state.canDownloadCurrentVideo && onDownloadCurrentVideo != null) {
             val context = LocalContext.current
+            val notificationPermissionRequester = rememberNotificationPermissionRequester()
             GyroSettingsGroup {
                 GyroNavigationRow(
                     title = stringResource(R.string.download_current_action),
                     icon = GyroIcons.ArrowDownward,
                     onClick = {
                         onDownloadCurrentVideo()
+                        notificationPermissionRequester.requestIfNeeded()
                         Toast.makeText(context, R.string.download_queued_message, Toast.LENGTH_SHORT).show()
                     },
                 )

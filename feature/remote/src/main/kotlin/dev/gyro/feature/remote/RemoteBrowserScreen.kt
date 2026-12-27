@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
+import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
 import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
 import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.ui.PortraitAwareThumbnailImage
@@ -169,6 +170,7 @@ fun RemoteBrowserScreen(
     val allSkippedMessage = stringResource(R.string.downloads_batch_all_skipped)
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val notificationPermissionRequester = rememberNotificationPermissionRequester()
 
     LaunchedEffect(activeGridState.isScrollInProgress, state.isSearching) {
         if (activeGridState.isScrollInProgress && state.isSearching) {
@@ -181,6 +183,7 @@ fun RemoteBrowserScreen(
             when (event) {
                 RemoteBrowserEvent.SourceDeleted -> onBack()
                 RemoteBrowserEvent.DownloadQueued -> {
+                    notificationPermissionRequester.requestIfNeeded()
                     val result = snackbarHostState.showTransient(
                         message = downloadQueuedMessage,
                         actionLabel = if (onOpenDownloads != null) viewDownloadsShort else null,
@@ -188,6 +191,7 @@ fun RemoteBrowserScreen(
                     if (result == SnackbarResult.ActionPerformed) onOpenDownloads?.invoke()
                 }
                 is RemoteBrowserEvent.BatchDownloadQueued -> {
+                    notificationPermissionRequester.requestIfNeeded()
                     val msg = if (event.count == 1) {
                         downloadQueuedMessage
                     } else {
