@@ -1,6 +1,7 @@
 package dev.gyro.feature.downloads
 
 import dev.gyro.core.model.DownloadSourceKind
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import java.util.Locale
 
@@ -9,18 +10,53 @@ internal data class DownloadGroupKey(
     val title: String,
 )
 
-internal sealed interface CompletedDownloadEntry {
+internal sealed interface DownloadEntry {
     data class Folder(
         val key: String,
         val title: String,
         val tasks: List<DownloadTask>,
         val totalBytes: Long,
-        val latestCompletedAtMs: Long,
-    ) : CompletedDownloadEntry
+        val downloadedBytes: Long,
+        val completedCount: Int,
+        val activeCount: Int,
+        val hasRunningTasks: Boolean,
+        val hasFailedTasks: Boolean,
+        val latestActivityAtMs: Long,
+    ) : DownloadEntry {
+        val progressFraction: Float?
+            get() = if (activeCount > 0 && totalBytes > 0L) {
+                (downloadedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+            } else {
+                null
+            }
+    }
 
     data class Single(
         val task: DownloadTask,
-    ) : CompletedDownloadEntry
+    ) : DownloadEntry
+}
+
+internal data class ActiveQueueSummary(
+    val totalCount: Int,
+    val downloadingCount: Int,
+    val queuedCount: Int,
+    val pausedCount: Int,
+    val failedCount: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val bytesPerSecond: Long,
+    val etaSeconds: Long?,
+    val waitingForWifi: Boolean,
+) {
+    val hasRunning: Boolean get() = downloadingCount > 0 || queuedCount > 0
+    val hasResumable: Boolean get() = pausedCount > 0 || failedCount > 0
+    val allResumableFailed: Boolean get() = failedCount > 0 && pausedCount == 0
+    val progressFraction: Float?
+        get() = if (totalBytes > 0L) {
+            (downloadedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+        } else {
+            null
+        }
 }
 
 internal fun resolveDownloadGroup(
@@ -44,18 +80,23 @@ internal fun resolveDownloadGroup(
     return null
 }
 
-internal fun buildCompletedDownloadEntries(
-    completedTasks: List<DownloadTask>,
+/**
+ * Groups all download tasks (active and completed) into a stable offline library tree.
+ * Tasks belonging to a collection or remote folder always live inside their folder even when
+ * only one item exists; ungrouped direct HTTP URLs stay flat as [DownloadEntry.Single].
+ */
+internal fun buildDownloadEntries(
+    tasks: List<DownloadTask>,
     collectionFolderByUri: Map<String, Pair<String, String>>,
     sortField: DownloadsSortField,
     sortAscending: Boolean,
-): List<CompletedDownloadEntry> {
-    if (completedTasks.isEmpty()) return emptyList()
+): List<DownloadEntry> {
+    if (tasks.isEmpty()) return emptyList()
 
     val grouped = linkedMapOf<String, Pair<DownloadGroupKey, MutableList<DownloadTask>>>()
     val ungrouped = mutableListOf<DownloadTask>()
 
-    for (task in completedTasks) {
+    for (task in tasks) {
         val group = resolveDownloadGroup(task, collectionFolderByUri)
         if (group == null) {
             ungrouped += task
@@ -67,45 +108,114 @@ internal fun buildCompletedDownloadEntries(
 
     val entries = buildList {
         for (task in ungrouped) {
-            add(CompletedDownloadEntry.Single(task))
+            add(DownloadEntry.Single(task))
         }
         for ((_, bucket) in grouped) {
-            val (group, tasks) = bucket
-            if (tasks.size >= 2) {
-                add(
-                    CompletedDownloadEntry.Folder(
-                        key = group.key,
-                        title = group.title,
-                        tasks = sortTasks(tasks, sortField, sortAscending),
-                        totalBytes = tasks.sumOf { it.totalBytes.coerceAtLeast(0L) },
-                        latestCompletedAtMs = tasks.maxOf { it.completedAtMs ?: it.updatedAtMs },
-                    ),
-                )
-            } else {
-                add(CompletedDownloadEntry.Single(tasks.first()))
+            val (group, groupTasks) = bucket
+            val sortedTasks = sortTasks(groupTasks, sortField, sortAscending)
+            val completedCount = sortedTasks.count { it.status == DownloadStatus.COMPLETED }
+            val activeCount = sortedTasks.size - completedCount
+            val hasRunningTasks = sortedTasks.any {
+                it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
             }
+            val hasFailedTasks = sortedTasks.any { it.status == DownloadStatus.FAILED }
+            add(
+                DownloadEntry.Folder(
+                    key = group.key,
+                    title = group.title,
+                    tasks = sortedTasks,
+                    totalBytes = sortedTasks.sumOf { it.totalBytes.coerceAtLeast(0L) },
+                    downloadedBytes = sortedTasks.sumOf {
+                        if (it.status == DownloadStatus.COMPLETED && it.totalBytes > 0L) {
+                            it.totalBytes
+                        } else {
+                            it.downloadedBytes.coerceAtLeast(0L)
+                        }
+                    },
+                    completedCount = completedCount,
+                    activeCount = activeCount,
+                    hasRunningTasks = hasRunningTasks,
+                    hasFailedTasks = hasFailedTasks,
+                    latestActivityAtMs = sortedTasks.maxOf { it.completedAtMs ?: it.updatedAtMs },
+                ),
+            )
         }
     }
 
-    val comparator: Comparator<CompletedDownloadEntry> = when (sortField) {
+    val comparator: Comparator<DownloadEntry> = when (sortField) {
         DownloadsSortField.TIME -> compareBy {
             when (it) {
-                is CompletedDownloadEntry.Folder -> it.latestCompletedAtMs
-                is CompletedDownloadEntry.Single -> it.task.completedAtMs ?: it.task.updatedAtMs
+                is DownloadEntry.Folder -> it.latestActivityAtMs
+                is DownloadEntry.Single -> it.task.completedAtMs ?: it.task.updatedAtMs
             }
         }
         DownloadsSortField.NAME -> compareBy {
             when (it) {
-                is CompletedDownloadEntry.Folder -> it.title.lowercase(Locale.ROOT)
-                is CompletedDownloadEntry.Single -> it.task.fileName.lowercase(Locale.ROOT)
+                is DownloadEntry.Folder -> it.title.lowercase(Locale.ROOT)
+                is DownloadEntry.Single -> it.task.fileName.lowercase(Locale.ROOT)
             }
         }
         DownloadsSortField.SIZE -> compareBy {
             when (it) {
-                is CompletedDownloadEntry.Folder -> it.totalBytes
-                is CompletedDownloadEntry.Single -> it.task.totalBytes.coerceAtLeast(0L)
+                is DownloadEntry.Folder -> it.totalBytes
+                is DownloadEntry.Single -> it.task.totalBytes.coerceAtLeast(0L)
             }
         }
     }
     return entries.sortedWith(if (sortAscending) comparator else comparator.reversed())
+}
+
+internal fun summarizeActiveQueue(
+    activeTasks: List<DownloadTask>,
+    speeds: Map<String, DownloadSpeed>,
+    waitingForWifi: Boolean,
+): ActiveQueueSummary? {
+    if (activeTasks.isEmpty()) return null
+    var downloadingCount = 0
+    var queuedCount = 0
+    var pausedCount = 0
+    var failedCount = 0
+    var downloadedBytes = 0L
+    var totalBytes = 0L
+    var bytesPerSecond = 0L
+    var allKnownTotals = true
+
+    for (task in activeTasks) {
+        when (task.status) {
+            DownloadStatus.DOWNLOADING -> {
+                downloadingCount++
+                bytesPerSecond += speeds[task.id]?.bytesPerSecond?.coerceAtLeast(0L) ?: 0L
+            }
+            DownloadStatus.QUEUED -> queuedCount++
+            DownloadStatus.PAUSED -> pausedCount++
+            DownloadStatus.FAILED -> failedCount++
+            DownloadStatus.COMPLETED -> continue
+        }
+        downloadedBytes += task.downloadedBytes.coerceAtLeast(0L)
+        if (task.totalBytes > 0L) {
+            totalBytes += task.totalBytes
+        } else {
+            allKnownTotals = false
+        }
+    }
+
+    val remainingBytes = (totalBytes - downloadedBytes).coerceAtLeast(0L)
+    val etaSeconds = if (allKnownTotals && bytesPerSecond > 0L && remainingBytes > 0L) {
+        (remainingBytes / bytesPerSecond).coerceAtLeast(1L)
+    } else {
+        null
+    }
+
+    return ActiveQueueSummary(
+        totalCount = activeTasks.size,
+        downloadingCount = downloadingCount,
+        queuedCount = queuedCount,
+        pausedCount = pausedCount,
+        failedCount = failedCount,
+        downloadedBytes = downloadedBytes,
+        totalBytes = if (allKnownTotals) totalBytes else 0L,
+        bytesPerSecond = bytesPerSecond,
+        etaSeconds = etaSeconds,
+        waitingForWifi = waitingForWifi && (downloadingCount > 0 || queuedCount > 0),
+    )
 }

@@ -157,7 +157,37 @@ private fun downloadTaskDetail(task: DownloadTask, speed: DownloadSpeed?, contex
     }
 }
 
-private fun formatEta(seconds: Long): String {
+@Composable
+internal fun downloadFolderSubtitle(
+    folder: DownloadEntry.Folder,
+    waitingForWifi: Boolean = false,
+    context: Context = LocalContext.current,
+): String {
+    val sizeText = folder.totalBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }
+    if (folder.activeCount > 0) {
+        val progressText = stringResource(
+            R.string.downloads_folder_progress_fmt,
+            folder.completedCount,
+            folder.tasks.size,
+        )
+        val statusText = when {
+            waitingForWifi && folder.hasRunningTasks -> stringResource(R.string.downloads_status_waiting_wifi)
+            folder.hasFailedTasks -> stringResource(R.string.downloads_status_failed)
+            folder.hasRunningTasks -> folder.progressFraction?.let { "${(it * 100).toInt()}%" }
+                ?: stringResource(R.string.downloads_status_downloading)
+            else -> stringResource(R.string.downloads_status_paused)
+        }
+        return "$progressText · $statusText"
+    }
+    if (folder.tasks.size == 1) {
+        val singleName = folder.tasks.first().fileName
+        return listOfNotNull(singleName, sizeText).joinToString(" · ")
+    }
+    val countText = stringResource(R.string.playlist_item_count_fmt, folder.tasks.size)
+    return listOfNotNull(countText, sizeText).joinToString(" · ")
+}
+
+internal fun formatEta(seconds: Long): String {
     val total = seconds.coerceAtLeast(0L)
     val hours = total / 3600
     val minutes = (total % 3600) / 60

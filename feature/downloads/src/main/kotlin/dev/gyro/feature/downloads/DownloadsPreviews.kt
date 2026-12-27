@@ -79,15 +79,20 @@ private fun previewTasks(): List<DownloadTask> = listOf(
     ),
 )
 
-private fun previewFolder(tasks: List<DownloadTask>): CompletedDownloadEntry.Folder =
-    CompletedDownloadEntry.Folder(
+private fun previewFolder(tasks: List<DownloadTask>): DownloadEntry.Folder =
+    DownloadEntry.Folder(
         key = "collection:anime-1",
         title = "葬送的芙莉莲 第一季",
         tasks = List(12) { idx ->
             tasks[3].copy(id = "folder-ep-$idx", totalBytes = 400_000_000L)
         },
         totalBytes = 4_800_000_000L,
-        latestCompletedAtMs = 3_000L,
+        downloadedBytes = 4_800_000_000L,
+        completedCount = 12,
+        activeCount = 0,
+        hasRunningTasks = false,
+        hasFailedTasks = false,
+        latestActivityAtMs = 3_000L,
     )
 
 @Preview(

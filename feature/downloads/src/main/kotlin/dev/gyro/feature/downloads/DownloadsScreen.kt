@@ -39,9 +39,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -166,12 +170,16 @@ fun DownloadsScreen(
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var activeFolderKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showActiveQueue by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     LaunchedEffect(state.tasks.isEmpty()) {
         if (state.tasks.isEmpty()) {
             isSelectionMode = false
             selectedIds = emptySet()
             activeFolderKey = null
+            showActiveQueue = false
         }
     }
 
@@ -179,25 +187,25 @@ fun DownloadsScreen(
     val activeTasks = remember(state.activeTasks, sortField, sortAscending) {
         sortTasks(state.activeTasks, sortField, sortAscending)
     }
-    val completedTasks = remember(state.completedTasks, sortField, sortAscending) {
-        sortTasks(state.completedTasks, sortField, sortAscending)
+    val queueSummary = remember(activeTasks, state.speeds, waitingForWifi) {
+        summarizeActiveQueue(activeTasks, state.speeds, waitingForWifi)
     }
-    val completedEntries = remember(
-        completedTasks,
+    val libraryEntries = remember(
+        state.tasks,
         state.collectionFolderByUri,
         sortField,
         sortAscending,
     ) {
-        buildCompletedDownloadEntries(
-            completedTasks = completedTasks,
+        buildDownloadEntries(
+            tasks = state.tasks,
             collectionFolderByUri = state.collectionFolderByUri,
             sortField = sortField,
             sortAscending = sortAscending,
         )
     }
-    val activeFolder = remember(activeFolderKey, completedEntries) {
+    val activeFolder = remember(activeFolderKey, libraryEntries) {
         activeFolderKey?.let { key ->
-            completedEntries.filterIsInstance<CompletedDownloadEntry.Folder>()
+            libraryEntries.filterIsInstance<DownloadEntry.Folder>()
                 .firstOrNull { it.key == key }
         }
     }
@@ -212,6 +220,11 @@ fun DownloadsScreen(
     LaunchedEffect(activeFolderKey, activeFolder) {
         if (activeFolderKey != null && activeFolder == null) {
             activeFolderKey = null
+        }
+    }
+    LaunchedEffect(showActiveQueue, activeTasks.isEmpty()) {
+        if (showActiveQueue && activeTasks.isEmpty()) {
+            showActiveQueue = false
         }
     }
     val searchResults = remember(state.tasks, query, sortField, sortAscending) {
@@ -230,20 +243,23 @@ fun DownloadsScreen(
     }
     val showSelectionBar = isSelectionMode && selectedTasks.isNotEmpty()
     val showStorageFooter = !showSelectionBar && state.tasks.isNotEmpty() && (usedBytes > 0L || availableBytes > 0L)
-    val visibleTaskIds = remember(isSearching, searchResults, activeFolder, activeTasks, completedTasks) {
+    val visibleTaskIds = remember(isSearching, showActiveQueue, searchResults, activeFolder, activeTasks, state.tasks) {
         when {
             isSearching -> searchResults.map { it.id }
+            showActiveQueue -> activeTasks.map { it.id }
             activeFolder != null -> activeFolder.tasks.map { it.id }
-            else -> (activeTasks + completedTasks).map { it.id }
+            else -> state.tasks.map { it.id }
         }
     }
 
     val currentSelectionMode by rememberUpdatedState(isSelectionMode)
     val currentSelectedIds by rememberUpdatedState(selectedIds)
-    val currentCompletedTasks by rememberUpdatedState(completedTasks.ifEmpty { state.completedTasks })
-    val currentActiveFolderTasks by rememberUpdatedState(activeFolder?.tasks ?: emptyList())
+    val currentCompletedTasks by rememberUpdatedState(state.completedTasks)
+    val currentActiveFolderCompleted by rememberUpdatedState(
+        activeFolder?.tasks?.filter { it.status == DownloadStatus.COMPLETED } ?: emptyList(),
+    )
 
-    BackHandler(enabled = isSelectionMode || isSearching || activeFolder != null) {
+    BackHandler(enabled = isSelectionMode || isSearching || showActiveQueue || activeFolder != null) {
         when {
             isSelectionMode -> {
                 isSelectionMode = false
@@ -253,6 +269,7 @@ fun DownloadsScreen(
                 isSearching = false
                 searchQueryState.clearText()
             }
+            showActiveQueue -> showActiveQueue = false
             else -> activeFolderKey = null
         }
     }
@@ -261,7 +278,7 @@ fun DownloadsScreen(
         selectedIds = if (id in currentSelectedIds) currentSelectedIds - id else currentSelectedIds + id
     }
 
-    fun toggleFolderSelection(folder: CompletedDownloadEntry.Folder) {
+    fun toggleFolderSelection(folder: DownloadEntry.Folder) {
         val folderIds = folder.tasks.map { it.id }
         val allInFolderSelected = folderIds.isNotEmpty() && folderIds.all { it in currentSelectedIds }
         if (!currentSelectionMode) {
@@ -279,7 +296,7 @@ fun DownloadsScreen(
             when {
                 currentSelectionMode -> toggleSelection(task.id)
                 task.status == DownloadStatus.COMPLETED -> {
-                    val queue = currentActiveFolderTasks.ifEmpty { currentCompletedTasks }
+                    val queue = currentActiveFolderCompleted.ifEmpty { currentCompletedTasks }
                     onPlay(task, queue)
                 }
                 else -> detailTarget = task
@@ -337,8 +354,16 @@ fun DownloadsScreen(
             },
             topBar = {
                 DownloadsTopBar(
-                    title = activeFolder?.title ?: stringResource(R.string.downloads_title),
-                    itemCount = activeFolder?.tasks?.size ?: state.tasks.size,
+                    title = when {
+                        showActiveQueue -> stringResource(R.string.downloads_queue_title)
+                        activeFolder != null -> activeFolder.title
+                        else -> stringResource(R.string.downloads_title)
+                    },
+                    itemCount = when {
+                        showActiveQueue -> activeTasks.size
+                        activeFolder != null -> activeFolder.tasks.size
+                        else -> state.tasks.size
+                    },
                     state = state,
                     isSelectionMode = isSelectionMode,
                     isSearching = isSearching,
@@ -351,10 +376,10 @@ fun DownloadsScreen(
                     sortAscending = sortAscending,
                     showMoreMenu = showMoreMenu,
                     onBack = {
-                        if (activeFolder != null) {
-                            activeFolderKey = null
-                        } else {
-                            onBack()
+                        when {
+                            showActiveQueue -> showActiveQueue = false
+                            activeFolder != null -> activeFolderKey = null
+                            else -> onBack()
                         }
                     },
                     onClearSelection = {
@@ -404,12 +429,16 @@ fun DownloadsScreen(
             } else {
                 DownloadsTaskCollection(
                     contentPadding = contentPadding,
-                    isGrid = viewMode == DownloadsViewMode.GRID,
+                    viewMode = viewMode,
+                    listState = listState,
+                    gridState = gridState,
                     isSearching = isSearching,
+                    showActiveQueue = showActiveQueue,
                     activeFolder = activeFolder,
                     state = state,
+                    queueSummary = queueSummary,
                     activeTasks = activeTasks,
-                    completedEntries = completedEntries,
+                    libraryEntries = libraryEntries,
                     searchResults = searchResults,
                     selectedIds = selectedIds,
                     isSelectionMode = isSelectionMode,
@@ -418,6 +447,7 @@ fun DownloadsScreen(
                     waitingForWifi = waitingForWifi,
                     onEnableNotifications = openNotificationSettings,
                     onDismissNotificationBanner = { notificationBannerDismissed = true },
+                    onOpenQueue = { showActiveQueue = true },
                     onPauseAll = { viewModel.pauseAll() },
                     onResumeAll = {
                         notificationPermissionRequester.requestIfNeeded()
@@ -425,6 +455,23 @@ fun DownloadsScreen(
                             notify(wifiOnlyWaitingMessage)
                         } else {
                             viewModel.resumeAll()
+                        }
+                    },
+                    onPauseFolder = { folder ->
+                        val ids = folder.tasks.filter {
+                            it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
+                        }.map { it.id }
+                        if (ids.isNotEmpty()) viewModel.pauseTasks(ids)
+                    },
+                    onResumeFolder = { folder ->
+                        notificationPermissionRequester.requestIfNeeded()
+                        if (waitingForWifi) {
+                            notify(wifiOnlyWaitingMessage)
+                        } else {
+                            val ids = folder.tasks.filter {
+                                it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED
+                            }.map { it.id }
+                            if (ids.isNotEmpty()) viewModel.resumeTasks(ids)
                         }
                     },
                     onOpenFolder = { folder -> activeFolderKey = folder.key },
@@ -795,12 +842,16 @@ private fun DownloadsTopBar(
 @Composable
 private fun DownloadsTaskCollection(
     contentPadding: PaddingValues,
-    isGrid: Boolean,
+    viewMode: DownloadsViewMode,
+    listState: LazyListState,
+    gridState: LazyGridState,
     isSearching: Boolean,
-    activeFolder: CompletedDownloadEntry.Folder?,
+    showActiveQueue: Boolean,
+    activeFolder: DownloadEntry.Folder?,
     state: DownloadsUiState,
+    queueSummary: ActiveQueueSummary?,
     activeTasks: List<DownloadTask>,
-    completedEntries: List<CompletedDownloadEntry>,
+    libraryEntries: List<DownloadEntry>,
     searchResults: List<DownloadTask>,
     selectedIds: Set<String>,
     isSelectionMode: Boolean,
@@ -809,25 +860,27 @@ private fun DownloadsTaskCollection(
     waitingForWifi: Boolean,
     onEnableNotifications: () -> Unit,
     onDismissNotificationBanner: () -> Unit,
+    onOpenQueue: () -> Unit,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
-    onOpenFolder: (CompletedDownloadEntry.Folder) -> Unit,
-    onFolderLongClick: (CompletedDownloadEntry.Folder) -> Unit,
+    onPauseFolder: (DownloadEntry.Folder) -> Unit,
+    onResumeFolder: (DownloadEntry.Folder) -> Unit,
+    onOpenFolder: (DownloadEntry.Folder) -> Unit,
+    onFolderLongClick: (DownloadEntry.Folder) -> Unit,
     onTaskClick: (DownloadTask) -> Unit,
     onTaskLongClick: (DownloadTask) -> Unit,
     onTaskPause: (DownloadTask) -> Unit,
     onTaskResume: (DownloadTask) -> Unit,
-    folderIconModifier: @Composable (String) -> Modifier = { Modifier },
-    taskThumbnailModifier: @Composable (String) -> Modifier = { Modifier },
 ) {
     val activeActionLabel = when {
-        state.hasRunningTasks -> stringResource(R.string.downloads_action_pause_all)
-        state.hasResumableTasks -> stringResource(R.string.downloads_action_resume_all)
+        queueSummary?.hasRunning == true -> stringResource(R.string.downloads_action_pause_all)
+        queueSummary?.allResumableFailed == true -> stringResource(R.string.downloads_action_retry_all)
+        queueSummary?.hasResumable == true -> stringResource(R.string.downloads_action_resume_all)
         else -> null
     }
     val onActiveAction: (() -> Unit)? = when {
-        state.hasRunningTasks -> onPauseAll
-        state.hasResumableTasks -> onResumeAll
+        queueSummary?.hasRunning == true -> onPauseAll
+        queueSummary?.hasResumable == true -> onResumeAll
         else -> null
     }
     val layoutDirection = LocalLayoutDirection.current
@@ -839,10 +892,11 @@ private fun DownloadsTaskCollection(
     @OptIn(ExperimentalSharedTransitionApi::class)
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = isGrid,
+            targetState = viewMode,
             transitionSpec = { viewModeSharedContentTransform() },
             label = "downloads_view_mode",
-        ) { targetIsGrid ->
+        ) { targetMode ->
+            val targetIsGrid = targetMode == DownloadsViewMode.GRID
             val listPadding = PaddingValues(
                 start = contentPadding.calculateStartPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
                 end = contentPadding.calculateEndPadding(layoutDirection) + if (targetIsGrid) 16.dp else 0.dp,
@@ -874,12 +928,15 @@ private fun DownloadsTaskCollection(
             if (targetIsGrid) {
                 DownloadsGridCollection(
                     modifier = contentModifier,
+                    gridState = gridState,
                     listPadding = listPadding,
                     isSearching = isSearching,
+                    showActiveQueue = showActiveQueue,
                     activeFolder = activeFolder,
                     state = state,
+                    queueSummary = queueSummary,
                     activeTasks = activeTasks,
-                    completedEntries = completedEntries,
+                    libraryEntries = libraryEntries,
                     searchResults = searchResults,
                     selectedIds = selectedIds,
                     isSelectionMode = isSelectionMode,
@@ -888,7 +945,10 @@ private fun DownloadsTaskCollection(
                     waitingForWifi = waitingForWifi,
                     onEnableNotifications = onEnableNotifications,
                     onDismissNotificationBanner = onDismissNotificationBanner,
+                    onOpenQueue = onOpenQueue,
                     onActiveAction = onActiveAction,
+                    onPauseFolder = onPauseFolder,
+                    onResumeFolder = onResumeFolder,
                     onOpenFolder = onOpenFolder,
                     onFolderLongClick = onFolderLongClick,
                     onTaskClick = onTaskClick,
@@ -899,12 +959,15 @@ private fun DownloadsTaskCollection(
             } else {
                 DownloadsListCollection(
                     modifier = contentModifier,
+                    listState = listState,
                     listPadding = listPadding,
                     isSearching = isSearching,
+                    showActiveQueue = showActiveQueue,
                     activeFolder = activeFolder,
                     state = state,
+                    queueSummary = queueSummary,
                     activeTasks = activeTasks,
-                    completedEntries = completedEntries,
+                    libraryEntries = libraryEntries,
                     searchResults = searchResults,
                     selectedIds = selectedIds,
                     isSelectionMode = isSelectionMode,
@@ -913,7 +976,10 @@ private fun DownloadsTaskCollection(
                     waitingForWifi = waitingForWifi,
                     onEnableNotifications = onEnableNotifications,
                     onDismissNotificationBanner = onDismissNotificationBanner,
+                    onOpenQueue = onOpenQueue,
                     onActiveAction = onActiveAction,
+                    onPauseFolder = onPauseFolder,
+                    onResumeFolder = onResumeFolder,
                     onOpenFolder = onOpenFolder,
                     onFolderLongClick = onFolderLongClick,
                     onTaskClick = onTaskClick,
@@ -932,12 +998,15 @@ private fun DownloadsTaskCollection(
 @Composable
 private fun DownloadsGridCollection(
     modifier: Modifier = Modifier,
+    gridState: LazyGridState,
     listPadding: PaddingValues,
     isSearching: Boolean,
-    activeFolder: CompletedDownloadEntry.Folder?,
+    showActiveQueue: Boolean,
+    activeFolder: DownloadEntry.Folder?,
     state: DownloadsUiState,
+    queueSummary: ActiveQueueSummary?,
     activeTasks: List<DownloadTask>,
-    completedEntries: List<CompletedDownloadEntry>,
+    libraryEntries: List<DownloadEntry>,
     searchResults: List<DownloadTask>,
     selectedIds: Set<String>,
     isSelectionMode: Boolean,
@@ -946,9 +1015,12 @@ private fun DownloadsGridCollection(
     waitingForWifi: Boolean,
     onEnableNotifications: () -> Unit,
     onDismissNotificationBanner: () -> Unit,
+    onOpenQueue: () -> Unit,
     onActiveAction: (() -> Unit)?,
-    onOpenFolder: (CompletedDownloadEntry.Folder) -> Unit,
-    onFolderLongClick: (CompletedDownloadEntry.Folder) -> Unit,
+    onPauseFolder: (DownloadEntry.Folder) -> Unit,
+    onResumeFolder: (DownloadEntry.Folder) -> Unit,
+    onOpenFolder: (DownloadEntry.Folder) -> Unit,
+    onFolderLongClick: (DownloadEntry.Folder) -> Unit,
     onTaskClick: (DownloadTask) -> Unit,
     onTaskLongClick: (DownloadTask) -> Unit,
     folderIconModifier: @Composable (String) -> Modifier = { Modifier },
@@ -956,6 +1028,7 @@ private fun DownloadsGridCollection(
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 152.dp),
+        state = gridState,
         modifier = modifier,
         contentPadding = listPadding,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -981,6 +1054,7 @@ private fun DownloadsGridCollection(
                             onClick = { onTaskClick(task) },
                             onLongClick = { onTaskLongClick(task) },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                            waitingForWifi = waitingForWifi,
                             thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
                                 taskThumbnailModifier("download_thumb:${task.id}")
                             } else {
@@ -990,18 +1064,76 @@ private fun DownloadsGridCollection(
                     }
                 }
             }
+            showActiveQueue -> {
+                if (activeActionLabel != null && onActiveAction != null) {
+                    item(key = "downloads_queue_header", span = { GridItemSpan(maxLineSpan) }) {
+                        GyroSectionHeader(
+                            title = stringResource(R.string.downloads_section_active),
+                            actionLabel = activeActionLabel,
+                            onActionClick = onActiveAction,
+                            modifier = Modifier.padding(top = 4.dp),
+                            horizontalPadding = 0.dp,
+                        )
+                    }
+                }
+                gridItems(activeTasks, key = { it.id }) { task ->
+                    DownloadTaskGridCard(
+                        task = task,
+                        speed = state.speeds[task.id],
+                        watchProgress = null,
+                        selected = task.id in selectedIds,
+                        selectionMode = isSelectionMode,
+                        onClick = { onTaskClick(task) },
+                        onLongClick = { onTaskLongClick(task) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        waitingForWifi = waitingForWifi,
+                    )
+                }
+            }
             activeFolder != null -> {
+                if (activeFolder.activeCount > 0) {
+                    item(key = "downloads_folder_header", span = { GridItemSpan(maxLineSpan) }) {
+                        GyroSectionHeader(
+                            title = stringResource(
+                                R.string.downloads_folder_progress_fmt,
+                                activeFolder.completedCount,
+                                activeFolder.tasks.size,
+                            ),
+                            actionLabel = stringResource(
+                                if (activeFolder.hasRunningTasks) {
+                                    R.string.downloads_action_pause_all
+                                } else {
+                                    R.string.downloads_action_resume_all
+                                },
+                            ),
+                            onActionClick = {
+                                if (activeFolder.hasRunningTasks) {
+                                    onPauseFolder(activeFolder)
+                                } else {
+                                    onResumeFolder(activeFolder)
+                                }
+                            },
+                            modifier = Modifier.padding(top = 4.dp),
+                            horizontalPadding = 0.dp,
+                        )
+                    }
+                }
                 gridItems(activeFolder.tasks, key = { it.id }) { task ->
                     DownloadTaskGridCard(
                         task = task,
-                        speed = null,
+                        speed = state.speeds[task.id],
                         watchProgress = state.progressByTaskId[task.id],
                         selected = task.id in selectedIds,
                         selectionMode = isSelectionMode,
                         onClick = { onTaskClick(task) },
                         onLongClick = { onTaskLongClick(task) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                        thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
+                        waitingForWifi = waitingForWifi,
+                        thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
+                            taskThumbnailModifier("download_thumb:${task.id}")
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }
@@ -1011,84 +1143,67 @@ private fun DownloadsGridCollection(
                         DownloadNotificationBanner(
                             onEnable = onEnableNotifications,
                             onDismiss = onDismissNotificationBanner,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
                         )
                     }
                 }
-                if (activeTasks.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        GyroSectionHeader(
-                            title = stringResource(R.string.downloads_section_active),
-                            actionLabel = activeActionLabel,
-                            onActionClick = onActiveAction,
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalPadding = 16.dp,
-                        )
-                    }
-                    gridItems(activeTasks, key = { it.id }) { task ->
-                        DownloadTaskGridCard(
-                            task = task,
-                            speed = state.speeds[task.id],
-                            watchProgress = null,
-                            selected = task.id in selectedIds,
-                            selectionMode = isSelectionMode,
-                            onClick = { onTaskClick(task) },
-                            onLongClick = { onTaskLongClick(task) },
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                            waitingForWifi = waitingForWifi,
+                if (queueSummary != null && onActiveAction != null) {
+                    item(key = "downloads_queue_summary", span = { GridItemSpan(maxLineSpan) }) {
+                        ActiveQueueSummaryCard(
+                            summary = queueSummary,
+                            onClick = onOpenQueue,
+                            onPrimaryAction = onActiveAction,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                         )
                     }
                 }
-                if (completedEntries.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        GyroSectionHeader(
-                            title = stringResource(R.string.downloads_section_completed),
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalPadding = 16.dp,
-                        )
-                    }
-                    gridItems(
-                        items = completedEntries,
-                        key = { entry ->
-                            when (entry) {
-                                is CompletedDownloadEntry.Folder -> "folder:${entry.key}"
-                                is CompletedDownloadEntry.Single -> entry.task.id
-                            }
-                        },
-                    ) { entry ->
+                gridItems(
+                    items = libraryEntries,
+                    key = { entry ->
                         when (entry) {
-                            is CompletedDownloadEntry.Folder -> {
-                                val folderSelected = entry.tasks.all { it.id in selectedIds }
-                                DownloadFolderGridCard(
-                                    folder = entry,
-                                    selected = folderSelected,
-                                    selectionMode = isSelectionMode,
-                                    onClick = {
-                                        if (isSelectionMode) {
-                                            onFolderLongClick(entry)
-                                        } else {
-                                            onOpenFolder(entry)
-                                        }
-                                    },
-                                    onLongClick = { onFolderLongClick(entry) },
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                                    iconModifier = folderIconModifier("download_folder:${entry.key}"),
-                                )
-                            }
-                            is CompletedDownloadEntry.Single -> {
-                                val task = entry.task
-                                DownloadTaskGridCard(
-                                    task = task,
-                                    speed = null,
-                                    watchProgress = state.progressByTaskId[task.id],
-                                    selected = task.id in selectedIds,
-                                    selectionMode = isSelectionMode,
-                                    onClick = { onTaskClick(task) },
-                                    onLongClick = { onTaskLongClick(task) },
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                                    thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
-                                )
-                            }
+                            is DownloadEntry.Folder -> "folder:${entry.key}"
+                            is DownloadEntry.Single -> entry.task.id
+                        }
+                    },
+                ) { entry ->
+                    when (entry) {
+                        is DownloadEntry.Folder -> {
+                            val folderSelected = entry.tasks.all { it.id in selectedIds }
+                            DownloadFolderGridCard(
+                                folder = entry,
+                                selected = folderSelected,
+                                selectionMode = isSelectionMode,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        onFolderLongClick(entry)
+                                    } else {
+                                        onOpenFolder(entry)
+                                    }
+                                },
+                                onLongClick = { onFolderLongClick(entry) },
+                                waitingForWifi = waitingForWifi,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                iconModifier = folderIconModifier("download_folder:${entry.key}"),
+                            )
+                        }
+                        is DownloadEntry.Single -> {
+                            val task = entry.task
+                            DownloadTaskGridCard(
+                                task = task,
+                                speed = state.speeds[task.id],
+                                watchProgress = state.progressByTaskId[task.id],
+                                selected = task.id in selectedIds,
+                                selectionMode = isSelectionMode,
+                                onClick = { onTaskClick(task) },
+                                onLongClick = { onTaskLongClick(task) },
+                                waitingForWifi = waitingForWifi,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
+                                    taskThumbnailModifier("download_thumb:${task.id}")
+                                } else {
+                                    Modifier
+                                },
+                            )
                         }
                     }
                 }
@@ -1101,12 +1216,15 @@ private fun DownloadsGridCollection(
 @Composable
 private fun DownloadsListCollection(
     modifier: Modifier = Modifier,
+    listState: LazyListState,
     listPadding: PaddingValues,
     isSearching: Boolean,
-    activeFolder: CompletedDownloadEntry.Folder?,
+    showActiveQueue: Boolean,
+    activeFolder: DownloadEntry.Folder?,
     state: DownloadsUiState,
+    queueSummary: ActiveQueueSummary?,
     activeTasks: List<DownloadTask>,
-    completedEntries: List<CompletedDownloadEntry>,
+    libraryEntries: List<DownloadEntry>,
     searchResults: List<DownloadTask>,
     selectedIds: Set<String>,
     isSelectionMode: Boolean,
@@ -1115,9 +1233,12 @@ private fun DownloadsListCollection(
     waitingForWifi: Boolean,
     onEnableNotifications: () -> Unit,
     onDismissNotificationBanner: () -> Unit,
+    onOpenQueue: () -> Unit,
     onActiveAction: (() -> Unit)?,
-    onOpenFolder: (CompletedDownloadEntry.Folder) -> Unit,
-    onFolderLongClick: (CompletedDownloadEntry.Folder) -> Unit,
+    onPauseFolder: (DownloadEntry.Folder) -> Unit,
+    onResumeFolder: (DownloadEntry.Folder) -> Unit,
+    onOpenFolder: (DownloadEntry.Folder) -> Unit,
+    onFolderLongClick: (DownloadEntry.Folder) -> Unit,
     onTaskClick: (DownloadTask) -> Unit,
     onTaskLongClick: (DownloadTask) -> Unit,
     onTaskPause: (DownloadTask) -> Unit,
@@ -1126,6 +1247,7 @@ private fun DownloadsListCollection(
     taskThumbnailModifier: @Composable (String) -> Modifier = { Modifier },
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -1151,6 +1273,7 @@ private fun DownloadsListCollection(
                             onLongClick = { onTaskLongClick(task) },
                             onPause = { onTaskPause(task) },
                             onResume = { onTaskResume(task) },
+                            waitingForWifi = waitingForWifi,
                             showDivider = index < searchResults.lastIndex,
                             thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
                                 taskThumbnailModifier("download_thumb:${task.id}")
@@ -1161,11 +1284,66 @@ private fun DownloadsListCollection(
                     }
                 }
             }
+            showActiveQueue -> {
+                if (activeActionLabel != null && onActiveAction != null) {
+                    item(key = "downloads_queue_header") {
+                        GyroSectionHeader(
+                            title = stringResource(R.string.downloads_section_active),
+                            actionLabel = activeActionLabel,
+                            onActionClick = onActiveAction,
+                            modifier = Modifier.padding(top = 4.dp),
+                            horizontalPadding = 16.dp,
+                        )
+                    }
+                }
+                itemsIndexed(items = activeTasks, key = { _, task -> task.id }) { index, task ->
+                    DownloadTaskRow(
+                        task = task,
+                        speed = state.speeds[task.id],
+                        watchProgress = null,
+                        selected = task.id in selectedIds,
+                        selectionMode = isSelectionMode,
+                        onClick = { onTaskClick(task) },
+                        onLongClick = { onTaskLongClick(task) },
+                        onPause = { onTaskPause(task) },
+                        onResume = { onTaskResume(task) },
+                        waitingForWifi = waitingForWifi,
+                        showDivider = index < activeTasks.lastIndex,
+                    )
+                }
+            }
             activeFolder != null -> {
+                if (activeFolder.activeCount > 0) {
+                    item(key = "downloads_folder_header") {
+                        GyroSectionHeader(
+                            title = stringResource(
+                                R.string.downloads_folder_progress_fmt,
+                                activeFolder.completedCount,
+                                activeFolder.tasks.size,
+                            ),
+                            actionLabel = stringResource(
+                                if (activeFolder.hasRunningTasks) {
+                                    R.string.downloads_action_pause_all
+                                } else {
+                                    R.string.downloads_action_resume_all
+                                },
+                            ),
+                            onActionClick = {
+                                if (activeFolder.hasRunningTasks) {
+                                    onPauseFolder(activeFolder)
+                                } else {
+                                    onResumeFolder(activeFolder)
+                                }
+                            },
+                            modifier = Modifier.padding(top = 4.dp),
+                            horizontalPadding = 16.dp,
+                        )
+                    }
+                }
                 itemsIndexed(items = activeFolder.tasks, key = { _, task -> task.id }) { index, task ->
                     DownloadTaskRow(
                         task = task,
-                        speed = null,
+                        speed = state.speeds[task.id],
                         watchProgress = state.progressByTaskId[task.id],
                         selected = task.id in selectedIds,
                         selectionMode = isSelectionMode,
@@ -1173,8 +1351,13 @@ private fun DownloadsListCollection(
                         onLongClick = { onTaskLongClick(task) },
                         onPause = { onTaskPause(task) },
                         onResume = { onTaskResume(task) },
+                        waitingForWifi = waitingForWifi,
                         showDivider = index < activeFolder.tasks.lastIndex,
-                        thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
+                        thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
+                            taskThumbnailModifier("download_thumb:${task.id}")
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }
@@ -1188,84 +1371,65 @@ private fun DownloadsListCollection(
                         )
                     }
                 }
-                if (activeTasks.isNotEmpty()) {
-                    item(key = "downloads_active_header") {
-                        GyroSectionHeader(
-                            title = stringResource(R.string.downloads_section_active),
-                            actionLabel = activeActionLabel,
-                            onActionClick = onActiveAction,
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalPadding = 16.dp,
-                        )
-                    }
-                    itemsIndexed(items = activeTasks, key = { _, task -> task.id }) { index, task ->
-                        DownloadTaskRow(
-                            task = task,
-                            speed = state.speeds[task.id],
-                            watchProgress = null,
-                            selected = task.id in selectedIds,
-                            selectionMode = isSelectionMode,
-                            onClick = { onTaskClick(task) },
-                            onLongClick = { onTaskLongClick(task) },
-                            onPause = { onTaskPause(task) },
-                            onResume = { onTaskResume(task) },
-                            showDivider = index < activeTasks.lastIndex,
-                            waitingForWifi = waitingForWifi,
+                if (queueSummary != null && onActiveAction != null) {
+                    item(key = "downloads_queue_summary") {
+                        ActiveQueueSummaryCard(
+                            summary = queueSummary,
+                            onClick = onOpenQueue,
+                            onPrimaryAction = onActiveAction,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
-                if (completedEntries.isNotEmpty()) {
-                    item(key = "downloads_completed_header") {
-                        GyroSectionHeader(
-                            title = stringResource(R.string.downloads_section_completed),
-                            modifier = Modifier.padding(top = 8.dp),
-                            horizontalPadding = 16.dp,
-                        )
-                    }
-                    itemsIndexed(
-                        items = completedEntries,
-                        key = { _, entry ->
-                            when (entry) {
-                                is CompletedDownloadEntry.Folder -> "folder:${entry.key}"
-                                is CompletedDownloadEntry.Single -> entry.task.id
-                            }
-                        },
-                    ) { index, entry ->
+                itemsIndexed(
+                    items = libraryEntries,
+                    key = { _, entry ->
                         when (entry) {
-                            is CompletedDownloadEntry.Folder -> {
-                                val folderSelected = entry.tasks.all { it.id in selectedIds }
-                                DownloadFolderRow(
-                                    folder = entry,
-                                    selected = folderSelected,
-                                    selectionMode = isSelectionMode,
-                                    onClick = {
-                                        if (isSelectionMode) {
-                                            onFolderLongClick(entry)
-                                        } else {
-                                            onOpenFolder(entry)
-                                        }
-                                    },
-                                    onLongClick = { onFolderLongClick(entry) },
-                                    showDivider = index < completedEntries.lastIndex,
-                                    iconModifier = folderIconModifier("download_folder:${entry.key}"),
-                                )
-                            }
-                            is CompletedDownloadEntry.Single -> {
-                                val task = entry.task
-                                DownloadTaskRow(
-                                    task = task,
-                                    speed = null,
-                                    watchProgress = state.progressByTaskId[task.id],
-                                    selected = task.id in selectedIds,
-                                    selectionMode = isSelectionMode,
-                                    onClick = { onTaskClick(task) },
-                                    onLongClick = { onTaskLongClick(task) },
-                                    onPause = { onTaskPause(task) },
-                                    onResume = { onTaskResume(task) },
-                                    showDivider = index < completedEntries.lastIndex,
-                                    thumbnailModifier = taskThumbnailModifier("download_thumb:${task.id}"),
-                                )
-                            }
+                            is DownloadEntry.Folder -> "folder:${entry.key}"
+                            is DownloadEntry.Single -> entry.task.id
+                        }
+                    },
+                ) { index, entry ->
+                    when (entry) {
+                        is DownloadEntry.Folder -> {
+                            val folderSelected = entry.tasks.all { it.id in selectedIds }
+                            DownloadFolderRow(
+                                folder = entry,
+                                selected = folderSelected,
+                                selectionMode = isSelectionMode,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        onFolderLongClick(entry)
+                                    } else {
+                                        onOpenFolder(entry)
+                                    }
+                                },
+                                onLongClick = { onFolderLongClick(entry) },
+                                waitingForWifi = waitingForWifi,
+                                showDivider = index < libraryEntries.lastIndex,
+                                iconModifier = folderIconModifier("download_folder:${entry.key}"),
+                            )
+                        }
+                        is DownloadEntry.Single -> {
+                            val task = entry.task
+                            DownloadTaskRow(
+                                task = task,
+                                speed = state.speeds[task.id],
+                                watchProgress = state.progressByTaskId[task.id],
+                                selected = task.id in selectedIds,
+                                selectionMode = isSelectionMode,
+                                onClick = { onTaskClick(task) },
+                                onLongClick = { onTaskLongClick(task) },
+                                onPause = { onTaskPause(task) },
+                                onResume = { onTaskResume(task) },
+                                waitingForWifi = waitingForWifi,
+                                showDivider = index < libraryEntries.lastIndex,
+                                thumbnailModifier = if (task.status == DownloadStatus.COMPLETED) {
+                                    taskThumbnailModifier("download_thumb:${task.id}")
+                                } else {
+                                    Modifier
+                                },
+                            )
                         }
                     }
                 }

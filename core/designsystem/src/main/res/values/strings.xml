@@ -968,6 +968,13 @@
     <string name="download_error_encrypted">暂不支持下载该加密视频</string>
 
     <string name="downloads_title">下载</string>
+    <string name="downloads_queue_title">下载队列</string>
+    <string name="downloads_queue_downloading_fmt">正在下载 %1$d 个任务</string>
+    <string name="downloads_queue_waiting_wifi_fmt">等待 Wi-Fi · %1$d 个任务</string>
+    <string name="downloads_queue_failed_fmt">%1$d 个任务失败</string>
+    <string name="downloads_queue_paused_fmt">已暂停 %1$d 个任务</string>
+    <string name="downloads_queue_queued_fmt">等待中 · %1$d 个任务</string>
+    <string name="downloads_folder_progress_fmt">已完成 %1$d/%2$d</string>
     <string name="downloads_empty_title">还没有下载任务</string>
     <string name="downloads_empty_description">在远程文件的菜单中选择「下载」，完成后可在这里离线播放。</string>
     <string name="downloads_section_active">进行中</string>
@@ -982,6 +989,7 @@
     <string name="downloads_action_pause">暂停</string>
     <string name="downloads_action_resume">继续</string>
     <string name="downloads_action_retry">重试</string>
+    <string name="downloads_action_retry_all">全部重试</string>
     <string name="downloads_action_delete">删除</string>
     <string name="downloads_action_pause_all">全部暂停</string>
     <string name="downloads_action_resume_all">全部继续</string>

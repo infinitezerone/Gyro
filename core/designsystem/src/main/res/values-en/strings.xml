@@ -959,6 +959,13 @@
     <string name="download_error_encrypted">Unsupported encrypted video</string>
 
     <string name="downloads_title">Downloads</string>
+    <string name="downloads_queue_title">Download queue</string>
+    <string name="downloads_queue_downloading_fmt">Downloading %1$d items</string>
+    <string name="downloads_queue_waiting_wifi_fmt">Waiting for Wi-Fi · %1$d</string>
+    <string name="downloads_queue_failed_fmt">%1$d failed</string>
+    <string name="downloads_queue_paused_fmt">%1$d paused</string>
+    <string name="downloads_queue_queued_fmt">%1$d queued</string>
+    <string name="downloads_folder_progress_fmt">%1$d/%2$d done</string>
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_description">Choose Download from a remote file\'s menu, then watch it offline from here.</string>
     <string name="downloads_section_active">In progress</string>
@@ -973,6 +980,7 @@
     <string name="downloads_action_pause">Pause</string>
     <string name="downloads_action_resume">Resume</string>
     <string name="downloads_action_retry">Retry</string>
+    <string name="downloads_action_retry_all">Retry all</string>
     <string name="downloads_action_delete">Delete</string>
     <string name="downloads_action_pause_all">Pause all</string>
     <string name="downloads_action_resume_all">Resume all</string>
