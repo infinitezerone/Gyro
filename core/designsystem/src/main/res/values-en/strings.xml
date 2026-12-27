@@ -940,12 +940,13 @@
     <string name="downloads_settings_wifi_only">Wi-Fi only</string>
     <string name="downloads_settings_wifi_only_desc">Only download automatically on unmetered networks</string>
     <string name="downloads_settings_wifi_only_metered_hint">On a metered network; downloads will resume on Wi-Fi</string>
+    <string name="downloads_settings_auto_resume">Auto-download</string>
+    <string name="downloads_settings_auto_resume_desc">Continue unfinished downloads</string>
     <string name="downloads_settings_concurrency">Concurrent downloads</string>
     <string name="downloads_settings_concurrency_fmt">%1$d tasks</string>
     <string name="downloads_settings_speed_limit">Speed limit</string>
     <string name="downloads_settings_speed_unlimited">Unlimited</string>
     <string name="downloads_settings_speed_mbps_fmt">%1$d MB/s</string>
-    <string name="downloads_settings_storage_label">Available space</string>
     <string name="downloads_notification_banner_text">Turn on notifications to track progress and completion in the background</string>
     <string name="downloads_notification_banner_action">Enable</string>
     <string name="download_error_insufficient_storage">Not enough storage space</string>

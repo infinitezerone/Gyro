@@ -1,6 +1,5 @@
 package dev.gyro.feature.downloads
 
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
@@ -42,16 +40,16 @@ private val SPEED_LIMIT_OPTIONS_KBPS = listOf(
 @Composable
 internal fun DownloadSettingsSheet(
     wifiOnly: Boolean,
+    autoResume: Boolean,
     maxConcurrentTasks: Int,
     speedLimitKbps: Int,
     isMeteredNetwork: Boolean,
-    availableBytes: Long,
     onWifiOnlyChange: (Boolean) -> Unit,
+    onAutoResumeChange: (Boolean) -> Unit,
     onMaxConcurrentChange: (Int) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     var showConcurrencyPicker by remember { mutableStateOf(false) }
     var showSpeedPicker by remember { mutableStateOf(false) }
 
@@ -84,6 +82,14 @@ internal fun DownloadSettingsSheet(
                     onCheckedChange = onWifiOnlyChange,
                 )
                 GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                GyroSwitchRow(
+                    title = stringResource(R.string.downloads_settings_auto_resume),
+                    subtitle = stringResource(R.string.downloads_settings_auto_resume_desc),
+                    icon = GyroIcons.Refresh,
+                    checked = autoResume,
+                    onCheckedChange = onAutoResumeChange,
+                )
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                 GyroNavigationRow(
                     title = stringResource(R.string.downloads_settings_concurrency),
                     icon = GyroIcons.Download,
@@ -97,16 +103,6 @@ internal fun DownloadSettingsSheet(
                     value = speedLabel,
                     onClick = { showSpeedPicker = true },
                 )
-                if (availableBytes > 0L) {
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroNavigationRow(
-                        title = stringResource(R.string.downloads_settings_storage_label),
-                        icon = GyroIcons.Folder,
-                        value = Formatter.formatShortFileSize(context, availableBytes),
-                        showChevron = false,
-                        onClick = {},
-                    )
-                }
             }
         }
     }

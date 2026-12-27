@@ -96,6 +96,9 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET status = 'QUEUED', updatedAtMs = :now WHERE status = 'DOWNLOADING'")
     suspend fun recoverInterrupted(now: Long): Int
 
+    @Query("UPDATE download_tasks SET status = 'PAUSED', updatedAtMs = :now WHERE status = 'DOWNLOADING'")
+    suspend fun pauseInterrupted(now: Long): Int
+
     @Query("DELETE FROM download_tasks WHERE id = :id")
     suspend fun deleteById(id: String)
 

@@ -66,6 +66,7 @@ data class DownloadsUiState(
 
 data class DownloadSettingsState(
     val wifiOnly: Boolean = false,
+    val autoResume: Boolean = true,
     val maxConcurrentTasks: Int = UserSettings.DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS,
     val speedLimitKbps: Int = 0,
 )
@@ -95,6 +96,7 @@ class DownloadsViewModel @Inject constructor(
             .map { settings ->
                 DownloadSettingsState(
                     wifiOnly = settings.downloadWifiOnly,
+                    autoResume = settings.downloadAutoResume,
                     maxConcurrentTasks = settings.downloadMaxConcurrentTasks,
                     speedLimitKbps = settings.downloadSpeedLimitKbps,
                 )
@@ -105,6 +107,7 @@ class DownloadsViewModel @Inject constructor(
                 SharingStarted.WhileSubscribed(5_000),
                 DownloadSettingsState(
                     wifiOnly = settingsRepository.currentSettings?.downloadWifiOnly ?: false,
+                    autoResume = settingsRepository.currentSettings?.downloadAutoResume ?: true,
                     maxConcurrentTasks = settingsRepository.currentSettings?.downloadMaxConcurrentTasks
                         ?: UserSettings.DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS,
                     speedLimitKbps = settingsRepository.currentSettings?.downloadSpeedLimitKbps ?: 0,
@@ -117,6 +120,12 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setDownloadWifiOnly(enabled)
             repository.onDownloadPolicyChanged()
+        }
+    }
+
+    fun setDownloadAutoResume(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadAutoResume(enabled)
         }
     }
 

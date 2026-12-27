@@ -129,6 +129,7 @@ data class UserSettings(
     val danmakuConfig: DanmakuConfig = DanmakuConfig(),
     val danmakuDisplay: DanmakuDisplaySettings = DanmakuDisplaySettings(),
     val downloadWifiOnly: Boolean = false,
+    val downloadAutoResume: Boolean = true,
     val downloadMaxConcurrentTasks: Int = DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS,
     val downloadSpeedLimitKbps: Int = 0,
     val verboseLogging: Boolean = false,

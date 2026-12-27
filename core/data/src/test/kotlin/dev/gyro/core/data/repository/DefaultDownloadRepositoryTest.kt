@@ -449,6 +449,38 @@ class DefaultDownloadRepositoryTest {
     }
 
     @Test
+    fun recoverAndRequeueInterrupted_pausesTasksWhenAutoResumeDisabled() = runBlocking {
+        dao.rows.value = listOf(
+            DownloadTaskEntity(
+                id = "task-downloading",
+                sourceId = "",
+                sourceType = DownloadSourceKind.HTTP_URL.name,
+                path = "https://example.test/video.mp4",
+                totalBytes = 1000L,
+                downloadedBytes = 200L,
+                status = DownloadStatus.DOWNLOADING.name,
+                localPath = null,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1000L,
+                updatedAtMs = 1000L,
+                completedAtMs = null,
+                displayName = "video.mp4",
+            )
+        )
+        settingsFlow.value = UserSettings(downloadAutoResume = false)
+
+        assertEquals(0, repository.recoverInterrupted())
+        assertEquals(DownloadStatus.PAUSED.name, dao.rows.value.single().status)
+        assertEquals(0, launchCount)
+
+        dao.rows.value = dao.rows.value.map { it.copy(status = DownloadStatus.DOWNLOADING.name) }
+        assertEquals(0, repository.requeueInterrupted())
+        assertEquals(DownloadStatus.PAUSED.name, dao.rows.value.single().status)
+    }
+
+    @Test
     fun enqueueHlsUrl_keepsCanonicalPlaylistPathAndSavesVariantSidecar() = runBlocking {
         val masterUrl = "https://cdn.example.test/video/master.m3u8?token=abc"
         val variantUrl = "https://cdn.example.test/video/1080p/index.m3u8"
@@ -858,6 +890,21 @@ private class FakeDownloadTaskDao : DownloadTaskDao {
                 if (it.status == DownloadStatus.DOWNLOADING.name) {
                     count += 1
                     it.copy(status = DownloadStatus.QUEUED.name, updatedAtMs = now)
+                } else {
+                    it
+                }
+            }
+        }
+        return count
+    }
+
+    override suspend fun pauseInterrupted(now: Long): Int {
+        var count = 0
+        mutate { list ->
+            list.map {
+                if (it.status == DownloadStatus.DOWNLOADING.name) {
+                    count += 1
+                    it.copy(status = DownloadStatus.PAUSED.name, updatedAtMs = now)
                 } else {
                     it
                 }

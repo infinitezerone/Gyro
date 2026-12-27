@@ -949,12 +949,13 @@
     <string name="downloads_settings_wifi_only">仅 Wi-Fi 下载</string>
     <string name="downloads_settings_wifi_only_desc">仅在未计费网络下自动下载</string>
     <string name="downloads_settings_wifi_only_metered_hint">当前使用计费网络，任务将在连接 Wi-Fi 后继续</string>
+    <string name="downloads_settings_auto_resume">自动下载</string>
+    <string name="downloads_settings_auto_resume_desc">自动下载未完成的任务</string>
     <string name="downloads_settings_concurrency">同时下载任务数</string>
     <string name="downloads_settings_concurrency_fmt">%1$d 个</string>
     <string name="downloads_settings_speed_limit">全局下载限速</string>
     <string name="downloads_settings_speed_unlimited">不限速</string>
     <string name="downloads_settings_speed_mbps_fmt">%1$d MB/s</string>
-    <string name="downloads_settings_storage_label">剩余可用空间</string>
     <string name="downloads_notification_banner_text">开启通知，方便在后台查看进度和完成提醒</string>
     <string name="downloads_notification_banner_action">去开启</string>
     <string name="download_error_insufficient_storage">存储空间不足</string>

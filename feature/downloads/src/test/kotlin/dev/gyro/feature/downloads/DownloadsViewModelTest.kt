@@ -284,11 +284,13 @@ class DownloadsViewModelTest {
         )
 
         viewModel.setDownloadWifiOnly(true)
+        viewModel.setDownloadAutoResume(false)
         viewModel.setDownloadMaxConcurrentTasks(2)
         viewModel.setDownloadSpeedLimitKbps(2048)
         advanceUntilIdle()
 
         coVerify { settingsRepository.setDownloadWifiOnly(true) }
+        coVerify { settingsRepository.setDownloadAutoResume(false) }
         coVerify { settingsRepository.setDownloadMaxConcurrentTasks(2) }
         coVerify { settingsRepository.setDownloadSpeedLimitKbps(2048) }
         coVerify(exactly = 2) { repository.onDownloadPolicyChanged() }

@@ -632,11 +632,12 @@ fun DownloadsScreen(
     if (showDownloadSettings) {
         DownloadSettingsSheet(
             wifiOnly = downloadSettings.wifiOnly,
+            autoResume = downloadSettings.autoResume,
             maxConcurrentTasks = downloadSettings.maxConcurrentTasks,
             speedLimitKbps = downloadSettings.speedLimitKbps,
             isMeteredNetwork = isMeteredNetwork,
-            availableBytes = availableBytes,
             onWifiOnlyChange = viewModel::setDownloadWifiOnly,
+            onAutoResumeChange = viewModel::setDownloadAutoResume,
             onMaxConcurrentChange = viewModel::setDownloadMaxConcurrentTasks,
             onSpeedLimitChange = viewModel::setDownloadSpeedLimitKbps,
             onDismiss = { showDownloadSettings = false },

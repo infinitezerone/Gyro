@@ -73,6 +73,8 @@ interface SettingsRepository {
         updateSettings { it.copy(developerOptionsEnabled = enabled) }
     suspend fun setDownloadWifiOnly(enabled: Boolean): UserSettings =
         updateSettings { it.copy(downloadWifiOnly = enabled) }
+    suspend fun setDownloadAutoResume(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(downloadAutoResume = enabled) }
     suspend fun setDownloadMaxConcurrentTasks(count: Int): UserSettings =
         updateSettings {
             it.copy(

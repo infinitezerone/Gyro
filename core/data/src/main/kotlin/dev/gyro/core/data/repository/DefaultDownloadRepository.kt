@@ -57,6 +57,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -331,6 +332,10 @@ class DefaultDownloadRepository @Inject constructor(
     override suspend fun recoverInterrupted(): Int = withContext(ioDispatcher) {
         repairCompletedFileNames()
         if (isQueueActive) return@withContext 0
+        if (!settingsRepository.settings.first().downloadAutoResume) {
+            dao.pauseInterrupted(clock.nowEpochMs())
+            return@withContext 0
+        }
         val count = dao.recoverInterrupted(clock.nowEpochMs())
         if (count > 0) serviceLauncher.start()
         count
@@ -404,6 +409,10 @@ class DefaultDownloadRepository @Inject constructor(
 
     override suspend fun requeueInterrupted(): Int = withContext(ioDispatcher) {
         if (isQueueActive) return@withContext 0
+        if (!settingsRepository.settings.first().downloadAutoResume) {
+            dao.pauseInterrupted(clock.nowEpochMs())
+            return@withContext 0
+        }
         dao.recoverInterrupted(clock.nowEpochMs())
     }
 
