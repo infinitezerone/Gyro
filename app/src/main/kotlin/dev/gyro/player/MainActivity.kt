@@ -243,9 +243,11 @@ class MainActivity : AppCompatActivity() {
                                 Box(modifier = Modifier.fillMaxSize())
                             }
                         }
+                        val isPlayerScreen = appState.currentScreen is Screen.Player
                         val snackbarBottomPadding = if (appState.currentScreen?.isHomeDestination == true) 84.dp else 16.dp
                         GyroSnackbarHost(
                             hostState = LocalSnackbarHostState.current,
+                            isPlayerStyle = isPlayerScreen,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()

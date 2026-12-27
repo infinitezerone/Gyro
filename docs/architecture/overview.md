@@ -8,7 +8,7 @@
 
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
-| `:app` | App Shell | 20 | 4,098 | 7 | `GyroNavDisplay.kt (909)` ⚠ |
+| `:app` | App Shell | 20 | 4,100 | 7 | `GyroNavDisplay.kt (909)` ⚠ |
 | `:feature:library` | Feature | 8 | 2,454 | 4 | `LocalLibraryScreen.kt (819)` ⚠ |
 | `:feature:remote` | Feature | 11 | 5,957 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,079 | 2 | `CollectionDetailScreen.kt (1142)` ⚠ |
@@ -26,13 +26,13 @@
 | `:core:network` | Data | 38 | 6,857 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 20 | 1,111 | 1 | `GyroDatabase.kt (214)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
-| `:core:designsystem` | Foundation | 46 | 10,707 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
+| `:core:designsystem` | Foundation | 46 | 10,954 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
 | `:core:ui` | Foundation | 20 | 3,608 | 4 | `VideoThumbnail.kt (384)` |
 | `:core:common` | Foundation | 10 | 621 | 3 | `MediaPermissions.kt (193)` |
 | `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 13,635 | - | `jni.rs (1539)` |
-| **合计** | - | **581** | **129,394** | **246** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **581** | **129,643** | **246** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
