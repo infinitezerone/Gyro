@@ -14,6 +14,7 @@ import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.util.NetworkMonitor
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
@@ -75,7 +76,15 @@ class NetworkSourcesViewModel @Inject constructor(
     private val mediaItemActions: ManageMediaItemActionsUseCase,
     private val streamUrlProber: StreamUrlProber,
     remoteConnectionStatusStore: RemoteConnectionStatusStore,
+    networkMonitor: NetworkMonitor,
 ) : ViewModel() {
+
+    val isLanAvailable: StateFlow<Boolean> = networkMonitor.isLanAvailable
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = networkMonitor.currentState().isLanAvailable,
+        )
 
     private val _events = Channel<NetworkSourcesUiEvent>(Channel.BUFFERED)
     val events: Flow<NetworkSourcesUiEvent> = _events.receiveAsFlow()

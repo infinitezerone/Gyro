@@ -48,6 +48,7 @@ fun NetworkSourcesRoute(
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
     val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
+    val isLanAvailable by viewModel.isLanAvailable.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
 
@@ -97,6 +98,7 @@ fun NetworkSourcesRoute(
             remoteSources = remoteSources,
             remoteConnectionStatuses = remoteConnectionStatuses,
             isRefreshingRemoteSources = isRefreshingRemoteSources,
+            isLanAvailable = isLanAvailable,
             selectedRemoteSourceId = selectedRemoteSourceId,
             favoriteFolders = favoriteFolders,
             onOpenRemoteSource = { id ->

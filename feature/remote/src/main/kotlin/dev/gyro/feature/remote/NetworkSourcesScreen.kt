@@ -1,9 +1,5 @@
 package dev.gyro.feature.remote
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,7 +33,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -150,6 +144,7 @@ fun NetworkSourcesScreen(
     modifier: Modifier = Modifier,
     remoteConnectionStatuses: Map<String, RemoteConnectionStatus> = emptyMap(),
     isRefreshingRemoteSources: Boolean = false,
+    isLanAvailable: Boolean = true,
     onRefreshRemoteSources: (includeLocal: Boolean) -> Unit = {},
     onTestRemoteSource: (RemoteSource) -> Unit = {},
     selectedRemoteSourceId: String? = null,
@@ -173,7 +168,6 @@ fun NetworkSourcesScreen(
     onSelectViewMode: (NetworkSourceViewMode) -> Unit = {},
     onSelectSortOrder: (NetworkSourceSortOrder) -> Unit = {},
 ) {
-    val isLanAvailable = rememberIsLanAvailable()
     var sourceActionTarget by remember { mutableStateOf<RemoteSource?>(null) }
     var sourceDeleteTarget by remember { mutableStateOf<RemoteSource?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -422,49 +416,6 @@ fun NetworkSourcesScreen(
         }
     }
     }
-}
-
-@Composable
-private fun rememberIsLanAvailable(): Boolean {
-    val context = LocalContext.current
-    val cm = remember(context) {
-        context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    }
-
-    fun checkLan(): Boolean {
-        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return true
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-    }
-
-    var available by remember(cm) { mutableStateOf(checkLan()) }
-
-    DisposableEffect(cm) {
-        if (cm == null) return@DisposableEffect onDispose {}
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                available = checkLan()
-            }
-
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                available = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                    networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-                    networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            }
-
-            override fun onLost(network: Network) {
-                available = checkLan()
-            }
-        }
-        val registered = runCatching { cm.registerDefaultNetworkCallback(callback) }.isSuccess
-        onDispose {
-            if (registered) {
-                runCatching { cm.unregisterNetworkCallback(callback) }
-            }
-        }
-    }
-    return available
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -21,6 +21,7 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.repository.FakePlaybackHistoryRepository
+import dev.gyro.core.testing.util.TestNetworkMonitor
 import dev.gyro.core.testing.rules.MockUriRule
 import io.mockk.coVerify
 import io.mockk.every
@@ -80,6 +81,7 @@ class NetworkSourcesViewModelTest {
         mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, favoritesRepository),
         streamUrlProber = streamUrlProber,
         remoteConnectionStatusStore = RemoteConnectionStatusStore(),
+        networkMonitor = TestNetworkMonitor(),
     )
 
     @Before
