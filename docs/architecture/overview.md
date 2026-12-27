@@ -17,7 +17,7 @@
 | `:feature:downloads` | Feature | 8 | 3,770 | 2 | `DownloadsScreen.kt (1543)` ⚠ |
 | `:feature:player` | Feature | 100 | 26,383 | 57 | `PlayerViewModel.kt (1193)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,202 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
-| `:core:domain` | Domain & Engine | 13 | 823 | 2 | `ObserveMediaFeedUseCase.kt (185)` |
+| `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
 | `:core:playback` | Domain & Engine | 29 | 3,975 | 9 | `MediaLoadOrchestrator.kt (572)` |
 | `:core:aisubtitle` | Domain & Engine | 15 | 3,981 | 14 | `LiveSubtitleOrchestrator.kt (758)` |
 | `:core:engine` | Domain & Engine | 40 | 9,092 | 40 | `GyroPlayerEngine.kt (846)` ⚠ |
@@ -34,7 +34,7 @@
 | `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 13,636 | - | `jni.rs (1539)` |
-| **合计** | - | **625** | **137,655** | **269** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **625** | **137,655** | **270** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
