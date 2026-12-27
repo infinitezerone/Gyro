@@ -146,7 +146,7 @@ class HlsDownloadEngineTest {
         val seg0 = "already-downloaded".toByteArray()
         val seg1 = "freshly-downloaded".toByteArray()
         val hlsDir = File(tempDir, HlsDownloadEngine.HLS_DIR).apply { mkdirs() }
-        File(hlsDir, "v_00000.seg").writeBytes(seg0)
+        File(hlsDir, "v_00000.ts").writeBytes(seg0)
 
         val requestedPaths = CopyOnWriteArrayList<String>()
         val manifest = """
@@ -248,13 +248,13 @@ class HlsDownloadEngineTest {
 
         val videoContent = File(tempDir, "video.m3u8").readText()
         assertTrue(videoContent.contains("#EXT-X-MAP:URI=\"hls/vmap_000.mp4\""))
-        assertTrue(videoContent.contains("hls/v_00000.seg"))
+        assertTrue(videoContent.contains("hls/v_00000.m4s"))
         assertTrue(videoContent.contains("#EXT-X-ENDLIST"))
 
         assertArrayEquals(initVideo, File(tempDir, "hls/vmap_000.mp4").readBytes())
-        assertArrayEquals(segVideo, File(tempDir, "hls/v_00000.seg").readBytes())
+        assertArrayEquals(segVideo, File(tempDir, "hls/v_00000.m4s").readBytes())
         assertArrayEquals(initAudio, File(tempDir, "hls/amap_000.mp4").readBytes())
-        assertArrayEquals(segAudio, File(tempDir, "hls/a_00000.seg").readBytes())
+        assertArrayEquals(segAudio, File(tempDir, "hls/a_00000.m4s").readBytes())
     }
 
     @Test

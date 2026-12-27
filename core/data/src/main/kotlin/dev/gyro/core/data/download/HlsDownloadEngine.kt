@@ -111,7 +111,10 @@ class HlsDownloadEngine @Inject constructor(
         if (!hlsDir.isDirectory) return 0L
         return hlsDir.listFiles()
             ?.asSequence()
-            ?.filter { it.isFile && (it.name.endsWith(".seg") || it.name.endsWith(".mp4")) }
+            ?.filter { file ->
+                file.isFile &&
+                    file.extension.lowercase(Locale.US) in MEASURABLE_SEGMENT_EXTENSIONS
+            }
             ?.sumOf { it.length() }
             ?: 0L
     }
@@ -386,7 +389,7 @@ class HlsDownloadEngine @Inject constructor(
     ) = coroutineScope {
         segments.mapIndexed { index, segment ->
             async(ioDispatcher) {
-                val segFile = segmentFile(hlsDir, prefix, index)
+                val segFile = segmentFile(hlsDir, prefix, index, segment)
                 if (segFile.isFile && segFile.length() > 0L) {
                     progress.onSegmentComplete(segmentBytes = segFile.length())
                     return@async
@@ -562,7 +565,7 @@ class HlsDownloadEngine @Inject constructor(
         FileOutputStream(partFile).use { output ->
             for (index in segments.indices) {
                 currentCoroutineContext().ensureActive()
-                val segFile = segmentFile(hlsDir, "v", index)
+                val segFile = segmentFile(hlsDir, "v", index, segments[index])
                 if (!segFile.isFile) {
                     throw IOException("Missing HLS segment file: ${segFile.name}")
                 }
@@ -651,7 +654,7 @@ class HlsDownloadEngine @Inject constructor(
                 lastMap = map
             }
             appendLine(String.format(Locale.US, "#EXTINF:%.6f,", segment.durationSec))
-            appendLine("$HLS_DIR/${segmentFileName(prefix, index)}")
+            appendLine("$HLS_DIR/${segmentFileName(prefix, index, segment)}")
         }
         appendLine("#EXT-X-ENDLIST")
     }
@@ -801,11 +804,22 @@ class HlsDownloadEngine @Inject constructor(
         }
     }
 
-    private fun segmentFile(hlsDir: File, prefix: String, index: Int): File =
-        File(hlsDir, segmentFileName(prefix, index))
+    private fun segmentFile(hlsDir: File, prefix: String, index: Int, segment: HlsSegment): File =
+        File(hlsDir, segmentFileName(prefix, index, segment))
 
-    private fun segmentFileName(prefix: String, index: Int): String =
-        String.format(Locale.US, "%s_%05d.seg", prefix, index)
+    private fun segmentFileName(prefix: String, index: Int, segment: HlsSegment): String =
+        String.format(Locale.US, "%s_%05d.%s", prefix, index, segmentExtension(segment, prefix))
+
+    private fun segmentExtension(segment: HlsSegment, prefix: String): String {
+        val pathOnly = segment.uri.substringBefore('#').substringBefore('?')
+        val ext = pathOnly.substringAfterLast('.', "").lowercase(Locale.US)
+        if (ext in ALLOWED_SEGMENT_EXTENSIONS) return ext
+        return when {
+            prefix == "s" -> "vtt"
+            segment.map != null -> "m4s"
+            else -> "ts"
+        }
+    }
 
     private fun resolveTsFileName(displayName: String?): String {
         val raw = displayName?.trim().orEmpty()
@@ -981,6 +995,12 @@ class HlsDownloadEngine @Inject constructor(
         private const val SUBS_MANIFEST_NAME = "subs.m3u8"
         private const val VARIANT_FILE_NAME = "variant.url"
         private const val DEFAULT_TS_BASE_NAME = "video"
+        private val ALLOWED_SEGMENT_EXTENSIONS = setOf(
+            "m4s", "mp4", "m4a", "m4v", "ts", "mts", "m2ts",
+            "aac", "vtt", "webvtt", "srt", "ass", "ssa",
+            "ac3", "eac3", "ec3",
+        )
+        private val MEASURABLE_SEGMENT_EXTENSIONS = ALLOWED_SEGMENT_EXTENSIONS + "seg"
         private const val MEDIA_TYPE_AUDIO = "AUDIO"
         private const val MEDIA_TYPE_SUBTITLES = "SUBTITLES"
         private const val MAX_CONCURRENT_SEGMENTS = 5
