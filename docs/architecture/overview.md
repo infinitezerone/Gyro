@@ -8,17 +8,17 @@
 
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
-| `:app` | App Shell | 20 | 4,100 | 7 | `GyroNavDisplay.kt (909)` ⚠ |
+| `:app` | App Shell | 20 | 4,140 | 7 | `GyroNavDisplay.kt (909)` ⚠ |
 | `:feature:library` | Feature | 8 | 2,454 | 4 | `LocalLibraryScreen.kt (819)` ⚠ |
 | `:feature:remote` | Feature | 11 | 5,957 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,079 | 2 | `CollectionDetailScreen.kt (1142)` ⚠ |
 | `:feature:history` | Feature | 4 | 789 | 2 | `RecentTab.kt (295)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
-| `:feature:downloads` | Feature | 8 | 3,755 | 2 | `DownloadsScreen.kt (1543)` ⚠ |
+| `:feature:downloads` | Feature | 8 | 3,770 | 2 | `DownloadsScreen.kt (1543)` ⚠ |
 | `:feature:player` | Feature | 100 | 26,383 | 57 | `PlayerViewModel.kt (1193)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,202 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
-| `:core:domain` | Domain & Engine | 13 | 823 | 2 | `ObserveMediaFeedUseCase.kt (185)` |
-| `:core:playback` | Domain & Engine | 29 | 3,923 | 9 | `MediaLoadOrchestrator.kt (520)` |
+| `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
+| `:core:playback` | Domain & Engine | 29 | 3,975 | 9 | `MediaLoadOrchestrator.kt (572)` |
 | `:core:aisubtitle` | Domain & Engine | 15 | 3,981 | 14 | `LiveSubtitleOrchestrator.kt (758)` |
 | `:core:engine` | Domain & Engine | 40 | 9,092 | 40 | `GyroPlayerEngine.kt (846)` ⚠ |
 | `:core:engine-api` | Domain & Engine | 24 | 1,240 | 2 | `PlayerEngine.kt (208)` |
@@ -33,8 +33,8 @@
 | `:core:common` | Foundation | 10 | 621 | 3 | `MediaPermissions.kt (193)` |
 | `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
-| `crates/gyro-engine` | Native | 21 | 13,635 | - | `jni.rs (1539)` |
-| **合计** | - | **625** | **137,547** | **269** | `⚠` 表示单文件 ≥ 800 行 |
+| `crates/gyro-engine` | Native | 21 | 13,636 | - | `jni.rs (1539)` |
+| **合计** | - | **625** | **137,655** | **270** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

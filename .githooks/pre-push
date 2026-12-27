@@ -1,7 +1,23 @@
 #!/usr/bin/env bash
 # Gyro Project - Pre-Push Safety Guard
+#
+# Enable once per clone:
+#   git config core.hooksPath .githooks
+#   chmod +x .githooks/*
+#
+# Git feeds ref updates on stdin. Jujutsu does not run this hook: `jj git push`
+# currently passes `git push --no-verify`. Use `python scripts/jj_guard.py push`
+# for the jj path.
+#
+# Bypass with `git push --no-verify`. `jj_guard.py push` sets
+# GYRO_SKIP_PRE_PUSH_GATES=1 so a future hook-aware jj will not repeat the
+# expensive gates.
 
 echo "🔍 Running pre-push checks..."
+
+# Consume stdin once: Git will not rewind it, and the Python helper needs the
+# same ref updates to skip deletion-only pushes and to see the files in range.
+PUSH_REFS=$(cat)
 
 # 1. Check for illegally tracked large binary files or build artifacts.
 # The native engine is compiled by :core:engine:cargoNdkBuild, so any committed .so is a stale copy
@@ -29,10 +45,25 @@ if ! git rev-parse --verify origin/master >/dev/null 2>&1; then
     RANGE="HEAD~1..HEAD"
 fi
 
-if command -v python >/dev/null 2>&1; then
-    python scripts/validate_commits.py "$RANGE" || exit 1
-elif command -v python3 >/dev/null 2>&1; then
-    python3 scripts/validate_commits.py "$RANGE" || exit 1
+PYTHON_BIN=""
+for candidate in python python3 py; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        PYTHON_BIN="$candidate"
+        break
+    fi
+done
+
+if [ -n "$PYTHON_BIN" ]; then
+    "$PYTHON_BIN" scripts/validate_commits.py "$RANGE" || exit 1
+fi
+
+# 3. Fast rustfmt on every non-deletion push, plus conditional Clippy/tests and
+#    Android Detekt + both flavor Lint tasks. Shared with scripts/jj_guard.py.
+if [ -n "$PYTHON_BIN" ] && [ -f scripts/pre_push_checks.py ]; then
+    printf '%s\n' "$PUSH_REFS" | "$PYTHON_BIN" scripts/pre_push_checks.py --hook || exit 1
+else
+    echo "FAIL: Python is required to run cargo fmt --check before push."
+    exit 1
 fi
 
 echo "✅ Pre-push verification passed."

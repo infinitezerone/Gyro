@@ -3,8 +3,10 @@
 Gyro Project - Cross-Platform Jujutsu (jj) Guard & CI Helper
 
 Works on Windows, macOS, and Linux without bash/Git hooks. Reuses
-scripts/check_encoding.py and scripts/validate_commits.py so local checks
-match the repository's CI rules.
+scripts/check_encoding.py, scripts/validate_commits.py, and
+scripts/pre_push_checks.py so local checks match the repository's CI rules.
+`jj git push` currently passes `--no-verify`, so Git hooks do not run on the
+jj path; this command is the jj pre-push gate.
 
 Examples:
     python scripts/jj_guard.py commit -m "feat(player): add chapter marker"
@@ -33,15 +35,12 @@ REPO_ROOT = SCRIPTS_DIR.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import check_encoding  # noqa: E402
+import pre_push_checks  # noqa: E402
 import validate_commits  # noqa: E402
 
 FORBIDDEN_PATTERN = re.compile(
     r"\.(apk|dex|hprof|so|py[cod])$|(^|/)target/|(^|/)build/|(^|/)__pycache__/"
 )
-ANDROID_PREFIXES = ("app/", "core/", "feature/", "baselineprofile/", "build-logic/", "gradle/")
-ANDROID_SUFFIXES = (".kt", ".kts", ".xml")
-RUST_PREFIXES = ("crates/", "rust/")
-RUST_FILES = ("Cargo.toml", "Cargo.lock")
 RECORD_SEP = "\x1e"
 FIELD_SEP = "\x1f"
 
@@ -61,10 +60,7 @@ def run_jj(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 
 def run_streaming(cmd: list[str], label: str) -> None:
     """Runs a build/test command with inherited stdio, exiting on failure."""
-    print(f"==> {label}: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, cwd=REPO_ROOT)
-    if proc.returncode != 0:
-        raise SystemExit(proc.returncode)
+    pre_push_checks.run_streaming(cmd, label)
 
 
 def list_changed_files(revset: str) -> list[str]:
@@ -133,23 +129,17 @@ def check_architecture_diagrams() -> bool:
 
 def touches_android_sources(paths: list[str]) -> bool:
     """Returns True if any changed path affects Kotlin/Android/Gradle sources."""
-    return any(
-        p.endswith(ANDROID_SUFFIXES) or p.startswith(ANDROID_PREFIXES)
-        for p in paths
-    )
+    return pre_push_checks.touches_android_sources(paths)
 
 
 def touches_rust_sources(paths: list[str]) -> bool:
     """Returns True if any changed path affects the Rust workspace."""
-    return any(
-        p.startswith(RUST_PREFIXES) or p in RUST_FILES or p.endswith("/Cargo.toml")
-        for p in paths
-    )
+    return pre_push_checks.touches_rust_sources(paths)
 
 
 def gradlew_path() -> str:
     """Returns the platform-specific Gradle wrapper executable path."""
-    return str(REPO_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
+    return pre_push_checks.gradlew_path()
 
 
 def check_commit_range(revset: str, require_wc_description: bool = False) -> bool:
@@ -189,45 +179,29 @@ def check_commit_range(revset: str, require_wc_description: bool = False) -> boo
     return True
 
 
+def run_rust_fmt() -> None:
+    """Runs the fast workspace rustfmt check on every verified push."""
+    pre_push_checks.run_rust_fmt()
+
+
+def run_rust_lint_and_tests() -> None:
+    """Runs Clippy, cargo check, and Rust unit tests."""
+    pre_push_checks.run_rust_lint_and_tests()
+
+
 def run_rust_checks() -> None:
     """Runs formatting, strict host + Android Clippy, and Rust unit tests."""
-    run_streaming(["cargo", "fmt", "--check"], "Rust fmt")
-    run_streaming(
-        ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
-        "Rust clippy (host)",
-    )
-    run_streaming(
-        ["cargo", "clippy", "--workspace", "--target", "aarch64-linux-android", "--", "-D", "warnings"],
-        "Rust clippy (Android)",
-    )
-    run_streaming(["cargo", "check", "--workspace", "--all-targets"], "Rust check")
-    run_streaming(["cargo", "test", "--workspace"], "Rust test")
+    pre_push_checks.run_rust_checks()
 
 
 def run_android_pre_push_checks() -> None:
     """Runs the default Android pre-push gate: Detekt plus both flavor Lint variants."""
-    run_streaming(
-        [gradlew_path(), "detekt", ":app:lintStandardDebug", ":app:lintAiDebug"],
-        "Android Detekt and Lint",
-    )
+    pre_push_checks.run_android_pre_push_checks()
 
 
 def run_android_checks() -> None:
     """Runs Gradle unit tests, debug APK assembly (with boundary/JNI checks), Detekt, Lint, and Kover."""
-    gradlew = gradlew_path()
-    run_streaming([gradlew, "testDebugUnitTest", "--continue"], "Android unit tests")
-    run_streaming([gradlew, "assembleDebug"], "Android assembleDebug")
-    run_streaming(
-        [
-            gradlew,
-            "detekt",
-            ":app:lintStandardDebug",
-            ":app:lintAiDebug",
-            ":core:engine:koverVerifyDebug",
-            ":core:domain:koverVerifyDebug",
-        ],
-        "Android Detekt, Lint, and Kover",
-    )
+    pre_push_checks.run_android_checks()
 
 
 def working_copy_is_dirty() -> bool:
@@ -341,12 +315,15 @@ def cmd_push(args: argparse.Namespace) -> int:
         return 1
 
     if not args.no_verify:
+        # Fast CI gate: rustfmt does not need a compile, and a previous Android-only
+        # push is exactly how an unformatted Rust line reached master.
+        run_rust_fmt()
         if args.full:
-            run_rust_checks()
+            run_rust_lint_and_tests()
             run_android_checks()
         else:
             if args.rust or touches_rust_sources(changed):
-                run_rust_checks()
+                run_rust_lint_and_tests()
             if args.android:
                 run_android_checks()
             elif touches_android_sources(changed):
@@ -359,6 +336,10 @@ def cmd_push(args: argparse.Namespace) -> int:
         )
         return 0
 
+    # jj git push currently uses git --no-verify, so .githooks/pre-push does not
+    # run. Set the skip flag anyway so a later jj that honors hooks will not
+    # repeat cargo fmt / clippy / Detekt / Lint after this command already ran.
+    os.environ[pre_push_checks.SKIP_GATES_ENV] = "1"
     run_streaming(["jj", "--no-pager", "bookmark", "set", args.bookmark, "-r", "@-"], "Set bookmark")
     run_streaming(["jj", "--no-pager", "git", "push", "--bookmark", args.bookmark], "Push bookmark")
     return 0
@@ -393,7 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_push.add_argument("--rust", action="store_true", help="Run Rust checks before pushing.")
     p_push.add_argument("--android", action="store_true", help="Run full Android CI checks before pushing.")
     p_push.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks before pushing.")
-    p_push.add_argument("--no-verify", action="store_true", help="Skip automatic Rust/Detekt/Lint gates before pushing.")
+    p_push.add_argument("--no-verify", action="store_true", help="Skip automatic cargo fmt / Rust / Detekt / Lint gates before pushing.")
     p_push.add_argument("--dry-run", action="store_true", help="Validate without moving bookmark or pushing.")
     p_push.set_defaults(func=cmd_push)
 

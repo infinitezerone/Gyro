@@ -136,22 +136,27 @@ internal fun ActiveQueueSummaryCard(
         summary.allResumableFailed -> stringResource(R.string.downloads_queue_failed_fmt, summary.failedCount)
         else -> stringResource(R.string.downloads_queue_paused_fmt, summary.pausedCount)
     }
-    val subtitle = remember(summary, context) {
+    val speedLabel = if (summary.bytesPerSecond > 0L && !summary.waitingForWifi) {
+        stringResource(
+            R.string.downloads_speed_fmt,
+            Formatter.formatShortFileSize(context, summary.bytesPerSecond),
+        )
+    } else {
+        null
+    }
+    val etaLabel = if (summary.etaSeconds != null && !summary.waitingForWifi) {
+        stringResource(R.string.downloads_eta_fmt, formatEta(summary.etaSeconds))
+    } else {
+        null
+    }
+    val countLabel = stringResource(R.string.playlist_item_count_fmt, summary.totalCount)
+    val subtitle = remember(summary, speedLabel, etaLabel, countLabel) {
         buildList {
-            if (summary.bytesPerSecond > 0L && !summary.waitingForWifi) {
-                add(
-                    context.getString(
-                        R.string.downloads_speed_fmt,
-                        Formatter.formatShortFileSize(context, summary.bytesPerSecond),
-                    ),
-                )
-            }
-            if (summary.etaSeconds != null && !summary.waitingForWifi) {
-                add(context.getString(R.string.downloads_eta_fmt, formatEta(summary.etaSeconds)))
-            }
+            if (speedLabel != null) add(speedLabel)
+            if (etaLabel != null) add(etaLabel)
             summary.progressFraction?.let { add("${(it * 100).toInt()}%") }
             if (isEmpty()) {
-                add(context.getString(R.string.playlist_item_count_fmt, summary.totalCount))
+                add(countLabel)
             }
         }.joinToString(" · ")
     }
@@ -476,8 +481,8 @@ internal fun DownloadTaskRow(
             onPause = onPause,
             onResume = onResume,
             showDivider = showDivider,
-            waitingForWifi = waitingForWifi,
             modifier = modifier,
+            waitingForWifi = waitingForWifi,
         )
     }
 }
@@ -542,8 +547,8 @@ private fun ActiveDownloadTaskRow(
     onPause: () -> Unit,
     onResume: () -> Unit,
     showDivider: Boolean,
-    waitingForWifi: Boolean = false,
     modifier: Modifier = Modifier,
+    waitingForWifi: Boolean = false,
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
