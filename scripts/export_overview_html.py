@@ -123,9 +123,9 @@ def collect_jj_churn(commits: int = 120) -> tuple[dict[str, int], int, bool]:
             timeout=20,
         )
     except (OSError, subprocess.SubprocessError):
-        return {}, 0, False
+        return collect_git_churn(commits)
     if res.returncode != 0:
-        return {}, 0, False
+        return collect_git_churn(commits)
 
     counter: Counter[str] = Counter()
     seen_commits = 0
@@ -135,6 +135,31 @@ def collect_jj_churn(commits: int = 120) -> tuple[dict[str, int], int, bool]:
         elif ln.strip() and " " not in ln.strip():
             seen_commits += 1
     return dict(counter), seen_commits, True
+
+
+def collect_git_churn(commits: int = 120) -> tuple[dict[str, int], int, bool]:
+    """Fallback when jj is unavailable: count files touched by recent git commits."""
+    try:
+        res = subprocess.run(
+            ["git", "log", f"-n{commits}", "--name-only", "--pretty=format:%H"],
+            cwd=ROOT, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}, 0, False
+    if res.returncode != 0:
+        return {}, 0, False
+    counter: Counter[str] = Counter()
+    seen = 0
+    for ln in res.stdout.splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        if re.fullmatch(r"[0-9a-f]{40}", ln):
+            seen += 1
+        else:
+            counter[_normalize_jj_path(ln)] += 1
+    return dict(counter), seen, seen > 0
 
 
 def _infer_file_kind(rel: str, name: str) -> str:
@@ -607,6 +632,78 @@ def collect_modules_and_audit(
                 "isHub": is_hub,
             })
 
+    # Declared-but-unused project dependencies (DAGP-style): explicit
+    # project(...) deps in a module's own build file with zero cross-module
+    # imports. Convention-plugin defaults are excluded (not explicit), and
+    # :app is exempt (composition root wires modules via DI/manifest).
+    for src in sorted(modules):
+        if src == ":app":
+            continue
+        build_file = ROOT / src.strip(":").replace(":", "/") / "build.gradle.kts"
+        if not build_file.is_file():
+            continue
+        declared = set(re.findall(
+            r'\b(?:api|implementation)\(project\("(:[^"]+)"\)\)',
+            build_file.read_text(encoding="utf-8"),
+        ))
+        src_root = ROOT / src.strip(":").replace(":", "/") / "src"
+        src_text = ""
+        if src_root.is_dir():
+            src_text = "\n".join(
+                kt.read_text(encoding="utf-8", errors="replace")
+                for kt in src_root.rglob("*.kt")
+                if not any(part in EXCLUDE_DIRS for part in kt.parts)
+            )
+        for dst in sorted(declared):
+            # edge_imports misses extension-function imports (no type symbol),
+            # so also accept any import under the target module's package prefix.
+            prefix = sad.module_import_prefix(dst)
+            used = bool(edge_imports.get(f"{src}->{dst}")) or (
+                prefix is not None and f"import {prefix}." in src_text
+            )
+            if dst in modules and not used:
+                findings.append({
+                    "severity": "warn", "kind": "unused_dep", "rule": "unused_dependency",
+                    "from": src, "to": dst,
+                    "title": f"{src} 声明了 {dst} 但没有任何 import",
+                    "detail": "可能是死依赖（拖慢构建/扩大编译类路径），也可能是反射/DI/资源引用；确认后删除或在此豁免",
+                    "imports": [],
+                })
+
+    # Martin package metrics: Ca/Ce/Instability/Abstractness/Distance.
+    # Abstractness counts interface/abstract declarations in main sources.
+    for row in rows:
+        mod_path = row["path"]
+        ca, ce = len(rev_map[mod_path]), len(deps_map[mod_path])
+        instability = ce / (ca + ce) if (ca + ce) else 0.0
+        mod_dir = ROOT / mod_path.strip(":").replace(":", "/") / "src" / "main"
+        total_types = abstract_types = 0
+        if mod_dir.is_dir():
+            for kt in mod_dir.rglob("*.kt"):
+                if any(part in EXCLUDE_DIRS for part in kt.parts):
+                    continue
+                text = kt.read_text(encoding="utf-8", errors="replace")
+                total_types += len(re.findall(
+                    r"^\s*(?:public\s+|internal\s+)?(?:abstract\s+|sealed\s+|open\s+|data\s+|enum\s+|value\s+)?(?:class|interface|object)\s+\w+",
+                    text, re.M))
+                abstract_types += len(re.findall(
+                    r"^\s*(?:public\s+|internal\s+)?(?:abstract\s+class|interface|sealed\s+interface)\s+\w+",
+                    text, re.M))
+        abstractness = abstract_types / total_types if total_types else 0.0
+        distance = abs(abstractness + instability - 1)
+        row["ca"], row["ce"] = ca, ce
+        row["instability"] = round(instability, 3)
+        row["abstractness"] = round(abstractness, 3)
+        row["distance"] = round(distance, 3)
+        if ca >= 5 and distance >= 0.7 and abstractness < 0.2:
+            findings.append({
+                "severity": "warn", "kind": "coupling", "rule": "zone_of_pain",
+                "from": mod_path, "to": "",
+                "title": f"{mod_path} 在痛苦区：Ca={ca} I={instability:.2f} A={abstractness:.2f} D={distance:.2f}",
+                "detail": "被很多模块依赖（稳定）却几乎全是具体实现，改动成本最高；考虑抽接口或拆分",
+                "imports": [],
+            })
+
     feature_to_data = sorted(m for m in modules if m.startswith(":feature:") and ":core:data" in deps_map[m])
     summary = {
         "cycles": len(cycles),
@@ -617,6 +714,8 @@ def collect_modules_and_audit(
         "uiLogic": sum(1 for f in findings if f["rule"] == "ui_to_logic"),
         "domainInfra": sum(1 for f in findings if f["rule"] == "domain_to_infra"),
         "hubs": sum(1 for f in findings if f["rule"] == "hub_module"),
+        "unusedDeps": sum(1 for f in findings if f["rule"] == "unused_dependency"),
+        "zoneOfPain": sum(1 for f in findings if f["rule"] == "zone_of_pain"),
         "featureToDataCount": len(feature_to_data),
         "featureTotal": sum(1 for m in modules if m.startswith(":feature:")),
         "flaggedEdges": flagged_edges,
@@ -3016,10 +3115,14 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output HTML file path")
     parser.add_argument("--commits", type=int, default=120, help="Number of recent jj commits for churn")
     parser.add_argument("--summary", action="store_true", help="Print concise AI/CI-readable summary and exit")
+    parser.add_argument("--check", action="store_true", help="Fitness gate: print summary, exit 1 if any error-severity finding")
     parser.add_argument("--json", dest="json_out", nargs="?", const=str(DEFAULT_JSON), help="Write JSON payload (optionally specify path)")
     args = parser.parse_args()
 
     payload = build_payload(commits=args.commits)
+    if args.check:
+        print(format_summary(payload))
+        return 1 if payload["status"]["errors"] > 0 else 0
     if args.summary:
         print(format_summary(payload))
         return 0
