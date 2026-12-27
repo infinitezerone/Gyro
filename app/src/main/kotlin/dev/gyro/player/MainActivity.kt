@@ -47,6 +47,7 @@ import dev.gyro.player.external.ExternalPlaybackIntentParser
 import dev.gyro.player.external.ExternalPlaybackRequest
 import dev.gyro.player.navigation.GyroNavDisplay
 import dev.gyro.player.navigation.rememberGyroAppState
+import dev.gyro.player.service.DownloadNotifications
 import dev.gyro.player.util.isSystemInDarkTheme
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -64,8 +65,14 @@ class MainActivity : AppCompatActivity() {
 
     /** A VIEW/SEND intent waiting to be loaded once the composition is ready. */
     private var externalRequest by mutableStateOf<ExternalPlaybackRequest?>(null)
+    /** Pending navigation to Downloads triggered by tapping a download notification. */
+    private var openDownloadsRequested by mutableStateOf(false)
 
     private fun consumeIntent(intent: Intent?) {
+        if (intent?.action == DownloadNotifications.ACTION_OPEN_DOWNLOADS) {
+            openDownloadsRequested = true
+            return
+        }
         ExternalPlaybackIntentParser.parse(intent)?.let { externalRequest = it }
     }
 
@@ -160,6 +167,13 @@ class MainActivity : AppCompatActivity() {
             externalRequest = null
             viewModel.onExternalRequest(request)
             appState.navigateToPlayer(request.primaryUri)
+        }
+
+        LaunchedEffect(openDownloadsRequested, uiState is MainActivityUiState.Success) {
+            if (openDownloadsRequested && uiState is MainActivityUiState.Success) {
+                openDownloadsRequested = false
+                appState.navigateToDownloads()
+            }
         }
 
         var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }

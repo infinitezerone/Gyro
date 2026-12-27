@@ -99,6 +99,14 @@ class GyroAppState(
         backStack.add(Screen.Settings)
     }
 
+    /**
+     * Navigates to [Screen.Downloads] without stacking consecutive duplicates.
+     */
+    fun navigateToDownloads() {
+        if (currentScreen is Screen.Downloads) return
+        backStack.add(Screen.Downloads)
+    }
+
     fun navigateToFolderManagement() {
         backStack.add(Screen.FolderManagement)
     }

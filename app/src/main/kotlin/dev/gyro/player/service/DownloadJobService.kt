@@ -45,7 +45,12 @@ class DownloadJobService : JobService() {
     private var worker: Job? = null
     private var notificationCollector: Job? = null
     private var activeParams: JobParameters? = null
+    private val transferTracker = DownloadJobTransferTracker()
+    private val notificationTracker = DownloadNotificationTracker()
     private var reportedTransferredBytes = 0L
+    private var lastNotificationUptimeMs = 0L
+    private var lastLayoutSignature: String = ""
+    private var pendingFlushJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -56,7 +61,13 @@ class DownloadJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         if (!params.isUserInitiatedJob) return false
         activeParams = params
+        transferTracker.reset()
+        notificationTracker.reset()
         reportedTransferredBytes = 0L
+        lastNotificationUptimeMs = 0L
+        lastLayoutSignature = ""
+        pendingFlushJob?.cancel()
+        pendingFlushJob = null
         setNotification(
             params,
             DownloadNotifications.NOTIFICATION_ID,
@@ -77,6 +88,8 @@ class DownloadJobService : JobService() {
                     }
                 }
             } finally {
+                pendingFlushJob?.cancel()
+                pendingFlushJob = null
                 notificationCollector?.cancel()
                 if (activeParams === params) {
                     activeParams = null
@@ -90,6 +103,8 @@ class DownloadJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         if (activeParams === params) activeParams = null
         worker?.cancel()
+        pendingFlushJob?.cancel()
+        pendingFlushJob = null
         notificationCollector?.cancel()
         repository.abortActive()
         // Let JobScheduler retry after constraint/thermal stops. A user Task Manager stop kills
@@ -104,21 +119,53 @@ class DownloadJobService : JobService() {
     }
 
     private fun applyProgress(params: JobParameters, tasks: List<DownloadTask>) {
-        val active = tasks.filter {
-            it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+        val results = notificationTracker.onTasksUpdated(tasks)
+        DownloadNotifications.notifyResults(this, results)
+        val transferred = transferTracker.record(tasks)
+        if (transferred > reportedTransferredBytes) {
+            reportedTransferredBytes = transferred
+            updateTransferredNetworkBytes(params, transferred, 0L)
         }
-        if (active.isEmpty()) return
+        val summary = notificationTracker.summarizeActive(tasks)
+        if (summary.activeTasks.isEmpty()) {
+            pendingFlushJob?.cancel()
+            pendingFlushJob = null
+            return
+        }
+        val signature = "${summary.downloadingCount}:${summary.queuedCount}"
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        val elapsed = nowMs - lastNotificationUptimeMs
+        if (lastNotificationUptimeMs == 0L || signature != lastLayoutSignature || elapsed >= NOTIFICATION_THROTTLE_MS) {
+            pendingFlushJob?.cancel()
+            pendingFlushJob = null
+            pushProgressNotification(params, summary, signature, nowMs)
+        } else {
+            pendingFlushJob?.cancel()
+            val delayMs = (NOTIFICATION_THROTTLE_MS - elapsed).coerceAtLeast(1L)
+            pendingFlushJob = serviceScope.launch {
+                delay(delayMs)
+                if (activeParams === params) {
+                    pushProgressNotification(params, summary, signature, android.os.SystemClock.uptimeMillis())
+                }
+            }
+        }
+    }
+
+    private fun pushProgressNotification(
+        params: JobParameters,
+        summary: ActiveDownloadNotificationSummary,
+        signature: String,
+        nowMs: Long,
+    ) {
+        lastNotificationUptimeMs = nowMs
+        lastLayoutSignature = signature
         setNotification(
             params,
             DownloadNotifications.NOTIFICATION_ID,
-            DownloadNotifications.build(this, active),
+            DownloadNotifications.build(this, summary),
             JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
         )
-        updateEstimatedNetworkBytes(params, remainingBytes(active), 0L)
-        val transferred = tasks.sumOf { it.downloadedBytes }
-            .coerceAtLeast(reportedTransferredBytes)
-        reportedTransferredBytes = transferred
-        updateTransferredNetworkBytes(params, transferred, 0L)
+        updateEstimatedNetworkBytes(params, remainingBytes(summary.activeTasks), 0L)
     }
 
     private fun remainingBytes(active: List<DownloadTask>): Long {
@@ -128,5 +175,9 @@ class DownloadJobService : JobService() {
             total += (task.totalBytes - task.downloadedBytes).coerceAtLeast(0L)
         }
         return total
+    }
+
+    private companion object {
+        const val NOTIFICATION_THROTTLE_MS = 400L
     }
 }

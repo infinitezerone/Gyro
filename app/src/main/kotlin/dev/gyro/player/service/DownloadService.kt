@@ -10,6 +10,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.util.NetworkMonitor
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import javax.inject.Inject
@@ -20,6 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -38,15 +43,30 @@ class DownloadService : Service() {
     lateinit var repository: DownloadRepository
 
     @Inject
+    lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var networkMonitor: NetworkMonitor
+
+    @Inject
     @Dispatcher(GyroDispatchers.MainImmediate)
     lateinit var mainDispatcher: CoroutineDispatcher
 
     private lateinit var serviceScope: CoroutineScope
     private var worker: Job? = null
+    private val notificationTracker = DownloadNotificationTracker()
+    private var lastNotificationUptimeMs = 0L
+    private var lastLayoutSignature: String = ""
+    private var pendingFlushJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        notificationTracker.reset()
+        lastNotificationUptimeMs = 0L
+        lastLayoutSignature = ""
+        pendingFlushJob?.cancel()
+        pendingFlushJob = null
         DownloadNotifications.ensureChannel(this)
         ServiceCompat.startForeground(
             this,
@@ -56,6 +76,18 @@ class DownloadService : Service() {
         )
         serviceScope.launch {
             repository.observeTasks().collectLatest { tasks -> updateNotification(tasks) }
+        }
+        serviceScope.launch {
+            combine(
+                networkMonitor.isMetered,
+                settingsRepository.settings.map { it.downloadWifiOnly }.distinctUntilChanged(),
+            ) { metered, wifiOnly -> wifiOnly && metered }
+                .distinctUntilChanged()
+                .collect { pausedForMetered ->
+                    if (!pausedForMetered && repository.hasActiveDownloads()) {
+                        startWorker()
+                    }
+                }
         }
     }
 
@@ -100,11 +132,43 @@ class DownloadService : Service() {
     }
 
     private fun updateNotification(tasks: List<DownloadTask>) {
-        val active = tasks.filter {
-            it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+        val results = notificationTracker.onTasksUpdated(tasks)
+        DownloadNotifications.notifyResults(this, results)
+        val summary = notificationTracker.summarizeActive(tasks)
+        if (summary.activeTasks.isEmpty()) {
+            pendingFlushJob?.cancel()
+            pendingFlushJob = null
+            return
         }
-        if (active.isEmpty()) return
+        val signature = "${summary.downloadingCount}:${summary.queuedCount}"
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        val elapsed = nowMs - lastNotificationUptimeMs
+        if (lastNotificationUptimeMs == 0L || signature != lastLayoutSignature || elapsed >= NOTIFICATION_THROTTLE_MS) {
+            pendingFlushJob?.cancel()
+            pendingFlushJob = null
+            pushProgressNotification(summary, signature, nowMs)
+        } else {
+            pendingFlushJob?.cancel()
+            val delayMs = (NOTIFICATION_THROTTLE_MS - elapsed).coerceAtLeast(1L)
+            pendingFlushJob = serviceScope.launch {
+                delay(delayMs)
+                pushProgressNotification(summary, signature, android.os.SystemClock.uptimeMillis())
+            }
+        }
+    }
+
+    private fun pushProgressNotification(
+        summary: ActiveDownloadNotificationSummary,
+        signature: String,
+        nowMs: Long,
+    ) {
+        lastNotificationUptimeMs = nowMs
+        lastLayoutSignature = signature
         getSystemService(NotificationManager::class.java)
-            ?.notify(DownloadNotifications.NOTIFICATION_ID, DownloadNotifications.build(this, active))
+            ?.notify(DownloadNotifications.NOTIFICATION_ID, DownloadNotifications.build(this, summary))
+    }
+
+    private companion object {
+        const val NOTIFICATION_THROTTLE_MS = 400L
     }
 }

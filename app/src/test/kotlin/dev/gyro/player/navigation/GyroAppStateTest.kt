@@ -103,6 +103,18 @@ class GyroAppStateTest {
     }
 
     @Test
+    fun navigateToDownloads_pushesDownloadsAndAvoidsConsecutiveDuplicate() {
+        val backStack = NavBackStack<NavKey>(Screen.Local)
+        val appState = GyroAppState(backStack, testScope)
+
+        appState.navigateToDownloads()
+        assertEquals(listOf(Screen.Local, Screen.Downloads), backStack.toList())
+
+        appState.navigateToDownloads()
+        assertEquals(listOf(Screen.Local, Screen.Downloads), backStack.toList())
+    }
+
+    @Test
     fun navigateToVideoRenderingSettings_pushesRenderingRoute() {
         val backStack = NavBackStack<NavKey>(Screen.Local, Screen.Settings)
         val appState = GyroAppState(backStack, testScope)

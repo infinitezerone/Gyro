@@ -9,10 +9,15 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
-import dev.gyro.core.data.download.DownloadServiceLauncher
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.util.NetworkMonitor
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * Picks the platform runner: Android 14+ user-initiated data transfer job (JobScheduler hosted),
@@ -21,28 +26,54 @@ import javax.inject.Singleton
 @Singleton
 class DownloadServiceLauncherImpl @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository,
+    private val networkMonitor: NetworkMonitor,
 ) : DownloadServiceLauncher {
 
+    private val _scheduleFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    override val scheduleFailures: Flow<Unit> = _scheduleFailures.asSharedFlow()
+
     override fun start() {
+        val wifiOnly = settingsRepository.currentSettings?.downloadWifiOnly ?: false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            scheduleUserInitiatedJob()
-        } else {
-            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+            scheduleUserInitiatedJob(wifiOnly = wifiOnly, replaceExisting = false)
+        } else if (!(wifiOnly && networkMonitor.currentState().isMetered)) {
+            startLegacyService()
+        }
+    }
+
+    override fun onPolicyChanged() {
+        val wifiOnly = settingsRepository.currentSettings?.downloadWifiOnly ?: false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+            if (scheduler.getPendingJob(JOB_ID) != null || (wifiOnly && networkMonitor.currentState().isMetered)) {
+                scheduleUserInitiatedJob(wifiOnly = wifiOnly, replaceExisting = true)
+            }
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun scheduleUserInitiatedJob() {
+    private fun scheduleUserInitiatedJob(wifiOnly: Boolean, replaceExisting: Boolean) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-        if (scheduler.getPendingJob(JOB_ID) != null) return
+        if (!replaceExisting && scheduler.getPendingJob(JOB_ID) != null) return
+        val networkType = if (wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY
         val jobInfo = JobInfo.Builder(JOB_ID, ComponentName(context, DownloadJobService::class.java))
             .setUserInitiated(true)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setRequiredNetworkType(networkType)
             .build()
         if (scheduler.schedule(jobInfo) == JobScheduler.RESULT_FAILURE) {
-            Log.w(TAG, "Unable to schedule user-initiated download job")
+            Log.w(TAG, "Unable to schedule user-initiated download job; trying fallback")
+            if (!(wifiOnly && networkMonitor.currentState().isMetered) && !startLegacyService()) {
+                _scheduleFailures.tryEmit(Unit)
+            }
         }
     }
+
+    private fun startLegacyService(): Boolean = runCatching {
+        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+    }.onFailure { error ->
+        Log.w(TAG, "Unable to start DownloadService fallback", error)
+    }.isSuccess
 
     private companion object {
         const val TAG = "DownloadScheduler"
