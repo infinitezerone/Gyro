@@ -63,11 +63,13 @@ object PlayerModule {
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
         @Dispatcher(GyroDispatchers.Default) defaultDispatcher: CoroutineDispatcher,
         remoteMediaResolver: RemoteMediaResolver,
+        networkMonitor: dev.gyro.core.data.util.NetworkMonitor,
     ): GyroPlayerEngine = GyroPlayerEngine(
         context = context,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher,
         remoteResolver = remoteMediaResolver,
+        isMeteredNetworkProvider = { networkMonitor.currentState().isMetered },
     )
 
     @Provides

@@ -125,7 +125,8 @@ class GyroPlayerEngine(
         PlaybackTimelineController(bridge, geometry, trackManager, store = store),
     audioFocus: AudioFocusController? = null,
     private val remoteResolver: dev.gyro.core.model.RemoteMediaResolver? = null,
-    private val displayRefreshRateProvider: () -> Float? = { defaultDisplayRefreshRate(context) }
+    private val displayRefreshRateProvider: () -> Float? = { defaultDisplayRefreshRate(context) },
+    private val isMeteredNetworkProvider: (() -> Boolean)? = null,
 ) : dev.gyro.engine.api.PlayerEngine {
 
     companion object {
@@ -236,6 +237,7 @@ class GyroPlayerEngine(
         context = context,
         decoderResolver = decoderResolver,
         emitFact = { fact -> _facts.tryEmit(fact) },
+        isMeteredNetworkProvider = isMeteredNetworkProvider,
     )
 
     /**

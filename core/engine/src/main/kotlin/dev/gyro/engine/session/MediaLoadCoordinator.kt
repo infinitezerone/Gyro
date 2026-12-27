@@ -61,6 +61,7 @@ class MediaLoadCoordinator(
     private val decoderResolver: DecoderResolver = DecoderResolver(),
     /** Publishes observations to the session layer; the engine never acts on them itself. */
     private val emitFact: (PlaybackFact) -> Unit = {},
+    private val isMeteredNetworkProvider: (() -> Boolean)? = null,
 ) {
 
     companion object {
@@ -247,7 +248,11 @@ class MediaLoadCoordinator(
     private fun demuxerCacheOptions(target: String): List<Pair<String, String>> {
         val userOptionKeys = configurator.currentState.userOptions.keys
             .mapTo(HashSet()) { it.trim().lowercase() }
-        val allocation = DemuxerCacheEvaluator.evaluate(target, context)
+        val allocation = DemuxerCacheEvaluator.evaluate(
+            target = target,
+            context = context,
+            explicitMetered = isMeteredNetworkProvider?.invoke(),
+        )
         return buildList {
             if (MpvOption.DEMUXER_MAX_BYTES.key !in userOptionKeys) {
                 add(MpvOption.DEMUXER_MAX_BYTES.key to allocation.forwardBytes.toString())
