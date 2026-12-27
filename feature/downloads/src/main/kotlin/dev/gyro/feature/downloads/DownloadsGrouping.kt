@@ -111,37 +111,47 @@ internal fun buildDownloadEntries(
             add(DownloadEntry.Single(task))
         }
         for ((_, bucket) in grouped) {
-            val (group, groupTasks) = bucket
-            val sortedTasks = sortTasks(groupTasks, sortField, sortAscending)
-            val completedCount = sortedTasks.count { it.status == DownloadStatus.COMPLETED }
-            val activeCount = sortedTasks.size - completedCount
-            val hasRunningTasks = sortedTasks.any {
-                it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
-            }
-            val hasFailedTasks = sortedTasks.any { it.status == DownloadStatus.FAILED }
-            add(
-                DownloadEntry.Folder(
-                    key = group.key,
-                    title = group.title,
-                    tasks = sortedTasks,
-                    totalBytes = sortedTasks.sumOf { it.totalBytes.coerceAtLeast(0L) },
-                    downloadedBytes = sortedTasks.sumOf {
-                        if (it.status == DownloadStatus.COMPLETED && it.totalBytes > 0L) {
-                            it.totalBytes
-                        } else {
-                            it.downloadedBytes.coerceAtLeast(0L)
-                        }
-                    },
-                    completedCount = completedCount,
-                    activeCount = activeCount,
-                    hasRunningTasks = hasRunningTasks,
-                    hasFailedTasks = hasFailedTasks,
-                    latestActivityAtMs = sortedTasks.maxOf { it.completedAtMs ?: it.updatedAtMs },
-                ),
-            )
+            add(folderEntry(bucket, sortField, sortAscending))
         }
     }
+    return entries.sortedWith(downloadEntryComparator(sortField, sortAscending))
+}
 
+private fun folderEntry(
+    bucket: Pair<DownloadGroupKey, MutableList<DownloadTask>>,
+    sortField: DownloadsSortField,
+    sortAscending: Boolean,
+): DownloadEntry.Folder {
+    val (group, groupTasks) = bucket
+    val sortedTasks = sortTasks(groupTasks, sortField, sortAscending)
+    val completedCount = sortedTasks.count { it.status == DownloadStatus.COMPLETED }
+    return DownloadEntry.Folder(
+        key = group.key,
+        title = group.title,
+        tasks = sortedTasks,
+        totalBytes = sortedTasks.sumOf { it.totalBytes.coerceAtLeast(0L) },
+        downloadedBytes = sortedTasks.sumOf { downloadedBytesForTask(it) },
+        completedCount = completedCount,
+        activeCount = sortedTasks.size - completedCount,
+        hasRunningTasks = sortedTasks.any {
+            it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+        },
+        hasFailedTasks = sortedTasks.any { it.status == DownloadStatus.FAILED },
+        latestActivityAtMs = sortedTasks.maxOf { it.completedAtMs ?: it.updatedAtMs },
+    )
+}
+
+private fun downloadedBytesForTask(task: DownloadTask): Long =
+    if (task.status == DownloadStatus.COMPLETED && task.totalBytes > 0L) {
+        task.totalBytes
+    } else {
+        task.downloadedBytes.coerceAtLeast(0L)
+    }
+
+private fun downloadEntryComparator(
+    sortField: DownloadsSortField,
+    sortAscending: Boolean,
+): Comparator<DownloadEntry> {
     val comparator: Comparator<DownloadEntry> = when (sortField) {
         DownloadsSortField.TIME -> compareBy {
             when (it) {
@@ -162,7 +172,7 @@ internal fun buildDownloadEntries(
             }
         }
     }
-    return entries.sortedWith(if (sortAscending) comparator else comparator.reversed())
+    return if (sortAscending) comparator else comparator.reversed()
 }
 
 internal fun summarizeActiveQueue(
