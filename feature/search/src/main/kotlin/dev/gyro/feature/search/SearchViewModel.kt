@@ -25,7 +25,7 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.model.SearchScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.channels.Channel

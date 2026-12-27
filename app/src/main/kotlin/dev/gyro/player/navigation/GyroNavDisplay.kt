@@ -41,7 +41,7 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
-import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.model.SearchScope
 import dev.gyro.core.navigation.isHomeDestination
 import dev.gyro.core.ui.HomeBottomChromeHostState
 import dev.gyro.core.ui.HomeBottomChromeOverlay

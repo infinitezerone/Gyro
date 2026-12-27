@@ -18,7 +18,7 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.model.SearchScope
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers

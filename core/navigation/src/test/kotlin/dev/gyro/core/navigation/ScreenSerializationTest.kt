@@ -3,6 +3,7 @@ package dev.gyro.core.navigation
 import android.net.TestUri
 import android.net.Uri
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.SearchScope
 import dev.gyro.core.model.RemoteSourceType
 import kotlinx.serialization.json.Json
 import org.junit.After

@@ -14,6 +14,5 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
-    implementation(project(":core:navigation"))
     implementation(project(":core:ui"))
 }

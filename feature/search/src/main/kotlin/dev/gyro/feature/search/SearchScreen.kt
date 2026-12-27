@@ -49,8 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.settings.GyroChip
 import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
@@ -68,7 +68,7 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.model.SearchScope
 import dev.gyro.core.ui.FavoriteItemRow
 import dev.gyro.core.ui.VideoCard
 import dev.gyro.core.ui.VideoThumbnail

@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.SearchScope
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -28,20 +29,6 @@ object UriSerializer : KSerializer<Uri> {
     override fun deserialize(decoder: Decoder): Uri {
         return uriParser(decoder.decodeString())
     }
-}
-
-/**
- * 搜索域：由进入搜索页的入口决定，页面内不提供切换。
- *
- * - [LOCAL]：本地片库（首页「本地」Tab，或文件夹详情页内部搜索）
- * - [PLAYLIST]：收藏夹 / 播单条目（首页「播单」Tab）
- *
- * 网络 Tab 不设搜索入口；远程内容的搜索由 RemoteBrowser 的「当前目录搜索」承担。
- */
-@Serializable
-enum class SearchScope {
-    LOCAL,
-    PLAYLIST,
 }
 
 /**
