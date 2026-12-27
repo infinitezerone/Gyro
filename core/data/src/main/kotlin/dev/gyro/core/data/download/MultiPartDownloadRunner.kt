@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,6 +69,7 @@ internal object MultiPartDownloadRunner {
         version: String?,
         reader: DownloadRangeReader,
         partCount: Int = DEFAULT_PART_COUNT,
+        rateLimiter: DownloadRateLimiter? = null,
         onProgress: suspend (Long) -> Unit,
     ) {
         val dir = chunksDir(taskDir).apply { mkdirs() }
@@ -92,31 +94,44 @@ internal object MultiPartDownloadRunner {
             ranges.mapIndexed { idx, (start, length) ->
                 async {
                     val file = partFiles[idx]
-                    var existing = if (file.isFile) file.length() else 0L
-                    if (existing > length) {
-                        file.delete()
-                        totalDownloaded.addAndGet(-existing)
-                        existing = 0L
-                    }
-                    if (existing == length) return@async
-                    val remaining = length - existing
-                    FileOutputStream(file, existing > 0L).use { out ->
-                        reader.readBounded(start + existing, remaining).collect { chunk ->
-                            currentCoroutineContext().ensureActive()
-                            out.write(chunk)
-                            val updated = totalDownloaded.addAndGet(chunk.size.toLong())
-                            if (progressMutex.tryLock()) {
-                                try {
-                                    onProgress(updated)
-                                } finally {
-                                    progressMutex.unlock()
-                                }
-                            }
+                    var attempt = 0
+                    while (true) {
+                        var existing = if (file.isFile) file.length() else 0L
+                        if (existing > length) {
+                            file.delete()
+                            totalDownloaded.addAndGet(-existing)
+                            existing = 0L
                         }
-                        out.fd.sync()
-                    }
-                    if (file.length() != length) {
-                        throw IOException("Incomplete chunk $idx: expected $length bytes, got ${file.length()}")
+                        if (existing == length) return@async
+                        val remaining = length - existing
+                        try {
+                            FileOutputStream(file, existing > 0L).use { out ->
+                                reader.readBounded(start + existing, remaining).collect { chunk ->
+                                    currentCoroutineContext().ensureActive()
+                                    rateLimiter?.acquire(chunk.size)
+                                    out.write(chunk)
+                                    val updated = totalDownloaded.addAndGet(chunk.size.toLong())
+                                    if (progressMutex.tryLock()) {
+                                        try {
+                                            onProgress(updated)
+                                        } finally {
+                                            progressMutex.unlock()
+                                        }
+                                    }
+                                }
+                                out.fd.sync()
+                            }
+                            if (file.length() != length) {
+                                throw IOException("Incomplete chunk $idx: expected $length bytes, got ${file.length()}")
+                            }
+                            return@async
+                        } catch (t: Throwable) {
+                            if (attempt >= DownloadRetryPolicy.MAX_RETRIES || !DownloadRetryPolicy.isRetryable(t)) {
+                                throw t
+                            }
+                            attempt++
+                            delay(DownloadRetryPolicy.backoffMs(attempt))
+                        }
                     }
                 }
             }.awaitAll()

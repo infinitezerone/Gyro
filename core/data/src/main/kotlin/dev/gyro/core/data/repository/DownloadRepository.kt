@@ -4,6 +4,7 @@ import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.RemoteSourceType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Offline download queue. Orchestration lives here in :core:data beside its repository and task
@@ -112,4 +113,14 @@ interface DownloadRepository {
 
     /** Abort the in-flight transfer without changing its durable status (used on service teardown). */
     fun abortActive()
+
+    /** Emits when the platform refuses to schedule a background download job. */
+    val scheduleFailures: Flow<Unit>
+        get() = emptyFlow()
+
+    /** Returns whether the active network connection is metered (e.g. cellular). */
+    fun isNetworkMetered(): Boolean = false
+
+    /** Re-evaluates scheduling and active downloads after user download settings change. */
+    fun onDownloadPolicyChanged() {}
 }

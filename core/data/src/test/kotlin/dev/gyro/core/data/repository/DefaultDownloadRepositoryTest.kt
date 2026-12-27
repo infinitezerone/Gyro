@@ -3,6 +3,10 @@ package dev.gyro.core.data.repository
 import dev.gyro.core.data.download.DownloadRangeReader
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.model.UserSettings
+import dev.gyro.core.testing.util.TestNetworkMonitor
+import io.mockk.every
+import io.mockk.mockk
 import dev.gyro.core.data.download.HlsDownloadEngine
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.database.dao.DownloadTaskDao
@@ -45,6 +49,9 @@ class DefaultDownloadRepositoryTest {
     private lateinit var factory: FakeRangeReaderFactory
     private lateinit var hlsEngine: HlsDownloadEngine
     private lateinit var cipher: FakeRemoteCredentialsCipher
+    private lateinit var settingsFlow: MutableStateFlow<UserSettings>
+    private lateinit var settingsRepository: SettingsRepository
+    private lateinit var networkMonitor: TestNetworkMonitor
     private lateinit var repository: DefaultDownloadRepository
     private var launchCount = 0
 
@@ -55,6 +62,12 @@ class DefaultDownloadRepositoryTest {
         factory = FakeRangeReaderFactory()
         hlsEngine = HlsDownloadEngine(OkHttpClient.Builder().build(), Dispatchers.IO)
         cipher = FakeRemoteCredentialsCipher()
+        settingsFlow = MutableStateFlow(UserSettings())
+        settingsRepository = mockk(relaxed = true) {
+            every { settings } returns settingsFlow
+            every { currentSettings } answers { settingsFlow.value }
+        }
+        networkMonitor = TestNetworkMonitor()
         launchCount = 0
         repository = DefaultDownloadRepository(
             dao = dao,
@@ -62,6 +75,8 @@ class DefaultDownloadRepositoryTest {
             hlsEngine = hlsEngine,
             serviceLauncher = DownloadServiceLauncher { launchCount++ },
             credentialsCipher = cipher,
+            settingsRepository = settingsRepository,
+            networkMonitor = networkMonitor,
             context = FakeContext(filesDir),
             clock = FakeGyroClock(),
             ioDispatcher = Dispatchers.IO,
@@ -166,7 +181,8 @@ class DefaultDownloadRepositoryTest {
         val done = repository.getTask(queued.id)!!
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(body, File(done.localPath!!).readBytes())
-        assertEquals(2, factory.openCalls)
+        // 1 initial + 3 transient HTTP 500 retries + 1 manual resume attempt.
+        assertEquals(5, factory.openCalls)
     }
 
     @Test
@@ -549,6 +565,8 @@ class DefaultDownloadRepositoryTest {
             hlsEngine = hlsEngine,
             serviceLauncher = DownloadServiceLauncher { },
             credentialsCipher = cipher,
+            settingsRepository = settingsRepository,
+            networkMonitor = networkMonitor,
             context = FakeContext(filesDir),
             clock = FakeGyroClock(),
             ioDispatcher = Dispatchers.IO,
@@ -565,6 +583,81 @@ class DefaultDownloadRepositoryTest {
             assertEquals(DownloadStatus.COMPLETED, done.status)
             assertArrayEquals(payload, File(done.localPath!!).readBytes())
         }
+    }
+
+    @Test
+    fun wifiOnlyOnMeteredNetwork_keepsTaskQueued() = runBlocking {
+        settingsFlow.value = UserSettings(downloadWifiOnly = true)
+        networkMonitor.setMetered(true)
+        factory.content = ByteArray(1024) { 1 }
+        val task = repository.enqueue("src", RemoteSourceType.WEBDAV, "/Movies/a.bin", 1024L)
+
+        repository.runPending()
+
+        val after = repository.getTask(task.id)!!
+        assertEquals(DownloadStatus.QUEUED, after.status)
+        assertEquals(0, factory.openCalls)
+    }
+
+    @Test
+    fun insufficientStorage_failsBeforeTransferring() = runBlocking {
+        factory.content = ByteArray(4096) { 2 }
+        repository.availableBytesOverride = { 1024L }
+        repository.freeSpaceMarginBytes = 0L
+        val task = repository.enqueue("src", RemoteSourceType.WEBDAV, "/Movies/big.bin", 4096L)
+
+        repository.runPending()
+
+        val after = repository.getTask(task.id)!!
+        assertEquals(DownloadStatus.FAILED, after.status)
+        assertTrue(after.errorMessage.orEmpty().contains("Insufficient storage"))
+    }
+
+    @Test
+    fun transientIoError_retriesAndCompletes() = runBlocking {
+        val payload = ByteArray(2048) { (it % 127).toByte() }
+        factory.content = payload
+        var failuresLeft = 2
+        val retryingFactory = object : DownloadRangeReaderFactory {
+            override suspend fun open(sourceId: String, path: String): DownloadRangeReader =
+                object : DownloadRangeReader {
+                    override suspend fun snapshot() = RangeReaderSnapshot(
+                        totalBytes = payload.size.toLong(),
+                        version = "v1",
+                    )
+
+                    override fun read(offset: Long, length: Long): Flow<ByteArray> = flow {
+                        if (failuresLeft > 0) {
+                            failuresLeft--
+                            throw java.io.IOException("Connection reset")
+                        }
+                        emit(payload.copyOfRange(offset.toInt(), (offset + length).toInt()))
+                    }
+                }
+
+            override suspend fun openUrl(url: String, headers: Map<String, String>) =
+                open("", url)
+        }
+        val repo = DefaultDownloadRepository(
+            dao = dao,
+            readerFactory = retryingFactory,
+            hlsEngine = hlsEngine,
+            serviceLauncher = DownloadServiceLauncher { },
+            credentialsCipher = cipher,
+            settingsRepository = settingsRepository,
+            networkMonitor = TestNetworkMonitor(),
+            context = FakeContext(filesDir),
+            clock = FakeGyroClock(),
+            ioDispatcher = Dispatchers.IO,
+        )
+        val task = repo.enqueue("src", RemoteSourceType.WEBDAV, "/Movies/flaky.bin", payload.size.toLong())
+
+        repo.runPending()
+
+        val done = repo.getTask(task.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals(0, failuresLeft)
+        assertArrayEquals(payload, File(done.localPath!!).readBytes())
     }
 }
 
@@ -606,7 +699,7 @@ private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
                 failWith?.let { throw it }
                 ranges += offset to length
                 var position = offset
-                var remaining = minOf(length, (content.size - offset).coerceAtLeast(0).toLong())
+                var remaining = minOf(length, (content.size - offset).coerceAtLeast(0L))
                 while (remaining > 0L) {
                     if (chunkDelayMs > 0L) delay(chunkDelayMs)
                     val count = minOf(remaining, chunkSize.toLong()).toInt()

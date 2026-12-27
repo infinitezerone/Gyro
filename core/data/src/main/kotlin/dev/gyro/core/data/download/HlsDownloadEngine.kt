@@ -122,6 +122,7 @@ class HlsDownloadEngine @Inject constructor(
         displayName: String?,
         headers: Map<String, String>,
         initialEstimatedBytes: Long = -1L,
+        rateLimiter: DownloadRateLimiter? = null,
         onProgress: suspend (HlsDownloadProgress) -> Unit = {},
     ): HlsDownloadOutcome = withContext(ioDispatcher) {
         val hlsDir = File(taskDir, HLS_DIR).apply { mkdirs() }
@@ -145,6 +146,7 @@ class HlsDownloadEngine @Inject constructor(
             semaphore = semaphore,
             keyCache = keyCache,
             progress = progressState,
+            rateLimiter = rateLimiter,
         )
 
         val audioMaps = plan.audio?.let { audio ->
@@ -159,6 +161,7 @@ class HlsDownloadEngine @Inject constructor(
                 semaphore = semaphore,
                 keyCache = keyCache,
                 progress = progressState,
+                rateLimiter = rateLimiter,
             )
         }
 
@@ -171,6 +174,7 @@ class HlsDownloadEngine @Inject constructor(
                 semaphore = semaphore,
                 keyCache = keyCache,
                 progress = progressState,
+                rateLimiter = rateLimiter,
             )
         }
 
@@ -378,6 +382,7 @@ class HlsDownloadEngine @Inject constructor(
         semaphore: Semaphore,
         keyCache: HlsKeyCache,
         progress: ProgressTracker,
+        rateLimiter: DownloadRateLimiter?,
     ) = coroutineScope {
         segments.mapIndexed { index, segment ->
             async(ioDispatcher) {
@@ -394,6 +399,7 @@ class HlsDownloadEngine @Inject constructor(
                             segFile = segFile,
                             headers = headers,
                             keyCache = keyCache,
+                            rateLimiter = rateLimiter,
                             onBytesDelta = progress::onBytesDelta,
                         )
                     }
@@ -411,6 +417,7 @@ class HlsDownloadEngine @Inject constructor(
         segFile: File,
         headers: Map<String, String>,
         keyCache: HlsKeyCache,
+        rateLimiter: DownloadRateLimiter?,
         onBytesDelta: suspend (Long) -> Unit,
     ): SegmentDownloadResult {
         val request = buildSegmentRequest(segment.uri, headers, segment.byteRange)
@@ -428,13 +435,13 @@ class HlsDownloadEngine @Inject constructor(
                 val canStreamDirect = segment.byteRange == null &&
                     segment.key?.isNone != false
                 if (canStreamDirect) {
-                    streamDirectToSegmentFile(body.byteStream(), segFile) { delta ->
+                    streamDirectToSegmentFile(body.byteStream(), segFile, rateLimiter) { delta ->
                         streamed += delta
                         onBytesDelta(delta)
                     }
                     SegmentDownloadResult(writtenBytes = streamed, streamedBytes = streamed)
                 } else {
-                    val rawBytes = readStreamBytes(body.byteStream()) { delta ->
+                    val rawBytes = readStreamBytes(body.byteStream(), rateLimiter) { delta ->
                         streamed += delta
                         onBytesDelta(delta)
                     }
@@ -457,6 +464,7 @@ class HlsDownloadEngine @Inject constructor(
     private suspend fun streamDirectToSegmentFile(
         input: InputStream,
         target: File,
+        rateLimiter: DownloadRateLimiter?,
         onDelta: suspend (Long) -> Unit,
     ) {
         val part = File(target.parentFile, "${target.name}.part")
@@ -469,6 +477,7 @@ class HlsDownloadEngine @Inject constructor(
                         val read = stream.read(buffer)
                         if (read < 0) break
                         if (read > 0) {
+                            rateLimiter?.acquire(read)
                             out.write(buffer, 0, read)
                             onDelta(read.toLong())
                         }
@@ -488,6 +497,7 @@ class HlsDownloadEngine @Inject constructor(
 
     private suspend fun readStreamBytes(
         input: InputStream,
+        rateLimiter: DownloadRateLimiter?,
         onDelta: suspend (Long) -> Unit,
     ): ByteArray {
         val out = ByteArrayOutputStream()
@@ -498,6 +508,7 @@ class HlsDownloadEngine @Inject constructor(
                 val read = stream.read(buffer)
                 if (read < 0) break
                 if (read > 0) {
+                    rateLimiter?.acquire(read)
                     out.write(buffer, 0, read)
                     onDelta(read.toLong())
                 }

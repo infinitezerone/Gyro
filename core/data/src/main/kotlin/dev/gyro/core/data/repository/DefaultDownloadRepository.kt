@@ -13,11 +13,15 @@ import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.data.download.DownloadRangeReader
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadHeaderCodec
+import dev.gyro.core.data.download.DownloadRateLimiter
+import dev.gyro.core.data.download.DownloadRetryPolicy
 import dev.gyro.core.data.download.DownloadServiceLauncher
 import dev.gyro.core.data.download.HlsDownloadEngine
+import dev.gyro.core.data.download.InsufficientStorageException
 import dev.gyro.core.data.download.MultiPartDownloadRunner
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.data.storage.measureDirectoryUsage
+import dev.gyro.core.data.util.NetworkMonitor
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.model.DownloadStatus
@@ -27,6 +31,7 @@ import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.toDownloadSourceKind
 import dev.gyro.core.network.RemoteCredentialsCipher
@@ -47,8 +52,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -78,10 +86,38 @@ class DefaultDownloadRepository @Inject constructor(
     private val hlsEngine: HlsDownloadEngine,
     private val serviceLauncher: DownloadServiceLauncher,
     private val credentialsCipher: RemoteCredentialsCipher,
+    private val settingsRepository: SettingsRepository,
+    private val networkMonitor: NetworkMonitor,
     @ApplicationContext private val context: Context,
     private val clock: GyroClock,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
+
+    internal var availableBytesOverride: (() -> Long)? = null
+    internal var freeSpaceMarginBytes: Long = FREE_SPACE_MARGIN_BYTES
+
+    private val rateLimiter = DownloadRateLimiter(
+        limitKbpsProvider = { settingsRepository.currentSettings?.downloadSpeedLimitKbps ?: 0 },
+    )
+
+    override val scheduleFailures: Flow<Unit>
+        get() = serviceLauncher.scheduleFailures
+
+    override fun isNetworkMetered(): Boolean = networkMonitor.currentState().isMetered
+
+    override fun onDownloadPolicyChanged() {
+        serviceLauncher.onPolicyChanged()
+        if (shouldPauseForMetered()) {
+            abortActive()
+        } else {
+            taskSignal.trySend(Unit)
+            serviceLauncher.start()
+        }
+    }
+
+    private fun shouldPauseForMetered(): Boolean =
+        (settingsRepository.currentSettings?.downloadWifiOnly ?: false) &&
+            networkMonitor.currentState().isMetered
 
     private val dispatchMutex = Mutex()
     private val activeJobs = ConcurrentHashMap<String, Job>()
@@ -412,7 +448,8 @@ class DefaultDownloadRepository @Inject constructor(
     override fun measureOfflineUsage(): Pair<Long, Int> = measureDirectoryUsage(downloadsRoot)
 
     override suspend fun measureAvailableBytes(): Long = withContext(ioDispatcher) {
-        runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
+        availableBytesOverride?.invoke()
+            ?: runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
     }
 
     private fun guessVideoMimeType(fileName: String): String =
@@ -426,14 +463,32 @@ class DefaultDownloadRepository @Inject constructor(
         drainingCount.incrementAndGet()
         try {
             coroutineScope {
-                while (currentCoroutineContext().isActive) {
-                    val claimedId = claimNextQueuedTask()
-                    if (claimedId != null) {
-                        launchTask(claimedId)
-                        continue
+                val policyWatcher = launch {
+                    combine(
+                        networkMonitor.isMetered,
+                        settingsRepository.settings.map { it.downloadWifiOnly }.distinctUntilChanged(),
+                    ) { metered, wifiOnly -> metered && wifiOnly }
+                        .distinctUntilChanged()
+                        .collect { pausedForMetered ->
+                            if (pausedForMetered) {
+                                requeueActiveAndAbort()
+                                serviceLauncher.onPolicyChanged()
+                            }
+                            taskSignal.trySend(Unit)
+                        }
+                }
+                try {
+                    while (currentCoroutineContext().isActive) {
+                        val claimedId = claimNextQueuedTask()
+                        if (claimedId != null) {
+                            launchTask(claimedId)
+                            continue
+                        }
+                        if (activeJobs.isEmpty()) break
+                        taskSignal.receive()
                     }
-                    if (activeJobs.isEmpty()) break
-                    taskSignal.receive()
+                } finally {
+                    policyWatcher.cancel()
                 }
             }
         } finally {
@@ -441,8 +496,24 @@ class DefaultDownloadRepository @Inject constructor(
         }
     }
 
+    private suspend fun requeueActiveAndAbort() {
+        val ids = activeJobs.keys.toList()
+        val now = clock.nowEpochMs()
+        for (id in ids) {
+            dao.requeue(id, now)
+            activeJobs[id]?.cancel()
+        }
+    }
+
     private suspend fun claimNextQueuedTask(): String? = dispatchMutex.withLock {
-        if (activeJobs.size >= MAX_CONCURRENT_TASKS) return@withLock null
+        if (shouldPauseForMetered()) return@withLock null
+        val maxConcurrent = (
+            settingsRepository.currentSettings?.downloadMaxConcurrentTasks ?: MAX_CONCURRENT_TASKS
+            ).coerceIn(
+            UserSettings.MIN_DOWNLOAD_CONCURRENT_TASKS,
+            UserSettings.MAX_DOWNLOAD_CONCURRENT_TASKS,
+        )
+        if (activeJobs.size >= maxConcurrent) return@withLock null
         while (true) {
             val next = dao.nextByStatus(DownloadStatus.QUEUED.name) ?: return@withLock null
             if (activeJobs.containsKey(next.id)) return@withLock null
@@ -478,11 +549,30 @@ class DefaultDownloadRepository @Inject constructor(
         }
         var state: DownloadAttempt? = null
         try {
-            val reader = openReader(task)
-            val snapshot = reader.snapshot()
-            val attempt = prepareAttempt(task, snapshot) ?: return
-            state = attempt
-            runRemote(task, attempt, reader, snapshot)
+            var attemptNumber = 0
+            while (true) {
+                try {
+                    val reader = openReader(task)
+                    val snapshot = reader.snapshot()
+                    val attempt = state ?: prepareAttempt(task, snapshot) ?: return
+                    state = attempt
+                    ensureEnoughSpace(
+                        expectedTotalBytes = if (snapshot.totalBytes > 0L) snapshot.totalBytes else attempt.total,
+                        alreadyDownloadedBytes = attempt.downloaded,
+                    )
+                    runRemote(task, attempt, reader, snapshot)
+                    break
+                } catch (t: Throwable) {
+                    if (attemptNumber >= DownloadRetryPolicy.MAX_RETRIES ||
+                        !DownloadRetryPolicy.isRetryable(t)
+                    ) {
+                        throw t
+                    }
+                    state?.let { persistPartialProgress(task, it) }
+                    attemptNumber++
+                    delay(DownloadRetryPolicy.backoffMs(attemptNumber))
+                }
+            }
         } catch (ce: CancellationException) {
             state?.let { persistPartialProgress(task, it) }
             throw ce
@@ -501,15 +591,34 @@ class DefaultDownloadRepository @Inject constructor(
     private fun isHlsTask(task: DownloadTaskEntity): Boolean =
         task.sourceType == DownloadSourceKind.HTTP_URL.name && StreamUrlParser.isHlsPlaylistUrl(task.path)
 
+    private suspend fun ensureEnoughSpace(expectedTotalBytes: Long, alreadyDownloadedBytes: Long) {
+        if (expectedTotalBytes <= 0L) return
+        val remaining = (expectedTotalBytes - alreadyDownloadedBytes).coerceAtLeast(0L)
+        if (remaining <= 0L) return
+        val available = measureAvailableBytes()
+        if (available <= 0L) return
+        val margin = freeSpaceMarginBytes.coerceAtLeast(0L)
+        if (remaining + margin > available) {
+            throw InsufficientStorageException(
+                "Insufficient storage space (need ${remaining + margin} bytes, available $available bytes)",
+            )
+        }
+    }
+
     private suspend fun executeHls(task: DownloadTaskEntity) {
         val taskDir = File(downloadsRoot, task.id).apply { mkdirs() }
         try {
+            ensureEnoughSpace(
+                expectedTotalBytes = task.totalBytes,
+                alreadyDownloadedBytes = hlsEngine.measureDownloadedBytes(taskDir),
+            )
             val outcome = hlsEngine.download(
                 taskDir = taskDir,
                 playlistUrl = task.path,
                 displayName = task.displayName,
                 headers = loadTaskHeaders(task),
                 initialEstimatedBytes = task.totalBytes,
+                rateLimiter = rateLimiter,
                 onProgress = { progress ->
                     dao.updateProgress(
                         task.id,
@@ -661,6 +770,7 @@ class DefaultDownloadRepository @Inject constructor(
                 totalBytes = state.total,
                 version = state.version,
                 reader = reader,
+                rateLimiter = rateLimiter,
                 onProgress = { bytes ->
                     state.downloaded = bytes
                     reportProgressIfDue(task, state)
@@ -673,6 +783,7 @@ class DefaultDownloadRepository @Inject constructor(
         val length = if (state.total > 0L) state.total - state.downloaded else Long.MAX_VALUE
         FileOutputStream(state.partFile, state.downloaded > 0L).use { output ->
             reader.read(state.downloaded, length).collect { chunk ->
+                rateLimiter.acquire(chunk.size)
                 output.write(chunk)
                 state.downloaded += chunk.size
                 reportProgressIfDue(task, state)
@@ -806,6 +917,7 @@ class DefaultDownloadRepository @Inject constructor(
         const val MAX_CONCURRENT_TASKS = 3
         const val PROGRESS_BYTES = 1024L * 1024L
         const val PROGRESS_INTERVAL_MS = 500L
+        const val FREE_SPACE_MARGIN_BYTES = 50L * 1024L * 1024L
     }
 }
 

@@ -71,6 +71,19 @@ interface SettingsRepository {
         updateSettings { it.copy(verboseLogging = enabled) }
     suspend fun setDeveloperOptionsEnabled(enabled: Boolean): UserSettings =
         updateSettings { it.copy(developerOptionsEnabled = enabled) }
+    suspend fun setDownloadWifiOnly(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(downloadWifiOnly = enabled) }
+    suspend fun setDownloadMaxConcurrentTasks(count: Int): UserSettings =
+        updateSettings {
+            it.copy(
+                downloadMaxConcurrentTasks = count.coerceIn(
+                    UserSettings.MIN_DOWNLOAD_CONCURRENT_TASKS,
+                    UserSettings.MAX_DOWNLOAD_CONCURRENT_TASKS,
+                ),
+            )
+        }
+    suspend fun setDownloadSpeedLimitKbps(kbps: Int): UserSettings =
+        updateSettings { it.copy(downloadSpeedLimitKbps = kbps.coerceAtLeast(0)) }
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setStereoDownmix(enabled: Boolean): UserSettings
     suspend fun setAudioNormalizeDownmix(enabled: Boolean): UserSettings

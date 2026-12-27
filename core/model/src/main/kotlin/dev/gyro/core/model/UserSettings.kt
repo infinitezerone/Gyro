@@ -128,6 +128,9 @@ data class UserSettings(
     val danmakuEnabled: Boolean = false,
     val danmakuConfig: DanmakuConfig = DanmakuConfig(),
     val danmakuDisplay: DanmakuDisplaySettings = DanmakuDisplaySettings(),
+    val downloadWifiOnly: Boolean = false,
+    val downloadMaxConcurrentTasks: Int = DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS,
+    val downloadSpeedLimitKbps: Int = 0,
     val verboseLogging: Boolean = false,
     val developerOptionsEnabled: Boolean = false,
 ) {
@@ -161,5 +164,8 @@ data class UserSettings(
     companion object {
         const val VIEW_MODE_LIST = "LIST"
         const val VIEW_MODE_GRID = "GRID"
+        const val DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS = 3
+        const val MIN_DOWNLOAD_CONCURRENT_TASKS = 1
+        const val MAX_DOWNLOAD_CONCURRENT_TASKS = 5
     }
 }
