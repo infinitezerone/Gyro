@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.platform.formatDownloadErrorMessage
 import dev.gyro.core.designsystem.component.overlay.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.overlay.MediaDetailRow
 import dev.gyro.core.designsystem.component.overlay.MediaDetailSection
@@ -73,7 +74,7 @@ internal fun DownloadTaskDetailsDialog(
         task.completedAtMs?.let { formatMediaDateTime(it) }?.let {
             add(MediaDetailRow(stringResource(R.string.downloads_detail_completed_time), it))
         }
-        task.errorMessage?.takeIf { it.isNotBlank() }?.let {
+        formatDownloadErrorMessage(context, task.errorMessage)?.let {
             add(MediaDetailRow(stringResource(R.string.downloads_detail_error), it))
         }
     }

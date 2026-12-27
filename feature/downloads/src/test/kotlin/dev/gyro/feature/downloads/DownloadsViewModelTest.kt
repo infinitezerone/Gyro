@@ -3,10 +3,13 @@ package dev.gyro.feature.downloads
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.UserSettings
+import dev.gyro.core.testing.util.TestNetworkMonitor
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -62,6 +65,12 @@ class DownloadsViewModelTest {
         completedAtMs = completedAtMs,
     )
 
+    private fun fakeSettingsRepository(initial: UserSettings = UserSettings()): SettingsRepository =
+        mockk(relaxed = true) {
+            every { settings } returns flowOf(initial)
+            every { currentSettings } returns initial
+        }
+
     @Test
     fun state_sortsActiveByCreationAndCompletedNewestFirst_andRecoversOnce() = runTest(testDispatcher) {
         val repository = mockk<DownloadRepository>(relaxed = true)
@@ -78,7 +87,13 @@ class DownloadsViewModelTest {
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
+        val viewModel = DownloadsViewModel(
+            repository,
+            historyRepository,
+            favoritesRepository,
+            fakeSettingsRepository(),
+            TestNetworkMonitor(),
+        )
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -98,7 +113,13 @@ class DownloadsViewModelTest {
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
+        val viewModel = DownloadsViewModel(
+            repository,
+            historyRepository,
+            favoritesRepository,
+            fakeSettingsRepository(),
+            TestNetworkMonitor(),
+        )
 
         viewModel.pause("a")
         viewModel.resume("b")
@@ -128,7 +149,13 @@ class DownloadsViewModelTest {
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
+        val viewModel = DownloadsViewModel(
+            repository,
+            historyRepository,
+            favoritesRepository,
+            fakeSettingsRepository(),
+            TestNetworkMonitor(),
+        )
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -181,7 +208,13 @@ class DownloadsViewModelTest {
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
+        val viewModel = DownloadsViewModel(
+            repository,
+            historyRepository,
+            favoritesRepository,
+            fakeSettingsRepository(),
+            TestNetworkMonitor(),
+        )
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -207,7 +240,13 @@ class DownloadsViewModelTest {
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
-        val viewModel = DownloadsViewModel(repository, historyRepository, favoritesRepository)
+        val viewModel = DownloadsViewModel(
+            repository,
+            historyRepository,
+            favoritesRepository,
+            fakeSettingsRepository(),
+            TestNetworkMonitor(),
+        )
         val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.availableBytes.collect {} }
         advanceUntilIdle()
         assertEquals(1_000L, viewModel.availableBytes.value)
@@ -223,6 +262,36 @@ class DownloadsViewModelTest {
         advanceUntilIdle()
         assertEquals(2_000L, viewModel.availableBytes.value)
         job.cancel()
+    }
+
+    @Test
+    fun downloadSettingsActions_delegateAndNotifyPolicyChange() = runTest(testDispatcher) {
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns flowOf(emptyList())
+        val historyRepository = mockk<PlaybackHistoryRepository>(relaxed = true) {
+            every { recentHistory } returns flowOf(emptyList())
+        }
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val settingsRepository = fakeSettingsRepository()
+        val viewModel = DownloadsViewModel(
+            repository,
+            historyRepository,
+            favoritesRepository,
+            settingsRepository,
+            TestNetworkMonitor(),
+        )
+
+        viewModel.setDownloadWifiOnly(true)
+        viewModel.setDownloadMaxConcurrentTasks(2)
+        viewModel.setDownloadSpeedLimitKbps(2048)
+        advanceUntilIdle()
+
+        coVerify { settingsRepository.setDownloadWifiOnly(true) }
+        coVerify { settingsRepository.setDownloadMaxConcurrentTasks(2) }
+        coVerify { settingsRepository.setDownloadSpeedLimitKbps(2048) }
+        coVerify(exactly = 2) { repository.onDownloadPolicyChanged() }
     }
 }
 

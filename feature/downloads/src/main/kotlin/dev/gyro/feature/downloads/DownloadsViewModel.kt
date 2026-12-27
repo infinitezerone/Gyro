@@ -7,13 +7,17 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.util.NetworkMonitor
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.UserSettings
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -60,14 +64,74 @@ data class DownloadsUiState(
         }
 }
 
+data class DownloadSettingsState(
+    val wifiOnly: Boolean = false,
+    val maxConcurrentTasks: Int = UserSettings.DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS,
+    val speedLimitKbps: Int = 0,
+)
+
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     private val repository: DownloadRepository,
     private val historyRepository: PlaybackHistoryRepository,
     private val favoritesRepository: FavoritesRepository,
+    private val settingsRepository: SettingsRepository,
+    private val networkMonitor: NetworkMonitor,
 ) : ViewModel() {
 
     private val speedSamples = mutableMapOf<String, SpeedSample>()
+
+    val scheduleFailures: Flow<Unit> = repository.scheduleFailures
+
+    val isNetworkMetered: StateFlow<Boolean> =
+        networkMonitor.isMetered.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            networkMonitor.currentState().isMetered,
+        )
+
+    val downloadSettings: StateFlow<DownloadSettingsState> =
+        settingsRepository.settings
+            .map { settings ->
+                DownloadSettingsState(
+                    wifiOnly = settings.downloadWifiOnly,
+                    maxConcurrentTasks = settings.downloadMaxConcurrentTasks,
+                    speedLimitKbps = settings.downloadSpeedLimitKbps,
+                )
+            }
+            .distinctUntilChanged()
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                DownloadSettingsState(
+                    wifiOnly = settingsRepository.currentSettings?.downloadWifiOnly ?: false,
+                    maxConcurrentTasks = settingsRepository.currentSettings?.downloadMaxConcurrentTasks
+                        ?: UserSettings.DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS,
+                    speedLimitKbps = settingsRepository.currentSettings?.downloadSpeedLimitKbps ?: 0,
+                ),
+            )
+
+    fun isNetworkMetered(): Boolean = networkMonitor.currentState().isMetered
+
+    fun setDownloadWifiOnly(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadWifiOnly(enabled)
+            repository.onDownloadPolicyChanged()
+        }
+    }
+
+    fun setDownloadMaxConcurrentTasks(count: Int) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadMaxConcurrentTasks(count)
+            repository.onDownloadPolicyChanged()
+        }
+    }
+
+    fun setDownloadSpeedLimitKbps(kbps: Int) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadSpeedLimitKbps(kbps)
+        }
+    }
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
         favoritesRepository.observeAll()

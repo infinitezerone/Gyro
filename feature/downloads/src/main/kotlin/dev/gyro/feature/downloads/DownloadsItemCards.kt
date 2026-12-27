@@ -212,6 +212,7 @@ internal fun DownloadTaskRow(
     onResume: () -> Unit,
     showDivider: Boolean,
     modifier: Modifier = Modifier,
+    waitingForWifi: Boolean = false,
     thumbnailModifier: Modifier = Modifier,
 ) {
     if (task.status == DownloadStatus.COMPLETED) {
@@ -237,6 +238,7 @@ internal fun DownloadTaskRow(
             onPause = onPause,
             onResume = onResume,
             showDivider = showDivider,
+            waitingForWifi = waitingForWifi,
             modifier = modifier,
         )
     }
@@ -302,6 +304,7 @@ private fun ActiveDownloadTaskRow(
     onPause: () -> Unit,
     onResume: () -> Unit,
     showDivider: Boolean,
+    waitingForWifi: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -373,7 +376,12 @@ private fun ActiveDownloadTaskRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = downloadCompactSubtitle(task, speed = speed, context = context),
+                    text = downloadCompactSubtitle(
+                    task = task,
+                    speed = speed,
+                    waitingForWifi = waitingForWifi,
+                    context = context,
+                ),
                     style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
                     color = if (isFailed) GyroColors.Error else GyroColors.TextSecondary,
                     maxLines = 1,
@@ -569,6 +577,7 @@ internal fun DownloadTaskGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    waitingForWifi: Boolean = false,
     thumbnailModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -591,7 +600,12 @@ internal fun DownloadTaskGridCard(
     val localPath = task.localPath
     MediaItemGridCard(
         title = task.fileName,
-        subtitle = downloadCompactSubtitle(task, speed, context),
+        subtitle = downloadCompactSubtitle(
+            task = task,
+            speed = speed,
+            waitingForWifi = waitingForWifi,
+            context = context,
+        ),
         accentBadge = if (isWatched) stringResource(R.string.downloads_badge_watched) else null,
         progressFraction = watchBarFraction,
         topEndBadge = if (selectionMode) null else badge,

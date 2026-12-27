@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.platform.formatDownloadErrorMessage
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
@@ -59,6 +60,7 @@ internal fun downloadTaskSummary(
 internal fun downloadCompactSubtitle(
     task: DownloadTask,
     speed: DownloadSpeed?,
+    waitingForWifi: Boolean = false,
     context: Context = LocalContext.current,
 ): String {
     val downloadedLabel = remember(task.downloadedBytes) {
@@ -70,7 +72,9 @@ internal fun downloadCompactSubtitle(
     val sizeProgress = if (totalLabel != null) "$downloadedLabel / $totalLabel" else downloadedLabel
     return when (task.status) {
         DownloadStatus.QUEUED -> listOf(
-            stringResource(R.string.downloads_status_queued),
+            stringResource(
+                if (waitingForWifi) R.string.downloads_status_waiting_wifi else R.string.downloads_status_queued,
+            ),
             downloadSourceLabel(task.sourceKind),
         ).joinToString(" · ")
         DownloadStatus.DOWNLOADING -> {
@@ -94,7 +98,7 @@ internal fun downloadCompactSubtitle(
             totalLabel,
             downloadSourceLabel(task.sourceKind),
         ).joinToString(" · ")
-        DownloadStatus.FAILED -> task.errorMessage?.takeIf { it.isNotBlank() }
+        DownloadStatus.FAILED -> formatDownloadErrorMessage(context, task.errorMessage)
             ?: stringResource(R.string.downloads_status_failed)
     }
 }
@@ -148,7 +152,7 @@ private fun downloadTaskDetail(task: DownloadTask, speed: DownloadSpeed?, contex
         ).joinToString(" · ")
         DownloadStatus.FAILED -> listOfNotNull(
             stringResource(R.string.downloads_status_failed),
-            task.errorMessage?.takeIf { it.isNotBlank() },
+            formatDownloadErrorMessage(context, task.errorMessage),
         ).joinToString(" · ")
     }
 }

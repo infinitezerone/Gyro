@@ -2,6 +2,7 @@ package dev.gyro.feature.downloads
 
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
 import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -44,8 +47,12 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,10 +69,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
@@ -88,8 +99,11 @@ import dev.gyro.core.designsystem.component.chrome.GyroSortMenu
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
+import dev.gyro.core.designsystem.component.platform.hasNotificationPermission
+import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
@@ -103,12 +117,40 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val downloadSettings by viewModel.downloadSettings.collectAsStateWithLifecycle()
+    val isMeteredNetwork by viewModel.isNetworkMetered.collectAsStateWithLifecycle()
     val availableBytes by viewModel.availableBytes.collectAsStateWithLifecycle()
+    val waitingForWifi = downloadSettings.wifiOnly && isMeteredNetwork
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+    val notificationPermissionRequester = rememberNotificationPermissionRequester()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationsEnabled by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var notificationBannerDismissed by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val showNotificationBanner = !notificationsEnabled &&
+        state.hasRunningTasks &&
+        !notificationBannerDismissed
+    val openNotificationSettings: () -> Unit = {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
 
     var deleteTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var detailTarget by remember { mutableStateOf<DownloadTask?>(null) }
@@ -119,6 +161,7 @@ fun DownloadsScreen(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     val searchQueryState = rememberTextFieldState()
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showDownloadSettings by remember { mutableStateOf(false) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -158,6 +201,14 @@ fun DownloadsScreen(
                 .firstOrNull { it.key == key }
         }
     }
+    val scheduleFailedMessage = stringResource(R.string.download_schedule_failed_message)
+    val wifiOnlyWaitingMessage = stringResource(R.string.download_wifi_only_waiting_message)
+    LaunchedEffect(viewModel) {
+        viewModel.scheduleFailures.collect {
+            snackbarHostState.showTransient(scheduleFailedMessage)
+        }
+    }
+
     LaunchedEffect(activeFolderKey, activeFolder) {
         if (activeFolderKey != null && activeFolder == null) {
             activeFolderKey = null
@@ -324,6 +375,7 @@ fun DownloadsScreen(
                         searchQueryState.clearText()
                     },
                     onShowMoreMenuChange = { showMoreMenu = it },
+                    onOpenSettings = { showDownloadSettings = true },
                     onViewModeChange = {
                         viewMode = it
                         showMoreMenu = false
@@ -362,14 +414,32 @@ fun DownloadsScreen(
                     selectedIds = selectedIds,
                     isSelectionMode = isSelectionMode,
                     hasBottomFooter = showStorageFooter || showSelectionBar,
+                    showNotificationBanner = showNotificationBanner,
+                    waitingForWifi = waitingForWifi,
+                    onEnableNotifications = openNotificationSettings,
+                    onDismissNotificationBanner = { notificationBannerDismissed = true },
                     onPauseAll = { viewModel.pauseAll() },
-                    onResumeAll = { viewModel.resumeAll() },
+                    onResumeAll = {
+                        notificationPermissionRequester.requestIfNeeded()
+                        if (waitingForWifi) {
+                            notify(wifiOnlyWaitingMessage)
+                        } else {
+                            viewModel.resumeAll()
+                        }
+                    },
                     onOpenFolder = { folder -> activeFolderKey = folder.key },
                     onFolderLongClick = ::toggleFolderSelection,
                     onTaskClick = handleTaskClick,
                     onTaskLongClick = handleTaskLongClick,
                     onTaskPause = { viewModel.pause(it.id) },
-                    onTaskResume = { viewModel.resume(it.id) },
+                    onTaskResume = {
+                        notificationPermissionRequester.requestIfNeeded()
+                        if (waitingForWifi) {
+                            notify(wifiOnlyWaitingMessage)
+                        } else {
+                            viewModel.resume(it.id)
+                        }
+                    },
                 )
             }
         }
@@ -558,6 +628,20 @@ fun DownloadsScreen(
             onDismiss = { detailTarget = null },
         )
     }
+
+    if (showDownloadSettings) {
+        DownloadSettingsSheet(
+            wifiOnly = downloadSettings.wifiOnly,
+            maxConcurrentTasks = downloadSettings.maxConcurrentTasks,
+            speedLimitKbps = downloadSettings.speedLimitKbps,
+            isMeteredNetwork = isMeteredNetwork,
+            availableBytes = availableBytes,
+            onWifiOnlyChange = viewModel::setDownloadWifiOnly,
+            onMaxConcurrentChange = viewModel::setDownloadMaxConcurrentTasks,
+            onSpeedLimitChange = viewModel::setDownloadSpeedLimitKbps,
+            onDismiss = { showDownloadSettings = false },
+        )
+    }
 }
 
 @Composable
@@ -582,6 +666,7 @@ private fun DownloadsTopBar(
     onEnterSearch: () -> Unit,
     onExitSearch: () -> Unit,
     onShowMoreMenuChange: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
     onViewModeChange: (DownloadsViewMode) -> Unit,
     onSelectSortField: (DownloadsSortField) -> Unit,
     onToggleSortDirection: () -> Unit,
@@ -640,6 +725,17 @@ private fun DownloadsTopBar(
             }
         },
         normalTrailingContent = { progress, scale, interactive ->
+            GyroFloatingTopBarActionButton(
+                onClick = { if (interactive) onOpenSettings() },
+                icon = GyroIcons.Settings,
+                contentDescription = stringResource(R.string.downloads_settings_title),
+                tint = GyroColors.TextPrimary.copy(alpha = progress),
+                elevationProgress = progress,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+            )
             if (state.tasks.isNotEmpty()) {
                 GyroFloatingTopBarActionButton(
                     onClick = { if (interactive) onEnterSearch() },
@@ -708,6 +804,10 @@ private fun DownloadsTaskCollection(
     selectedIds: Set<String>,
     isSelectionMode: Boolean,
     hasBottomFooter: Boolean,
+    showNotificationBanner: Boolean,
+    waitingForWifi: Boolean,
+    onEnableNotifications: () -> Unit,
+    onDismissNotificationBanner: () -> Unit,
     onPauseAll: () -> Unit,
     onResumeAll: () -> Unit,
     onOpenFolder: (CompletedDownloadEntry.Folder) -> Unit,
@@ -783,6 +883,10 @@ private fun DownloadsTaskCollection(
                     selectedIds = selectedIds,
                     isSelectionMode = isSelectionMode,
                     activeActionLabel = activeActionLabel,
+                    showNotificationBanner = showNotificationBanner,
+                    waitingForWifi = waitingForWifi,
+                    onEnableNotifications = onEnableNotifications,
+                    onDismissNotificationBanner = onDismissNotificationBanner,
                     onActiveAction = onActiveAction,
                     onOpenFolder = onOpenFolder,
                     onFolderLongClick = onFolderLongClick,
@@ -804,6 +908,10 @@ private fun DownloadsTaskCollection(
                     selectedIds = selectedIds,
                     isSelectionMode = isSelectionMode,
                     activeActionLabel = activeActionLabel,
+                    showNotificationBanner = showNotificationBanner,
+                    waitingForWifi = waitingForWifi,
+                    onEnableNotifications = onEnableNotifications,
+                    onDismissNotificationBanner = onDismissNotificationBanner,
                     onActiveAction = onActiveAction,
                     onOpenFolder = onOpenFolder,
                     onFolderLongClick = onFolderLongClick,
@@ -833,6 +941,10 @@ private fun DownloadsGridCollection(
     selectedIds: Set<String>,
     isSelectionMode: Boolean,
     activeActionLabel: String?,
+    showNotificationBanner: Boolean,
+    waitingForWifi: Boolean,
+    onEnableNotifications: () -> Unit,
+    onDismissNotificationBanner: () -> Unit,
     onActiveAction: (() -> Unit)?,
     onOpenFolder: (CompletedDownloadEntry.Folder) -> Unit,
     onFolderLongClick: (CompletedDownloadEntry.Folder) -> Unit,
@@ -893,6 +1005,15 @@ private fun DownloadsGridCollection(
                 }
             }
             else -> {
+                if (showNotificationBanner) {
+                    item(key = "downloads_notification_banner", span = { GridItemSpan(maxLineSpan) }) {
+                        DownloadNotificationBanner(
+                            onEnable = onEnableNotifications,
+                            onDismiss = onDismissNotificationBanner,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                }
                 if (activeTasks.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         GyroSectionHeader(
@@ -913,6 +1034,7 @@ private fun DownloadsGridCollection(
                             onClick = { onTaskClick(task) },
                             onLongClick = { onTaskLongClick(task) },
                             modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                            waitingForWifi = waitingForWifi,
                         )
                     }
                 }
@@ -988,6 +1110,10 @@ private fun DownloadsListCollection(
     selectedIds: Set<String>,
     isSelectionMode: Boolean,
     activeActionLabel: String?,
+    showNotificationBanner: Boolean,
+    waitingForWifi: Boolean,
+    onEnableNotifications: () -> Unit,
+    onDismissNotificationBanner: () -> Unit,
     onActiveAction: (() -> Unit)?,
     onOpenFolder: (CompletedDownloadEntry.Folder) -> Unit,
     onFolderLongClick: (CompletedDownloadEntry.Folder) -> Unit,
@@ -1052,6 +1178,15 @@ private fun DownloadsListCollection(
                 }
             }
             else -> {
+                if (showNotificationBanner) {
+                    item(key = "downloads_notification_banner") {
+                        DownloadNotificationBanner(
+                            onEnable = onEnableNotifications,
+                            onDismiss = onDismissNotificationBanner,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
+                }
                 if (activeTasks.isNotEmpty()) {
                     item(key = "downloads_active_header") {
                         GyroSectionHeader(
@@ -1074,6 +1209,7 @@ private fun DownloadsListCollection(
                             onPause = { onTaskPause(task) },
                             onResume = { onTaskResume(task) },
                             showDivider = index < activeTasks.lastIndex,
+                            waitingForWifi = waitingForWifi,
                         )
                     }
                 }
@@ -1184,4 +1320,59 @@ private fun shareDownloadedTask(
     }
     runCatching { context.startActivity(chooser) }
         .onFailure { onError(noHandlerMessage) }
+}
+
+@Composable
+private fun DownloadNotificationBanner(
+    onEnable: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = GyroShapes.Group,
+        color = GyroColors.PanelCard,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Info,
+                contentDescription = null,
+                tint = GyroColors.TextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.downloads_notification_banner_text),
+                style = GyroTypography.Subtitle,
+                color = GyroColors.TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.downloads_notification_banner_action),
+                style = GyroTypography.SectionHeader,
+                color = GyroColors.PrimaryLight,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClick = onEnable)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
 }
