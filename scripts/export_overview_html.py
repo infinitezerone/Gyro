@@ -1420,29 +1420,41 @@ HTML_TEMPLATE = """<!doctype html>
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
   .board-scroll { overflow-x: auto; padding-bottom: 6px; }
   .board {
-    position: relative; display: grid; grid-template-columns: 110px 1fr 1fr 145px 1fr 1fr;
-    gap: 28px; min-width: 980px; padding: 14px 8px; align-items: center;
-    background: radial-gradient(var(--grid) 1px, transparent 1px) 0 0 / 18px 18px;
-    border: 1px solid var(--border); border-radius: 9px;
+    position: relative; display: flex; flex-direction: column; gap: 36px;
+    padding: 18px 16px; border: 1px solid var(--border); border-radius: 10px;
+    background: radial-gradient(var(--grid) 1px, transparent 1px) 0 0 / 20px 20px;
+    overflow: hidden;
   }
-  .board svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  .col { display: flex; flex-direction: column; gap: 9px; position: relative; z-index: 2; }
-  .col-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); text-align: center; margin-bottom: 2px; font-weight: 700; }
+  .board svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  .layer-row {
+    position: relative; z-index: 2; display: flex; align-items: center; gap: 14px;
+  }
+  .layer-row.foundation-row {
+    padding-top: 12px; border-top: 1px dashed var(--border);
+  }
+  .layer-label {
+    width: 112px; flex-shrink: 0; font-size: 11px; font-weight: 700;
+    color: var(--muted); letter-spacing: 0.4px; text-align: right; padding-right: 4px;
+  }
+  .layer-nodes {
+    flex: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+  }
   .node {
     position: relative; border: 1px solid var(--border); background: var(--panel);
-    color: var(--text); border-radius: 7px; padding: 7px 9px; cursor: pointer;
+    color: var(--text); border-radius: 8px; padding: 7px 11px; cursor: pointer;
     text-align: left; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     font-size: 11.5px; transition: opacity .15s, border-color .15s, box-shadow .15s;
+    min-width: 116px;
   }
   .node:hover { border-color: var(--accent); }
-  .node-name { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
-  .node-meta { font-size: 10.5px; color: var(--muted); margin-top: 2px; font-family: inherit; display: flex; gap: 6px; flex-wrap: wrap; }
-  .node.dim { opacity: 0.25; }
-  .node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); opacity: 1; }
+  .node-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; }
+  .node-meta { font-size: 10.5px; color: var(--muted); margin-top: 2px; font-family: sans-serif; display: flex; gap: 6px; align-items: center; }
+  .node.dim { opacity: 0.30; }
+  .node.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); opacity: 1; }
   .node.up-1 { border-color: var(--up); box-shadow: 0 0 0 1px var(--up); opacity: 1; }
-  .node.up-n { border-color: color-mix(in srgb, var(--up) 60%, var(--border)); border-style: dashed; opacity: 0.92; }
+  .node.up-n { border-color: color-mix(in srgb, var(--up) 65%, var(--border)); border-style: dashed; opacity: 0.88; }
   .node.down-1 { border-color: var(--down); box-shadow: 0 0 0 1px var(--down); opacity: 1; }
-  .node.down-n { border-color: color-mix(in srgb, var(--down) 60%, var(--border)); border-style: dashed; opacity: 0.92; }
+  .node.down-n { border-color: color-mix(in srgb, var(--down) 65%, var(--border)); border-style: dashed; opacity: 0.88; }
   .node.hub .node-name::after { content: "枢纽"; font-size: 9.5px; font-family: sans-serif; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--warn) 24%, transparent); color: var(--warn); }
   .node.has-issue { border-left: 3px solid var(--warn); }
   .node.has-error { border-left: 3px solid var(--danger); }
@@ -1578,8 +1590,9 @@ HTML_TEMPLATE = """<!doctype html>
 <script>
 const DATA = JSON.parse(document.getElementById("gyro-data").textContent);
 let activeTab = "alerts";
-let selectedMod = ":core:data";
-let edgeMode = "focus";
+let selectedMod = ":core:domain";
+let edgeMode = "focus"; // focus | trans | issues
+let showFoundationEdges = false;
 let lookupTab = "docs";
 let query = "";
 
@@ -2019,37 +2032,37 @@ function renderDeps() {
 
   const colsHtml = COLS.map(col => {
     const items = mods.filter(m => m.col === col.key);
-    if (!items.length) return `<div class="col"><div class="col-title">${esc(col.title)}</div></div>`;
+    if (!items.length) return "";
     return `
-      <div class="col">
-        <div class="col-title">${esc(col.title)}</div>
-        ${items.map(m => {
-          const isSel = m.path === current.path;
-          const ud = upDist[m.path];
-          const dd = downDist[m.path];
-          const cls = ["node"];
-          if (isSel) cls.push("selected");
-          else if (ud === 1) cls.push("up-1");
-          else if (ud > 1) cls.push("up-n");
-          else if (dd === 1) cls.push("down-1");
-          else if (dd > 1) cls.push("down-n");
-          else cls.push("dim");
-          if (m.isHub) cls.push("hub");
-          if (issueByMod[m.path] === "error") cls.push("has-error");
-          else if (issueByMod[m.path] === "warn") cls.push("has-issue");
-          const tag = isSel ? "当前" : ud === 1 ? "↑1跳" : ud > 1 ? `↑${ud}跳` : dd === 1 ? "↓1跳" : dd > 1 ? `↓${dd}跳` : "";
-          return `
-            <button class="${cls.join(" ")}" data-mod="${esc(m.path)}" onclick="selectedMod='${esc(m.path)}';renderDeps()">
-              <div class="node-name"><span>${esc(shortMod(m.path))}</span></div>
-              <div class="node-meta">
-                <span>in ${m.revDeps.length}</span>
-                <span>out ${m.deps.length}</span>
-                <span>${m.tests} 测</span>
-                ${tag ? `<span style="color:var(${ud ? '--up' : dd ? '--down' : '--accent'});font-weight:700">${tag}</span>` : ""}
-              </div>
-            </button>
-          `;
-        }).join("")}
+      <div class="layer-row ${col.key === 'foundation' ? 'foundation-row' : ''}">
+        <div class="layer-label">${esc(col.title)}</div>
+        <div class="layer-nodes">
+          ${items.map(m => {
+            const isSel = m.path === current.path;
+            const ud = upDist[m.path];
+            const dd = downDist[m.path];
+            const cls = ["node"];
+            if (isSel) cls.push("selected");
+            else if (ud === 1) cls.push("up-1");
+            else if (ud > 1) cls.push("up-n");
+            else if (dd === 1) cls.push("down-1");
+            else if (dd > 1) cls.push("down-n");
+            else cls.push("dim");
+            if (m.isHub) cls.push("hub");
+            if (issueByMod[m.path] === "error") cls.push("has-error");
+            else if (issueByMod[m.path] === "warn") cls.push("has-issue");
+            const tag = isSel ? "当前" : ud === 1 ? "↑直接影响" : ud > 1 ? `↑${ud}跳波及` : dd === 1 ? "↓直接依赖" : dd > 1 ? `↓${dd}跳依赖` : "";
+            return `
+              <button class="${cls.join(" ")}" data-mod="${esc(m.path)}" onclick="selectedMod='${esc(m.path)}';renderDeps()">
+                <div class="node-name"><span>${esc(shortMod(m.path))}</span></div>
+                <div class="node-meta">
+                  <span>↑${m.revDeps.length} · ↓${m.deps.length}</span>
+                  ${tag ? `<span style="color:var(${ud ? '--up' : dd ? '--down' : '--accent'});font-weight:700">${tag}</span>` : ""}
+                </div>
+              </button>
+            `;
+          }).join("")}
+        </div>
       </div>
     `;
   }).join("");
@@ -2063,15 +2076,18 @@ function renderDeps() {
   document.getElementById("view-deps").innerHTML = `
     <div class="card">
       <div class="board-toolbar">
-        <button class="seg-btn ${edgeMode === 'focus' ? 'active' : ''}" onclick="edgeMode='focus';renderDeps()">选中链路 + 异常边</button>
+        <button class="seg-btn ${edgeMode === 'focus' ? 'active' : ''}" onclick="edgeMode='focus';renderDeps()">直连 + 异常（清爽）</button>
+        <button class="seg-btn ${edgeMode === 'trans' ? 'active' : ''}" onclick="edgeMode='trans';renderDeps()">含传递虚线</button>
         <button class="seg-btn ${edgeMode === 'issues' ? 'active' : ''}" onclick="edgeMode='issues';renderDeps()">只看异常边</button>
-        <button class="seg-btn ${edgeMode === 'all' ? 'active' : ''}" onclick="edgeMode='all';renderDeps()">全部连线</button>
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;margin-left:6px">
+          <input type="checkbox" ${showFoundationEdges ? 'checked' : ''} onchange="showFoundationEdges=this.checked;drawEdges()" />
+          显示底座连线
+        </label>
         ${current.path.startsWith(":feature:") ? `<button class="icon-btn" onclick="openSlice('${esc(current.path)}')">🧩 顺藤摸瓜看此功能</button>` : ""}
         <div class="legend">
-          <span><i class="dot" style="background:var(--up)"></i>波及上游（实线1跳/虚线传递）</span>
-          <span><i class="dot" style="background:var(--down)"></i>依赖下游</span>
+          <span><i class="dot" style="background:var(--up)"></i>上游调用方</span>
+          <span><i class="dot" style="background:var(--down)"></i>下游被依赖</span>
           <span><i class="dot" style="background:var(--warn)"></i>可疑接线</span>
-          <span><i class="dot" style="background:var(--danger)"></i>硬性违规</span>
         </div>
       </div>
       <div class="board-scroll">
@@ -2187,8 +2203,12 @@ function drawEdges() {
   board.querySelectorAll(".node[data-mod]").forEach(el => {
     const r = el.getBoundingClientRect();
     nodeEls[el.dataset.mod] = {
-      lx: r.left - bRect.left, rx: r.right - bRect.left,
-      cx: r.left - bRect.left + r.width / 2, cy: r.top - bRect.top + r.height / 2,
+      top: r.top - bRect.top,
+      bottom: r.bottom - bRect.top,
+      lx: r.left - bRect.left,
+      rx: r.right - bRect.left,
+      cx: r.left - bRect.left + r.width / 2,
+      cy: r.top - bRect.top + r.height / 2,
     };
   });
 
@@ -2198,6 +2218,15 @@ function drawEdges() {
   const downSet = new Set(current ? [current.path, ...current.transDown] : []);
   const flagged = DATA.audit.flaggedEdges || {};
 
+  const defs = `
+    <defs>
+      <marker id="arr-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--up)"/></marker>
+      <marker id="arr-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--down)"/></marker>
+      <marker id="arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--warn)"/></marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--danger)"/></marker>
+    </defs>
+  `;
+
   const paths = [];
   DATA.modules.forEach(src => {
     src.deps.forEach(dst => {
@@ -2206,36 +2235,56 @@ function drawEdges() {
       const flags = flagged[`${src.path}->${dst}`] || [];
       const severe = flags.find(x => x.severity === "error") ? "error" : flags.find(x => x.severity === "warn") ? "warn" : "";
       const isDirectSel = current && (src.path === current.path || dst === current.path);
+      const isFoundationEdge = (modMap[dst] && modMap[dst].col === "foundation") || (modMap[src.path] && modMap[src.path].col === "foundation");
+      if (!showFoundationEdges && !severe && isFoundationEdge && (!current || current.col !== "foundation")) return;
+
       const isUpEdge = current && upSet.has(src.path) && upSet.has(dst);
       const isDownEdge = current && downSet.has(src.path) && downSet.has(dst);
 
-      let show = false, stroke = "var(--muted)", width = 1.1, opacity = 0.2, dash = "";
+      let show = false, stroke = "var(--muted)", width = 1.2, opacity = 0.25, dash = "", marker = "";
       if (edgeMode === "issues") {
-        if (severe) { show = true; stroke = severe === "error" ? "var(--danger)" : "var(--warn)"; width = 2.2; opacity = 0.9; }
+        if (severe) { show = true; stroke = severe === "error" ? "var(--danger)" : "var(--warn)"; marker = severe === "error" ? "arr-err" : "arr-warn"; width = 2.4; opacity = 0.95; }
       } else if (edgeMode === "focus") {
-        if (severe) { show = true; stroke = severe === "error" ? "var(--danger)" : "var(--warn)"; width = 2.1; opacity = isDirectSel ? 0.95 : 0.72; }
-        else if (isDirectSel) { show = true; stroke = src.path === current.path ? "var(--down)" : "var(--up)"; width = 2.0; opacity = 0.9; }
-        else if (isUpEdge) { show = true; stroke = "var(--up)"; width = 1.3; opacity = 0.45; dash = "4 4"; }
-        else if (isDownEdge) { show = true; stroke = "var(--down)"; width = 1.3; opacity = 0.45; dash = "4 4"; }
+        if (severe) { show = true; stroke = severe === "error" ? "var(--danger)" : "var(--warn)"; marker = severe === "error" ? "arr-err" : "arr-warn"; width = 2.3; opacity = isDirectSel ? 0.95 : 0.8; }
+        else if (isDirectSel) {
+          show = true;
+          const isOut = src.path === current.path;
+          stroke = isOut ? "var(--down)" : "var(--up)";
+          marker = isOut ? "arr-down" : "arr-up";
+          width = 2.0; opacity = 0.9;
+        }
       } else {
-        show = true;
-        if (severe) { stroke = severe === "error" ? "var(--danger)" : "var(--warn)"; width = 2.1; opacity = 0.85; }
-        else if (isDirectSel) { stroke = src.path === current.path ? "var(--down)" : "var(--up)"; width = 2.0; opacity = 0.9; }
-        else if (isUpEdge || isDownEdge) { stroke = isUpEdge ? "var(--up)" : "var(--down)"; width = 1.2; opacity = 0.38; dash = "3 3"; }
-        else { opacity = 0.14; }
+        if (severe) { show = true; stroke = severe === "error" ? "var(--danger)" : "var(--warn)"; marker = severe === "error" ? "arr-err" : "arr-warn"; width = 2.3; opacity = 0.9; }
+        else if (isDirectSel) {
+          show = true;
+          const isOut = src.path === current.path;
+          stroke = isOut ? "var(--down)" : "var(--up)";
+          marker = isOut ? "arr-down" : "arr-up";
+          width = 2.0; opacity = 0.9;
+        } else if (isUpEdge || isDownEdge) {
+          show = true; stroke = isUpEdge ? "var(--up)" : "var(--down)"; marker = isUpEdge ? "arr-up" : "arr-down";
+          width = 1.2; opacity = 0.4; dash = "4 4";
+        }
       }
       if (!show) return;
-      const startX = a.rx >= b.lx && a.lx <= b.rx ? a.cx : (a.cx < b.cx ? a.rx : a.lx);
-      const endX = a.rx >= b.lx && a.lx <= b.rx ? b.cx : (a.cx < b.cx ? b.lx : b.rx);
-      const dx = Math.abs(endX - startX);
-      const ctrl = Math.max(30, dx * 0.45);
-      const d = startX === endX
-        ? `M${startX},${a.cy} C${startX + 42},${a.cy} ${endX + 42},${b.cy} ${endX},${b.cy}`
-        : `M${startX},${a.cy} C${a.cx < b.cx ? startX + ctrl : startX - ctrl},${a.cy} ${a.cx < b.cx ? endX - ctrl : endX + ctrl},${b.cy} ${endX},${b.cy}`;
-      paths.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-opacity="${opacity}" ${dash ? `stroke-dasharray="${dash}"` : ""} />`);
+
+      let d;
+      if (Math.abs(a.cy - b.cy) < 12) {
+        // Same layer horizontal arc (loops above nodes so it never cuts text)
+        const lift = 22;
+        d = `M${a.cx.toFixed(1)},${a.top.toFixed(1)} Q${((a.cx + b.cx) / 2).toFixed(1)},${(a.top - lift).toFixed(1)} ${b.cx.toFixed(1)},${b.top.toFixed(1)}`;
+      } else {
+        const goingDown = a.cy < b.cy;
+        const y1 = goingDown ? a.bottom : a.top;
+        const y2 = goingDown ? b.top : b.bottom;
+        const dy = Math.abs(y2 - y1);
+        const ctrl = Math.max(24, dy * 0.45);
+        d = `M${a.cx.toFixed(1)},${y1.toFixed(1)} C${a.cx.toFixed(1)},${(goingDown ? y1 + ctrl : y1 - ctrl).toFixed(1)} ${b.cx.toFixed(1)},${(goingDown ? y2 - ctrl : y2 + ctrl).toFixed(1)} ${b.cx.toFixed(1)},${y2.toFixed(1)}`;
+      }
+      paths.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-opacity="${opacity}" ${dash ? `stroke-dasharray="${dash}"` : ""} ${marker ? `marker-end="url(#${marker})"` : ""} />`);
     });
   });
-  svg.innerHTML = paths.join("");
+  svg.innerHTML = defs + paths.join("");
 }
 
 function renderHotspots() {
