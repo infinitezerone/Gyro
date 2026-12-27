@@ -57,7 +57,7 @@
 
 ### P2 · 下载策略与可靠性边界
 8. ~~**缺少「仅 Wi-Fi 下载」策略**~~ ✅ 已在 Slice C 完成
-   - `UserSettings` 新增 `downloadWifiOnly`、`downloadMaxConcurrentTasks`（1–5）、`downloadSpeedLimitKbps`；联动 `JobInfo.NETWORK_TYPE_UNMETERED` 与 `AndroidDownloadNetworkPolicy`（计费网络下不领新任务，并在下载页提示）。
+   - `UserSettings` 新增 `downloadWifiOnly`、`downloadMaxConcurrentTasks`（1–5）、`downloadSpeedLimitKbps`；联动 `JobInfo.NETWORK_TYPE_UNMETERED` 与共享 `NetworkMonitor`（计费网络下不领新任务，并在下载页实时提示等待 Wi-Fi）。
 9. ~~**入队/开跑前缺少磁盘空间预检**~~ ✅ 已在 Slice C 完成
    - `DefaultDownloadRepository.ensureEnoughSpace()` 在已知文件大小且可用空间不足（含 50 MB 安全余量）时抛出 `InsufficientStorageException`，避免写满磁盘。
 10. ~~**直链单文件/分片下载缺少自动重试与网络切换退避**~~ ✅ 已在 Slice C 完成
@@ -72,15 +72,15 @@
 
 ## 3. 推进切片状态
 
-1. **Slice A — 通知权限与 UIDT Job 修正**（已完成，待提交/真机验证）
+1. **Slice A — 通知权限与 UIDT Job 修正**（已提交，待全场景回归）
    - [x] 在首次触发下载时申请 `POST_NOTIFICATIONS`（不打扰冷启动）。
    - [x] 修复 `DownloadJobService.updateTransferredNetworkBytes()` 统计口径，仅计本次 Job 增量/活跃任务。
    - [x] 通知点击直达下载页（Activity action 路由至 `Screen.Downloads`）。
-2. **Slice B — 通知栏多任务与交互升级**（已完成，待提交/真机验证）
+2. **Slice B — 通知栏多任务与交互升级**（已提交，待全场景回归）
    - [x] 多任务并发汇总（正在下载 N 个、总进度、聚合速度/ETA）。
    - [x] 增加暂停/全部暂停动作（`PendingIntent` → `DownloadActionReceiver`）。
    - [x] 发送独立的完成/失败汇总通知（不随前台服务退出而消失）。
-3. **Slice C — 策略、下载设置与健壮性补齐**（已完成，待提交/真机验证）
+3. **Slice C — 策略、下载设置与健壮性补齐**（已提交，待全场景回归）
    - [x] 设置项增加「仅 Wi-Fi 下载」「同时下载任务数」「全局下载限速」及 `DownloadSettingsSheet` 面板（未授权且有活跃任务时在下载页顶部显示可关闭的「去开启」引导条）。
    - [x] 开跑前基于 `measureAvailableBytes()` 做空间预检（含 50 MB 余量）。
    - [x] 为直链/分片下载补充有限次瞬时网络错误退避重试，并处理 `scheduleUserInitiatedJob()` 返回 `RESULT_FAILURE` 的兜底与 UI 提示。
