@@ -14,7 +14,7 @@ import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.OnDeviceAiCapabilityProvider
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
-import dev.gyro.core.domain.aisubtitle.AiSubtitleSessionController
+import dev.gyro.core.aisubtitle.AiSubtitleSessionController
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AppEdition
 import dev.gyro.core.model.AudioPassthroughStatus

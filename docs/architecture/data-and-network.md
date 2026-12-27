@@ -9,6 +9,7 @@ _Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.
 flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
+    mod_core_aisubtitle[":core:aisubtitle"]
     mod_core_domain[":core:domain"]
     mod_feature_downloads[":feature:downloads"]
     mod_feature_history[":feature:history"]
@@ -32,6 +33,7 @@ flowchart LR
   mod_app --> mod_core_data
   mod_app --> mod_core_database
   mod_app --> mod_core_datastore
+  mod_core_aisubtitle --> mod_core_data
   mod_core_data -. api .-> mod_core_common
   mod_core_data --> mod_core_database
   mod_core_data --> mod_core_datastore

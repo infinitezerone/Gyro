@@ -14,6 +14,7 @@ flowchart LR
     mod_feature_player[":feature:player"]
   end
   subgraph sg_deps["Direct Dependencies (Focus →)"]
+    mod_core_aisubtitle[":core:aisubtitle"]
     mod_core_data[":core:data"]
     mod_core_designsystem[":core:designsystem"]
     mod_core_domain[":core:domain"]
@@ -21,6 +22,7 @@ flowchart LR
     mod_core_model[":core:model"]
   end
   mod_app --> mod_feature_player
+  mod_feature_player --> mod_core_aisubtitle
   mod_feature_player --> mod_core_data
   mod_feature_player --> mod_core_designsystem
   mod_feature_player --> mod_core_domain

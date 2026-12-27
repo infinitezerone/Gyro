@@ -408,13 +408,14 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 "dev.gyro.feature", "dev.gyro.player",
             )
         ),
-        // Cross-feature business UI (thumbnail loading, media/folder cards, action feedback text).
-        // Sits above the pure design system and below every feature: it may read repositories and
-        // domain outcomes, but never persistence, the engine, or another feature's screens.
+        // Cross-feature business UI (shared media/folder cards, thumbnail container, action feedback).
+        // Follows Now in Android: pure UI over :core:model, :core:common, and :core:designsystem only.
         ":core:ui" to Boundary(
             forbidden = listOf(
-                "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",
-                "dev.gyro.feature", "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
+                "dev.gyro.core.data", "dev.gyro.core.domain", "dev.gyro.core.aisubtitle",
+                "dev.gyro.core.network", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.engine", "dev.gyro.feature", "dev.gyro.player",
+                "kotlinx.coroutines.Dispatchers",
             )
         ),
         ":core:navigation" to Boundary(
@@ -474,8 +475,17 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         // and must never switch coroutine dispatchers directly (main-safety belongs in :core:data/:core:engine).
         ":core:domain" to Boundary(
             forbidden = listOf(
-                "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.feature",
-                "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
+                "dev.gyro.core.network", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.core.aisubtitle", "dev.gyro.feature", "dev.gyro.player",
+                "kotlinx.coroutines.Dispatchers",
+            ),
+            engineAllowlist = listOf("dev.gyro.engine.api.", "dev.gyro.engine.model."),
+        ),
+        ":core:aisubtitle" to Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.network", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.core.domain", "dev.gyro.feature", "dev.gyro.player",
+                "kotlinx.coroutines.Dispatchers",
             ),
             engineAllowlist = listOf("dev.gyro.engine.api.", "dev.gyro.engine.model."),
         ),
