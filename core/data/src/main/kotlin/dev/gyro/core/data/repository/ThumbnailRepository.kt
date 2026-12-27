@@ -8,6 +8,12 @@ import android.net.Uri
  * Implementations must guarantee all suspend calls are main-safe.
  */
 interface ThumbnailRepository {
+    /**
+     * Synchronous O(1) memory-cache lookup with no disk or decoder I/O, or `null` on a miss.
+     * Lets UI filmstrip cards render cached frames immediately without launching a coroutine.
+     */
+    fun peekThumbnail(uri: Uri?, timeMs: Long): Bitmap? = null
+
     suspend fun getThumbnail(uri: Uri?, timeMs: Long): Bitmap?
 
     /**

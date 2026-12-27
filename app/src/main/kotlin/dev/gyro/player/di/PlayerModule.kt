@@ -49,6 +49,14 @@ class NativeFrameExtractorInstaller @Inject constructor(
                 engine.extractVideoFrame(file.absolutePath, maxWidth, maxHeight),
             )
         }
+        VideoThumbnailLoader.installNativeSeekFrameExtractor(
+            extractor = { file, timeMs, maxWidth, maxHeight ->
+                VideoThumbnailLoader.decodePackedRgbaFrame(
+                    engine.extractVideoFrameAt(file.absolutePath, timeMs, maxWidth, maxHeight),
+                )
+            },
+            releaser = { engine.releaseVideoFrameExtractor() },
+        )
     }
 }
 

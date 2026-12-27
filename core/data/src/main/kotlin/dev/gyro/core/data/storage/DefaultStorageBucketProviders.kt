@@ -10,8 +10,11 @@ import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import dev.gyro.core.data.thumbnail.FilmstripDiskCache
 import dev.gyro.core.data.thumbnail.LocalThumbnailLoader
 import dev.gyro.core.data.thumbnail.RemoteThumbnailLoaderQualifier
+import dev.gyro.core.data.thumbnail.ThumbnailDiskCache
 import dev.gyro.core.model.StorageBucketGroup
 import dev.gyro.core.model.StorageBucketId
 import dev.gyro.core.model.StorageBucketUsage
@@ -28,13 +31,19 @@ class ThumbnailCacheBucketProvider @Inject constructor(
     private val thumbnailRepository: ThumbnailRepository,
     @LocalThumbnailLoader private val localThumbnailLoader: ImageLoader,
     @RemoteThumbnailLoaderQualifier private val remoteThumbnailLoader: ImageLoader,
+    @FilmstripDiskCache private val filmstripDiskCache: DiskCache,
 ) : StorageBucketProvider {
 
     override val id: StorageBucketId = StorageBucketId.THUMBNAIL_CACHE
     override val group: StorageBucketGroup = StorageBucketGroup.CACHE
     override val clearable: Boolean = true
     override val claimedCacheSubdirs: Set<String> =
-        setOf("coil3_disk_cache", "coil3_remote_image_cache", "image_cache")
+        setOf(
+            "coil3_disk_cache",
+            "coil3_remote_image_cache",
+            "image_cache",
+            ThumbnailDiskCache.FILMSTRIP_DISK_CACHE_DIR_NAME,
+        )
 
     override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
         val dirs = resolveDirs()
@@ -60,6 +69,7 @@ class ThumbnailCacheBucketProvider @Inject constructor(
         runCatching { localThumbnailLoader.diskCache?.clear() }
         runCatching { remoteThumbnailLoader.memoryCache?.clear() }
         runCatching { remoteThumbnailLoader.diskCache?.clear() }
+        runCatching { filmstripDiskCache.clear() }
         resolveDirs().forEach { clearDirectoryContents(it) }
         runCatching { thumbnailRepository.release() }
         val after = measure().bytes

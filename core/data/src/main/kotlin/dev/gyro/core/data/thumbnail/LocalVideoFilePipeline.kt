@@ -90,7 +90,7 @@ internal class LocalVideoFileDecoder(
             return DecodeResult(image = cached.asImage(), isSampled = true)
         }
 
-        val bitmap = if (isMpegTsFile(file)) {
+        val bitmap = if (isNativeFirstVideoFile(file)) {
             VideoThumbnailLoader.extractNativeFrame(file, width, height)
                 ?: extractFrameWithRetriever(file, width, height)
         } else {
@@ -119,9 +119,9 @@ internal class LocalVideoFileDecoder(
     }
 }
 
-private fun isMpegTsFile(file: File): Boolean =
+internal fun isNativeFirstVideoFile(file: File): Boolean =
     when (file.extension.lowercase()) {
-        "ts", "m2ts", "mts" -> true
+        "ts", "m2ts", "mts", "m3u8" -> true
         else -> false
     }
 

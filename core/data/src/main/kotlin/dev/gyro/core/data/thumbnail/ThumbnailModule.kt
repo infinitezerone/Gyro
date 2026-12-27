@@ -2,6 +2,7 @@ package dev.gyro.core.data.thumbnail
 
 import android.content.Context
 import coil3.ImageLoader
+import coil3.disk.DiskCache
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,6 +42,11 @@ annotation class LocalThumbnailLoader
 @Retention(AnnotationRetention.BINARY)
 annotation class RemoteThumbnailLoaderQualifier
 
+/** Qualifier for the dedicated disk cache backing player filmstrip/gallery scrub thumbnails. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class FilmstripDiskCache
+
 /** Qualifier for the shared [OkHttpClient] backing remote thumbnail requests. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -63,6 +69,13 @@ object ThumbnailModule {
         @ApplicationContext context: Context,
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
     ): ImageLoader = VideoThumbnailLoader.build(context, ioDispatcher)
+
+    @Provides
+    @Singleton
+    @FilmstripDiskCache
+    fun provideFilmstripDiskCache(
+        @ApplicationContext context: Context,
+    ): DiskCache = ThumbnailDiskCache.buildFilmstripDiskCache(context)
 
     @Provides
     @Singleton

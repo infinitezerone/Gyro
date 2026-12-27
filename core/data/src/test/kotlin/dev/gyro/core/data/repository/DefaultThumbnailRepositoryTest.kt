@@ -95,7 +95,7 @@ class DefaultThumbnailRepositoryTest {
         }
         coEvery { imageLoader.execute(capture(requestSlot)) } returns successResult
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher) { imageLoader }
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher, imageLoaderProvider = { imageLoader })
         val result = repository.getArtwork(uri, width = 720, height = 1280)
 
         assertSame(artworkBitmap, result)
@@ -110,7 +110,7 @@ class DefaultThumbnailRepositoryTest {
         val errorResult = mockk<ErrorResult>()
         coEvery { imageLoader.execute(any()) } returns errorResult
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher) { imageLoader }
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher, imageLoaderProvider = { imageLoader })
 
         assertNull(repository.getArtwork(null, width = 720, height = 1280))
         assertNull(repository.getArtwork(uri, width = 0, height = 1280))
@@ -124,7 +124,7 @@ class DefaultThumbnailRepositoryTest {
     @Test
     fun getArtwork_skipsNetworkStreamUrls() = runTest(testDispatcher) {
         val imageLoader = mockk<ImageLoader>()
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher) { imageLoader }
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher, imageLoaderProvider = { imageLoader })
 
         assertNull(repository.getArtwork(TestUri("https://example.com/movie.mp4"), width = 720, height = 1280))
         assertNull(repository.getArtwork(TestUri("http://example.com/movie.mp4"), width = 720, height = 1280))
@@ -153,5 +153,154 @@ class DefaultThumbnailRepositoryTest {
         assertNull(repository.getThumbnail(TestUri("gyrodav://source/movie.mp4"), timeMs = 1_000L))
         assertNull(repository.getThumbnail(TestUri("https://example.com/movie.mp4"), timeMs = 1_000L))
         verify(exactly = 0) { anyConstructed<MediaMetadataRetriever>().setDataSource(any<Context>(), any()) }
+    }
+
+    @Test
+    fun getThumbnail_routesM3u8AndTsToNativeExtractorFirst() = runTest(testDispatcher) {
+        val tempDir = java.nio.file.Files.createTempDirectory("gyro_thumb_test").toFile()
+        try {
+            val hlsFile = java.io.File(tempDir, "index.m3u8").apply { writeText("#EXTM3U") }
+            val tsFile = java.io.File(tempDir, "sample.ts").apply { writeBytes(byteArrayOf(0x47, 0, 0, 0)) }
+            val nativeBitmap = mockk<Bitmap>(relaxed = true) {
+                every { isRecycled } returns false
+                every { allocationByteCount } returns 4096
+            }
+            val calls = mutableListOf<Pair<String, Long>>()
+            var releases = 0
+            val imageLoader = mockk<ImageLoader>(relaxed = true)
+            val repository = DefaultThumbnailRepository(
+                context = context,
+                scope = backgroundScope,
+                ioDispatcher = testDispatcher,
+                imageLoaderProvider = { imageLoader },
+                filmstripDiskCacheProvider = { null },
+                nativeFrameExtractor = { file, timeMs, _, _ ->
+                    calls += file.name to timeMs
+                    nativeBitmap
+                },
+                nativeFrameReleaser = { releases++ },
+            )
+
+            val hlsResult = repository.getThumbnail(TestUri("file://${hlsFile.absolutePath}"), timeMs = 5_400L)
+            assertSame(nativeBitmap, hlsResult)
+            assertEquals(listOf("index.m3u8" to 5_000L), calls)
+
+            val tsResult = repository.getThumbnail(TestUri("file://${tsFile.absolutePath}"), timeMs = 12_900L)
+            assertSame(nativeBitmap, tsResult)
+            assertEquals(listOf("index.m3u8" to 5_000L, "sample.ts" to 12_000L), calls)
+            assertEquals(1, releases)
+
+            verify(exactly = 0) { anyConstructed<MediaMetadataRetriever>().setDataSource(any<String>()) }
+            repository.release()
+            assertEquals(2, releases)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun getThumbnail_fallsBackToNativeWhenRetrieverReturnsNullForMp4() = runTest(testDispatcher) {
+        val tempFile = java.io.File.createTempFile("gyro_thumb_mp4", ".mp4")
+        try {
+            val nativeBitmap = mockk<Bitmap>(relaxed = true) {
+                every { isRecycled } returns false
+                every { allocationByteCount } returns 4096
+            }
+            every { anyConstructed<MediaMetadataRetriever>().setDataSource(tempFile.absolutePath) } just Runs
+            every {
+                anyConstructed<MediaMetadataRetriever>().getScaledFrameAtTime(any(), any(), any(), any())
+            } returns null
+            var nativeCalls = 0
+            val imageLoader = mockk<ImageLoader>(relaxed = true)
+            val repository = DefaultThumbnailRepository(
+                context = context,
+                scope = backgroundScope,
+                ioDispatcher = testDispatcher,
+                imageLoaderProvider = { imageLoader },
+                filmstripDiskCacheProvider = { null },
+                nativeFrameExtractor = { _, timeMs, _, _ ->
+                    nativeCalls++
+                    assertEquals(3_000L, timeMs)
+                    nativeBitmap
+                },
+                nativeFrameReleaser = {},
+            )
+
+            val result = repository.getThumbnail(TestUri("file://${tempFile.absolutePath}"), timeMs = 3_750L)
+            assertSame(nativeBitmap, result)
+            assertEquals(1, nativeCalls)
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun getThumbnail_remembersFailedBucketsUntilRelease() = runTest(testDispatcher) {
+        val tempFile = java.io.File.createTempFile("gyro_thumb_fail", ".m3u8")
+        try {
+            var nativeCalls = 0
+            val imageLoader = mockk<ImageLoader>(relaxed = true)
+            val repository = DefaultThumbnailRepository(
+                context = context,
+                scope = backgroundScope,
+                ioDispatcher = testDispatcher,
+                imageLoaderProvider = { imageLoader },
+                filmstripDiskCacheProvider = { null },
+                nativeFrameExtractor = { _, _, _, _ ->
+                    nativeCalls++
+                    null
+                },
+                nativeFrameReleaser = {},
+            )
+            every { anyConstructed<MediaMetadataRetriever>().setDataSource(tempFile.absolutePath) } just Runs
+            every {
+                anyConstructed<MediaMetadataRetriever>().getScaledFrameAtTime(any(), any(), any(), any())
+            } returns null
+            val uri = TestUri("file://${tempFile.absolutePath}")
+
+            assertNull(repository.getThumbnail(uri, timeMs = 2_100L))
+            assertNull(repository.getThumbnail(uri, timeMs = 2_900L))
+            assertEquals(1, nativeCalls)
+
+            repository.release()
+            assertNull(repository.getThumbnail(uri, timeMs = 2_100L))
+            assertEquals(2, nativeCalls)
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun peekThumbnail_returnsMemoryCachedFrameWithoutTriggeringIo() = runTest(testDispatcher) {
+        val fakeBitmap = mockk<Bitmap>(relaxed = true) {
+            every { isRecycled } returns false
+            every { allocationByteCount } returns 4096
+        }
+        every {
+            anyConstructed<MediaMetadataRetriever>().getScaledFrameAtTime(
+                8_000_000L,
+                MediaMetadataRetriever.OPTION_PREVIOUS_SYNC,
+                240,
+                136,
+            )
+        } returns fakeBitmap
+
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
+        val uri = TestUri("content://media/external/video/media/7")
+
+        assertNull(repository.peekThumbnail(uri, timeMs = 8_500L))
+        assertSame(fakeBitmap, repository.getThumbnail(uri, timeMs = 8_200L))
+        assertSame(fakeBitmap, repository.peekThumbnail(uri, timeMs = 8_999L))
+        verify(exactly = 1) {
+            anyConstructed<MediaMetadataRetriever>().getScaledFrameAtTime(
+                8_000_000L,
+                MediaMetadataRetriever.OPTION_PREVIOUS_SYNC,
+                240,
+                136,
+            )
+        }
+
+        repository.release()
+        assertNull(repository.peekThumbnail(uri, timeMs = 8_500L))
     }
 }

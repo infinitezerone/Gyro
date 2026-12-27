@@ -47,6 +47,12 @@ object VideoThumbnailLoader {
     @Volatile
     private var nativeFrameExtractor: ((File, Int, Int) -> Bitmap?)? = null
 
+    @Volatile
+    private var nativeSeekFrameExtractor: ((File, Long, Int, Int) -> Bitmap?)? = null
+
+    @Volatile
+    private var nativeFrameExtractorReleaser: (() -> Unit)? = null
+
     fun install(imageLoader: ImageLoader) {
         installed = imageLoader
     }
@@ -55,8 +61,27 @@ object VideoThumbnailLoader {
         nativeFrameExtractor = extractor
     }
 
+    fun installNativeSeekFrameExtractor(
+        extractor: ((File, Long, Int, Int) -> Bitmap?)?,
+        releaser: (() -> Unit)? = null,
+    ) {
+        nativeSeekFrameExtractor = extractor
+        nativeFrameExtractorReleaser = releaser
+    }
+
     internal fun extractNativeFrame(file: File, maxWidth: Int, maxHeight: Int): Bitmap? =
         nativeFrameExtractor?.invoke(file, maxWidth, maxHeight)
+
+    internal fun extractNativeFrameAt(
+        file: File,
+        timeMs: Long,
+        maxWidth: Int,
+        maxHeight: Int,
+    ): Bitmap? = nativeSeekFrameExtractor?.invoke(file, timeMs, maxWidth, maxHeight)
+
+    internal fun releaseNativeFrameExtractor() {
+        nativeFrameExtractorReleaser?.invoke()
+    }
 
     /** Decodes an 8-byte `(width, height)` LE header followed by packed RGBA8888 pixels. */
     fun decodePackedRgbaFrame(packed: ByteArray?): Bitmap? {
@@ -71,6 +96,9 @@ object VideoThumbnailLoader {
         return try {
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(packed, PACKED_FRAME_HEADER_BYTES, pixelBytes.toInt()))
+            // Video frames from FFmpeg are opaque RGBA; clearing hasAlpha avoids PNG disk fallback
+            // and lets RenderThread skip alpha blending when drawing thumbnails.
+            bitmap.setHasAlpha(false)
             bitmap
         } catch (_: Exception) {
             null
