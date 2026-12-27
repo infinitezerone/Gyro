@@ -39,7 +39,10 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.buildPlaybackDetailSection
 import dev.gyro.core.ui.buildStreamDetailSections
 import dev.gyro.core.ui.formatStreamSubtitle
-import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.core.domain.usecase.MediaItemActionOutcome
+import dev.gyro.core.ui.showFavoriteAddedFeedback
+import dev.gyro.core.ui.showMediaDeleteFailedFeedback
+import dev.gyro.core.ui.showMediaDeletedFeedback
 import dev.gyro.core.ui.rememberLocalMediaStreamInfo
 import dev.gyro.core.ui.resolveLocalDisplayPath
 
@@ -74,11 +77,15 @@ fun HistoryScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is HistoryUiEvent.ActionFeedback -> {
-                    handleMediaItemActionOutcome(
-                        outcome = event.outcome,
-                        resources = resources,
-                        snackbarHostState = snackbarHostState,
-                    )
+                    when (val outcome = event.outcome) {
+                        is MediaItemActionOutcome.Deleted ->
+                            showMediaDeletedFeedback(outcome.displayName, resources, snackbarHostState)
+                        is MediaItemActionOutcome.DeleteFailed ->
+                            showMediaDeleteFailedFeedback(outcome.reason, resources, snackbarHostState)
+                        is MediaItemActionOutcome.AddedToFavorite ->
+                            showFavoriteAddedFeedback(outcome.folderTitle, resources, snackbarHostState)
+                        is MediaItemActionOutcome.RequiresDeleteConsent -> Unit
+                    }
                 }
                 is HistoryUiEvent.ShowMessage -> {
                     snackbarHostState.showTransient(event.message)

@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.stringResource
-import dev.gyro.core.data.media.LocalMediaStreamProber
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.overlay.MediaDetailRow
 import dev.gyro.core.designsystem.component.overlay.MediaDetailSection
@@ -69,14 +68,38 @@ internal fun sanitizeLanguageCode(raw: String?): String? {
 }
 
 /**
+ * UI-layer abstraction for probing local media stream metadata without coupling `:core:ui` to
+ * `:core:data`. Installed once from `:app` during application startup.
+ */
+interface MediaStreamProbeClient {
+    fun isLocalProbableUri(uriString: String): Boolean
+    fun peekCache(uriString: String): MediaStreamProbeCacheEntry?
+    suspend fun probe(uriString: String): LocalMediaStreamInfo?
+}
+
+/** Distinguishes a cache miss (`null` entry) from a cached negative probe result (`info == null`). */
+data class MediaStreamProbeCacheEntry(val info: LocalMediaStreamInfo?)
+
+object LocalMediaStreamProbeHost {
+    @Volatile
+    private var installed: MediaStreamProbeClient? = null
+
+    fun install(client: MediaStreamProbeClient) {
+        installed = client
+    }
+
+    fun currentOrNull(): MediaStreamProbeClient? = installed
+}
+
+/**
  * Returns `(streamInfo, isLoading)` for a local `content://` or `file://` URI by delegating to
- * the Hilt-managed [LocalMediaStreamProber] in `:core:data`.
+ * the [MediaStreamProbeClient] installed in [LocalMediaStreamProbeHost].
  */
 @Composable
 fun rememberLocalMediaStreamInfo(uriString: String?): Pair<LocalMediaStreamInfo?, Boolean> {
-    val prober = LocalMediaStreamProber.currentOrNull()
+    val prober = LocalMediaStreamProbeHost.currentOrNull()
     val trimmed = uriString?.trim()?.takeIf {
-        it.isNotEmpty() && LocalMediaStreamProber.isLocalProbableUri(it)
+        prober != null && it.isNotEmpty() && prober.isLocalProbableUri(it)
     }
     val cached = if (prober != null && trimmed != null) prober.peekCache(trimmed) else null
     val state by produceState(

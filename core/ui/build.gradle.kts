@@ -13,13 +13,12 @@ android {
 }
 
 dependencies {
+    api(project(":core:model"))
     implementation(project(":core:common"))
-    implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
-    implementation(project(":core:data"))
-    implementation(project(":core:domain"))
 
     implementation(libs.coil.compose)
+    implementation(libs.coil.video)
 
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

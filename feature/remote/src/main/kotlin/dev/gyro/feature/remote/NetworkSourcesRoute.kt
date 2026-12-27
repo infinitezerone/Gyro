@@ -24,7 +24,10 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.HomeScaffold
 import dev.gyro.core.ui.HomeTab
-import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.core.domain.usecase.MediaItemActionOutcome
+import dev.gyro.core.ui.showFavoriteAddedFeedback
+import dev.gyro.core.ui.showMediaDeleteFailedFeedback
+import dev.gyro.core.ui.showMediaDeletedFeedback
 import kotlinx.coroutines.launch
 
 @Suppress("LongParameterList")
@@ -63,11 +66,15 @@ fun NetworkSourcesRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is NetworkSourcesUiEvent.ActionFeedback -> {
-                    handleMediaItemActionOutcome(
-                        outcome = event.outcome,
-                        resources = resources,
-                        snackbarHostState = snackbarHostState,
-                    )
+                    when (val outcome = event.outcome) {
+                        is MediaItemActionOutcome.Deleted ->
+                            showMediaDeletedFeedback(outcome.displayName, resources, snackbarHostState)
+                        is MediaItemActionOutcome.DeleteFailed ->
+                            showMediaDeleteFailedFeedback(outcome.reason, resources, snackbarHostState)
+                        is MediaItemActionOutcome.AddedToFavorite ->
+                            showFavoriteAddedFeedback(outcome.folderTitle, resources, snackbarHostState)
+                        is MediaItemActionOutcome.RequiresDeleteConsent -> Unit
+                    }
                 }
                 is NetworkSourcesUiEvent.ShowMessage -> {
                     snackbarHostState.showTransient(event.message)

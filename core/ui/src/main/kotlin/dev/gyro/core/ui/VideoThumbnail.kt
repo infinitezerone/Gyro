@@ -1,5 +1,6 @@
 package dev.gyro.core.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -24,16 +25,37 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.BitmapImage
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.video.videoFramePercent
-import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
-import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+
+object VideoThumbnailDefaults {
+    const val DEFAULT_WIDTH = 320
+    const val DEFAULT_HEIGHT = 180
+}
+
+/**
+ * Registry that lets `:app` supply the local-only Coil 3 [ImageLoader] without coupling
+ * `:core:ui` to `:core:data`. Falls back to [SingletonImageLoader] in previews and isolated tests.
+ */
+object VideoThumbnailLoaderHost {
+    @Volatile
+    private var provider: ((Context) -> ImageLoader)? = null
+
+    fun install(loaderProvider: (Context) -> ImageLoader) {
+        provider = loaderProvider
+    }
+
+    fun get(context: Context): ImageLoader =
+        provider?.invoke(context) ?: SingletonImageLoader.get(context)
+}
 
 private const val VIDEO_FRAME_PERCENT = 0.1
 private const val AMBIENT_GRID_SIZE = 8
@@ -256,15 +278,16 @@ fun PortraitAwareThumbnailImage(
 /**
  * High-performance video thumbnail component powered by Coil 3.
  *
- * Uses [VideoThumbnailLoader] to automatically prioritize hardware-accelerated system thumbnails
- * via [ContentThumbnailFetcher], and throttles fallback frame extractions to protect UI responsiveness.
+ * Uses the [ImageLoader] installed in [VideoThumbnailLoaderHost] to prioritize hardware-accelerated
+ * system thumbnails and throttled fallback frame extraction without coupling `:core:ui` to
+ * `:core:data`.
  */
 @Composable
 fun VideoThumbnail(
     uri: Uri,
     modifier: Modifier = Modifier,
-    targetWidth: Int = ContentThumbnailFetcher.DEFAULT_WIDTH,
-    targetHeight: Int = ContentThumbnailFetcher.DEFAULT_HEIGHT,
+    targetWidth: Int = VideoThumbnailDefaults.DEFAULT_WIDTH,
+    targetHeight: Int = VideoThumbnailDefaults.DEFAULT_HEIGHT,
     contentScale: ContentScale = ContentScale.Crop,
     contentDescription: String? = null,
     crossfade: Boolean = true,
@@ -274,7 +297,7 @@ fun VideoThumbnail(
 ) {
     val context = LocalContext.current
 
-    val imageLoader = remember(context) { VideoThumbnailLoader.get(context) }
+    val imageLoader = remember(context) { VideoThumbnailLoaderHost.get(context) }
     val cacheKeyStr = remember(uri, targetWidth, targetHeight) {
         "video_thumb:$uri:${targetWidth}x$targetHeight"
     }

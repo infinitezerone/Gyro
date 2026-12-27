@@ -299,30 +299,6 @@ internal fun formatDuration(ms: Long): String {
     }
 }
 
-@androidx.annotation.StringRes
-internal fun sortOptionLabelRes(order: dev.gyro.core.domain.model.VideoSortOrder): Int = when (order) {
-    dev.gyro.core.domain.model.VideoSortOrder.DATE_MODIFIED_DESC -> R.string.sort_date_desc
-    dev.gyro.core.domain.model.VideoSortOrder.DATE_MODIFIED_ASC -> R.string.sort_date_asc
-    dev.gyro.core.domain.model.VideoSortOrder.NAME_ASC -> R.string.sort_name_asc
-    dev.gyro.core.domain.model.VideoSortOrder.NAME_DESC -> R.string.sort_name_desc
-    dev.gyro.core.domain.model.VideoSortOrder.SIZE_DESC -> R.string.sort_size_desc
-    dev.gyro.core.domain.model.VideoSortOrder.SIZE_ASC -> R.string.sort_field_size
-    dev.gyro.core.domain.model.VideoSortOrder.DURATION_DESC -> R.string.sort_duration_desc
-    dev.gyro.core.domain.model.VideoSortOrder.DURATION_ASC -> R.string.sort_field_duration
-}
-
-@androidx.annotation.StringRes
-internal fun sortShortLabelRes(order: dev.gyro.core.domain.model.VideoSortOrder): Int = when (order) {
-    dev.gyro.core.domain.model.VideoSortOrder.DATE_MODIFIED_DESC -> R.string.sort_short_date_desc
-    dev.gyro.core.domain.model.VideoSortOrder.DATE_MODIFIED_ASC -> R.string.sort_short_date_asc
-    dev.gyro.core.domain.model.VideoSortOrder.NAME_ASC -> R.string.sort_short_name_asc
-    dev.gyro.core.domain.model.VideoSortOrder.NAME_DESC -> R.string.sort_short_name_desc
-    dev.gyro.core.domain.model.VideoSortOrder.SIZE_DESC,
-    dev.gyro.core.domain.model.VideoSortOrder.SIZE_ASC -> R.string.sort_short_size_desc
-    dev.gyro.core.domain.model.VideoSortOrder.DURATION_DESC,
-    dev.gyro.core.domain.model.VideoSortOrder.DURATION_ASC -> R.string.sort_short_duration_desc
-}
-
 fun resolveLocalDisplayPath(item: VideoMediaItem): String? {
     val key = item.folderKey.orEmpty()
     val folderPath = when {

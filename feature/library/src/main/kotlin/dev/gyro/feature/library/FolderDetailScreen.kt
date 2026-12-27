@@ -65,7 +65,10 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FolderViewMode
 import dev.gyro.core.ui.VideoCard
 import dev.gyro.core.ui.VideoItemActionOverlays
-import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.core.domain.usecase.MediaItemActionOutcome
+import dev.gyro.core.ui.showFavoriteAddedFeedback
+import dev.gyro.core.ui.showMediaDeleteFailedFeedback
+import dev.gyro.core.ui.showMediaDeletedFeedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -112,14 +115,16 @@ fun FolderDetailScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is FolderDetailEvent.ActionFeedback -> {
-                    handleMediaItemActionOutcome(
-                        outcome = event.outcome,
-                        resources = resources,
-                        snackbarHostState = snackbarHostState,
-                        onRequestDeleteConsent = { sender ->
-                            deleteConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                        },
-                    )
+                    when (val outcome = event.outcome) {
+                        is MediaItemActionOutcome.RequiresDeleteConsent ->
+                            deleteConsentLauncher.launch(IntentSenderRequest.Builder(outcome.intentSender).build())
+                        is MediaItemActionOutcome.Deleted ->
+                            showMediaDeletedFeedback(outcome.displayName, resources, snackbarHostState)
+                        is MediaItemActionOutcome.DeleteFailed ->
+                            showMediaDeleteFailedFeedback(outcome.reason, resources, snackbarHostState)
+                        is MediaItemActionOutcome.AddedToFavorite ->
+                            showFavoriteAddedFeedback(outcome.folderTitle, resources, snackbarHostState)
+                    }
                 }
                 is FolderDetailEvent.ShowMessage -> {
                     snackbarHostState.showTransient(event.message)
