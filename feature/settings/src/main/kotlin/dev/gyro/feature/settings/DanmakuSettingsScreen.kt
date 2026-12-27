@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.overlay.DanmakuServiceConfigDialog
+import dev.gyro.core.ui.component.overlay.DanmakuServiceConfigDialog
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBar

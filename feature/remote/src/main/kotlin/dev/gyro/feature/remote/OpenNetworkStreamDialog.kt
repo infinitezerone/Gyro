@@ -55,8 +55,8 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.Job
 import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
 import dev.gyro.core.designsystem.component.control.GyroButton
 import dev.gyro.core.designsystem.component.control.GyroTextField

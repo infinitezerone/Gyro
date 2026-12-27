@@ -1,4 +1,6 @@
-package dev.gyro.core.designsystem.component.overlay
+package dev.gyro.core.ui.component.overlay
+
+import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

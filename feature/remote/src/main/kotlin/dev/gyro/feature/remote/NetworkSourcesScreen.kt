@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.control.GyroButton
 import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
@@ -63,7 +63,7 @@ import dev.gyro.core.designsystem.component.chrome.GyroSortMenu
 import dev.gyro.core.designsystem.component.chrome.GyroSortPill
 import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.media.MediaActionItem
-import dev.gyro.core.designsystem.component.media.localizedMessage
+import dev.gyro.core.ui.component.media.localizedMessage
 import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.designsystem.icon.GyroIcons

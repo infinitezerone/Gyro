@@ -50,7 +50,7 @@ import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.overlay.GyroMediaDetailsDialog
-import dev.gyro.core.designsystem.component.media.GyroNameInputDialog
+import dev.gyro.core.ui.component.media.GyroNameInputDialog
 import dev.gyro.core.designsystem.component.selection.GyroSelectionCheckBadge
 import dev.gyro.core.designsystem.component.chrome.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.chrome.GyroSortMenu

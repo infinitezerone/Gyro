@@ -25,11 +25,11 @@ import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.settings.GyroOptionItem
 import dev.gyro.core.designsystem.component.settings.GyroRadioRow
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.settings.GyroSubtitleCodepageOptions
+import dev.gyro.core.ui.component.settings.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
-import dev.gyro.core.designsystem.component.overlay.SubtitleFontPickerSheet
-import dev.gyro.core.designsystem.component.settings.SubtitleStyleForm
-import dev.gyro.core.designsystem.component.settings.gyroSubtitleCodepageLabel
+import dev.gyro.core.ui.component.overlay.SubtitleFontPickerSheet
+import dev.gyro.core.ui.component.settings.SubtitleStyleForm
+import dev.gyro.core.ui.component.settings.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.AiSubtitleSessionState

@@ -83,8 +83,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.selection.GyroAnimatedFloatingSelectionBar
 import dev.gyro.core.designsystem.component.selection.GyroAnimatedSelectionSearchTopBar

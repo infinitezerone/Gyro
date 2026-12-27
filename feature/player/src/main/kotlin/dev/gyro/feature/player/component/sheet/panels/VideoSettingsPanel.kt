@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.settings.DebandSelectorControl
+import dev.gyro.core.ui.component.settings.DebandSelectorControl
 import dev.gyro.core.designsystem.component.settings.GyroActionRow
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
@@ -41,7 +41,7 @@ import dev.gyro.core.designsystem.component.settings.GyroRadioRow
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
-import dev.gyro.core.designsystem.component.settings.HwdecSelectorControl
+import dev.gyro.core.ui.component.settings.HwdecSelectorControl
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens

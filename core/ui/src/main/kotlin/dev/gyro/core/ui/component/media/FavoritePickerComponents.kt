@@ -1,4 +1,4 @@
-package dev.gyro.core.designsystem.component.media
+package dev.gyro.core.ui.component.media
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler

@@ -1,4 +1,4 @@
-package dev.gyro.core.designsystem.component.settings
+package dev.gyro.core.ui.component.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding

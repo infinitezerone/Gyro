@@ -1,4 +1,10 @@
-package dev.gyro.core.designsystem.component.settings
+package dev.gyro.core.ui.component.settings
+
+import dev.gyro.core.designsystem.component.settings.GyroChip
+import dev.gyro.core.designsystem.component.settings.GyroColorChipRow
+import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
+import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
+import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

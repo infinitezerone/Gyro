@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.settings.AudioPassthroughSwitchRow
+import dev.gyro.core.ui.component.settings.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBar
@@ -23,8 +23,8 @@ import dev.gyro.core.designsystem.component.settings.GyroNavigationRow
 import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
-import dev.gyro.core.designsystem.component.settings.StereoDownmixSwitchRow
-import dev.gyro.core.designsystem.component.settings.rememberAudioPassthroughSubtitle
+import dev.gyro.core.ui.component.settings.StereoDownmixSwitchRow
+import dev.gyro.core.ui.component.settings.rememberAudioPassthroughSubtitle
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.AudioPassthroughStatus

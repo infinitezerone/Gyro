@@ -17,8 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold

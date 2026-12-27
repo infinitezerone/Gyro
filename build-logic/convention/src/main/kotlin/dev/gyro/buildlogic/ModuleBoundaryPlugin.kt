@@ -403,9 +403,9 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         ),
         ":core:designsystem" to Boundary(
             forbidden = listOf(
-                "dev.gyro.core.data", "dev.gyro.core.database", "dev.gyro.core.datastore",
-                "dev.gyro.core.domain", "dev.gyro.core.ui", "dev.gyro.engine",
-                "dev.gyro.feature", "dev.gyro.player",
+                "dev.gyro.core.model", "dev.gyro.core.data", "dev.gyro.core.database",
+                "dev.gyro.core.datastore", "dev.gyro.core.domain", "dev.gyro.core.ui",
+                "dev.gyro.engine", "dev.gyro.feature", "dev.gyro.player",
             )
         ),
         // Cross-feature business UI (shared media/folder cards, thumbnail container, action feedback).
@@ -501,7 +501,9 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         ":feature:remote" to leafFeatureBoundary("dev.gyro.feature.remote"),
         ":feature:playlist" to leafFeatureBoundary("dev.gyro.feature.playlist"),
         ":feature:history" to leafFeatureBoundary("dev.gyro.feature.history"),
-        ":feature:search" to leafFeatureBoundary("dev.gyro.feature.search"),
+        ":feature:search" to Boundary(
+            forbidden = leafFeatureBoundary("dev.gyro.feature.search").forbidden + "dev.gyro.core.navigation",
+        ),
         ":feature:downloads" to leafFeatureBoundary("dev.gyro.feature.downloads"),
         ":feature:settings" to Boundary(
             forbidden = listOf(

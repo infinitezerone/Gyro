@@ -1,4 +1,6 @@
-package dev.gyro.core.designsystem.component.overlay
+package dev.gyro.core.ui.component.overlay
+
+import dev.gyro.core.designsystem.component.overlay.GyroAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth

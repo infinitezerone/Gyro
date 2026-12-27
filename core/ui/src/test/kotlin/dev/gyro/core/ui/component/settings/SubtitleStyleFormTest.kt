@@ -1,4 +1,4 @@
-package dev.gyro.core.designsystem.component.settings
+package dev.gyro.core.ui.component.settings
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll

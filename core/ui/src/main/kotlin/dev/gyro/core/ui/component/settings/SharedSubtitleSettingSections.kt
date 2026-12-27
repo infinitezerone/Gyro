@@ -1,4 +1,6 @@
-package dev.gyro.core.designsystem.component.settings
+package dev.gyro.core.ui.component.settings
+
+import dev.gyro.core.designsystem.component.settings.GyroChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

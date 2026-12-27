@@ -33,17 +33,17 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 `:core:designsystem` and `:core:ui` into every feature, so a few are expected to go unused.
 
 <!-- GENERATED:MODULE_MATRIX:START -->
-| Module | `core:aisubtitle` | `core:data` | `core:designsystem` | `core:domain` | `core:engine-api` | `core:model` | `core:navigation` | `core:playback` | `core:ui` |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `:feature:library` |  | ✓ | ✓ | ✓ |  | ✓ |  |  | ✓ |
-| `:feature:remote` |  | ✓ | ✓ | ✓ |  | ✓ |  |  | ✓ |
-| `:feature:playlist` |  | ✓ | ✓ |  |  | ✓ |  |  | ✓ |
-| `:feature:history` |  | ✓ | ✓ | ✓ |  | ✓ |  |  | ✓ |
-| `:feature:search` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ |  | ✓ |
-| `:feature:downloads` |  | ✓ | ✓ |  |  | ✓ |  |  | ✓ |
-| `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
-| `:feature:settings` | ✓ | ✓ | ✓ |  |  | ✓ |  |  |  |
-| **dependents** | 2 | 8 | 8 | 5 | 1 | 8 | 1 | 1 | 6 |
+| Module | `core:aisubtitle` | `core:data` | `core:designsystem` | `core:domain` | `core:engine-api` | `core:model` | `core:playback` | `core:ui` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `:feature:library` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:remote` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:playlist` |  | ✓ | ✓ |  |  | ✓ |  | ✓ |
+| `:feature:history` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:search` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:downloads` |  | ✓ | ✓ |  |  | ✓ |  | ✓ |
+| `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `:feature:settings` | ✓ | ✓ | ✓ |  |  | ✓ |  | ✓ |
+| **dependents** | 2 | 8 | 8 | 5 | 1 | 8 | 1 | 8 |
 
 `✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
 

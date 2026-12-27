@@ -1,4 +1,4 @@
-package dev.gyro.core.designsystem.component.settings
+package dev.gyro.core.ui.component.settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

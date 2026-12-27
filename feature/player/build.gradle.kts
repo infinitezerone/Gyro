@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:playback"))
     implementation(project(":core:aisubtitle"))
+    implementation(project(":core:ui"))
     implementation(libs.coil.compose)
 
     testImplementation(project(":core:datastore"))

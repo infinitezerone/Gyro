@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.overlay.DanmakuServiceConfigDialog
+import dev.gyro.core.ui.component.overlay.DanmakuServiceConfigDialog
 import dev.gyro.core.designsystem.component.settings.GyroActionRow
 import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow

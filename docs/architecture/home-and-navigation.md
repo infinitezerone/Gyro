@@ -61,7 +61,6 @@ flowchart LR
   mod_feature_search --> mod_core_designsystem
   mod_feature_search --> mod_core_domain
   mod_feature_search --> mod_core_model
-  mod_feature_search --> mod_core_navigation
   mod_feature_search --> mod_core_ui
 ```
 <!-- GENERATED:EGO_HOME_NAV:END -->

@@ -58,7 +58,7 @@ import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.designsystem.component.control.GyroTextField
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
-import dev.gyro.core.designsystem.component.media.localizedMessage
+import dev.gyro.core.ui.component.media.localizedMessage
 import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors

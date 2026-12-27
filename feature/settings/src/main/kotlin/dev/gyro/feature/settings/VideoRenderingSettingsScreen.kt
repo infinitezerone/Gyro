@@ -24,7 +24,7 @@ import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
-import dev.gyro.core.designsystem.component.settings.HwdecSelectorControl
+import dev.gyro.core.ui.component.settings.HwdecSelectorControl
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens

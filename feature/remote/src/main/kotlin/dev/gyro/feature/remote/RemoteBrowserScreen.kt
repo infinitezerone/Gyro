@@ -86,8 +86,8 @@ import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
 import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.ui.PortraitAwareThumbnailImage
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.media.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.control.GyroButton
 import dev.gyro.core.designsystem.component.control.GyroButtonStyle
@@ -118,7 +118,7 @@ import dev.gyro.core.designsystem.component.media.MediaItemCard
 import dev.gyro.core.designsystem.component.media.MediaItemGridCard
 import dev.gyro.core.designsystem.component.control.expressivePress
 import dev.gyro.core.designsystem.component.overlay.formatMediaDateTime
-import dev.gyro.core.designsystem.component.media.localizedMessage
+import dev.gyro.core.ui.component.media.localizedMessage
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.DownloadStatus

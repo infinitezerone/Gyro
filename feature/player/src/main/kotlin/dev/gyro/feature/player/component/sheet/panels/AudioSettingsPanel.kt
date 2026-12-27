@@ -25,10 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.settings.AudioNormalizeDownmixSwitchRow
-import dev.gyro.core.designsystem.component.settings.AudioPassthroughSwitchRow
-import dev.gyro.core.designsystem.component.settings.rememberAudioPassthroughSubtitle
-import dev.gyro.core.designsystem.component.settings.EqualizerControlSection
+import dev.gyro.core.ui.component.settings.AudioNormalizeDownmixSwitchRow
+import dev.gyro.core.ui.component.settings.AudioPassthroughSwitchRow
+import dev.gyro.core.ui.component.settings.rememberAudioPassthroughSubtitle
+import dev.gyro.core.ui.component.settings.EqualizerControlSection
 import dev.gyro.core.designsystem.component.settings.GyroActionRow
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
@@ -36,8 +36,8 @@ import dev.gyro.core.designsystem.component.settings.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.settings.GyroRadioRow
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.settings.LoudnessLevelingSwitchRow
-import dev.gyro.core.designsystem.component.settings.StereoDownmixSwitchRow
+import dev.gyro.core.ui.component.settings.LoudnessLevelingSwitchRow
+import dev.gyro.core.ui.component.settings.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
