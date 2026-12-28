@@ -11,6 +11,11 @@ on:
       - 'build.gradle.kts'
       - 'app/build.gradle.kts'
       - 'core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt'
+      - 'core/ai-runtime/**'
+      - 'crates/**'
+      - 'third-party/**'
+      - 'scripts/fetch_sherpa_onnx.py'
+      - 'scripts/verify_r8_jni.py'
       - '.github/workflows/r8-smoke.yml'
   pull_request:
     paths:
@@ -21,6 +26,11 @@ on:
       - 'build.gradle.kts'
       - 'app/build.gradle.kts'
       - 'core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt'
+      - 'core/ai-runtime/**'
+      - 'crates/**'
+      - 'third-party/**'
+      - 'scripts/fetch_sherpa_onnx.py'
+      - 'scripts/verify_r8_jni.py'
       - '.github/workflows/r8-smoke.yml'
   workflow_dispatch:
 
@@ -48,3 +58,13 @@ jobs:
       # keep rules whenever dependencies, build logic, JNI, or keep rules change.
       - name: Assemble release APKs
         run: ./gradlew :app:assembleRelease
+
+      - name: Verify native AAR ProGuard coverage and R8 JNI seeds
+        run: |
+          python3 scripts/verify_r8_jni.py --check-aars
+          python3 scripts/verify_r8_jni.py --variant standard \
+            --seeds app/build/outputs/mapping/standardRelease/seeds.txt \
+            --mapping app/build/outputs/mapping/standardRelease/mapping.txt
+          python3 scripts/verify_r8_jni.py --variant ai \
+            --seeds app/build/outputs/mapping/aiRelease/seeds.txt \
+            --mapping app/build/outputs/mapping/aiRelease/mapping.txt

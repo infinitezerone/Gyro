@@ -56,6 +56,9 @@ jobs:
       - name: Check architecture diagrams and symbol anchors
         run: python3 scripts/sync_architecture_diagrams.py --check
 
+      - name: Test R8/JNI verifier
+        run: python3 -m unittest scripts/test_verify_r8_jni.py
+
       - name: Check for forbidden binaries or build artifacts
         run: |
           offending=$(git ls-files | grep -E '\.(apk|dex|hprof|so)$|(^|/)target/|(^|/)build/' || true)
@@ -136,6 +139,9 @@ jobs:
         with:
           github-token: ${{ github.token }}
           gradle-cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+
+      - name: Verify native AAR ProGuard coverage
+        run: python3 scripts/verify_r8_jni.py --check-aars
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --continue

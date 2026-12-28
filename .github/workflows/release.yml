@@ -83,6 +83,16 @@ jobs:
       - name: Assemble release APKs
         run: ./gradlew :app:assembleRelease -Pgyro.nativeAbis=arm64-v8a
 
+      - name: Verify native AAR ProGuard coverage and R8 JNI seeds
+        run: |
+          python3 scripts/verify_r8_jni.py --check-aars
+          python3 scripts/verify_r8_jni.py --variant standard \
+            --seeds app/build/outputs/mapping/standardRelease/seeds.txt \
+            --mapping app/build/outputs/mapping/standardRelease/mapping.txt
+          python3 scripts/verify_r8_jni.py --variant ai \
+            --seeds app/build/outputs/mapping/aiRelease/seeds.txt \
+            --mapping app/build/outputs/mapping/aiRelease/mapping.txt
+
       - name: Show ccache stats
         if: always()
         run: ccache -s || true
@@ -100,7 +110,7 @@ jobs:
           extra_args=()
           if [ "$EVENT_NAME" = "push" ]; then
             TAG="$REF_NAME"
-            if [[ "$TAG" == *-* && "$TAG" != *-rc* ]]; then
+            if [[ "$TAG" == *-* ]]; then
               extra_args+=(--prerelease)
             fi
           else
