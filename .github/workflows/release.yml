@@ -189,3 +189,16 @@ jobs:
               --generate-notes \
               "${extra_args[@]}"
           fi
+
+      - name: Upload signed release assets on publish failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-fallback-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/standard/release/app-standard-arm64-v8a-release.apk
+            app/build/outputs/apk/ai/release/app-ai-arm64-v8a-release.apk
+            ${{ runner.temp }}/mapping-standard-*.zip
+            ${{ runner.temp }}/mapping-ai-*.zip
+          retention-days: 3
+          if-no-files-found: ignore
