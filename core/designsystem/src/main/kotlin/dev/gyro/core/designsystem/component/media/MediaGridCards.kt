@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -78,10 +79,20 @@ fun MediaFolderGridCard(
                 .aspectRatio(16f / 9f),
             contentAlignment = Alignment.Center,
         ) {
-            GyroFolderIcon(
-                modifier = iconModifier,
-                previewContent = previewContent,
-            )
+            // Keep outer footprint at 100x84dp while expanding the sharedBounds GraphicsLayer to 116x100dp
+            // so GyroFolderIcon's front-flap dropShadow is never clipped during list/grid transitions.
+            Box(
+                modifier = Modifier
+                    .size(width = 100.dp, height = 84.dp)
+                    .wrapContentSize(unbounded = true, align = Alignment.Center)
+                    .then(iconModifier)
+                    .size(width = 116.dp, height = 100.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                GyroFolderIcon(
+                    previewContent = previewContent,
+                )
+            }
         }
         Spacer(modifier = Modifier.height(7.dp))
         Text(

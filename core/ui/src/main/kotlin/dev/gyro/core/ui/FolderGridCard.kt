@@ -4,12 +4,15 @@ import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -113,12 +116,21 @@ fun FolderGridCard(
         // -------------------------------------------------------------
         // 上部：文件夹拟物立体图标 (Folder Graphic Icon - 100dp 精致图标比例，拒绝扁宽拉伸)
         // -------------------------------------------------------------
-        FolderCardIcon(
-            previewUriString = previewUriString,
+        // Keep outer layout at 100x84dp while expanding the sharedBounds GraphicsLayer to 116x100dp
+        // so GyroFolderIcon's front-flap dropShadow is never clipped during list/grid transitions.
+        Box(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .then(iconModifier),
-        )
+                .size(width = 100.dp, height = 84.dp)
+                .wrapContentSize(unbounded = true, align = Alignment.Center)
+                .then(iconModifier)
+                .size(width = 116.dp, height = 100.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            FolderCardIcon(
+                previewUriString = previewUriString,
+            )
+        }
 
         Spacer(modifier = Modifier.height(7.dp))
 

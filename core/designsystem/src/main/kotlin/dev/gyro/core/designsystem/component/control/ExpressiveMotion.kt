@@ -1,5 +1,6 @@
 package dev.gyro.core.designsystem.component.control
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -8,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -269,34 +269,44 @@ fun rememberViewModeMotionSpecs(): ViewModeMotionSpecs {
  */
 fun viewModeContentTransform(isExpressive: Boolean = false): ContentTransform =
     if (isExpressive) {
-        (fadeIn(GyroMotion.expressiveScheme.defaultEffectsSpec()) +
-            scaleIn(
-                initialScale = 0.97f,
-                animationSpec = GyroMotion.expressiveScheme.defaultSpatialSpec(),
-            )) togetherWith
-            fadeOut(GyroMotion.expressiveScheme.fastEffectsSpec())
+        ContentTransform(
+            targetContentEnter = fadeIn(GyroMotion.expressiveScheme.defaultEffectsSpec()) +
+                scaleIn(
+                    initialScale = 0.97f,
+                    animationSpec = GyroMotion.expressiveScheme.defaultSpatialSpec(),
+                ),
+            initialContentExit = fadeOut(GyroMotion.expressiveScheme.fastEffectsSpec()),
+            sizeTransform = SizeTransform(clip = false),
+        )
     } else {
-        (fadeIn(tween(durationMillis = 200, delayMillis = 50, easing = ViewModeEmphasizedEasing)) +
-            scaleIn(
-                initialScale = 0.985f,
-                animationSpec = tween(durationMillis = 200, delayMillis = 50, easing = ViewModeEmphasizedEasing),
-            )) togetherWith
-            fadeOut(tween(durationMillis = 150, easing = ViewModeEmphasizedEasing))
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(durationMillis = 200, delayMillis = 50, easing = ViewModeEmphasizedEasing)) +
+                scaleIn(
+                    initialScale = 0.985f,
+                    animationSpec = tween(durationMillis = 200, delayMillis = 50, easing = ViewModeEmphasizedEasing),
+                ),
+            initialContentExit = fadeOut(tween(durationMillis = 150, easing = ViewModeEmphasizedEasing)),
+            sizeTransform = SizeTransform(clip = false),
+        )
     }
 
 /**
  * Shared clean crossfade spec for [SharedTransitionLayout] + [AnimatedContent] list/grid swaps.
  */
 fun viewModeSharedContentTransform(): ContentTransform =
-    fadeIn(
-        tween(
-            durationMillis = 200,
-            delayMillis = 60,
-            easing = ViewModeEmphasizedEasing,
+    ContentTransform(
+        targetContentEnter = fadeIn(
+            tween(
+                durationMillis = 200,
+                delayMillis = 60,
+                easing = ViewModeEmphasizedEasing,
+            ),
         ),
-    ) togetherWith fadeOut(
-        tween(
-            durationMillis = 160,
-            easing = ViewModeEmphasizedEasing,
+        initialContentExit = fadeOut(
+            tween(
+                durationMillis = 160,
+                easing = ViewModeEmphasizedEasing,
+            ),
         ),
+        sizeTransform = SizeTransform(clip = false),
     )

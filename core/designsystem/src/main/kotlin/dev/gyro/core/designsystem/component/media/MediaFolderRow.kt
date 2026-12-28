@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,20 +96,29 @@ fun MediaFolderRow(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = iconModifier.then(
-                    if (hasIconBackground) {
-                        Modifier
-                            .size(52.dp)
-                            .clip(GyroShapes.Group)
-                            .background(GyroColors.Primary.copy(alpha = 0.12f))
-                    } else {
-                        Modifier.size(width = 54.dp, height = 46.dp)
-                    }
-                ),
-                contentAlignment = Alignment.Center,
-            ) {
-                leading()
+            if (hasIconBackground) {
+                Box(
+                    modifier = iconModifier
+                        .size(52.dp)
+                        .clip(GyroShapes.Group)
+                        .background(GyroColors.Primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    leading()
+                }
+            } else {
+                // Keep outer slot at 54x46dp while expanding the sharedBounds GraphicsLayer to 64x56dp
+                // so the compact folder's dropShadow is never clipped by the transition offscreen buffer.
+                Box(
+                    modifier = Modifier
+                        .size(width = 54.dp, height = 46.dp)
+                        .wrapContentSize(unbounded = true, align = Alignment.Center)
+                        .then(iconModifier)
+                        .size(width = 64.dp, height = 56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    leading()
+                }
             }
 
             Spacer(modifier = Modifier.width(if (hasIconBackground) 14.dp else 12.dp))

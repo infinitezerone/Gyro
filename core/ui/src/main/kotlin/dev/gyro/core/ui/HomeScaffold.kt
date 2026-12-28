@@ -2,11 +2,14 @@ package dev.gyro.core.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,6 +47,8 @@ import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
 import dev.gyro.core.designsystem.component.chrome.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.component.control.GyroCircleActionButton
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroMotion
+import dev.gyro.core.designsystem.theme.LocalGyroExpressive
 
 enum class HomeTab {
     LOCAL,
@@ -130,27 +135,40 @@ fun HomeBottomChromeOverlay(
                 )
                 if (displaySpec != null) {
                     val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
-                    Box(
-                        modifier = Modifier.size(60.dp),
-                        contentAlignment = Alignment.Center,
+                    val isExpressive = LocalGyroExpressive.current
+                    // Keep the circular button and its aquamorphicShadow mounted across tab switches;
+                    // wrapping the whole button in AnimatedContent puts it in an offscreen 60dp layer
+                    // that slices off the outer diffuse shadow and doubles alpha during crossfades.
+                    GyroCircleActionButton(
+                        onClick = displaySpec.onFabClick,
+                        size = 60.dp,
+                        containerColor = baseContainer,
+                        contentColor = GyroColors.Primary,
+                        border = null,
                     ) {
                         AnimatedContent(
                             targetState = displaySpec.fabIcon,
                             transitionSpec = {
-                                fadeIn(animationSpec = tween(durationMillis = 150))
-                                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 120)))
+                                val enter = if (isExpressive) {
+                                    fadeIn(animationSpec = tween(durationMillis = 150)) +
+                                        scaleIn(
+                                            initialScale = 0.82f,
+                                            animationSpec = GyroMotion.expressiveSpatialSpec(),
+                                        )
+                                } else {
+                                    fadeIn(animationSpec = tween(durationMillis = 150))
+                                }
+                                enter togetherWith fadeOut(animationSpec = tween(durationMillis = 120)) using
+                                    SizeTransform(clip = false)
                             },
+                            contentAlignment = Alignment.Center,
                             label = "home_fab_icon",
                         ) { icon ->
-                            GyroCircleActionButton(
-                                onClick = displaySpec.onFabClick,
-                                icon = icon,
+                            Icon(
+                                imageVector = icon,
                                 contentDescription = displaySpec.fabContentDescription,
-                                size = 60.dp,
-                                iconSize = 26.dp,
-                                containerColor = baseContainer,
-                                contentColor = GyroColors.Primary,
-                                border = null,
+                                tint = GyroColors.Primary,
+                                modifier = Modifier.size(26.dp),
                             )
                         }
                     }
