@@ -291,6 +291,12 @@ object GyroIcons {
 
         /** Material Symbols `file_save` · fill=1 · wght=500 */
         @DrawableRes val FileSave: Int = R.drawable.ic_file_save
+
+        /** Material Symbols `light_mode` · fill=0 · wght=500 */
+        @DrawableRes val LightModeOutline: Int = R.drawable.ic_light_mode_outline
+
+        /** Material Symbols `bedtime` · fill=0 · wght=500 */
+        @DrawableRes val SleepTimerOutline: Int = R.drawable.ic_sleep_timer_outline
         // endregion
     }
 
@@ -574,6 +580,12 @@ object GyroIcons {
     val FileSave: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.FileSave)
 
+    val LightModeOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.LightModeOutline)
+
+    val SleepTimerOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.SleepTimerOutline)
+
     // endregion
 
     internal val allDrawableNames: List<String> = listOf(
@@ -663,6 +675,8 @@ object GyroIcons {
         "ic_download",
         "ic_drive_file_move",
         "ic_file_save",
+        "ic_light_mode_outline",
+        "ic_sleep_timer_outline",
     )
 
     internal val allDrawableIds: List<Int> = listOf(
@@ -752,6 +766,9 @@ object GyroIcons {
         Res.Download,
         Res.DriveFileMove,
         Res.FileSave,
-    )}
+        Res.LightModeOutline,
+        Res.SleepTimerOutline,
+    )
+}
 
 

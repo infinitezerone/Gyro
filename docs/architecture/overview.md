@@ -14,7 +14,7 @@
 | `:feature:playlist` | Feature | 6 | 3,079 | 2 | `CollectionDetailScreen.kt (1142)` ⚠ |
 | `:feature:history` | Feature | 4 | 789 | 2 | `RecentTab.kt (295)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
-| `:feature:downloads` | Feature | 8 | 3,770 | 2 | `DownloadsScreen.kt (1543)` ⚠ |
+| `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
 | `:feature:player` | Feature | 100 | 26,383 | 57 | `PlayerViewModel.kt (1193)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,202 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
@@ -28,13 +28,13 @@
 | `:core:network` | Data | 38 | 6,857 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 20 | 1,111 | 1 | `GyroDatabase.kt (214)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
-| `:core:designsystem` | Foundation | 46 | 10,954 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
-| `:core:ui` | Foundation | 20 | 3,608 | 4 | `VideoThumbnail.kt (384)` |
+| `:core:designsystem` | Foundation | 46 | 10,884 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
+| `:core:ui` | Foundation | 20 | 3,638 | 4 | `VideoThumbnail.kt (384)` |
 | `:core:common` | Foundation | 10 | 621 | 3 | `MediaPermissions.kt (193)` |
 | `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 13,636 | - | `jni.rs (1539)` |
-| **合计** | - | **625** | **137,655** | **270** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **625** | **137,628** | **270** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
