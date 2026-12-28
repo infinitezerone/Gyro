@@ -39,7 +39,8 @@ class DownloadActionReceiver : BroadcastReceiver() {
         if (action != ACTION_PAUSE_TASK &&
             action != ACTION_PAUSE_ALL &&
             action != ACTION_RETRY_FAILED &&
-            action != ACTION_CANCEL_MODEL
+            action != ACTION_CANCEL_MODEL &&
+            action != ACTION_CANCEL_ALL_MODELS
         ) {
             return
         }
@@ -63,8 +64,10 @@ class DownloadActionReceiver : BroadcastReceiver() {
                                 ?.let { modelManager.cancelTranslationDownload(it) }
                         }
                     }
-                    ACTION_PAUSE_ALL -> {
+                    ACTION_CANCEL_ALL_MODELS -> {
                         modelManager.cancelAllDownloads()
+                    }
+                    ACTION_PAUSE_ALL -> {
                         val activeIds = repository.observeTasks().first()
                             .filter {
                                 it.status == DownloadStatus.DOWNLOADING ||
@@ -91,6 +94,7 @@ class DownloadActionReceiver : BroadcastReceiver() {
         const val ACTION_PAUSE_ALL = "dev.gyro.player.action.DOWNLOAD_PAUSE_ALL"
         const val ACTION_RETRY_FAILED = "dev.gyro.player.action.DOWNLOAD_RETRY_FAILED"
         const val ACTION_CANCEL_MODEL = "dev.gyro.player.action.DOWNLOAD_CANCEL_MODEL"
+        const val ACTION_CANCEL_ALL_MODELS = "dev.gyro.player.action.DOWNLOAD_CANCEL_ALL_MODELS"
         const val EXTRA_TASK_ID = "dev.gyro.player.extra.DOWNLOAD_TASK_ID"
         const val EXTRA_MODEL_KIND = "dev.gyro.player.extra.DOWNLOAD_MODEL_KIND"
         const val EXTRA_MODEL_ID = "dev.gyro.player.extra.DOWNLOAD_MODEL_ID"

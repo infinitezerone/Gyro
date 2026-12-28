@@ -6,7 +6,7 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.download.DirectHttpRangeReader
 import dev.gyro.core.data.download.DownloadRetryPolicy
-import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.download.ModelDownloadServiceLauncher
 import dev.gyro.core.data.download.MultiPartDownloadRunner
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.model.OnDeviceAsrModelCatalog
@@ -90,7 +90,7 @@ class DefaultAiSubtitleModelManager internal constructor(
     private val rootDir: File,
     httpClient: OkHttpClient,
     private val ioDispatcher: CoroutineDispatcher,
-    private val serviceLauncher: DownloadServiceLauncher? = null,
+    private val serviceLauncher: ModelDownloadServiceLauncher? = null,
     private val settingsRepository: SettingsRepository? = null,
 ) : AiSubtitleModelManager {
 
@@ -99,7 +99,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         @ApplicationContext context: Context,
         @BaseHttpClient httpClient: OkHttpClient,
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
-        serviceLauncher: DownloadServiceLauncher,
+        serviceLauncher: ModelDownloadServiceLauncher,
         settingsRepository: SettingsRepository,
     ) : this(
         rootDir = File(context.filesDir, MODELS_DIR_NAME),
@@ -164,7 +164,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         val spec = OnDeviceAsrModelCatalog.specFor(id)
         val existingBytes = measureExistingAsrBytes(id, spec.archiveFileName)
         updateState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
-        serviceLauncher?.startUnrestricted()
+        serviceLauncher?.start()
         val job = managerScope.launch {
             try {
                 val result = downloadModel(id)
@@ -353,7 +353,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         val spec = OnDeviceTranslationModelCatalog.specFor(id)
         val existingBytes = measureExistingTranslationBytes(id, spec.fileName)
         updateTranslationState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
-        serviceLauncher?.startUnrestricted()
+        serviceLauncher?.start()
         val job = managerScope.launch {
             try {
                 downloadTranslationModel(id)

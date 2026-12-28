@@ -10,14 +10,6 @@ import kotlinx.coroutines.flow.emptyFlow
 fun interface DownloadServiceLauncher {
     fun start()
 
-    /**
-     * Requests the background download runner without applying the video Wi-Fi-only constraint
-     * (used for explicit user-initiated AI model downloads).
-     */
-    fun startUnrestricted() {
-        start()
-    }
-
     /** Emits when the platform refuses to schedule a background download runner. */
     val scheduleFailures: Flow<Unit>
         get() = emptyFlow()
