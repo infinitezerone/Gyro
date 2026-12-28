@@ -484,16 +484,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun downloadAiSubtitleModel(id: dev.gyro.core.model.OnDeviceAsrModelId) {
-        viewModelScope.launch {
-            val result = aiSubtitleController.downloadModel(id)
-            if (result.isSuccess) {
-                repository.updateAiSubtitleSettings { it.copy(localModelId = id) }
-                if (!sileroVadInstalled.value) {
-                    aiSubtitleController.downloadSileroVad()
-                }
-            }
-            refreshOnDeviceAiCapability()
-        }
+        aiSubtitleController.enqueueModelDownload(id)
     }
 
     fun cancelAiSubtitleModelDownload(id: dev.gyro.core.model.OnDeviceAsrModelId) {
@@ -528,10 +519,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun downloadAiSubtitleTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId) {
-        viewModelScope.launch {
-            aiSubtitleController.downloadTranslationModel(id)
-            refreshOnDeviceAiCapability()
-        }
+        aiSubtitleController.enqueueTranslationModelDownload(id)
     }
 
     fun cancelAiSubtitleTranslationModelDownload(id: dev.gyro.core.model.OnDeviceTranslationModelId) {

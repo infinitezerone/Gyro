@@ -11,9 +11,11 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.util.NetworkMonitor
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,21 +30,32 @@ class DownloadServiceLauncherImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
     private val networkMonitor: NetworkMonitor,
+    private val modelManagerProvider: Provider<AiSubtitleModelManager>,
 ) : DownloadServiceLauncher {
 
     private val _scheduleFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     override val scheduleFailures: Flow<Unit> = _scheduleFailures.asSharedFlow()
 
     override fun start() {
-        val wifiOnly = settingsRepository.currentSettings?.downloadWifiOnly ?: false
+        val hasModelDownloads = modelManagerProvider.get().hasActiveDownloads()
+        val wifiOnly = !hasModelDownloads && (settingsRepository.currentSettings?.downloadWifiOnly ?: false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            scheduleUserInitiatedJob(wifiOnly = wifiOnly, replaceExisting = false)
+            scheduleUserInitiatedJob(wifiOnly = wifiOnly, replaceExisting = hasModelDownloads)
         } else if (!(wifiOnly && networkMonitor.currentState().isMetered)) {
             startLegacyService()
         }
     }
 
+    override fun startUnrestricted() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            scheduleUserInitiatedJob(wifiOnly = false, replaceExisting = true)
+        } else {
+            startLegacyService()
+        }
+    }
+
     override fun onPolicyChanged() {
+        if (modelManagerProvider.get().hasActiveDownloads()) return
         val wifiOnly = settingsRepository.currentSettings?.downloadWifiOnly ?: false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return

@@ -67,11 +67,19 @@ class MainActivity : AppCompatActivity() {
     private var externalRequest by mutableStateOf<ExternalPlaybackRequest?>(null)
     /** Pending navigation to Downloads triggered by tapping a download notification. */
     private var openDownloadsRequested by mutableStateOf(false)
+    /** Pending navigation to AI subtitle settings triggered by tapping a model download notification. */
+    private var openAiSubtitleSettingsRequested by mutableStateOf(false)
 
     private fun consumeIntent(intent: Intent?) {
-        if (intent?.action == DownloadNotifications.ACTION_OPEN_DOWNLOADS) {
-            openDownloadsRequested = true
-            return
+        when (intent?.action) {
+            DownloadNotifications.ACTION_OPEN_DOWNLOADS -> {
+                openDownloadsRequested = true
+                return
+            }
+            DownloadNotifications.ACTION_OPEN_AI_SUBTITLE_SETTINGS -> {
+                openAiSubtitleSettingsRequested = true
+                return
+            }
         }
         ExternalPlaybackIntentParser.parse(intent)?.let { externalRequest = it }
     }
@@ -173,6 +181,13 @@ class MainActivity : AppCompatActivity() {
             if (openDownloadsRequested && uiState is MainActivityUiState.Success) {
                 openDownloadsRequested = false
                 appState.navigateToDownloads()
+            }
+        }
+
+        LaunchedEffect(openAiSubtitleSettingsRequested, uiState is MainActivityUiState.Success) {
+            if (openAiSubtitleSettingsRequested && uiState is MainActivityUiState.Success) {
+                openAiSubtitleSettingsRequested = false
+                appState.navigateToAiSubtitleSettings()
             }
         }
 

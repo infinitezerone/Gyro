@@ -3,6 +3,7 @@ package dev.gyro.player.service
 import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.OnDeviceModelInstallState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,5 +99,42 @@ class DownloadNotificationTrackerTest {
         assertEquals(30, s1.progressPercent)
         assertEquals(4_000L, s1.bytesPerSecond)
         assertEquals(3L, s1.etaSeconds)
+    }
+
+    @Test
+    fun tracksModelTransitionsAndCombinesWithVideoProgress() {
+        val tracker = DownloadNotificationTracker { fakeNanoTime }
+        val modelDownloading = ModelDownloadNotificationItem(
+            key = "asr:SENSE_VOICE_INT8",
+            title = "SenseVoice Small (INT8)",
+            kind = MODEL_KIND_ASR,
+            idName = "SENSE_VOICE_INT8",
+            state = OnDeviceModelInstallState.Downloading(
+                progress = 0.5f,
+                downloadedBytes = 5_000L,
+                totalBytes = 10_000L,
+                bytesPerSecond = 2_000L,
+            ),
+        )
+        val seed = tracker.onModelsUpdated(listOf(modelDownloading))
+        assertFalse(seed.hasNewCompleted)
+        assertFalse(seed.hasNewFailed)
+
+        val combined = tracker.summarizeActive(
+            tasks = listOf(task("v1", DownloadStatus.DOWNLOADING, downloadedBytes = 5_000L, totalBytes = 10_000L)),
+            models = listOf(modelDownloading),
+        )
+        assertEquals(2, combined.totalInFlightCount)
+        assertEquals(50, combined.progressPercent)
+        assertEquals(2_000L, combined.bytesPerSecond)
+        assertEquals(5L, combined.etaSeconds)
+
+        val installed = tracker.onModelsUpdated(
+            listOf(modelDownloading.copy(state = OnDeviceModelInstallState.Installed(10_000L))),
+        )
+        assertTrue(installed.hasNewCompleted)
+        assertEquals(1, installed.completedCount)
+        assertEquals("SenseVoice Small (INT8)", installed.lastCompletedName)
+        assertFalse(installed.hasNewFailed)
     }
 }

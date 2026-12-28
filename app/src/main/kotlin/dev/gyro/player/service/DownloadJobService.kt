@@ -8,9 +8,10 @@ import androidx.annotation.RequiresApi
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.DownloadRepository
-import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.OnDeviceModelInstallState
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,9 @@ class DownloadJobService : JobService() {
 
     @Inject
     lateinit var repository: DownloadRepository
+
+    @Inject
+    lateinit var modelManager: AiSubtitleModelManager
 
     @Inject
     @Dispatcher(GyroDispatchers.MainImmediate)
@@ -75,16 +80,26 @@ class DownloadJobService : JobService() {
             JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
         )
         notificationCollector = serviceScope.launch {
-            repository.observeTasks().collectLatest { tasks -> applyProgress(params, tasks) }
+            combine(
+                repository.observeTasks(),
+                modelManager.modelStates,
+                modelManager.translationModelStates,
+            ) { tasks, asrModels, translationModels ->
+                tasks to collectModelNotificationItems(asrModels, translationModels)
+            }.collectLatest { (tasks, models) -> applyProgress(params, tasks, models) }
         }
         worker = serviceScope.launch {
             try {
                 repository.requeueInterrupted()
                 while (isActive) {
-                    repository.runPending()
-                    if (!repository.hasActiveDownloads()) {
+                    if (repository.hasActiveDownloads()) {
+                        repository.runPending()
+                    }
+                    if (!repository.hasActiveDownloads() && !modelManager.hasActiveDownloads()) {
                         delay(200)
-                        if (!repository.hasActiveDownloads()) break
+                        if (!repository.hasActiveDownloads() && !modelManager.hasActiveDownloads()) break
+                    } else if (!repository.hasActiveDownloads()) {
+                        delay(200)
                     }
                 }
             } finally {
@@ -107,6 +122,7 @@ class DownloadJobService : JobService() {
         pendingFlushJob = null
         notificationCollector?.cancel()
         repository.abortActive()
+        modelManager.cancelAllDownloads()
         // Let JobScheduler retry after constraint/thermal stops. A user Task Manager stop kills
         // the process and the system ignores wantsReschedule by design.
         return true
@@ -118,21 +134,27 @@ class DownloadJobService : JobService() {
         super.onDestroy()
     }
 
-    private fun applyProgress(params: JobParameters, tasks: List<DownloadTask>) {
+    private fun applyProgress(
+        params: JobParameters,
+        tasks: List<DownloadTask>,
+        models: List<ModelDownloadNotificationItem>,
+    ) {
         val results = notificationTracker.onTasksUpdated(tasks)
         DownloadNotifications.notifyResults(this, results)
+        val modelResults = notificationTracker.onModelsUpdated(models)
+        DownloadNotifications.notifyModelResults(this, modelResults)
         val transferred = transferTracker.record(tasks)
         if (transferred > reportedTransferredBytes) {
             reportedTransferredBytes = transferred
             updateTransferredNetworkBytes(params, transferred, 0L)
         }
-        val summary = notificationTracker.summarizeActive(tasks)
-        if (summary.activeTasks.isEmpty()) {
+        val summary = notificationTracker.summarizeActive(tasks, models)
+        if (summary.totalActiveCount == 0) {
             pendingFlushJob?.cancel()
             pendingFlushJob = null
             return
         }
-        val signature = "${summary.downloadingCount}:${summary.queuedCount}"
+        val signature = "${summary.downloadingCount}:${summary.queuedCount}:${summary.activeModels.size}:${summary.activeModels.count { it.isExtracting }}"
         val nowMs = android.os.SystemClock.uptimeMillis()
         val elapsed = nowMs - lastNotificationUptimeMs
         if (lastNotificationUptimeMs == 0L || signature != lastLayoutSignature || elapsed >= NOTIFICATION_THROTTLE_MS) {
@@ -165,14 +187,19 @@ class DownloadJobService : JobService() {
             DownloadNotifications.build(this, summary),
             JobService.JOB_END_NOTIFICATION_POLICY_REMOVE,
         )
-        updateEstimatedNetworkBytes(params, remainingBytes(summary.activeTasks), 0L)
+        updateEstimatedNetworkBytes(params, remainingBytes(summary), 0L)
     }
 
-    private fun remainingBytes(active: List<DownloadTask>): Long {
+    private fun remainingBytes(summary: ActiveDownloadNotificationSummary): Long {
         var total = 0L
-        for (task in active) {
+        for (task in summary.activeTasks) {
             if (task.totalBytes <= 0L) return JobInfo.NETWORK_BYTES_UNKNOWN.toLong()
             total += (task.totalBytes - task.downloadedBytes).coerceAtLeast(0L)
+        }
+        for (model in summary.activeModels) {
+            val st = model.state as? OnDeviceModelInstallState.Downloading ?: continue
+            if (st.totalBytes <= 0L) return JobInfo.NETWORK_BYTES_UNKNOWN.toLong()
+            total += (st.totalBytes - st.downloadedBytes).coerceAtLeast(0L)
         }
         return total
     }

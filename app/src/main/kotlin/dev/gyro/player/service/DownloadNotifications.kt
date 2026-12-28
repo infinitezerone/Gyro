@@ -14,6 +14,7 @@ import dev.gyro.core.designsystem.component.platform.formatDownloadErrorMessage
 import dev.gyro.core.designsystem.component.platform.hasNotificationPermission
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.player.MainActivity
 import java.util.Locale
 
@@ -25,12 +26,17 @@ internal object DownloadNotifications {
     const val NOTIFICATION_ID = 0x47A1
     const val COMPLETED_NOTIFICATION_ID = 0x47A2
     const val FAILED_NOTIFICATION_ID = 0x47A3
+    const val MODEL_COMPLETED_NOTIFICATION_ID = 0x47A4
+    const val MODEL_FAILED_NOTIFICATION_ID = 0x47A5
     const val ACTION_OPEN_DOWNLOADS = "dev.gyro.player.action.OPEN_DOWNLOADS"
+    const val ACTION_OPEN_AI_SUBTITLE_SETTINGS = "dev.gyro.player.action.OPEN_AI_SUBTITLE_SETTINGS"
 
     private const val REQUEST_CODE_OPEN = 0
     private const val REQUEST_CODE_PAUSE_SINGLE = 1
     private const val REQUEST_CODE_PAUSE_ALL = 2
     private const val REQUEST_CODE_RETRY_FAILED = 3
+    private const val REQUEST_CODE_OPEN_AI_SETTINGS = 4
+    private const val REQUEST_CODE_CANCEL_MODEL = 5
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -62,6 +68,7 @@ internal object DownloadNotifications {
         val downloading = active.filter { it.status == DownloadStatus.DOWNLOADING }
         val queued = active.firstOrNull { it.status == DownloadStatus.QUEUED }
         val pct = summary.progressPercent
+        val onlyModels = active.isEmpty() && summary.activeModels.isNotEmpty()
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_arrow_downward)
             .setContentTitle(notificationTitle(context, summary))
@@ -73,18 +80,20 @@ internal object DownloadNotifications {
             .setShowWhen(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(launchPendingIntent(context))
+            .setContentIntent(
+                if (onlyModels) openAiSettingsPendingIntent(context) else launchPendingIntent(context),
+            )
 
-        applyProgress(builder, summary.downloadingCount, pct)
-        applyPauseActions(builder, context, active, downloading)
+        applyProgress(builder, summary.totalInFlightCount, pct)
+        applyPauseActions(builder, context, active, downloading, summary.activeModels)
         return builder.build()
     }
 
     private fun notificationTitle(
         context: Context,
         summary: ActiveDownloadNotificationSummary,
-    ): String = if (summary.downloadingCount > 1) {
-        context.getString(R.string.download_notification_multi_title_fmt, summary.downloadingCount)
+    ): String = if (summary.totalInFlightCount > 1) {
+        context.getString(R.string.download_notification_multi_title_fmt, summary.totalInFlightCount)
     } else {
         context.getString(R.string.download_notification_title)
     }
@@ -98,7 +107,10 @@ internal object DownloadNotifications {
     ): String {
         val baseText = notificationBaseText(context, summary, downloading, queued, pct)
         val speedSuffix = notificationSpeedSuffix(context, summary)
-        return if (speedSuffix != null && summary.downloadingCount > 0) {
+        val singleModelExtracting = summary.activeTasks.isEmpty() &&
+            summary.activeModels.size == 1 &&
+            summary.activeModels[0].isExtracting
+        return if (!singleModelExtracting && speedSuffix != null && summary.totalInFlightCount > 0) {
             "$baseText · $speedSuffix"
         } else {
             baseText
@@ -112,10 +124,26 @@ internal object DownloadNotifications {
         queued: DownloadTask?,
         pct: Int?,
     ): String = when {
-        summary.downloadingCount > 1 && pct != null ->
+        summary.totalInFlightCount > 1 && pct != null ->
             context.getString(R.string.download_notification_multi_progress_fmt, pct)
-        summary.downloadingCount > 1 ->
+        summary.totalInFlightCount > 1 ->
             context.getString(R.string.download_notification_preparing)
+        summary.activeTasks.isEmpty() && summary.activeModels.size == 1 -> {
+            val model = summary.activeModels[0]
+            when (val st = model.state) {
+                is OnDeviceModelInstallState.Extracting -> if (pct != null) {
+                    context.getString(R.string.download_notification_extracting_pct_fmt, model.title, pct)
+                } else {
+                    context.getString(R.string.download_notification_extracting_fmt, model.title)
+                }
+                is OnDeviceModelInstallState.Downloading -> if (pct != null) {
+                    context.getString(R.string.download_notification_progress_fmt, model.title, pct)
+                } else {
+                    context.getString(R.string.download_notification_preparing)
+                }
+                else -> context.getString(R.string.download_notification_preparing)
+            }
+        }
         downloading.size == 1 && pct != null ->
             context.getString(R.string.download_notification_progress_fmt, downloading[0].fileName, pct)
         downloading.size == 1 ->
@@ -168,15 +196,21 @@ internal object DownloadNotifications {
         context: Context,
         active: List<DownloadTask>,
         downloading: List<DownloadTask>,
+        activeModels: List<ModelDownloadNotificationItem>,
     ) {
-        if (active.size == 1 && downloading.size == 1) {
-            builder.addAction(
+        val totalActive = active.size + activeModels.size
+        when {
+            totalActive == 1 && downloading.size == 1 -> builder.addAction(
                 R.drawable.ic_pause,
                 context.getString(R.string.download_notification_action_pause),
                 pauseTaskPendingIntent(context, downloading[0].id),
             )
-        } else if (active.size > 1) {
-            builder.addAction(
+            totalActive == 1 && activeModels.size == 1 -> builder.addAction(
+                R.drawable.ic_close,
+                context.getString(R.string.download_notification_action_cancel),
+                cancelModelPendingIntent(context, activeModels[0].kind, activeModels[0].idName),
+            )
+            totalActive > 1 -> builder.addAction(
                 R.drawable.ic_pause,
                 context.getString(R.string.download_notification_action_pause_all),
                 pauseAllPendingIntent(context),
@@ -254,6 +288,55 @@ internal object DownloadNotifications {
         }
     }
 
+    fun notifyModelResults(context: Context, results: DownloadResultSummary) {
+        if (!results.hasNewCompleted && !results.hasNewFailed) return
+        if (!hasNotificationPermission(context)) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (results.hasNewCompleted) {
+            val content = if (results.completedCount == 1 && !results.lastCompletedName.isNullOrBlank()) {
+                results.lastCompletedName
+            } else {
+                context.getString(R.string.download_notification_completed_multi_fmt, results.completedCount)
+            }
+            val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_check)
+                .setContentTitle(context.getString(R.string.download_notification_completed_title))
+                .setContentText(content)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+                .setAutoCancel(true)
+                .setLocalOnly(true)
+                .setShowWhen(true)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setContentIntent(openAiSettingsPendingIntent(context))
+                .build()
+            runCatching { manager.notify(MODEL_COMPLETED_NOTIFICATION_ID, notification) }
+        }
+        if (results.hasNewFailed) {
+            val content = if (results.failedCount == 1 && !results.lastFailedName.isNullOrBlank()) {
+                val err = results.lastFailedError
+                if (!err.isNullOrBlank()) {
+                    context.getString(R.string.download_notification_failed_detail_fmt, results.lastFailedName, err)
+                } else {
+                    results.lastFailedName
+                }
+            } else {
+                context.getString(R.string.download_notification_failed_multi_fmt, results.failedCount)
+            }
+            val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_error)
+                .setContentTitle(context.getString(R.string.download_notification_failed_title))
+                .setContentText(content)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+                .setAutoCancel(true)
+                .setLocalOnly(true)
+                .setShowWhen(true)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setContentIntent(openAiSettingsPendingIntent(context))
+                .build()
+            runCatching { manager.notify(MODEL_FAILED_NOTIFICATION_ID, notification) }
+        }
+    }
+
     private fun launchPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_DOWNLOADS
@@ -262,6 +345,33 @@ internal object DownloadNotifications {
         return PendingIntent.getActivity(
             context,
             REQUEST_CODE_OPEN,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun openAiSettingsPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_AI_SUBTITLE_SETTINGS
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_OPEN_AI_SETTINGS,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private fun cancelModelPendingIntent(context: Context, kind: String, idName: String): PendingIntent {
+        val intent = Intent(context, DownloadActionReceiver::class.java).apply {
+            action = DownloadActionReceiver.ACTION_CANCEL_MODEL
+            putExtra(DownloadActionReceiver.EXTRA_MODEL_KIND, kind)
+            putExtra(DownloadActionReceiver.EXTRA_MODEL_ID, idName)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_CANCEL_MODEL,
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )

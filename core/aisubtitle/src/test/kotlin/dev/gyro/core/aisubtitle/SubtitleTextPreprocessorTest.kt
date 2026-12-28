@@ -365,18 +365,22 @@ class SubtitleTextPreprocessorTest {
         override suspend fun downloadSileroVad(): Result<File> = Result.failure(UnsupportedOperationException())
         override suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File> =
             Result.failure(UnsupportedOperationException())
+        override fun enqueueModelDownload(id: OnDeviceAsrModelId) = Unit
         override fun cancelDownload(id: OnDeviceAsrModelId) = Unit
         override suspend fun importLocalArchive(id: OnDeviceAsrModelId, archiveStream: InputStream): Result<File> =
             Result.failure(UnsupportedOperationException())
         override suspend fun deleteModel(id: OnDeviceAsrModelId): Long = 0L
         override suspend fun downloadTranslationModel(id: OnDeviceTranslationModelId): Result<File> =
             Result.success(modelFile)
+        override fun enqueueTranslationModelDownload(id: OnDeviceTranslationModelId) = Unit
         override fun cancelTranslationDownload(id: OnDeviceTranslationModelId) = Unit
         override suspend fun importLocalTranslationModel(
             id: OnDeviceTranslationModelId,
             fileStream: InputStream,
         ): Result<File> = Result.success(modelFile)
         override suspend fun deleteTranslationModel(id: OnDeviceTranslationModelId): Long = 0L
+        override fun hasActiveDownloads(): Boolean = false
+        override fun cancelAllDownloads() = Unit
         override suspend fun clearAll(): Long = 0L
         override suspend fun measureUsage(): Pair<Long, Int> = 0L to 0
     }

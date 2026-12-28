@@ -2,6 +2,56 @@ package dev.gyro.player.service
 
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.OnDeviceAsrModelCatalog
+import dev.gyro.core.model.OnDeviceAsrModelId
+import dev.gyro.core.model.OnDeviceModelInstallState
+import dev.gyro.core.model.OnDeviceTranslationModelCatalog
+import dev.gyro.core.model.OnDeviceTranslationModelId
+
+internal const val MODEL_KIND_ASR = "asr"
+internal const val MODEL_KIND_TRANSLATION = "translation"
+
+/** Lightweight notification projection for an AI subtitle model download/extract entry. */
+internal data class ModelDownloadNotificationItem(
+    val key: String,
+    val title: String,
+    val kind: String,
+    val idName: String,
+    val state: OnDeviceModelInstallState,
+) {
+    val isInFlight: Boolean
+        get() = state is OnDeviceModelInstallState.Downloading ||
+            state is OnDeviceModelInstallState.Extracting
+
+    val isExtracting: Boolean
+        get() = state is OnDeviceModelInstallState.Extracting
+}
+
+internal fun collectModelNotificationItems(
+    asrStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState>,
+    translationStates: Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>,
+): List<ModelDownloadNotificationItem> {
+    val items = ArrayList<ModelDownloadNotificationItem>(asrStates.size + translationStates.size)
+    for ((id, state) in asrStates) {
+        items += ModelDownloadNotificationItem(
+            key = "$MODEL_KIND_ASR:${id.name}",
+            title = OnDeviceAsrModelCatalog.specFor(id).displayName,
+            kind = MODEL_KIND_ASR,
+            idName = id.name,
+            state = state,
+        )
+    }
+    for ((id, state) in translationStates) {
+        items += ModelDownloadNotificationItem(
+            key = "$MODEL_KIND_TRANSLATION:${id.name}",
+            title = OnDeviceTranslationModelCatalog.specFor(id).displayName,
+            kind = MODEL_KIND_TRANSLATION,
+            idName = id.name,
+            state = state,
+        )
+    }
+    return items
+}
 
 /** Summary snapshot for active download notification rendering. */
 internal data class ActiveDownloadNotificationSummary(
@@ -11,7 +61,11 @@ internal data class ActiveDownloadNotificationSummary(
     val progressPercent: Int?,
     val bytesPerSecond: Long,
     val etaSeconds: Long?,
-)
+    val activeModels: List<ModelDownloadNotificationItem> = emptyList(),
+) {
+    val totalActiveCount: Int get() = activeTasks.size + activeModels.size
+    val totalInFlightCount: Int get() = downloadingCount + activeModels.size
+}
 
 /** Newly completed or failed task events accumulated during one runner session. */
 internal data class DownloadResultSummary(
@@ -44,6 +98,14 @@ internal class DownloadNotificationTracker(
     private var lastFailedName: String? = null
     private var lastFailedError: String? = null
 
+    private var modelsInitialized = false
+    private val lastModelStateByKey = HashMap<String, ModelPhase>()
+    private var modelCompletedCount = 0
+    private var lastModelCompletedName: String? = null
+    private var modelFailedCount = 0
+    private var lastModelFailedName: String? = null
+    private var lastModelFailedError: String? = null
+
     fun reset() {
         initialized = false
         lastStatusById.clear()
@@ -53,6 +115,49 @@ internal class DownloadNotificationTracker(
         failedCount = 0
         lastFailedName = null
         lastFailedError = null
+        modelsInitialized = false
+        lastModelStateByKey.clear()
+        modelCompletedCount = 0
+        lastModelCompletedName = null
+        modelFailedCount = 0
+        lastModelFailedName = null
+        lastModelFailedError = null
+    }
+
+    /** Records a model snapshot and returns newly emitted terminal transitions (if any). */
+    fun onModelsUpdated(items: List<ModelDownloadNotificationItem>): DownloadResultSummary {
+        var newCompleted = false
+        var newFailed = false
+        if (!modelsInitialized) {
+            for (item in items) {
+                lastModelStateByKey[item.key] = item.state.toPhase()
+            }
+            modelsInitialized = true
+            return DownloadResultSummary(0, null, 0, null, null)
+        }
+        for (item in items) {
+            val prev = lastModelStateByKey[item.key]
+            val current = item.state.toPhase()
+            if (prev == ModelPhase.IN_FLIGHT && current == ModelPhase.INSTALLED) {
+                modelCompletedCount++
+                lastModelCompletedName = item.title
+                newCompleted = true
+            } else if (prev == ModelPhase.IN_FLIGHT && current == ModelPhase.FAILED) {
+                modelFailedCount++
+                lastModelFailedName = item.title
+                lastModelFailedError = (item.state as? OnDeviceModelInstallState.Failed)
+                    ?.reason?.takeIf { it.isNotBlank() }
+                newFailed = true
+            }
+            lastModelStateByKey[item.key] = current
+        }
+        return DownloadResultSummary(
+            completedCount = if (newCompleted) modelCompletedCount else 0,
+            lastCompletedName = if (newCompleted) lastModelCompletedName else null,
+            failedCount = if (newFailed) modelFailedCount else 0,
+            lastFailedName = if (newFailed) lastModelFailedName else null,
+            lastFailedError = if (newFailed) lastModelFailedError else null,
+        )
     }
 
     /** Records a task snapshot and returns newly emitted terminal transitions (if any). */
@@ -95,8 +200,72 @@ internal class DownloadNotificationTracker(
         )
     }
 
-    /** Computes aggregate progress, speed, and ETA across active tasks. */
-    fun summarizeActive(tasks: List<DownloadTask>): ActiveDownloadNotificationSummary {
+    /** Computes aggregate progress, speed, and ETA across active video and AI model tasks. */
+    fun summarizeActive(
+        tasks: List<DownloadTask>,
+        models: List<ModelDownloadNotificationItem> = emptyList(),
+    ): ActiveDownloadNotificationSummary {
+        val videoSummary = summarizeVideoTasks(tasks)
+        val activeModels = models.filter { it.isInFlight }
+        if (activeModels.isEmpty()) return videoSummary
+        val downloadingModels = activeModels.mapNotNull { it.state as? OnDeviceModelInstallState.Downloading }
+        val modelSpeed = downloadingModels.sumOf { it.bytesPerSecond.coerceAtLeast(0L) }
+        val totalSpeed = videoSummary.bytesPerSecond + modelSpeed
+
+        val allPctValues = ArrayList<Int>()
+        videoSummary.progressPercent?.let { repeat(videoSummary.downloadingCount.coerceAtLeast(1)) { _ -> allPctValues += it } }
+        for (model in activeModels) {
+            when (val st = model.state) {
+                is OnDeviceModelInstallState.Downloading -> if (st.totalBytes > 0L) {
+                    allPctValues += (st.progress * 100f).toInt().coerceIn(0, 100)
+                }
+                is OnDeviceModelInstallState.Extracting -> if (st.totalBytes > 0L) {
+                    allPctValues += ((st.readBytes * 100L) / st.totalBytes).toInt().coerceIn(0, 100)
+                }
+                else -> Unit
+            }
+        }
+        val combinedPct = if (videoSummary.activeTasks.isEmpty() && activeModels.size == 1) {
+            val single = activeModels[0].state
+            when (single) {
+                is OnDeviceModelInstallState.Downloading ->
+                    if (single.totalBytes > 0L) (single.progress * 100f).toInt().coerceIn(0, 100) else null
+                is OnDeviceModelInstallState.Extracting ->
+                    if (single.totalBytes > 0L) ((single.readBytes * 100L) / single.totalBytes).toInt().coerceIn(0, 100) else null
+                else -> null
+            }
+        } else if (allPctValues.isNotEmpty()) {
+            allPctValues.average().toInt().coerceIn(0, 100)
+        } else {
+            null
+        }
+
+        val remainingVideo = videoSummary.activeTasks
+            .filter { it.status == DownloadStatus.DOWNLOADING && it.totalBytes > 0L }
+            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
+        val remainingModels = downloadingModels
+            .filter { it.totalBytes > 0L }
+            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
+        val videoKnown = videoSummary.activeTasks
+            .filter { it.status == DownloadStatus.DOWNLOADING }
+            .all { it.totalBytes > 0L }
+        val modelsAllDownloadingKnown = activeModels.none { it.isExtracting } &&
+            downloadingModels.all { it.totalBytes > 0L }
+        val etaSeconds = if (videoKnown && modelsAllDownloadingKnown && totalSpeed > 0L) {
+            (remainingVideo + remainingModels) / totalSpeed
+        } else {
+            null
+        }
+
+        return videoSummary.copy(
+            progressPercent = combinedPct,
+            bytesPerSecond = totalSpeed,
+            etaSeconds = etaSeconds,
+            activeModels = activeModels,
+        )
+    }
+
+    private fun summarizeVideoTasks(tasks: List<DownloadTask>): ActiveDownloadNotificationSummary {
         val active = tasks.filter {
             it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
         }
@@ -169,6 +338,22 @@ internal class DownloadNotificationTracker(
             val avg = known.map { it.progressFraction ?: 0f }.average()
             (avg * 100.0).toInt().coerceIn(0, 100)
         }
+    }
+
+    private fun OnDeviceModelInstallState.toPhase(): ModelPhase = when (this) {
+        is OnDeviceModelInstallState.Downloading,
+        is OnDeviceModelInstallState.Extracting,
+        -> ModelPhase.IN_FLIGHT
+        is OnDeviceModelInstallState.Installed -> ModelPhase.INSTALLED
+        is OnDeviceModelInstallState.Failed -> ModelPhase.FAILED
+        OnDeviceModelInstallState.NotInstalled -> ModelPhase.IDLE
+    }
+
+    private enum class ModelPhase {
+        IDLE,
+        IN_FLIGHT,
+        INSTALLED,
+        FAILED,
     }
 
     private data class SpeedSample(

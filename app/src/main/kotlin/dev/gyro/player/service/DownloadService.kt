@@ -9,10 +9,10 @@ import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.util.NetworkMonitor
-import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -41,6 +41,9 @@ class DownloadService : Service() {
 
     @Inject
     lateinit var repository: DownloadRepository
+
+    @Inject
+    lateinit var modelManager: AiSubtitleModelManager
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
@@ -75,7 +78,13 @@ class DownloadService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
         serviceScope.launch {
-            repository.observeTasks().collectLatest { tasks -> updateNotification(tasks) }
+            combine(
+                repository.observeTasks(),
+                modelManager.modelStates,
+                modelManager.translationModelStates,
+            ) { tasks, asrModels, translationModels ->
+                tasks to collectModelNotificationItems(asrModels, translationModels)
+            }.collectLatest { (tasks, models) -> updateNotification(tasks, models) }
         }
         serviceScope.launch {
             combine(
@@ -110,6 +119,7 @@ class DownloadService : Service() {
         // Background dataSync budget exhausted: leave the durable task/file in place so the next
         // Downloads-screen visit recovers the queue and resumes from the partial-file offset.
         repository.abortActive()
+        modelManager.cancelAllDownloads()
         stopSelf()
     }
 
@@ -119,10 +129,14 @@ class DownloadService : Service() {
             try {
                 repository.requeueInterrupted()
                 while (isActive) {
-                    repository.runPending()
-                    if (!repository.hasActiveDownloads()) {
+                    if (repository.hasActiveDownloads()) {
+                        repository.runPending()
+                    }
+                    if (!repository.hasActiveDownloads() && !modelManager.hasActiveDownloads()) {
                         delay(200)
-                        if (!repository.hasActiveDownloads()) break
+                        if (!repository.hasActiveDownloads() && !modelManager.hasActiveDownloads()) break
+                    } else if (!repository.hasActiveDownloads()) {
+                        delay(200)
                     }
                 }
             } finally {
@@ -131,16 +145,21 @@ class DownloadService : Service() {
         }
     }
 
-    private fun updateNotification(tasks: List<DownloadTask>) {
+    private fun updateNotification(
+        tasks: List<DownloadTask>,
+        models: List<ModelDownloadNotificationItem>,
+    ) {
         val results = notificationTracker.onTasksUpdated(tasks)
         DownloadNotifications.notifyResults(this, results)
-        val summary = notificationTracker.summarizeActive(tasks)
-        if (summary.activeTasks.isEmpty()) {
+        val modelResults = notificationTracker.onModelsUpdated(models)
+        DownloadNotifications.notifyModelResults(this, modelResults)
+        val summary = notificationTracker.summarizeActive(tasks, models)
+        if (summary.totalActiveCount == 0) {
             pendingFlushJob?.cancel()
             pendingFlushJob = null
             return
         }
-        val signature = "${summary.downloadingCount}:${summary.queuedCount}"
+        val signature = "${summary.downloadingCount}:${summary.queuedCount}:${summary.activeModels.size}:${summary.activeModels.count { it.isExtracting }}"
         val nowMs = android.os.SystemClock.uptimeMillis()
         val elapsed = nowMs - lastNotificationUptimeMs
         if (lastNotificationUptimeMs == 0L || signature != lastLayoutSignature || elapsed >= NOTIFICATION_THROTTLE_MS) {

@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.download.DownloadServiceLauncher
 import dev.gyro.core.model.OnDeviceAsrModelCatalog
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
@@ -25,12 +26,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,17 +60,22 @@ interface AiSubtitleModelManager {
 
     suspend fun downloadSileroVad(): Result<File>
     suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File>
+    fun enqueueModelDownload(id: OnDeviceAsrModelId)
     fun cancelDownload(id: OnDeviceAsrModelId)
     suspend fun importLocalArchive(id: OnDeviceAsrModelId, archiveStream: InputStream): Result<File>
     suspend fun deleteModel(id: OnDeviceAsrModelId): Long
 
     suspend fun downloadTranslationModel(id: OnDeviceTranslationModelId): Result<File>
+    fun enqueueTranslationModelDownload(id: OnDeviceTranslationModelId)
     fun cancelTranslationDownload(id: OnDeviceTranslationModelId)
     suspend fun importLocalTranslationModel(
         id: OnDeviceTranslationModelId,
         fileStream: InputStream,
     ): Result<File>
     suspend fun deleteTranslationModel(id: OnDeviceTranslationModelId): Long
+
+    fun hasActiveDownloads(): Boolean
+    fun cancelAllDownloads()
 
     suspend fun clearAll(): Long
     suspend fun measureUsage(): Pair<Long, Int>
@@ -76,6 +86,8 @@ class DefaultAiSubtitleModelManager internal constructor(
     private val rootDir: File,
     httpClient: OkHttpClient,
     private val ioDispatcher: CoroutineDispatcher,
+    private val serviceLauncher: DownloadServiceLauncher? = null,
+    private val settingsRepository: SettingsRepository? = null,
 ) : AiSubtitleModelManager {
 
     @Inject
@@ -83,10 +95,14 @@ class DefaultAiSubtitleModelManager internal constructor(
         @ApplicationContext context: Context,
         @BaseHttpClient httpClient: OkHttpClient,
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
+        serviceLauncher: DownloadServiceLauncher,
+        settingsRepository: SettingsRepository,
     ) : this(
         rootDir = File(context.filesDir, MODELS_DIR_NAME),
         httpClient = httpClient,
         ioDispatcher = ioDispatcher,
+        serviceLauncher = serviceLauncher,
+        settingsRepository = settingsRepository,
     )
 
     private val downloadClient: OkHttpClient = httpClient.newBuilder()
@@ -95,11 +111,14 @@ class DefaultAiSubtitleModelManager internal constructor(
         .callTimeout(0L, TimeUnit.SECONDS)
         .build()
 
+    private val managerScope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val vadMutex = Mutex()
     private val translationMutex = Mutex()
     private val modelMutexes = ConcurrentHashMap<OnDeviceAsrModelId, Mutex>()
+    private val activeJobs = ConcurrentHashMap<OnDeviceAsrModelId, Job>()
     private val activeCalls = ConcurrentHashMap<OnDeviceAsrModelId, Call>()
     private val cancelledFlags = ConcurrentHashMap<OnDeviceAsrModelId, AtomicBoolean>()
+    private val translationActiveJobs = ConcurrentHashMap<OnDeviceTranslationModelId, Job>()
     private val translationActiveCalls = ConcurrentHashMap<OnDeviceTranslationModelId, Call>()
     private val translationCancelledFlags = ConcurrentHashMap<OnDeviceTranslationModelId, AtomicBoolean>()
 
@@ -135,9 +154,44 @@ class DefaultAiSubtitleModelManager internal constructor(
         return file.takeIf { isValidGguf(it) }
     }
 
+    override fun enqueueModelDownload(id: OnDeviceAsrModelId) {
+        if (resolveInstalledModelDir(id) != null) return
+        if (activeJobs[id]?.isActive == true) return
+        // Optimistically publish Downloading before launching the background runner so the
+        // service immediately sees an active task and stays alive.
+        val spec = OnDeviceAsrModelCatalog.specFor(id)
+        val existingBytes = File(rootDir, "${spec.archiveFileName}.part")
+            .takeIf { it.isFile }?.length() ?: 0L
+        updateState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
+        serviceLauncher?.startUnrestricted()
+        val job = managerScope.launch {
+            try {
+                val result = downloadModel(id)
+                if (result.isSuccess) {
+                    settingsRepository?.updateAiSubtitleSettings { it.copy(localModelId = id) }
+                }
+            } finally {
+                activeJobs.remove(id)
+            }
+        }
+        activeJobs[id] = job
+    }
+
     override fun cancelDownload(id: OnDeviceAsrModelId) {
         cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
         activeCalls[id]?.cancel()
+        activeJobs.remove(id)?.cancel()
+    }
+
+    override fun hasActiveDownloads(): Boolean =
+        _modelStates.value.values.any { it.isInFlight() } ||
+            _translationModelStates.value.values.any { it.isInFlight() } ||
+            activeJobs.values.any { it.isActive } ||
+            translationActiveJobs.values.any { it.isActive }
+
+    override fun cancelAllDownloads() {
+        OnDeviceAsrModelId.entries.forEach { cancelDownload(it) }
+        OnDeviceTranslationModelId.entries.forEach { cancelTranslationDownload(it) }
     }
 
     override suspend fun downloadSileroVad(): Result<File> = withContext(ioDispatcher) {
@@ -285,9 +339,28 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
+    override fun enqueueTranslationModelDownload(id: OnDeviceTranslationModelId) {
+        if (resolveInstalledTranslationModel(id) != null) return
+        if (translationActiveJobs[id]?.isActive == true) return
+        val spec = OnDeviceTranslationModelCatalog.specFor(id)
+        val existingBytes = File(translationDir(id), "${spec.fileName}.part")
+            .takeIf { it.isFile }?.length() ?: 0L
+        updateTranslationState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
+        serviceLauncher?.startUnrestricted()
+        val job = managerScope.launch {
+            try {
+                downloadTranslationModel(id)
+            } finally {
+                translationActiveJobs.remove(id)
+            }
+        }
+        translationActiveJobs[id] = job
+    }
+
     override fun cancelTranslationDownload(id: OnDeviceTranslationModelId) {
         translationCancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
         translationActiveCalls[id]?.cancel()
+        translationActiveJobs.remove(id)?.cancel()
     }
 
     override suspend fun downloadTranslationModel(
@@ -907,6 +980,9 @@ class DefaultAiSubtitleModelManager internal constructor(
             throw CancellationException("Download cancelled")
         }
     }
+
+    private fun OnDeviceModelInstallState.isInFlight(): Boolean =
+        this is OnDeviceModelInstallState.Downloading || this is OnDeviceModelInstallState.Extracting
 
     private companion object {
         const val MIN_VALID_GGUF_BYTES = 1L * 1024 * 1024

@@ -403,6 +403,10 @@ class AiSubtitleSessionController internal constructor(
         modelManager?.downloadModel(id)?.map { }
             ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
 
+    fun enqueueModelDownload(id: OnDeviceAsrModelId) {
+        modelManager?.enqueueModelDownload(id)
+    }
+
     fun cancelModelDownload(id: OnDeviceAsrModelId) {
         modelManager?.cancelDownload(id)
     }
@@ -424,6 +428,10 @@ class AiSubtitleSessionController internal constructor(
     suspend fun downloadTranslationModel(id: OnDeviceTranslationModelId): Result<Unit> =
         modelManager?.downloadTranslationModel(id)?.map { }
             ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
+
+    fun enqueueTranslationModelDownload(id: OnDeviceTranslationModelId) {
+        modelManager?.enqueueTranslationModelDownload(id)
+    }
 
     fun cancelTranslationModelDownload(id: OnDeviceTranslationModelId) {
         modelManager?.cancelTranslationDownload(id)
