@@ -1,0 +1,6 @@
+v1.0.6-rc.3:
+- Overhauled offline downloads: multi-part HTTP acceleration, HLS VOD quality picker and resume, Wi-Fi-only / concurrency / speed limit / auto-resume settings, unified folder grouping, ProgressStyle notifications, and delete confirmation snackbar
+- Upgraded thumbnails and filmstrip: native FFmpeg seek frame extraction with cached fallback, smooth list/grid shared-element transitions, zero-flash cached thumbnails, and compact 3D folder icons
+- Player and visual polish: GPU ambient mode for letterbox/pillarbox bars, double-tap delta pill feedback, persistent home bottom bar without shadow clipping, and dual-mode expressive snackbar motion
+- Rebuilt theme reveal animation: low-cost frozen snapshot with radial gradient mask, floating outline sun/moon icon synchronized on the same progress, and tap-lock debouncing
+- Architecture and reliability: extracted :core:playback and :core:aisubtitle modules aligned with Now in Android, added reactive NetworkMonitor, pre-transfer storage checks, retry backoff, and stricter lint/coverage gates

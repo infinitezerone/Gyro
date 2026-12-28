@@ -53,8 +53,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.gyro.player"
-        versionCode = 9
-        versionName = "1.0.6-rc.2"
+        versionCode = 10
+        versionName = "1.0.6-rc.3"
         buildConfigField("String", "MPV_VERSION", "\"$bundledMpvVersion\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
