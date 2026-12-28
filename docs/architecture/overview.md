@@ -24,17 +24,17 @@
 | `:core:engine-api` | Domain & Engine | 24 | 1,240 | 2 | `PlayerEngine.kt (208)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 796 | 1 | `SherpaOnnxSpeechRuntime.kt (615)` |
 | `:core:navigation` | Domain & Engine | 1 | 159 | 1 | `Screen.kt (159)` |
-| `:core:data` | Data | 83 | 14,590 | 40 | `DefaultDownloadRepository.kt (1087)` ⚠ |
+| `:core:data` | Data | 83 | 14,679 | 40 | `DefaultDownloadRepository.kt (1087)` ⚠ |
 | `:core:network` | Data | 38 | 6,857 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 20 | 1,111 | 1 | `GyroDatabase.kt (214)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
 | `:core:designsystem` | Foundation | 46 | 10,884 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
 | `:core:ui` | Foundation | 20 | 3,638 | 4 | `VideoThumbnail.kt (384)` |
 | `:core:common` | Foundation | 10 | 621 | 3 | `MediaPermissions.kt (193)` |
-| `:core:model` | Foundation | 53 | 5,371 | 29 | `HlsPlaylist.kt (502)` |
+| `:core:model` | Foundation | 53 | 5,410 | 30 | `HlsPlaylist.kt (502)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 13,636 | - | `jni.rs (1539)` |
-| **合计** | - | **629** | **138,496** | **270** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **629** | **138,624** | **271** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

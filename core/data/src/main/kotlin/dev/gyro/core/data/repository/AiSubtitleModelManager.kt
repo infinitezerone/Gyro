@@ -11,6 +11,7 @@ import dev.gyro.core.data.download.MultiPartDownloadRunner
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.model.OnDeviceAsrModelCatalog
 import dev.gyro.core.model.OnDeviceAsrModelId
+import dev.gyro.core.model.OnDeviceAsrModelSpec
 import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.core.model.OnDeviceTranslationModelCatalog
 import dev.gyro.core.model.OnDeviceTranslationModelId
@@ -236,6 +237,17 @@ class DefaultAiSubtitleModelManager internal constructor(
                 vadMutex.withLock { ensureSileroVadLocked(modelIdForCancel = id) }
                 throwIfCancelled(id)
 
+                if (spec.hfRepo != null && spec.hfFiles.isNotEmpty()) {
+                    // Preferred path: unpacked files straight from HF-Mirror / Hugging Face. They
+                    // resolve quickly in mainland China and skip the multi-minute bzip2 extraction.
+                    val hfOutcome = runCatching { downloadFromHuggingFace(id, spec, finalDir) }
+                    hfOutcome.exceptionOrNull()?.let { error ->
+                        if (error is CancellationException || isCancelled(id)) throw error
+                    }
+                    hfOutcome.getOrNull()?.let { installed -> return@withLock Result.success(installed) }
+                    updateState(id, OnDeviceModelInstallState.Downloading(0f, 0L, 0L, 0L))
+                }
+
                 if (!archivePart.isFile || !completedArchive.isFile) {
                     completedArchive.delete()
                     downloadUrlsWithEngine(
@@ -338,6 +350,8 @@ class DefaultAiSubtitleModelManager internal constructor(
             File(rootDir, "${spec.archiveFileName}.complete").delete()
             MultiPartDownloadRunner.clearChunks(workDir)
             workDir.deleteRecursively()
+            File(rootDir, "${id.name.lowercase()}_hf").deleteRecursively()
+            File(rootDir, "${id.name.lowercase()}_hf_dl").deleteRecursively()
 
             val dir = modelDirFor(id)
             val freed = (if (dir.exists()) dirSizeBytes(dir) else 0L) + partBytes
@@ -508,6 +522,81 @@ class DefaultAiSubtitleModelManager internal constructor(
         vadMutex.withLock {
             measureUsageLocked()
         }
+    }
+
+    /**
+     * Downloads every file of [spec] from its Hugging Face repo into `<id>_hf/` (resumable across
+     * restarts, one multi-part transfer per file), then atomically moves it to [finalDir].
+     */
+    private suspend fun downloadFromHuggingFace(
+        id: OnDeviceAsrModelId,
+        spec: OnDeviceAsrModelSpec,
+        finalDir: File,
+    ): File {
+        val hfDir = File(rootDir, "${id.name.lowercase()}_hf").apply { mkdirs() }
+        val workRoot = File(rootDir, "${id.name.lowercase()}_hf_dl")
+        val sizes = spec.hfFiles.map { path -> probeFirstAvailableSize(spec.hfFileUrls(path)) }
+        val grandTotal = sizes.sum()
+        var completedBytes = 0L
+        spec.hfFiles.forEachIndexed { index, path ->
+            throwIfCancelled(id)
+            val target = File(hfDir, path)
+            if (target.isFile && target.length() == sizes[index]) {
+                completedBytes += sizes[index]
+                return@forEachIndexed
+            }
+            target.parentFile?.mkdirs()
+            val part = File(hfDir, "$path.part")
+            val workDir = File(workRoot, index.toString())
+            val baseBytes = completedBytes
+            downloadUrlsWithEngine(
+                urls = spec.hfFileUrls(path),
+                workDir = workDir,
+                destFile = part,
+                checkCancelled = { throwIfCancelled(id) },
+                isCancelled = { isCancelled(id) },
+                onProgress = { downloaded, _, speed ->
+                    val done = baseBytes + downloaded
+                    val progress = if (grandTotal > 0L) (done.toFloat() / grandTotal).coerceIn(0f, 1f) else 0f
+                    updateState(id, OnDeviceModelInstallState.Downloading(progress, done, grandTotal, speed))
+                },
+            )
+            if (part.length() != sizes[index]) {
+                part.delete()
+                throw IOException("Downloaded $path has unexpected size ${part.length()} (expected ${sizes[index]})")
+            }
+            target.delete()
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
+            workDir.deleteRecursively()
+            completedBytes += sizes[index]
+        }
+        workRoot.deleteRecursively()
+        finalDir.deleteRecursively()
+        if (!hfDir.renameTo(finalDir)) {
+            hfDir.copyRecursively(finalDir, overwrite = true)
+            hfDir.deleteRecursively()
+        }
+        updateState(id, OnDeviceModelInstallState.Installed(dirSizeBytes(finalDir)))
+        return finalDir
+    }
+
+    private suspend fun probeFirstAvailableSize(urls: List<String>): Long {
+        var lastError: Throwable? = null
+        for (url in urls) {
+            try {
+                val reader = DirectHttpRangeReader(url, emptyMap(), downloadClient, ioDispatcher)
+                val total = probeWithRetry(reader).totalBytes
+                if (total > 0L) return total
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Exception) {
+                lastError = t
+            }
+        }
+        throw lastError ?: IOException("Unable to determine remote file size")
     }
 
     private suspend fun installFromArchiveFile(

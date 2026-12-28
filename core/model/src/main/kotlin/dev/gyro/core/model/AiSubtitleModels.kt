@@ -154,7 +154,20 @@ data class OnDeviceAsrModelSpec(
     val candidateUrls: List<String> = listOf(mirrorUrl, downloadUrl),
     val isAutoregressive: Boolean = false,
     val minRecommendedRamMb: Int = 4096,
-)
+    /** Hugging Face repo hosting the unpacked model files (preferred over the GitHub archive). */
+    val hfRepo: String? = null,
+    /** Repo-relative file paths that make up a usable model directory. */
+    val hfFiles: List<String> = emptyList(),
+) {
+    /** HF-Mirror first (reachable from mainland China), official Hugging Face as fallback. */
+    fun hfFileUrls(path: String): List<String> {
+        val repo = hfRepo ?: return emptyList()
+        return listOf(
+            "https://hf-mirror.com/$repo/resolve/main/$path",
+            "https://huggingface.co/$repo/resolve/main/$path",
+        )
+    }
+}
 
 /**
  * 可按需下载的端侧离线翻译模型标识。
@@ -243,6 +256,8 @@ object OnDeviceAsrModelCatalog {
             approxSizeMb = 158,
             archiveFileName = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
             minRecommendedRamMb = 4096,
+            hfRepo = "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09",
+            hfFiles = listOf("model.int8.onnx", "tokens.txt"),
         ),
         spec(
             id = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
@@ -251,6 +266,8 @@ object OnDeviceAsrModelCatalog {
             approxSizeMb = 467,
             archiveFileName = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2",
             minRecommendedRamMb = 6144,
+            hfRepo = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8",
+            hfFiles = listOf("model.int8.onnx", "tokens.txt"),
         ),
         spec(
             id = OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8,
@@ -259,6 +276,13 @@ object OnDeviceAsrModelCatalog {
             approxSizeMb = 466,
             archiveFileName = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
             minRecommendedRamMb = 6144,
+            hfRepo = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+            hfFiles = listOf(
+                "encoder.int8.onnx",
+                "decoder.int8.onnx",
+                "joiner.int8.onnx",
+                "tokens.txt",
+            ),
         ),
         spec(
             id = OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8,
@@ -267,6 +291,8 @@ object OnDeviceAsrModelCatalog {
             approxSizeMb = 496,
             archiveFileName = "sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2",
             minRecommendedRamMb = 6144,
+            hfRepo = "csukuangfj2/sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25",
+            hfFiles = listOf("model.int8.onnx", "tokens.txt"),
         ),
         spec(
             id = OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8,
@@ -276,6 +302,15 @@ object OnDeviceAsrModelCatalog {
             archiveFileName = "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
             isAutoregressive = true,
             minRecommendedRamMb = 8192,
+            hfRepo = "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+            hfFiles = listOf(
+                "conv_frontend.onnx",
+                "encoder.int8.onnx",
+                "decoder.int8.onnx",
+                "tokenizer/merges.txt",
+                "tokenizer/tokenizer_config.json",
+                "tokenizer/vocab.json",
+            ),
         ),
     )
 
@@ -290,6 +325,8 @@ object OnDeviceAsrModelCatalog {
         archiveFileName: String,
         isAutoregressive: Boolean = false,
         minRecommendedRamMb: Int = 4096,
+        hfRepo: String? = null,
+        hfFiles: List<String> = emptyList(),
     ): OnDeviceAsrModelSpec {
         val direct = "$RELEASE_BASE/$archiveFileName"
         val candidates = MIRROR_PREFIXES.map { "$it$direct" } + direct
@@ -304,6 +341,8 @@ object OnDeviceAsrModelCatalog {
             candidateUrls = candidates,
             isAutoregressive = isAutoregressive,
             minRecommendedRamMb = minRecommendedRamMb,
+            hfRepo = hfRepo,
+            hfFiles = hfFiles,
         )
     }
 }
