@@ -1,0 +1,4 @@
+v1.0.6-rc.4：
+- 修复 AI 版 Release 包 R8 混淆导致端侧语音识别与 Silero VAD 初始化闪退（补齐 `com.k2fsa.sherpa.onnx.**` keep 规则）
+- 新增 R8/JNI 自动化门禁脚本，在 CI 与发版流程中校验原生 AAR 的 `proguard.txt` 覆盖率以及 `seeds.txt` / `mapping.txt` 关键符号保留情况
+- 调整 RC 标签默认发布为 Pre-release，避免未经验证的候选版直接覆盖 Latest

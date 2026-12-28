@@ -1,0 +1,4 @@
+v1.0.6-rc.4:
+- Fix AI release crash caused by R8 obfuscating sherpa-onnx JNI config fields (keep `com.k2fsa.sherpa.onnx.**` in consumer rules)
+- Add automated R8/JNI verification gates in CI and release workflows to check native AAR `proguard.txt` coverage and critical `seeds.txt` / `mapping.txt` symbols
+- Mark RC tags as pre-releases by default so unverified candidates do not replace Latest
