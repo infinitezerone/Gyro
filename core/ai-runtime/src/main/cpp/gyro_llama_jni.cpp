@@ -166,8 +166,9 @@ bool ensure_model_locked(const std::string& path) {
         return false;
     }
     const int32_t hw_threads = static_cast<int32_t>(std::thread::hardware_concurrency());
-    const int32_t decode_threads = std::clamp(hw_threads >= 8 ? 3 : (hw_threads / 2), 2, 3);
-    const int32_t batch_threads = std::clamp(hw_threads > 0 ? (hw_threads / 2) : 4, 2, 4);
+    const int32_t target_threads = hw_threads > 2 ? (hw_threads - 2) : std::max(2, hw_threads);
+    const int32_t decode_threads = std::clamp(target_threads, 2, 6);
+    const int32_t batch_threads = std::clamp(target_threads, 2, 6);
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = kContextSize;
     ctx_params.n_batch = kBatchSize;
@@ -184,6 +185,20 @@ bool ensure_model_locked(const std::string& path) {
         return false;
     }
     g_model_path = path;
+#ifdef GYRO_LLAMA_KLEIDIAI
+    const char* kleidiai_state = "on";
+#else
+    const char* kleidiai_state = "off";
+#endif
+    __android_log_print(
+        ANDROID_LOG_INFO,
+        kTag,
+        "init hw_threads=%d decode_threads=%d batch_threads=%d kleidiai=%s",
+        hw_threads,
+        decode_threads,
+        batch_threads,
+        kleidiai_state
+    );
     return true;
 }
 
