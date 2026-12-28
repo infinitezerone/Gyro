@@ -11,6 +11,8 @@ on:
       - '.github/workflows/release.yml'
       - 'docs/**'
       - '**.md'
+      - 'version.properties'
+      - 'fastlane/**'
   pull_request:
     paths-ignore:
       - 'patches/mpv/**'
@@ -20,6 +22,8 @@ on:
       - '.github/workflows/release.yml'
       - 'docs/**'
       - '**.md'
+      - 'version.properties'
+      - 'fastlane/**'
   workflow_dispatch:
 
 permissions:

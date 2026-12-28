@@ -1,21 +1,8 @@
 name: Sync Architecture Diagrams
 
+# Manual fallback only: ci.yml and scripts/jj_guard.py already enforce read-only --check,
+# avoiding automated bot commits back onto master.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'settings.gradle.kts'
-      - '**/*.gradle.kts'
-      - 'build-logic/**'
-      - 'core/navigation/**/Screen.kt'
-      - 'app/**/GyroNavDisplay.kt'
-      - 'core/database/**/GyroDatabase.kt'
-      - 'core/database/**/entity/**'
-      - 'core/engine/**/GyroNative.kt'
-      - 'core/engine/**/MpvOption.kt'
-      - 'core/engine-api/**/SessionPhase.kt'
-      - 'crates/gyro-engine/src/*.rs'
-      - 'scripts/sync_architecture_diagrams.py'
   workflow_dispatch:
 
 permissions:

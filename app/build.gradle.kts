@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("gyro.android.application")
     id("gyro.android.hilt")
@@ -39,6 +41,13 @@ fun detectBundledMpvVersion(libDir: File, abis: List<String>): String {
 
 val bundledMpvVersion: String = detectBundledMpvVersion(file("src/main/jniLibs"), nativeAbis)
 
+// Version metadata lives in its own file so release bumps do not retrigger R8 smoke or diagram sync.
+val versionProps = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val appVersionCode: Int = versionProps.getProperty("versionCode").toInt()
+val appVersionName: String = versionProps.getProperty("versionName")
+
 android {
     namespace = "dev.gyro.player"
 
@@ -53,8 +62,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.gyro.player"
-        versionCode = 10
-        versionName = "1.0.6-rc.3"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField("String", "MPV_VERSION", "\"$bundledMpvVersion\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

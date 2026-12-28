@@ -78,17 +78,8 @@ jobs:
             echo "GYRO_KEYSTORE_BASE64 secret is unset; using debug-key signing fallback."
           fi
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest -Pgyro.nativeAbis=arm64-v8a
-
-      - name: Check Rust formatting
-        run: |
-          rustup component add rustfmt
-          cargo fmt --check
-
-      - name: Run Detekt, Android Lint, and core coverage gate
-        run: ./gradlew detekt :app:lintStandardDebug :app:lintAiDebug :core:engine:koverVerifyDebug :core:domain:koverVerifyDebug -Pgyro.nativeAbis=arm64-v8a
-
+      # Quality gates (unit tests, rustfmt, clippy, detekt, lint, coverage) run once in ci.yml
+      # on master; release.yml focuses strictly on assembling, signing, and publishing release artifacts.
       - name: Assemble release APKs
         run: ./gradlew :app:assembleRelease -Pgyro.nativeAbis=arm64-v8a
 
@@ -143,7 +134,7 @@ jobs:
             "$AI_MAPPING_ZIP"
           )
 
-          VERSION_CODE=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
+          VERSION_CODE=$(sed -nE 's/^versionCode=([0-9]+).*/\1/p' version.properties | head -n 1)
           ZH_NOTES="fastlane/metadata/android/zh-CN/changelogs/${VERSION_CODE}.txt"
           EN_NOTES="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
           NOTES_FILE=""
