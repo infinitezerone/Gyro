@@ -233,7 +233,7 @@ object OnDeviceAsrModelCatalog {
     const val SILERO_VAD_URL =
         "https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad.onnx"
     val SILERO_VAD_CANDIDATE_URLS: List<String> =
-        listOf(SILERO_VAD_URL) + MIRROR_PREFIXES.map { "$it$SILERO_VAD_URL" }
+        MIRROR_PREFIXES.map { "$it$SILERO_VAD_URL" } + listOf(SILERO_VAD_URL)
 
     val models: List<OnDeviceAsrModelSpec> = listOf(
         spec(

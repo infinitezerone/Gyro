@@ -4,7 +4,11 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.download.DirectHttpRangeReader
+import dev.gyro.core.data.download.DownloadRetryPolicy
 import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.download.MultiPartDownloadRunner
+import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.model.OnDeviceAsrModelCatalog
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
@@ -30,6 +34,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,9 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.Call
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 
@@ -116,10 +120,8 @@ class DefaultAiSubtitleModelManager internal constructor(
     private val translationMutex = Mutex()
     private val modelMutexes = ConcurrentHashMap<OnDeviceAsrModelId, Mutex>()
     private val activeJobs = ConcurrentHashMap<OnDeviceAsrModelId, Job>()
-    private val activeCalls = ConcurrentHashMap<OnDeviceAsrModelId, Call>()
     private val cancelledFlags = ConcurrentHashMap<OnDeviceAsrModelId, AtomicBoolean>()
     private val translationActiveJobs = ConcurrentHashMap<OnDeviceTranslationModelId, Job>()
-    private val translationActiveCalls = ConcurrentHashMap<OnDeviceTranslationModelId, Call>()
     private val translationCancelledFlags = ConcurrentHashMap<OnDeviceTranslationModelId, AtomicBoolean>()
 
     private val _modelStates = MutableStateFlow(scanAllStates())
@@ -160,8 +162,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         // Optimistically publish Downloading before launching the background runner so the
         // service immediately sees an active task and stays alive.
         val spec = OnDeviceAsrModelCatalog.specFor(id)
-        val existingBytes = File(rootDir, "${spec.archiveFileName}.part")
-            .takeIf { it.isFile }?.length() ?: 0L
+        val existingBytes = measureExistingAsrBytes(id, spec.archiveFileName)
         updateState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
         serviceLauncher?.startUnrestricted()
         val job = managerScope.launch {
@@ -179,7 +180,6 @@ class DefaultAiSubtitleModelManager internal constructor(
 
     override fun cancelDownload(id: OnDeviceAsrModelId) {
         cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
-        activeCalls[id]?.cancel()
         activeJobs.remove(id)?.cancel()
     }
 
@@ -224,11 +224,12 @@ class DefaultAiSubtitleModelManager internal constructor(
             }
             val archivePart = File(rootDir, "${spec.archiveFileName}.part")
             val completedArchive = File(rootDir, "${spec.archiveFileName}.complete")
+            val downloadWorkDir = asrDownloadWorkDir(id)
             val stagingDir = File(rootDir, "${id.name.lowercase()}_staging")
             val finalDir = modelDirFor(id)
             cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(false)
 
-            val existingBytes = if (archivePart.isFile) archivePart.length() else 0L
+            val existingBytes = measureExistingAsrBytes(id, spec.archiveFileName)
             updateState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
 
             try {
@@ -237,10 +238,12 @@ class DefaultAiSubtitleModelManager internal constructor(
 
                 if (!archivePart.isFile || !completedArchive.isFile) {
                     completedArchive.delete()
-                    downloadWithMirrorFallback(
+                    downloadUrlsWithEngine(
                         urls = spec.candidateUrls,
+                        workDir = downloadWorkDir,
                         destFile = archivePart,
-                        modelId = id,
+                        checkCancelled = { throwIfCancelled(id) },
+                        isCancelled = { isCancelled(id) },
                         onProgress = { downloaded, total, speed ->
                             val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
                             updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
@@ -251,7 +254,10 @@ class DefaultAiSubtitleModelManager internal constructor(
                 throwIfCancelled(id)
 
                 installFromArchiveFile(id, archivePart, stagingDir, finalDir, deleteArchiveOnSuccess = true).also {
-                    if (it.isSuccess) completedArchive.delete()
+                    if (it.isSuccess) {
+                        completedArchive.delete()
+                        downloadWorkDir.deleteRecursively()
+                    }
                 }
             } catch (ce: CancellationException) {
                 stagingDir.deleteRecursively()
@@ -267,8 +273,6 @@ class DefaultAiSubtitleModelManager internal constructor(
                     updateState(id, OnDeviceModelInstallState.Failed(reason))
                     Result.failure(t)
                 }
-            } finally {
-                activeCalls.remove(id)
             }
         }
     }
@@ -327,9 +331,13 @@ class DefaultAiSubtitleModelManager internal constructor(
         mutexFor(id).withLock {
             val spec = OnDeviceAsrModelCatalog.specFor(id)
             val partFile = File(rootDir, "${spec.archiveFileName}.part")
-            val partBytes = if (partFile.isFile) partFile.length() else 0L
+            val workDir = asrDownloadWorkDir(id)
+            val partBytes = (if (partFile.isFile) partFile.length() else 0L) +
+                MultiPartDownloadRunner.measureDownloadedBytes(workDir)
             partFile.delete()
             File(rootDir, "${spec.archiveFileName}.complete").delete()
+            MultiPartDownloadRunner.clearChunks(workDir)
+            workDir.deleteRecursively()
 
             val dir = modelDirFor(id)
             val freed = (if (dir.exists()) dirSizeBytes(dir) else 0L) + partBytes
@@ -343,8 +351,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         if (resolveInstalledTranslationModel(id) != null) return
         if (translationActiveJobs[id]?.isActive == true) return
         val spec = OnDeviceTranslationModelCatalog.specFor(id)
-        val existingBytes = File(translationDir(id), "${spec.fileName}.part")
-            .takeIf { it.isFile }?.length() ?: 0L
+        val existingBytes = measureExistingTranslationBytes(id, spec.fileName)
         updateTranslationState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
         serviceLauncher?.startUnrestricted()
         val job = managerScope.launch {
@@ -359,7 +366,6 @@ class DefaultAiSubtitleModelManager internal constructor(
 
     override fun cancelTranslationDownload(id: OnDeviceTranslationModelId) {
         translationCancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
-        translationActiveCalls[id]?.cancel()
         translationActiveJobs.remove(id)?.cancel()
     }
 
@@ -384,13 +390,20 @@ class DefaultAiSubtitleModelManager internal constructor(
             val part = File(dir, "${spec.fileName}.part")
             val finalFile = translationModelFile(id)
             translationCancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(false)
-            val existingBytes = if (part.isFile) part.length() else 0L
+            val existingBytes = measureExistingTranslationBytes(id, spec.fileName)
             updateTranslationState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
             try {
-                downloadTranslationWithMirrorFallback(spec.candidateUrls, part, id) { downloaded, total, speed ->
-                    val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
-                    updateTranslationState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
-                }
+                downloadUrlsWithEngine(
+                    urls = spec.candidateUrls,
+                    workDir = dir,
+                    destFile = part,
+                    checkCancelled = { throwIfTranslationCancelled(id) },
+                    isCancelled = { isTranslationCancelled(id) },
+                    onProgress = { downloaded, total, speed ->
+                        val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                        updateTranslationState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
+                    },
+                )
                 throwIfTranslationCancelled(id)
                 if (!isValidGguf(part)) {
                     part.delete()
@@ -401,6 +414,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                     part.copyTo(finalFile, overwrite = true)
                     part.delete()
                 }
+                MultiPartDownloadRunner.clearChunks(dir)
                 updateTranslationState(id, OnDeviceModelInstallState.Installed(finalFile.length()))
                 Result.success(finalFile)
             } catch (ce: CancellationException) {
@@ -415,8 +429,6 @@ class DefaultAiSubtitleModelManager internal constructor(
                     updateTranslationState(id, OnDeviceModelInstallState.Failed(reason))
                     Result.failure(t)
                 }
-            } finally {
-                translationActiveCalls.remove(id)
             }
         }
     }
@@ -553,19 +565,22 @@ class DefaultAiSubtitleModelManager internal constructor(
         return Result.success(finalDir)
     }
 
-    private fun ensureSileroVadLocked(modelIdForCancel: OnDeviceAsrModelId? = null): File {
+    private suspend fun ensureSileroVadLocked(modelIdForCancel: OnDeviceAsrModelId? = null): File {
         installedCurrentSileroVad()?.let { existing ->
             _sileroVadInstalled.value = true
             return existing
         }
         rootDir.mkdirs()
+        val workDir = File(rootDir, "vad_dl")
         val target = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
         val part = File(rootDir, "${OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME}.part")
         try {
-            downloadWithMirrorFallback(
+            downloadUrlsWithEngine(
                 urls = OnDeviceAsrModelCatalog.SILERO_VAD_CANDIDATE_URLS,
+                workDir = workDir,
                 destFile = part,
-                modelId = modelIdForCancel,
+                checkCancelled = { if (modelIdForCancel != null) throwIfCancelled(modelIdForCancel) },
+                isCancelled = { modelIdForCancel != null && isCancelled(modelIdForCancel) },
                 onProgress = { _, _, _ -> },
             )
             val digest = MessageDigest.getInstance("SHA-256").digest(part.readBytes())
@@ -581,28 +596,36 @@ class DefaultAiSubtitleModelManager internal constructor(
             _sileroVadInstalled.value = true
             return target
         } finally {
+            workDir.deleteRecursively()
             if (part.exists() && target.exists()) {
                 part.delete()
             }
         }
     }
 
-    private fun downloadWithMirrorFallback(
+    /**
+     * Reuses the shared HTTP download engine ([DirectHttpRangeReader], [MultiPartDownloadRunner],
+     * and [DownloadRetryPolicy]) across mirror fallback candidates.
+     */
+    private suspend fun downloadUrlsWithEngine(
         urls: List<String>,
+        workDir: File,
         destFile: File,
-        modelId: OnDeviceAsrModelId?,
+        checkCancelled: () -> Unit,
+        isCancelled: () -> Boolean,
         onProgress: (Long, Long, Long) -> Unit,
     ) {
         var lastError: Throwable? = null
         for (url in urls) {
-            if (modelId != null) throwIfCancelled(modelId)
+            currentCoroutineContext().ensureActive()
+            checkCancelled()
             try {
-                downloadSingleUrl(url, destFile, modelId, onProgress)
+                downloadSingleUrlWithEngine(url, workDir, destFile, checkCancelled, onProgress)
                 return
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Exception) {
-                if (modelId != null && isCancelled(modelId)) {
+                if (isCancelled()) {
                     throw CancellationException("Download cancelled")
                 }
                 lastError = t
@@ -611,192 +634,114 @@ class DefaultAiSubtitleModelManager internal constructor(
         throw lastError ?: IOException("All download URLs failed")
     }
 
-    private fun downloadSingleUrl(
+    private suspend fun downloadSingleUrlWithEngine(
         url: String,
+        workDir: File,
         destFile: File,
-        modelId: OnDeviceAsrModelId?,
+        checkCancelled: () -> Unit,
         onProgress: (Long, Long, Long) -> Unit,
     ) {
-        val existingBytes = if (destFile.isFile) destFile.length() else 0L
-        val requestBuilder = Request.Builder().url(url).get()
-        if (existingBytes > 0L) {
-            requestBuilder.header("Range", "bytes=$existingBytes-")
-        }
-        val call = downloadClient.newCall(requestBuilder.build())
-        if (modelId != null) activeCalls[modelId] = call
+        val reader = DirectHttpRangeReader(
+            url = url,
+            headers = emptyMap(),
+            client = downloadClient,
+            ioDispatcher = ioDispatcher,
+        )
+        val snapshot = probeWithRetry(reader)
+        val totalBytes = snapshot.totalBytes
+        val speedTracker = SpeedProgressTracker(totalBytes, onProgress)
 
-        call.execute().use { response ->
-            if (response.code == HTTP_RANGE_NOT_SATISFIABLE && existingBytes > 0L) {
+        val useMultiPart = snapshot.supportsRanges && totalBytes >= MultiPartDownloadRunner.DEFAULT_MIN_BYTES
+        if (useMultiPart) {
+            MultiPartDownloadRunner.downloadAndMerge(
+                taskDir = workDir,
+                targetPartFile = destFile,
+                totalBytes = totalBytes,
+                version = snapshot.version,
+                reader = reader,
+                onProgress = { downloaded ->
+                    checkCancelled()
+                    speedTracker.report(downloaded)
+                },
+            )
+            speedTracker.flush(totalBytes)
+            return
+        }
+
+        // Single-stream fallback with Range resume and retry backoff.
+        MultiPartDownloadRunner.clearChunks(workDir)
+        var attempt = 0
+        while (true) {
+            var existing = if (destFile.isFile) destFile.length() else 0L
+            if (totalBytes > 0L && existing > totalBytes) {
                 destFile.delete()
-                downloadSingleUrl(url, destFile, modelId, onProgress)
+                existing = 0L
+            }
+            if (totalBytes > 0L && existing == totalBytes) {
+                speedTracker.flush(totalBytes)
                 return
             }
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} downloading $url")
-            }
-            val body = response.body ?: throw IOException("Empty response body for $url")
-            val append = response.code == HTTP_PARTIAL_CONTENT && existingBytes > 0L
-            val baseOffset = if (append) existingBytes else 0L
-            val contentLen = body.contentLength()
-            val total = if (contentLen > 0L) baseOffset + contentLen else -1L
-
-            streamToFileWithSpeed(
-                input = body.byteStream(),
-                destFile = destFile,
-                append = append,
-                baseOffset = baseOffset,
-                total = total,
-                modelId = modelId,
-                onProgress = onProgress,
-            )
-        }
-    }
-
-    private fun downloadTranslationWithMirrorFallback(
-        urls: List<String>,
-        destFile: File,
-        id: OnDeviceTranslationModelId,
-        onProgress: (Long, Long, Long) -> Unit,
-    ) {
-        var lastError: Throwable? = null
-        for (url in urls) {
-            throwIfTranslationCancelled(id)
             try {
-                downloadTranslationSingleUrl(url, destFile, id, onProgress)
-                return
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Exception) {
-                if (isTranslationCancelled(id)) {
-                    throw CancellationException("Download cancelled")
-                }
-                lastError = t
-            }
-        }
-        throw lastError ?: IOException("All download URLs failed")
-    }
-
-    private fun downloadTranslationSingleUrl(
-        url: String,
-        destFile: File,
-        id: OnDeviceTranslationModelId,
-        onProgress: (Long, Long, Long) -> Unit,
-    ) {
-        val existingBytes = if (destFile.isFile) destFile.length() else 0L
-        val requestBuilder = Request.Builder().url(url).get()
-        if (existingBytes > 0L) {
-            requestBuilder.header("Range", "bytes=$existingBytes-")
-        }
-        val call = downloadClient.newCall(requestBuilder.build())
-        translationActiveCalls[id] = call
-
-        call.execute().use { response ->
-            if (response.code == HTTP_RANGE_NOT_SATISFIABLE && existingBytes > 0L) {
-                destFile.delete()
-                downloadTranslationSingleUrl(url, destFile, id, onProgress)
-                return
-            }
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} downloading $url")
-            }
-            val body = response.body ?: throw IOException("Empty response body for $url")
-            val append = response.code == HTTP_PARTIAL_CONTENT && existingBytes > 0L
-            val baseOffset = if (append) existingBytes else 0L
-            val contentLen = body.contentLength()
-            val total = if (contentLen > 0L) baseOffset + contentLen else -1L
-
-            streamToTranslationFile(
-                input = body.byteStream(),
-                destFile = destFile,
-                append = append,
-                baseOffset = baseOffset,
-                total = total,
-                id = id,
-                onProgress = onProgress,
-            )
-        }
-    }
-
-    private fun streamToTranslationFile(
-        input: InputStream,
-        destFile: File,
-        append: Boolean,
-        baseOffset: Long,
-        total: Long,
-        id: OnDeviceTranslationModelId,
-        onProgress: (Long, Long, Long) -> Unit,
-    ) {
-        input.use { stream ->
-            FileOutputStream(destFile, append).use { output ->
-                val buffer = ByteArray(DEFAULT_COPY_BUFFER_SIZE)
-                var downloaded = baseOffset
-                var windowBytes = 0L
-                var lastReportNs = System.nanoTime()
-                var lastSpeed = 0L
-
-                onProgress(downloaded, total, 0L)
-                var read = stream.read(buffer)
-                while (read >= 0) {
-                    throwIfTranslationCancelled(id)
-                    output.write(buffer, 0, read)
-                    downloaded += read
-                    windowBytes += read
-
-                    val nowNs = System.nanoTime()
-                    val elapsedNs = nowNs - lastReportNs
-                    if (elapsedNs >= PROGRESS_INTERVAL_NS) {
-                        lastSpeed = ((windowBytes * NANOS_PER_SECOND) / elapsedNs).coerceAtLeast(0L)
-                        onProgress(downloaded, total, lastSpeed)
-                        lastReportNs = nowNs
-                        windowBytes = 0L
+                var downloaded = existing
+                FileOutputStream(destFile, existing > 0L).use { output ->
+                    reader.read(offset = existing, length = Long.MAX_VALUE).collect { chunk ->
+                        currentCoroutineContext().ensureActive()
+                        checkCancelled()
+                        output.write(chunk)
+                        downloaded += chunk.size
+                        speedTracker.report(downloaded)
                     }
-                    read = stream.read(buffer)
+                    output.fd.sync()
                 }
-                onProgress(downloaded, total, lastSpeed)
-                if (total > 0L && downloaded < total) {
-                    throw IOException("Download incomplete: $downloaded/$total")
+                speedTracker.flush(downloaded)
+                if (totalBytes > 0L && downloaded < totalBytes) {
+                    throw IOException("Download incomplete: $downloaded/$totalBytes")
                 }
+                return
+            } catch (t: Throwable) {
+                if (attempt >= DownloadRetryPolicy.MAX_RETRIES || !DownloadRetryPolicy.isRetryable(t)) {
+                    throw t
+                }
+                attempt++
+                delay(DownloadRetryPolicy.backoffMs(attempt))
             }
         }
     }
 
-    private fun streamToFileWithSpeed(
-        input: InputStream,
-        destFile: File,
-        append: Boolean,
-        baseOffset: Long,
-        total: Long,
-        modelId: OnDeviceAsrModelId?,
-        onProgress: (Long, Long, Long) -> Unit,
-    ) {
-        input.use { stream ->
-            FileOutputStream(destFile, append).use { output ->
-                val buffer = ByteArray(DEFAULT_COPY_BUFFER_SIZE)
-                var downloaded = baseOffset
-                var windowBytes = 0L
-                var lastReportNs = System.nanoTime()
-                var lastSpeed = 0L
-
-                onProgress(downloaded, total, 0L)
-                var read = stream.read(buffer)
-                while (read >= 0) {
-                    if (modelId != null) throwIfCancelled(modelId)
-                    output.write(buffer, 0, read)
-                    downloaded += read
-                    windowBytes += read
-
-                    val nowNs = System.nanoTime()
-                    val elapsedNs = nowNs - lastReportNs
-                    if (elapsedNs >= PROGRESS_INTERVAL_NS) {
-                        lastSpeed = ((windowBytes * NANOS_PER_SECOND) / elapsedNs).coerceAtLeast(0L)
-                        onProgress(downloaded, total, lastSpeed)
-                        lastReportNs = nowNs
-                        windowBytes = 0L
-                    }
-                    read = stream.read(buffer)
-                }
-                onProgress(downloaded, total, lastSpeed)
+    private suspend fun probeWithRetry(reader: DirectHttpRangeReader): RangeReaderSnapshot {
+        var attempt = 0
+        while (true) {
+            try {
+                return reader.snapshot()
+            } catch (t: Throwable) {
+                if (attempt >= 1 || !DownloadRetryPolicy.isRetryable(t)) throw t
+                attempt++
+                delay(DownloadRetryPolicy.backoffMs(attempt))
             }
+        }
+    }
+
+    private class SpeedProgressTracker(
+        private val totalBytes: Long,
+        private val onProgress: (Long, Long, Long) -> Unit,
+    ) {
+        private var lastReportNs = System.nanoTime()
+        private var lastReportedBytes = 0L
+        private var lastSpeed = 0L
+
+        fun report(downloaded: Long) {
+            val nowNs = System.nanoTime()
+            val elapsedNs = nowNs - lastReportNs
+            if (elapsedNs < PROGRESS_INTERVAL_NS) return
+            val delta = (downloaded - lastReportedBytes).coerceAtLeast(0L)
+            lastSpeed = ((delta * NANOS_PER_SECOND) / elapsedNs).coerceAtLeast(0L)
+            lastReportedBytes = downloaded
+            lastReportNs = nowNs
+            onProgress(downloaded, totalBytes, lastSpeed)
+        }
+
+        fun flush(downloaded: Long) {
+            onProgress(downloaded, totalBytes, lastSpeed)
         }
     }
 
@@ -920,6 +865,20 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
+    private fun asrDownloadWorkDir(id: OnDeviceAsrModelId): File =
+        File(rootDir, "${id.name.lowercase()}_dl")
+
+    private fun measureExistingAsrBytes(id: OnDeviceAsrModelId, archiveFileName: String): Long {
+        val partBytes = File(rootDir, "$archiveFileName.part").takeIf { it.isFile }?.length() ?: 0L
+        return partBytes + MultiPartDownloadRunner.measureDownloadedBytes(asrDownloadWorkDir(id))
+    }
+
+    private fun measureExistingTranslationBytes(id: OnDeviceTranslationModelId, fileName: String): Long {
+        val dir = translationDir(id)
+        val partBytes = File(dir, "$fileName.part").takeIf { it.isFile }?.length() ?: 0L
+        return partBytes + MultiPartDownloadRunner.measureDownloadedBytes(dir)
+    }
+
     private fun modelDirFor(id: OnDeviceAsrModelId): File =
         File(rootDir, id.name.lowercase())
 
@@ -991,8 +950,6 @@ class DefaultAiSubtitleModelManager internal constructor(
         const val DEFAULT_COPY_BUFFER_SIZE = 32 * 1024
         const val CONNECT_TIMEOUT_SEC = 8L
         const val READ_TIMEOUT_SEC = 20L
-        const val HTTP_PARTIAL_CONTENT = 206
-        const val HTTP_RANGE_NOT_SATISFIABLE = 416
         const val PROGRESS_INTERVAL_NS = 200_000_000L
         const val NANOS_PER_SECOND = 1_000_000_000L
     }
