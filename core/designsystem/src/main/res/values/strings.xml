@@ -989,6 +989,8 @@
     <string name="downloads_delete_title">删除下载？</string>
     <string name="downloads_delete_message_fmt">将删除「%1$s」及其本地文件。</string>
     <string name="downloads_delete_confirm">删除</string>
+    <string name="downloads_deleted_single_fmt">已删除「%1$s」</string>
+    <string name="downloads_deleted_count_fmt">已删除 %1$d 个下载任务</string>
     <string name="downloads_file_missing">本地文件不存在或已被移除</string>
     <string name="downloads_no_handler">没有可处理该文件的应用</string>
     <string name="downloads_search_hint">搜索下载任务</string>

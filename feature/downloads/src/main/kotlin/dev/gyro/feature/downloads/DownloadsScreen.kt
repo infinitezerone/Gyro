@@ -319,6 +319,16 @@ fun DownloadsScreen(
         scope.launch { snackbarHostState.showTransient(message) }
     }
 
+    fun notifyDeleted(targets: List<DownloadTask>) {
+        if (targets.isEmpty()) return
+        val message = if (targets.size == 1) {
+            resources.getString(R.string.downloads_deleted_single_fmt, targets.first().fileName)
+        } else {
+            resources.getString(R.string.downloads_deleted_count_fmt, targets.size)
+        }
+        notify(message)
+    }
+
     val fileMissingMessage = stringResource(R.string.downloads_file_missing)
     val openWithTitle = stringResource(R.string.downloads_action_open_with)
     val shareTitle = stringResource(R.string.downloads_action_share)
@@ -621,6 +631,7 @@ fun DownloadsScreen(
             onConfirm = {
                 deleteTarget = null
                 viewModel.remove(task.id)
+                notifyDeleted(listOf(task))
             },
             onDismiss = { deleteTarget = null },
             isDestructive = true,
@@ -659,9 +670,11 @@ fun DownloadsScreen(
             confirmText = stringResource(R.string.downloads_delete_confirm),
             onConfirm = {
                 showDeleteSelectedConfirm = false
-                viewModel.removeTasks(selectedTasks.map { it.id })
+                val targets = selectedTasks
+                viewModel.removeTasks(targets.map { it.id })
                 isSelectionMode = false
                 selectedIds = emptySet()
+                notifyDeleted(targets)
             },
             onDismiss = { showDeleteSelectedConfirm = false },
             isDestructive = true,
