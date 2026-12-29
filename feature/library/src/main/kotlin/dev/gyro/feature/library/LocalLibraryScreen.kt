@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -487,7 +488,8 @@ fun LocalLibraryScreen(
                                     iconModifier = sharedIconModifier,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 10.dp),
+                                        .padding(top = 4.dp, bottom = 10.dp)
+                                        .testTag("local_folder_${item.id}"),
                                 )
                             } else {
                                 MediaFolderRow(
@@ -498,6 +500,7 @@ fun LocalLibraryScreen(
                                     showDivider = false,
                                     showChevron = false,
                                     iconModifier = sharedIconModifier,
+                                    modifier = Modifier.testTag("local_folder_${item.id}"),
                                 )
                             }
                         }

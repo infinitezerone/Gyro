@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -240,6 +241,7 @@ fun LocalPlaylistsRoute(
                         icon = GyroIcons.PlaylistPlay,
                         title = stringResource(R.string.local_playlists_empty_title),
                         description = stringResource(R.string.local_playlists_empty_subtitle),
+                        modifier = Modifier.testTag("local_playlists_empty"),
                     )
                 }
             } else {
@@ -260,6 +262,7 @@ fun LocalPlaylistsRoute(
                             },
                             onLongClick = { actionTarget = file },
                             showDivider = index < playlists.lastIndex,
+                            modifier = Modifier.testTag("local_playlist_row_$index"),
                         )
                     }
                 }

@@ -14,6 +14,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.HomeScaffold
@@ -87,7 +88,10 @@ private fun createMockState(): LocalLibraryUiState {
 }
 
 @Composable
-private fun HomeLocalPreviewContent(uiState: LocalLibraryUiState) {
+private fun HomeLocalPreviewContent(
+    uiState: LocalLibraryUiState,
+    localM3uFiles: List<LocalM3uFile> = emptyList(),
+) {
     HomeScaffold(
         currentTab = HomeTab.LOCAL,
         onSelectTab = {},
@@ -101,6 +105,7 @@ private fun HomeLocalPreviewContent(uiState: LocalLibraryUiState) {
     ) { contentPadding ->
         LocalLibraryScreen(
             uiState = uiState,
+            localM3uFiles = localM3uFiles,
             onOpenFolder = {},
             onOpenAllVideos = {},
             onRequestPermission = {},
@@ -186,5 +191,68 @@ fun HomeFolderDetailPreview() {
 
     HomeContentPreviewFrame(darkTheme = true) {
         HomeLocalPreviewContent(uiState = detailState)
+    }
+}
+
+@Preview(
+    name = "Home Local With Playlists & Offline Downloads - Dark",
+    device = "spec:width=411dp,height=891dp",
+    showBackground = true,
+    backgroundColor = 0xFF0F0E17,
+)
+@Composable
+fun LocalLibraryWithPlaylistsPreview() {
+    val mockState = createMockState().copy(
+        offlineDownloads = OfflineDownloadsSummary(completedCount = 2),
+    )
+    val playlists = listOf(
+        LocalM3uFile(
+            uriString = "content://media/external/file/10",
+            displayName = "live_channels.m3u",
+            folderName = "Download",
+            sizeBytes = 512L,
+            dateModified = 1_700_000_000L,
+            itemCount = 12,
+        ),
+        LocalM3uFile(
+            uriString = "content://media/external/file/11",
+            displayName = "streams.pls",
+            folderName = "Download",
+            sizeBytes = 256L,
+            dateModified = 1_700_000_100L,
+            itemCount = 4,
+        ),
+    )
+
+    HomeContentPreviewFrame(darkTheme = true) {
+        HomeLocalPreviewContent(
+            uiState = mockState,
+            localM3uFiles = playlists,
+        )
+    }
+}
+
+@Preview(
+    name = "Home Local No Permission - Dark",
+    device = "spec:width=411dp,height=891dp",
+    showBackground = true,
+    backgroundColor = 0xFF0F0E17,
+)
+@Composable
+fun LocalLibraryNoPermissionPreview() {
+    val noPermState = LocalLibraryUiState(
+        mediaFeed = MediaFeedState.Ready(
+            rawVideos = emptyList(),
+            filteredVideos = emptyList(),
+            folders = emptyList(),
+            effectiveSelectedFolder = null,
+            playbackMap = emptyMap(),
+        ),
+        hasPermission = false,
+        isLocalAccessResolved = true,
+    )
+
+    HomeContentPreviewFrame(darkTheme = true) {
+        HomeLocalPreviewContent(uiState = noPermState)
     }
 }
