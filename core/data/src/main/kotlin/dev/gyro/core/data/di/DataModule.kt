@@ -15,6 +15,7 @@ import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
+import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAiSubtitleModelManager
 import dev.gyro.core.data.repository.DefaultOnDeviceAiCapabilityProvider
@@ -27,6 +28,7 @@ import dev.gyro.core.data.identity.MediaIdentityResolver
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
+import dev.gyro.core.data.repository.DefaultBrowserHistoryRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultDanmakuRepository
 import dev.gyro.core.data.repository.DefaultDiagnosticLogRepository
@@ -132,6 +134,12 @@ interface DataModule {
     fun bindPlaybackHistoryRepository(
         impl: DefaultPlaybackHistoryRepository,
     ): PlaybackHistoryRepository
+
+    @Binds
+    @Singleton
+    fun bindBrowserHistoryRepository(
+        impl: DefaultBrowserHistoryRepository,
+    ): BrowserHistoryRepository
 
     @Binds
     @Singleton

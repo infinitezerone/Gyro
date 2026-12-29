@@ -6,8 +6,10 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.gyro.core.database.entity.BrowserHistoryEntity
 import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.database.entity.DownloadTaskEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -117,8 +119,8 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate3To10_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
-        val dbFile = File(tempFolder.root, "gyro_v3_to_v10.db")
+    fun migrate3To11_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v3_to_v11.db")
         seedSchemaFromJson(dbFile, version = 3)
         seedV3SampleRows(dbFile)
 
@@ -210,11 +212,104 @@ class GyroDatabaseMigrationTest {
             assertEquals("Demo", enriched?.displayName)
             assertEquals("{\"User-Agent\":\"Gyro\"}", enriched?.requestHeadersJson)
             assertEquals("ENC_V1:cipher", enriched?.credentialHeadersCipher)
+
+            // Verify v11 browser_history table is created and usable.
+            db.browserHistoryDao().upsert(
+                BrowserHistoryEntity(
+                    url = "https://example.com/watch",
+                    title = "Example Watch",
+                    host = "example.com",
+                    visitedAtMs = 1700000002000L,
+                )
+            )
+            assertEquals(1, db.browserHistoryDao().observeAll().first().size)
         } finally {
             db.close()
         }
 
-        assertEquals(10, readUserVersion(dbFile))
+        assertEquals(11, readUserVersion(dbFile))
+    }
+
+    @Test
+    fun migrate10To11_createsBrowserHistoryTableAndIndex() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v10_to_v11.db")
+        seedSchemaFromJson(dbFile, version = 10)
+        val conn = driver.open(dbFile.absolutePath)
+        try {
+            conn.execSQL(
+                """
+                INSERT INTO playback_history (
+                    uriString, positionMs, durationMs, updatedAt, title,
+                    videoWidth, videoHeight, isHdr, subtitleDelaySec, audioDelaySec,
+                    audioTrackId, subtitleTrackId, secondarySubtitleTrackId,
+                    externalSubtitlesRaw, httpHeadersRaw, identity
+                ) VALUES (
+                    'content://media/external/video/99', 50000, 180000, 1700000000000,
+                    'Kept Video', 1920, 1080, 0, NULL, NULL, NULL, NULL, NULL, NULL, '',
+                    'content://media/external/video/99'
+                )
+                """.trimIndent()
+            )
+        } finally {
+            conn.close()
+        }
+
+        val db = GyroDatabase.applyMigrationPolicy(
+            Room.databaseBuilder(context, GyroDatabase::class.java, dbFile.absolutePath),
+            driver = driver,
+        ).build()
+        try {
+            // Existing playback_history row survives v10 -> v11 untouched.
+            assertEquals("Kept Video", db.playbackHistoryDao().getByUri("content://media/external/video/99")?.title)
+
+            val browserDao = db.browserHistoryDao()
+            browserDao.upsert(
+                BrowserHistoryEntity(
+                    url = "https://alpha.example/video",
+                    title = "Alpha Clip",
+                    host = "alpha.example",
+                    visitedAtMs = 1_000L,
+                )
+            )
+            browserDao.upsert(
+                BrowserHistoryEntity(
+                    url = "https://beta.example/guide?p=100%",
+                    title = "Beta 100% Guide",
+                    host = "beta.example",
+                    visitedAtMs = 2_000L,
+                )
+            )
+            assertEquals(
+                listOf("https://beta.example/guide?p=100%", "https://alpha.example/video"),
+                browserDao.observeAll().first().map { it.url },
+            )
+            assertEquals(
+                listOf("https://beta.example/guide?p=100%"),
+                browserDao.search("100\\%").first().map { it.url },
+            )
+            assertEquals(
+                listOf("https://alpha.example/video"),
+                browserDao.search("alpha.example").first().map { it.url },
+            )
+            browserDao.deleteByUrl("https://alpha.example/video")
+            assertEquals(1, browserDao.observeAll().first().size)
+            browserDao.clearAll()
+            assertEquals(emptyList<BrowserHistoryEntity>(), browserDao.observeAll().first())
+        } finally {
+            db.close()
+        }
+
+        assertEquals(11, readUserVersion(dbFile))
+        val verifyConn = driver.open(dbFile.absolutePath)
+        try {
+            verifyConn.prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_browser_history_visitedAtMs'"
+            ).use { stmt ->
+                assertTrue("Expected index_browser_history_visitedAtMs to exist", stmt.step())
+            }
+        } finally {
+            verifyConn.close()
+        }
     }
 
     @Test
@@ -231,7 +326,7 @@ class GyroDatabaseMigrationTest {
 
         try {
             dbWithoutMigrations.playbackHistoryDao().getAllHistory()
-            fail("Expected Room to fail fast when a v3 -> v10 migration is missing")
+            fail("Expected Room to fail fast when a v3 -> v11 migration is missing")
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))
         } finally {
@@ -251,7 +346,7 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV10() = runTest {
+    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV11() = runTest {
         val dbFile = File(tempFolder.root, "prerelease_v1.db")
         val conn = driver.open(dbFile.absolutePath)
         try {
@@ -271,16 +366,16 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(10, readUserVersion(dbFile))
+        assertEquals(11, readUserVersion(dbFile))
     }
 
     @Test
-    fun downgradeFromFutureV11_recreatesDestructivelyToV10() = runTest {
-        val dbFile = File(tempFolder.root, "downgrade_v11.db")
+    fun downgradeFromFutureV12_recreatesDestructivelyToV11() = runTest {
+        val dbFile = File(tempFolder.root, "downgrade_v12.db")
         seedSchemaFromJson(dbFile, version = 5)
         val conn = driver.open(dbFile.absolutePath)
         try {
-            conn.execSQL("PRAGMA user_version = 11")
+            conn.execSQL("PRAGMA user_version = 12")
         } finally {
             conn.close()
         }
@@ -295,6 +390,6 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(10, readUserVersion(dbFile))
+        assertEquals(11, readUserVersion(dbFile))
     }
 }

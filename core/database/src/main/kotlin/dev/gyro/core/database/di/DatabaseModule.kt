@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.gyro.core.database.GyroDatabase
 import dev.gyro.core.database.dao.BackupDao
+import dev.gyro.core.database.dao.BrowserHistoryDao
 import dev.gyro.core.database.dao.DanmakuBindingDao
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.dao.FavoriteNodeDao
@@ -32,6 +33,11 @@ object DatabaseModule {
     fun providePlaybackHistoryDao(
         database: GyroDatabase,
     ): PlaybackHistoryDao = database.playbackHistoryDao()
+
+    @Provides
+    fun provideBrowserHistoryDao(
+        database: GyroDatabase,
+    ): BrowserHistoryDao = database.browserHistoryDao()
 
     @Provides
     fun provideRemoteSourceDao(
