@@ -5,9 +5,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.launch
 
@@ -23,6 +27,7 @@ internal class PlayerFilePickers(
     val onAddExternalAudio: () -> Unit,
     val onOpenVideoFile: () -> Unit,
     val onPickDanmakuXml: () -> Unit = {},
+    val onExportEmbeddedSubtitle: (preferAss: Boolean) -> Unit = {},
 )
 
 @Composable
@@ -30,9 +35,11 @@ internal fun rememberPlayerFilePickers(
     viewModel: PlayerViewModel,
     onShowNotice: (String) -> Unit = {},
 ): PlayerFilePickers {
+    val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val showNoticeState = rememberUpdatedState(onShowNotice)
+    var pendingExportPreferAss by remember { mutableStateOf(false) }
 
     val subtitlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -136,6 +143,35 @@ internal fun rememberPlayerFilePickers(
         uri?.let { viewModel.setSingleAndPlay(it) }
     }
 
+    val embeddedSubtitleExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { targetUri: Uri? ->
+        if (targetUri != null) {
+            val preferAss = pendingExportPreferAss
+            showNoticeState.value(
+                resources.getString(dev.gyro.core.designsystem.R.string.sub_export_in_progress),
+            )
+            scope.launch {
+                val result = viewModel.exportEmbeddedSubtitleToUri(
+                    context = context,
+                    targetUri = targetUri,
+                    preferAss = preferAss,
+                )
+                showNoticeState.value(
+                    when (result) {
+                        is PlayerViewModel.EmbeddedSubtitleExportResult.Success -> resources.getString(
+                            dev.gyro.core.designsystem.R.string.sub_export_success_fmt,
+                            result.cueCount,
+                        )
+                        PlayerViewModel.EmbeddedSubtitleExportResult.Failed -> resources.getString(
+                            dev.gyro.core.designsystem.R.string.sub_export_failed,
+                        )
+                    },
+                )
+            }
+        }
+    }
+
     val shaderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
@@ -157,6 +193,7 @@ internal fun rememberPlayerFilePickers(
         audioPicker,
         danmakuXmlPicker,
         videoPicker,
+        embeddedSubtitleExporter,
     ) {
         PlayerFilePickers(
             onImportCustomShader = { shaderPicker.launch(arrayOf("*/*")) },
@@ -175,6 +212,12 @@ internal fun rememberPlayerFilePickers(
             onOpenVideoFile = { videoPicker.launch(arrayOf("video/*", "audio/*", "*/*")) },
             onPickDanmakuXml = {
                 danmakuXmlPicker.launch(arrayOf("text/xml", "application/xml", "*/*"))
+            },
+            onExportEmbeddedSubtitle = { preferAss ->
+                pendingExportPreferAss = preferAss
+                embeddedSubtitleExporter.launch(
+                    viewModel.suggestEmbeddedSubtitleExportFilename(preferAss),
+                )
             },
         )
     }

@@ -442,6 +442,7 @@ internal fun PlayerSheetMountHost(
             shaderState = playbackUiState.snapshot.shaderState,
             onImportCustomShader = filePickers.onImportCustomShader,
             onAddExternalSubtitle = filePickers.onAddExternalSubtitle,
+            onExportEmbeddedSubtitle = filePickers.onExportEmbeddedSubtitle,
             onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
             onGrantSubtitleFolder = filePickers.onGrantSubtitleFolder,
             onAddExternalAudio = filePickers.onAddExternalAudio,

@@ -57,6 +57,9 @@ import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.common.dispatcher.Dispatcher
+import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.engine.api.controller.RenderController
@@ -69,6 +72,7 @@ import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -166,6 +170,7 @@ class PlayerViewModel @Inject constructor(
     private val aiSubtitleController: AiSubtitleSessionController? = null,
     private val downloadRepository: DownloadRepository? = null,
     private val appEdition: AppEdition = AppEdition(),
+    @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher? = null,
 ) : ViewModel() {
 
     internal constructor(
@@ -679,6 +684,90 @@ class PlayerViewModel @Inject constructor(
             session.addExternalSubtitle(Uri.fromFile(tempFile))
         } finally {
             runCatching { tempFile.delete() }
+        }
+    }
+
+    sealed interface EmbeddedSubtitleExportResult {
+        data class Success(val cueCount: Int) : EmbeddedSubtitleExportResult
+        data object Failed : EmbeddedSubtitleExportResult
+    }
+
+    fun suggestEmbeddedSubtitleExportFilename(preferAss: Boolean): String {
+        val snapshot = session.state.value
+        val primaryTrack = snapshot.tracks.firstOrNull {
+            it.type == TrackType.SUBTITLE && it.isSelected && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
+        }
+        val mediaTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+            ?: snapshot.mediaTitle
+        val ext = if (preferAss && primaryTrack?.subtitleKind == SubtitleTrackKind.TEXT_STYLED) {
+            "ass"
+        } else {
+            "srt"
+        }
+        return buildEmbeddedSubtitleExportFilename(
+            mediaTitle = mediaTitle,
+            trackLang = primaryTrack?.lang,
+            trackTitle = primaryTrack?.title,
+            extension = ext,
+        )
+    }
+
+    suspend fun exportEmbeddedSubtitleToUri(
+        context: android.content.Context,
+        targetUri: Uri,
+        preferAss: Boolean,
+    ): EmbeddedSubtitleExportResult {
+        val startUri = session.currentUri.value ?: return EmbeddedSubtitleExportResult.Failed
+        if (startUri.scheme?.lowercase() !in setOf(null, "file", "content")) {
+            return EmbeddedSubtitleExportResult.Failed
+        }
+        val tracks = session.state.value.tracks
+        val primaryTrack = tracks.firstOrNull {
+            it.type == TrackType.SUBTITLE && it.isSelected && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
+        } ?: return EmbeddedSubtitleExportResult.Failed
+
+        val embeddedOrdinal = tracks.filter {
+            it.type == TrackType.SUBTITLE && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
+        }.indexOfFirst { it.id == primaryTrack.id }
+        if (embeddedOrdinal < 0) return EmbeddedSubtitleExportResult.Failed
+
+        val ext = if (preferAss && primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED) {
+            "ass"
+        } else {
+            "srt"
+        }
+        val block: suspend () -> EmbeddedSubtitleExportResult = {
+            val exportDir = File(context.cacheDir, "sub_export").apply { mkdirs() }
+            val tempFile = File(exportDir, "export_${System.currentTimeMillis()}.$ext")
+            try {
+                val cueCount = session.extractSubtitleTrackToSrt(
+                    startUri,
+                    embeddedOrdinal,
+                    tempFile.absolutePath,
+                )
+                if (cueCount <= 0 || !tempFile.isFile || tempFile.length() == 0L) {
+                    EmbeddedSubtitleExportResult.Failed
+                } else {
+                    val copied = context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
+                        tempFile.inputStream().use { input -> input.copyTo(out) }
+                        true
+                    } ?: false
+                    if (copied) {
+                        EmbeddedSubtitleExportResult.Success(cueCount)
+                    } else {
+                        EmbeddedSubtitleExportResult.Failed
+                    }
+                }
+            } catch (_: Throwable) {
+                EmbeddedSubtitleExportResult.Failed
+            } finally {
+                runCatching { tempFile.delete() }
+            }
+        }
+        return if (ioDispatcher != null) {
+            kotlinx.coroutines.withContext(ioDispatcher) { block() }
+        } else {
+            block()
         }
     }
 
@@ -1301,4 +1390,29 @@ sealed interface PlayerHlsDownloadPicker {
         override val item: VideoMediaItem,
         val variants: List<HlsResolvedVariant>,
     ) : PlayerHlsDownloadPicker
+}
+
+internal fun buildEmbeddedSubtitleExportFilename(
+    mediaTitle: String,
+    trackLang: String?,
+    trackTitle: String?,
+    extension: String,
+): String {
+    val sanitizedBase = SubtitleQueryParser.stripVideoExtension(mediaTitle)
+        .replace(Regex("""[\\/:*?"<>|]+"""), "_")
+        .trim()
+        .ifBlank { "subtitle" }
+        .take(64)
+    val rawSuffix = trackLang?.trim()?.takeIf { it.isNotBlank() }?.lowercase()
+        ?: trackTitle?.trim()?.takeIf { it.isNotBlank() }?.take(24)
+    val sanitizedSuffix = rawSuffix
+        ?.replace(Regex("""[\\/:*?"<>|]+"""), "_")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+    val cleanExt = extension.trimStart('.').ifBlank { "srt" }
+    return if (sanitizedSuffix != null) {
+        "$sanitizedBase.$sanitizedSuffix.$cleanExt"
+    } else {
+        "$sanitizedBase.$cleanExt"
+    }
 }

@@ -1067,6 +1067,15 @@
     <string name="ai_subtitle_export_empty">No recognized AI subtitles to export yet</string>
     <string name="ai_subtitle_export_success">Exported and loaded as external subtitle</string>
     <string name="ai_subtitle_export_failed">Failed to export AI subtitle</string>
+    <string name="sub_export_embedded">Export Embedded Subtitle</string>
+    <string name="sub_export_format_title">Export Format</string>
+    <string name="sub_export_format_ass">Original ASS (.ass)</string>
+    <string name="sub_export_format_ass_desc">Keep original styles, fonts, and effects</string>
+    <string name="sub_export_format_srt">Plain text SRT (.srt)</string>
+    <string name="sub_export_format_srt_desc">Universal plain-text timeline format</string>
+    <string name="sub_export_in_progress">Exporting subtitle…</string>
+    <string name="sub_export_success_fmt">Subtitle exported (%1$d cues)</string>
+    <string name="sub_export_failed">Failed to export subtitle</string>
     <string name="ai_subtitle_translate_track_title">AI translate current track → %1$s</string>
     <string name="ai_subtitle_translate_track_bilingual">Translate whole track as bilingual external subtitle</string>
     <string name="ai_subtitle_translate_track_monolingual">Translate whole track as translated external subtitle</string>

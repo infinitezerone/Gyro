@@ -78,6 +78,7 @@ class PlayerSheetCallbacks(
     val onToggleBackgroundAudio: (Boolean) -> Unit = {},
     val onToggleScreenshotIncludeSubtitles: (Boolean) -> Unit = {},
     val onAddExternalSubtitle: () -> Unit = {},
+    val onExportEmbeddedSubtitle: (preferAss: Boolean) -> Unit = {},
     val onImportSubtitleFonts: () -> Unit = {},
     val onGrantSubtitleFolder: () -> Unit = {},
     val onToggleAudioPassthrough: (Boolean) -> Unit = {},

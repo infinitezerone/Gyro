@@ -319,4 +319,63 @@ class SubtitleSettingsPanelTest {
         )
         composeRule.onNodeWithText(translateLabel).assertDoesNotExist()
     }
+
+    @Test
+    fun exportEmbeddedSubtitle_visibleOnlyForLocalEmbeddedTextTrack() {
+        var exportedPreferAss: Boolean? = null
+        val embeddedAssTrack = TrackInfo(
+            id = 1,
+            type = TrackType.SUBTITLE,
+            title = "Chinese (ASS)",
+            lang = "chi",
+            isSelected = true,
+            isExternal = false,
+            subtitleKind = SubtitleTrackKind.TEXT_STYLED,
+        )
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
+                        tracks = listOf(embeddedAssTrack),
+                        isLocalMedia = true,
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onExportEmbeddedSubtitle = { exportedPreferAss = it },
+                    ),
+                )
+            }
+        }
+
+        val exportLabel = composeRule.activity.getString(R.string.sub_export_embedded)
+        composeRule.onNodeWithText(exportLabel).performScrollTo().assertIsDisplayed().performClick()
+        val assFormatLabel = composeRule.activity.getString(R.string.sub_export_format_ass)
+        composeRule.onNodeWithText(assFormatLabel).assertIsDisplayed().performClick()
+        assertEquals(true, exportedPreferAss)
+    }
+
+    @Test
+    fun exportEmbeddedSubtitle_hiddenForExternalAndBitmapTracks() {
+        val externalTrack = TrackInfo(
+            id = 1,
+            type = TrackType.SUBTITLE,
+            title = "External.srt",
+            lang = "en",
+            isSelected = true,
+            isExternal = true,
+            subtitleKind = SubtitleTrackKind.TEXT_PLAIN,
+        )
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
+                        tracks = listOf(externalTrack),
+                        isLocalMedia = true,
+                    ),
+                    callbacks = PlayerSheetCallbacks(),
+                )
+            }
+        }
+        val exportLabel = composeRule.activity.getString(R.string.sub_export_embedded)
+        composeRule.onNodeWithText(exportLabel).assertDoesNotExist()
+    }
 }

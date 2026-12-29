@@ -145,6 +145,12 @@ private fun PrimarySubtitlesSection(
     callbacks: PlayerSheetCallbacks,
 ) {
     var showSecondaryPicker by remember { mutableStateOf(false) }
+    var showExportFormatPicker by remember { mutableStateOf(false) }
+    val primaryTrack = state.subtitleTracks.firstOrNull { it.isSelected }
+    val canExportEmbedded = state.isLocalMedia &&
+        primaryTrack != null &&
+        !primaryTrack.isExternal &&
+        primaryTrack.subtitleKind != SubtitleTrackKind.BITMAP
     val secondarySubId = state.effectiveSecondarySubId
     val selectedSecondary = secondaryCandidates.firstOrNull { it.id == secondarySubId }
     val secondaryValue = selectedSecondary?.let {
@@ -210,6 +216,21 @@ private fun PrimarySubtitlesSection(
                     )
                 }
             }
+
+            if (canExportEmbedded && primaryTrack != null) {
+                GyroGroupDivider()
+                GyroActionRow(
+                    title = stringResource(R.string.sub_export_embedded),
+                    icon = GyroIcons.Download,
+                    onClick = {
+                        if (primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED) {
+                            showExportFormatPicker = true
+                        } else {
+                            callbacks.onExportEmbeddedSubtitle(false)
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -248,6 +269,29 @@ private fun PrimarySubtitlesSection(
                 showSecondaryPicker = false
             },
             onDismiss = { showSecondaryPicker = false },
+        )
+    }
+
+    if (showExportFormatPicker) {
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.sub_export_format_title),
+            options = listOf(
+                GyroOptionItem(
+                    title = stringResource(R.string.sub_export_format_ass),
+                    subtitle = stringResource(R.string.sub_export_format_ass_desc),
+                    selected = true,
+                ),
+                GyroOptionItem(
+                    title = stringResource(R.string.sub_export_format_srt),
+                    subtitle = stringResource(R.string.sub_export_format_srt_desc),
+                    selected = false,
+                ),
+            ),
+            onSelect = { index ->
+                showExportFormatPicker = false
+                callbacks.onExportEmbeddedSubtitle(index == 0)
+            },
+            onDismiss = { showExportFormatPicker = false },
         )
     }
 }

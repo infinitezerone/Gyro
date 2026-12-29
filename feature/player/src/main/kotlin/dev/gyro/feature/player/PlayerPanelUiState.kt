@@ -133,6 +133,7 @@ data class PlayerAudioSettingsPanelUiState(
 data class PlayerSubtitleSettingsPanelUiState(
     val tracks: List<TrackInfo> = emptyList(),
     val secondarySubId: Int = 0,
+    val isLocalMedia: Boolean = true,
     val isSubtitleFolderCovered: Boolean = true,
     val mpvConfOverriddenKeys: Set<String> = emptySet(),
     val missingSubtitleFonts: List<String> = emptyList(),
@@ -364,6 +365,7 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
 ): PlayerSubtitleSettingsPanelUiState = PlayerSubtitleSettingsPanelUiState(
     tracks = playback.snapshot.tracks,
     secondarySubId = playback.snapshot.secondarySubId,
+    isLocalMedia = playback.snapshot.currentUri?.scheme?.lowercase() in setOf(null, "file", "content"),
     isSubtitleFolderCovered = subtitleFolderCoverage.isCovered,
     mpvConfOverriddenKeys = playback.mpvConfOverriddenKeys,
     missingSubtitleFonts = playback.snapshot.missingSubtitleFonts,
