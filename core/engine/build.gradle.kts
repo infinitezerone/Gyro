@@ -81,7 +81,7 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
 
 android {
     namespace = "dev.gyro.engine"
-    ndkVersion = "29.0.14206865"
+    ndkVersion = providers.gradleProperty("gyro.ndkVersion").get()
 
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
@@ -91,18 +91,13 @@ android {
         }
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
 
     sourceSets {
         getByName("androidTest") {
-            jniLibs.srcDir(rootProject.file("app/src/main/jniLibs"))
+            jniLibs.directories.add(rootProject.file("app/src/main/jniLibs").path)
         }
     }
 }

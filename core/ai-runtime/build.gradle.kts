@@ -8,7 +8,7 @@ val nativeAbis: List<String> = providers.gradleProperty("gyro.nativeAbis")
 
 android {
     namespace = "dev.gyro.ai.runtime"
-    ndkVersion = "29.0.14206865"
+    ndkVersion = providers.gradleProperty("gyro.ndkVersion").get()
 
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
@@ -31,11 +31,6 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "4.1.2"
         }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
