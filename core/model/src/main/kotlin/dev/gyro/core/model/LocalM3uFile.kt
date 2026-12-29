@@ -10,6 +10,14 @@ data class LocalM3uFile(
 ) {
     val title: String
         get() = displayName.substringBeforeLast('.').ifBlank { displayName }
+
+    val formatLabel: String
+        get() = displayName.substringAfterLast('.', "").uppercase().ifBlank { "M3U" }
+}
+
+fun isSupportedPlaylistFilename(name: String): Boolean {
+    val lower = name.trim().lowercase()
+    return lower.endsWith(".m3u") || lower.endsWith(".m3u8") || lower.endsWith(".pls")
 }
 
 const val LOCAL_M3U_FOLDER_PREFIX = "local_m3u:"

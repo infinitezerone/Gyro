@@ -17,6 +17,7 @@ import dev.gyro.core.common.permission.hasLocalPlaylistPermission
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.M3uPlaylistParser
+import dev.gyro.core.model.isSupportedPlaylistFilename
 import dev.gyro.core.network.di.BaseHttpClient
 import java.io.File
 import java.io.IOException
@@ -53,7 +54,7 @@ class DefaultM3uImportRepository @Inject constructor(
             else -> return@withContext loadFromUrl(uri.toString())
         }
         val rawName = resolveDocumentName(uri)
-        val title = rawName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() } ?: "M3U 播单"
+        val title = rawName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() } ?: "播单"
         M3uDocument(
             suggestedTitle = title,
             parsed = M3uPlaylistParser.parse(text),
@@ -80,7 +81,7 @@ class DefaultM3uImportRepository @Inject constructor(
             .substringBeforeLast('.')
             .trim()
             .takeIf { it.isNotEmpty() }
-            ?: "M3U 播单"
+            ?: "播单"
         M3uDocument(
             suggestedTitle = pathLeaf,
             parsed = M3uPlaylistParser.parse(text, baseUrl = trimmed),
@@ -160,7 +161,8 @@ class DefaultM3uImportRepository @Inject constructor(
         val selection = "${MediaStore.MediaColumns.IS_PENDING} = 0 AND (" +
             "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_PLAYLIST} OR " +
             "LOWER(${MediaStore.Files.FileColumns.DISPLAY_NAME}) LIKE '%.m3u' OR " +
-            "LOWER(${MediaStore.Files.FileColumns.DISPLAY_NAME}) LIKE '%.m3u8')"
+            "LOWER(${MediaStore.Files.FileColumns.DISPLAY_NAME}) LIKE '%.m3u8' OR " +
+            "LOWER(${MediaStore.Files.FileColumns.DISPLAY_NAME}) LIKE '%.pls')"
         val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
 
         val results = ArrayList<LocalM3uFile>()
@@ -176,7 +178,7 @@ class DefaultM3uImportRepository @Inject constructor(
                 while (cursor.moveToNext()) {
                     currentCoroutineContext().ensureActive()
                     val name = cursor.getString(nameCol) ?: continue
-                    if (!isM3uFilename(name)) continue
+                    if (!isSupportedPlaylistFilename(name)) continue
                     val size = cursor.getLong(sizeCol)
                     if (size <= 0L) continue
                     val id = cursor.getLong(idCol)
@@ -235,7 +237,7 @@ class DefaultM3uImportRepository @Inject constructor(
                             if (depth < MAX_SAF_SCAN_DEPTH) {
                                 queue.addLast(Triple(childId, name, depth + 1))
                             }
-                        } else if (isM3uFilename(name)) {
+                        } else if (isSupportedPlaylistFilename(name)) {
                             val size = cursor.getLong(sizeCol)
                             if (size > 0L) {
                                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
@@ -306,11 +308,6 @@ class DefaultM3uImportRepository @Inject constructor(
         } catch (t: Throwable) {
             MediaDeleteResult.Failed(t.message, t)
         }
-    }
-
-    private fun isM3uFilename(name: String): Boolean {
-        val lower = name.trim().lowercase()
-        return lower.endsWith(".m3u") || lower.endsWith(".m3u8")
     }
 
     private companion object {

@@ -94,6 +94,8 @@
                         tools:ignore="AppLinkUrlError" />
                     <data android:mimeType="audio/mpegurl" />
                     <data android:mimeType="application/mpegurl" />
+                    <data android:mimeType="audio/x-scpls" />
+                    <data android:mimeType="application/pls+xml" />
                 </intent-filter>
 
                 <!-- A URL handed over without a type (browser "open with", a forwarded link, adb) never
@@ -117,6 +119,7 @@
                     <data android:pathPattern=".*\\.ts" />
                     <data android:pathPattern=".*\\.m3u" />
                     <data android:pathPattern=".*\\.m3u8.*" />
+                    <data android:pathPattern=".*\\.pls" />
                     <data android:pathPattern=".*\\.mpd" />
                 </intent-filter>
 
@@ -137,6 +140,7 @@
                     <data android:pathPattern=".*\\.ts" />
                     <data android:pathPattern=".*\\.m3u" />
                     <data android:pathPattern=".*\\.m3u8" />
+                    <data android:pathPattern=".*\\.pls" />
                 </intent-filter>
         </activity>
 

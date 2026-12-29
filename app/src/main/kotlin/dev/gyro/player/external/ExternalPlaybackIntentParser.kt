@@ -7,6 +7,7 @@ import androidx.core.content.IntentCompat
 import dev.gyro.core.playback.model.ExternalSubtitle
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.model.isSupportedPlaylistFilename
 
 data class ExternalPlaybackRequest(
     val primaryUri: Uri,
@@ -154,6 +155,8 @@ object ExternalPlaybackIntentParser {
         "application/mpegurl",
         "application/x-mpegurl",
         "application/vnd.apple.mpegurl",
+        "audio/x-scpls",
+        "application/pls+xml",
     )
 
     fun isExternalM3uRequest(request: ExternalPlaybackRequest): Boolean {
@@ -166,8 +169,7 @@ object ExternalPlaybackIntentParser {
             request.primaryUri.toString().substringBefore('?').substringBefore('#'),
         )
         return candidates.any { raw ->
-            val lower = raw.trim().lowercase()
-            lower.endsWith(".m3u") || lower.endsWith(".m3u8")
+            isSupportedPlaylistFilename(raw)
         }
     }
 

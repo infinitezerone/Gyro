@@ -26,6 +26,7 @@ import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.extractLocalM3uUri
+import dev.gyro.core.model.isSupportedPlaylistFilename
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -502,10 +503,8 @@ class CollectionDetailViewModel @AssistedInject constructor(
         return favoritesRepository.addItems(folderId, entries.map { it.url to it.title })
     }
 
-    private fun looksLikePlaylist(displayName: String): Boolean {
-        val lower = displayName.lowercase()
-        return lower.endsWith(".m3u") || lower.endsWith(".m3u8")
-    }
+    private fun looksLikePlaylist(displayName: String): Boolean =
+        isSupportedPlaylistFilename(displayName)
 
     private fun resolveDisplayName(uri: Uri): String {
         if (uri.scheme == ContentResolver.SCHEME_CONTENT) {

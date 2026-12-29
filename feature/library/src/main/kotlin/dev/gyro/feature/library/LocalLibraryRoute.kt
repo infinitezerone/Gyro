@@ -279,4 +279,6 @@ private val LOCAL_FILE_PICKER_MIME_TYPES = arrayOf(
     "audio/x-mpegurl",
     "application/vnd.apple.mpegurl",
     "application/x-mpegurl",
+    "audio/x-scpls",
+    "application/pls+xml",
 )

@@ -14,7 +14,7 @@ data class ParsedM3u(
     val isHlsMediaPlaylist: Boolean = false,
 )
 
-/** Parser for `.m3u` / `.m3u8` playlists and HLS media playlist detection. */
+/** Parser for `.m3u` / `.m3u8` / `.pls` playlists and HLS media playlist detection. */
 object M3uPlaylistParser {
 
     private val SUPPORTED_SCHEMES = setOf(
@@ -23,6 +23,8 @@ object M3uPlaylistParser {
 
     private val TVG_NAME_REGEX = Regex("""tvg-name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
     private val GROUP_TITLE_REGEX = Regex("""group-title\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
+    private val PLS_FILE_REGEX = Regex("""^file(\d+)\s*=\s*(.+)$""", RegexOption.IGNORE_CASE)
+    private val PLS_TITLE_REGEX = Regex("""^title(\d+)\s*=\s*(.*)$""", RegexOption.IGNORE_CASE)
 
     fun parse(content: String, baseUrl: String? = null): ParsedM3u {
         val lines = content.removePrefix("\uFEFF").lineSequence().map { it.trim() }.toList()
@@ -32,6 +34,13 @@ object M3uPlaylistParser {
 
         val resolvedBaseUri = baseUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             runCatching { URI(raw) }.getOrNull()
+        }
+
+        if (isPlsPlaylist(lines)) {
+            return ParsedM3u(
+                entries = parsePlsLines(lines, resolvedBaseUri),
+                isHlsMediaPlaylist = false,
+            )
         }
 
         val entries = mutableListOf<M3uEntry>()
@@ -71,6 +80,54 @@ object M3uPlaylistParser {
         }
 
         return ParsedM3u(entries = entries, isHlsMediaPlaylist = false)
+    }
+
+    private fun isPlsPlaylist(lines: List<String>): Boolean {
+        val firstContentLine = lines.firstOrNull { line ->
+            line.isNotEmpty() && !line.startsWith(";") && !line.startsWith("#")
+        }
+        if (firstContentLine != null && firstContentLine.equals("[playlist]", ignoreCase = true)) {
+            return true
+        }
+        val hasM3uDirective = lines.any { line ->
+            line.startsWith("#EXTM3U", ignoreCase = true) ||
+                line.startsWith("#EXTINF:", ignoreCase = true)
+        }
+        if (hasM3uDirective) return false
+        return lines.any { line -> PLS_FILE_REGEX.matches(line) }
+    }
+
+    private fun parsePlsLines(lines: List<String>, baseUri: URI?): List<M3uEntry> {
+        val files = linkedMapOf<Int, String>()
+        val titles = linkedMapOf<Int, String>()
+        for (line in lines) {
+            if (line.isEmpty() || line.startsWith(";") || line.startsWith("#")) continue
+            val fileMatch = PLS_FILE_REGEX.matchEntire(line)
+            if (fileMatch != null) {
+                val index = fileMatch.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: continue
+                val rawUrl = fileMatch.groupValues[2].trim()
+                if (rawUrl.isNotEmpty()) files[index] = rawUrl
+                continue
+            }
+            val titleMatch = PLS_TITLE_REGEX.matchEntire(line)
+            if (titleMatch != null) {
+                val index = titleMatch.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: continue
+                val rawTitle = titleMatch.groupValues[2].trim()
+                if (rawTitle.isNotEmpty()) titles[index] = rawTitle
+            }
+        }
+        if (files.isEmpty()) return emptyList()
+
+        val entries = mutableListOf<M3uEntry>()
+        for (index in files.keys.sorted()) {
+            val rawUrl = files[index] ?: continue
+            val resolvedUrl = resolveUrl(rawUrl, baseUri) ?: continue
+            entries += M3uEntry(
+                title = resolveEntryTitle(titles[index], resolvedUrl, entries.size),
+                url = resolvedUrl,
+            )
+        }
+        return entries
     }
 
     private fun containsHlsTag(lines: List<String>): Boolean = lines.any { line ->

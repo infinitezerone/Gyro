@@ -57,7 +57,7 @@ object StreamUrlParser {
     )
     private val PERCENT_ENCODED_REGEX = Regex("%[0-9A-Fa-f]{2}")
     private val DIRECT_MEDIA_EXTENSIONS = setOf(
-        ".m3u8", ".m3u", ".mpd", ".mp4", ".m4v", ".mkv", ".webm", ".ts", ".mov",
+        ".m3u8", ".m3u", ".pls", ".mpd", ".mp4", ".m4v", ".mkv", ".webm", ".ts", ".mov",
         ".flv", ".avi", ".wmv", ".rmvb", ".3gp", ".ogg", ".ogv",
         ".mp3", ".aac", ".flac", ".wav", ".opus", ".m4a",
     )
@@ -184,7 +184,9 @@ object StreamUrlParser {
             .substringBefore('?')
             .substringBefore('#')
             .lowercase()
-        return pathWithoutQuery.endsWith(".m3u") || pathWithoutQuery.endsWith(".m3u8")
+        return pathWithoutQuery.endsWith(".m3u") ||
+            pathWithoutQuery.endsWith(".m3u8") ||
+            pathWithoutQuery.endsWith(".pls")
     }
 
     /**

@@ -26,6 +26,7 @@ import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.model.isSupportedPlaylistFilename
 import dev.gyro.core.model.toPlaylistMediaItem
 import dev.gyro.core.ui.FolderViewMode
 import javax.inject.Inject
@@ -319,8 +320,7 @@ private data class LocalDisplayPrefs(
 internal fun isPlaylistFile(uri: Uri, displayName: String? = null): Boolean {
     val fileName = (displayName ?: uri.lastPathSegment ?: uri.toString())
         .substringAfterLast('/')
-        .lowercase()
-    return fileName.endsWith(".m3u") || fileName.endsWith(".m3u8")
+    return isSupportedPlaylistFilename(fileName)
 }
 
 private fun UserSettings?.toLocalDisplayPrefs(): LocalDisplayPrefs = LocalDisplayPrefs(
