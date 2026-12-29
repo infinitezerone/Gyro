@@ -574,7 +574,6 @@ class PlayerViewModel @Inject constructor(
     override fun onCleared() {
         aiSubtitleController?.cancelTextSubtitleTranslation()
         aiSubtitleController?.stop(owner = this)
-        super.onCleared()
     }
 
     fun translateSelectedSubtitleTrack() {

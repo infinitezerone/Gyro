@@ -243,7 +243,7 @@ internal fun AiLiveSubtitleOverlay(
             val topAnchored = manualFraction != null || portraitBelowVideo
             val targetTopPadding = when {
                 manualFraction != null -> maxHeight * manualFraction
-                portraitBelowVideo -> portraitVideoBottomDp!! + AI_PORTRAIT_VIDEO_GAP_DP.dp
+                portraitBelowVideo -> portraitVideoBottomDp + AI_PORTRAIT_VIDEO_GAP_DP.dp
                 else -> 0.dp
             }
             val animatedTopPadding by animateDpAsState(

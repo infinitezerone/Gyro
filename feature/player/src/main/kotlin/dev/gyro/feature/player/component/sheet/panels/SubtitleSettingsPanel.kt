@@ -217,7 +217,7 @@ private fun PrimarySubtitlesSection(
                 }
             }
 
-            if (canExportEmbedded && primaryTrack != null) {
+            if (canExportEmbedded) {
                 GyroGroupDivider()
                 GyroActionRow(
                     title = stringResource(R.string.sub_export_embedded),
