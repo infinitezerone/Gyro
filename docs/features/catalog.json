@@ -30,10 +30,11 @@
     {
       "id": "local-library",
       "name": "本地媒体库",
-      "summary": "扫描与浏览设备本地视频文件夹和自定义目录",
-      "capabilities": ["权限引导与刷新", "视图与排序切换", "自定义目录添加/隐藏/撤销", "直达播放与收藏"],
-      "ownerModules": [":feature:library", ":core:data", ":core:domain"],
-      "screens": ["Local", "FolderDetail", "FolderManagement"]
+      "summary": "扫描与浏览设备本地视频文件夹、自定义目录与本地播单",
+      "capabilities": ["权限引导与刷新", "视图与排序切换", "自定义目录添加/隐藏/撤销", "本地 M3U/PLS 播单发现", "直达播放与收藏"],
+      "ownerModules": [":feature:library", ":core:data", ":core:domain", ":core:common"],
+      "screens": ["Local", "LocalPlaylists", "FolderDetail", "FolderManagement"],
+      "spec": "docs/features/local-library.md"
     },
     {
       "id": "remote-sources",

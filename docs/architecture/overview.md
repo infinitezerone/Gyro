@@ -41,6 +41,7 @@
 | 文档 | 标题 | 引用路径校验 |
 | --- | --- | --- |
 | [`gallery-thumbnails.md`](../features/gallery-thumbnails.md) | Gallery & Video Thumbnails 决策、约束与不变量 | ✓ 11 个路径存在 |
+| [`local-library.md`](../features/local-library.md) | Local Library, Permissions & Local Playlists | ✓ 0 个路径存在 |
 | [`offline-downloads.md`](../features/offline-downloads.md) | Offline Downloads 决策、约束与不变量 | ✓ 6 个路径存在 |
 
 ### 待办文件雷达（`docs/*_todo.md`）
