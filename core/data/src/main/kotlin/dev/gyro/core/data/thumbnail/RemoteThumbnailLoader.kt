@@ -5,11 +5,8 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.NetworkFetcher
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
+import dev.gyro.core.network.applyTrustAllTls
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
@@ -59,17 +56,8 @@ object RemoteThumbnailLoader {
      * [OkHttpClient] connection pool, dispatcher, and timeout configuration.
      */
     fun createSelfSigned(context: Context): ImageLoader {
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-        val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf(trustAll), SecureRandom())
-        }
         val client = sharedHttpClient().newBuilder()
-            .sslSocketFactory(sslContext.socketFactory, trustAll)
-            .hostnameVerifier { _, _ -> true }
+            .applyTrustAllTls()
             .build()
         return build(
             appContext = context.applicationContext,

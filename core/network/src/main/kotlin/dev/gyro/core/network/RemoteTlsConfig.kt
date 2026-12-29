@@ -13,6 +13,13 @@ import okhttp3.OkHttpClient
  */
 internal fun OkHttpClient.Builder.applyTrustAllTlsIfNeeded(source: RemoteSource): OkHttpClient.Builder {
     if (!source.useTls || !source.allowSelfSignedTls) return this
+    return applyTrustAllTls()
+}
+
+/**
+ * 配置信任所有证书与主机名的 TLS 上下文，仅限用户显式开启「允许自签名证书」的远程源调用。
+ */
+fun OkHttpClient.Builder.applyTrustAllTls(): OkHttpClient.Builder {
     val trustAll = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
         override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
