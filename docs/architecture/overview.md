@@ -9,7 +9,7 @@
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
 | `:app` | App Shell | 23 | 5,167 | 8 | `GyroNavDisplay.kt (916)` ⚠ |
-| `:feature:library` | Feature | 8 | 2,596 | 4 | `LocalLibraryScreen.kt (819)` ⚠ |
+| `:feature:library` | Feature | 8 | 2,589 | 4 | `LocalLibraryScreen.kt (812)` ⚠ |
 | `:feature:remote` | Feature | 11 | 5,957 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 7 | 3,425 | 3 | `CollectionDetailScreen.kt (1160)` ⚠ |
 | `:feature:history` | Feature | 4 | 789 | 2 | `RecentTab.kt (295)` |
@@ -34,7 +34,7 @@
 | `:core:model` | Foundation | 55 | 5,677 | 31 | `AiSubtitleModels.kt (664)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,261 | - | `jni.rs (1604)` |
-| **合计** | - | **636** | **143,148** | **280** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **636** | **143,141** | **280** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

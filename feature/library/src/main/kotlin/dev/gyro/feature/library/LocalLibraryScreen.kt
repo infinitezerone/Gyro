@@ -176,10 +176,9 @@ fun LocalLibraryScreen(
     val allVideosPreview = readyFeed?.rawVideos?.firstOrNull()?.uriString
 
     val resources = LocalResources.current
-    val context = androidx.compose.ui.platform.LocalContext.current
     val offlineSummary = uiState.offlineDownloads
     val offlineTitle = stringResource(R.string.downloads_title)
-    val offlineSubtitle = remember(offlineSummary, resources, context) {
+    val offlineSubtitle = remember(offlineSummary, resources) {
         when {
             offlineSummary.activeCount > 0 && offlineSummary.completedCount > 0 ->
                 resources.getString(
@@ -189,18 +188,12 @@ fun LocalLibraryScreen(
                 )
             offlineSummary.activeCount > 0 ->
                 resources.getString(R.string.downloads_home_active_fmt, offlineSummary.activeCount)
-            offlineSummary.completedCount > 0 -> {
-                val countLabel = resources.getQuantityString(
+            offlineSummary.completedCount > 0 ->
+                resources.getQuantityString(
                     R.plurals.home_video_count,
                     offlineSummary.completedCount,
                     offlineSummary.completedCount,
                 )
-                if (offlineSummary.totalBytes > 0L) {
-                    "$countLabel · ${android.text.format.Formatter.formatShortFileSize(context, offlineSummary.totalBytes)}"
-                } else {
-                    countLabel
-                }
-            }
             else -> ""
         }
     }
