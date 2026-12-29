@@ -1,24 +1,37 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.gyro.core.aisubtitle.TextSubtitleTranslationState
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.settings.GyroActionRow
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
-import dev.gyro.core.designsystem.component.settings.GyroInfoRow
 import dev.gyro.core.designsystem.component.settings.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.settings.GyroNavigationRow
 import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
@@ -26,13 +39,13 @@ import dev.gyro.core.designsystem.component.settings.GyroOptionItem
 import dev.gyro.core.designsystem.component.settings.GyroRadioRow
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.ui.component.settings.GyroSubtitleCodepageOptions
-import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.ui.component.overlay.SubtitleFontPickerSheet
 import dev.gyro.core.ui.component.settings.SubtitleStyleForm
 import dev.gyro.core.ui.component.settings.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
-import dev.gyro.core.model.AiSubtitleSessionState
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
@@ -262,65 +275,7 @@ private fun SubtitleAcquireAndAiSection(
 
             if (state.aiSubtitlesAvailable) {
                 GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                if (!state.aiSubtitleConfigured) {
-                    GyroNavigationRow(
-                        title = stringResource(R.string.ai_subtitle_toggle_title),
-                        subtitle = stringResource(R.string.ai_subtitle_toggle_summary_unconfigured),
-                        value = stringResource(R.string.ai_subtitle_action_setup_now),
-                        icon = GyroIcons.AutoAwesome,
-                        onClick = callbacks.onOpenAiSubtitleSettings,
-                    )
-                } else {
-                    GyroSwitchRow(
-                        title = stringResource(R.string.ai_subtitle_toggle_title),
-                        subtitle = stringResource(R.string.ai_subtitle_toggle_summary_ready),
-                        icon = GyroIcons.AutoAwesome,
-                        checked = state.aiSubtitleEnabled,
-                        onCheckedChange = callbacks.onToggleAiSubtitle,
-                    )
-
-                    val aiState = state.aiSubtitleState
-                    if (state.aiSubtitleEnabled || aiState !is AiSubtitleSessionState.Idle) {
-                        when (aiState) {
-                            is AiSubtitleSessionState.Running -> {
-                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                                GyroInfoRow(
-                                    title = stringResource(
-                                        R.string.ai_subtitle_status_running,
-                                        formatDuration(aiState.bufferedUntilMs),
-                                        aiState.processedCuesCount,
-                                    ),
-                                    value = "",
-                                    icon = GyroIcons.Info,
-                                )
-                                if (aiState.processedCuesCount > 0) {
-                                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                                    GyroActionRow(
-                                        title = stringResource(R.string.ai_subtitle_export_srt),
-                                        icon = GyroIcons.Save,
-                                        onClick = callbacks.onExportAiSubtitles,
-                                    )
-                                }
-                            }
-                            is AiSubtitleSessionState.Error -> {
-                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                                GyroInfoRow(
-                                    title = stringResource(R.string.ai_subtitle_status_error, aiState.reason),
-                                    value = "",
-                                    icon = GyroIcons.Info,
-                                )
-                            }
-                            AiSubtitleSessionState.Idle -> Unit
-                        }
-
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroNavigationRow(
-                            title = stringResource(R.string.ai_subtitle_open_settings),
-                            icon = GyroIcons.Settings,
-                            onClick = callbacks.onOpenAiSubtitleSettings,
-                        )
-                    }
-                }
+                AiSubtitleEntryRow(state = state, callbacks = callbacks)
             }
 
             if (!state.isSubtitleFolderCovered) {
@@ -331,6 +286,118 @@ private fun SubtitleAcquireAndAiSection(
                     onClick = callbacks.onGrantSubtitleFolder,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AiSubtitleEntryRow(
+    state: PlayerSubtitleSettingsPanelUiState,
+    callbacks: PlayerSheetCallbacks,
+) {
+    when (val trState = state.textTranslationState) {
+        is TextSubtitleTranslationState.Extracting -> {
+            CompactAiTranslationRow(
+                label = stringResource(R.string.ai_subtitle_translate_extracting, trState.trackTitle),
+                progress = null,
+                onOpen = callbacks.onOpenAiSubtitlePanel,
+                onCancel = callbacks.onCancelTextSubtitleTranslation,
+            )
+        }
+        is TextSubtitleTranslationState.Translating -> {
+            val progress = (trState.completedCues.toFloat() / trState.totalCues.coerceAtLeast(1)).coerceIn(0f, 1f)
+            CompactAiTranslationRow(
+                label = stringResource(
+                    R.string.ai_subtitle_translate_compact_progress,
+                    trState.completedCues,
+                    trState.totalCues,
+                ),
+                progress = progress,
+                onOpen = callbacks.onOpenAiSubtitlePanel,
+                onCancel = callbacks.onCancelTextSubtitleTranslation,
+            )
+        }
+        is TextSubtitleTranslationState.Failed,
+        TextSubtitleTranslationState.Idle,
+        -> {
+            val statusValue = when {
+                !state.aiSubtitleConfigured && !state.aiTextTranslationConfigured ->
+                    stringResource(R.string.ai_subtitle_action_setup_now)
+                state.aiSubtitleEnabled ->
+                    stringResource(R.string.ai_subtitle_status_active_short)
+                else -> null
+            }
+            GyroNavigationRow(
+                title = stringResource(R.string.ai_subtitle_panel_title),
+                value = statusValue,
+                valueHighlighted = state.aiSubtitleEnabled,
+                icon = GyroIcons.AutoAwesome,
+                onClick = callbacks.onOpenAiSubtitlePanel,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactAiTranslationRow(
+    label: String,
+    progress: Float?,
+    onOpen: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = GyroIcons.AutoAwesome,
+                contentDescription = null,
+                tint = GyroColors.PrimaryLight,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = label,
+                color = GyroColors.TextPrimary,
+                style = GyroTypography.Body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onCancel,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_subtitle_translate_cancel),
+                    color = GyroColors.PrimaryLight,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        if (progress == null) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = GyroColors.Primary,
+                trackColor = GyroColors.PanelTrack,
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = GyroColors.Primary,
+                trackColor = GyroColors.PanelTrack,
+            )
         }
     }
 }

@@ -133,6 +133,9 @@ fun PlayerBottomBar(
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     onToggleSubtitle: () -> Unit = {},
+    showDanmakuButton: Boolean = false,
+    danmakuEnabled: Boolean = false,
+    onToggleDanmaku: () -> Unit = {},
     abLoopASeconds: Double = -1.0,
     abLoopBSeconds: Double = -1.0,
     onClearAbLoop: () -> Unit = {},
@@ -454,6 +457,23 @@ fun PlayerBottomBar(
                         contentColor = Color.White,
                         border = null,
                         hasDiffuseShadow = false
+                    )
+                    Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
+                }
+
+                // 弹幕快开钮（按需出现：单击切换弹幕显隐，长按打开弹幕面板）
+                if (showDanmakuButton) {
+                    GyroCircleActionButton(
+                        onClick = onToggleDanmaku,
+                        onLongClick = { onOpenSheetTab(PlayerSheetRoute.DANMAKU) },
+                        icon = GyroIcons.Danmaku,
+                        contentDescription = stringResource(R.string.hub_group_danmaku),
+                        size = actionSize,
+                        iconSize = actionIconSize,
+                        containerColor = Color.Transparent,
+                        contentColor = if (danmakuEnabled) Color.White else Color.White.copy(alpha = 0.45f),
+                        border = null,
+                        hasDiffuseShadow = false,
                     )
                     Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
                 }

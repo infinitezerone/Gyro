@@ -43,6 +43,14 @@ extern "C" {
     ) -> i32;
 
     fn gyro_ff_free_frame_buf(ptr: *mut u8);
+
+    fn gyro_ff_extract_subtitle_to_srt(
+        input: *const c_char,
+        subtitle_ordinal: i32,
+        out_path: *const c_char,
+        err_buf: *mut c_char,
+        err_cap: usize,
+    ) -> i32;
 }
 
 #[cfg(gyro_ffmpeg_stream)]
@@ -259,6 +267,46 @@ pub fn extract_video_frame(
     _max_height: i32,
 ) -> Result<ExtractedFrame, String> {
     Err("native FFmpeg frame extraction unavailable".to_string())
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+pub fn extract_subtitle_track_to_srt(
+    input: &str,
+    subtitle_ordinal: i32,
+    out_path: &str,
+) -> Result<i32, String> {
+    let normalized = normalize_local_path(input)
+        .ok_or_else(|| "subtitle extraction requires a local path".to_string())?;
+    let input_c = CString::new(normalized).map_err(|_| "invalid input path".to_string())?;
+    let out_c = CString::new(out_path).map_err(|_| "invalid output path".to_string())?;
+    let mut err_buf = [0 as c_char; 256];
+    let count = unsafe {
+        gyro_ff_extract_subtitle_to_srt(
+            input_c.as_ptr(),
+            subtitle_ordinal,
+            out_c.as_ptr(),
+            err_buf.as_mut_ptr(),
+            err_buf.len(),
+        )
+    };
+    if count < 0 {
+        let err = read_c_error(&err_buf);
+        crate::nlog(&format!("subtitle track extraction failed: {err}"));
+        return Err(err);
+    }
+    if count == 0 {
+        crate::nlog("subtitle track extraction decoded zero events");
+    }
+    Ok(count)
+}
+
+#[cfg(not(gyro_ffmpeg_stream))]
+pub fn extract_subtitle_track_to_srt(
+    _input: &str,
+    _subtitle_ordinal: i32,
+    _out_path: &str,
+) -> Result<i32, String> {
+    Err("native FFmpeg subtitle extraction unavailable".to_string())
 }
 
 #[cfg(not(gyro_ffmpeg_stream))]

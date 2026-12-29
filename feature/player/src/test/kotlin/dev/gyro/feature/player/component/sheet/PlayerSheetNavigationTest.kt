@@ -25,6 +25,9 @@ class PlayerSheetNavigationTest {
             assertEquals(PlayerSheetRoute.SETTINGS_HUB, route.parent)
         }
         assertEquals(PlayerSheetRoute.SUBTITLES, PlayerSheetRoute.ONLINE_SUBTITLES.parent)
+        assertEquals(PlayerSheetRoute.SUBTITLES, PlayerSheetRoute.AI_SUBTITLES.parent)
+        assertEquals(PlayerSheetRoute.DANMAKU, PlayerSheetRoute.DANMAKU_SEARCH.parent)
+        assertEquals(PlayerSheetRoute.DANMAKU, PlayerSheetRoute.DANMAKU_SERVICE.parent)
     }
 
     @Test

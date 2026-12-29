@@ -107,6 +107,8 @@ fun BoxScope.PlayerControlsOverlay(
     doubleTapToken: Long = 0L,
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
+    showDanmakuButton: Boolean = false,
+    danmakuEnabled: Boolean = false,
     abLoopASeconds: Double = -1.0,
     abLoopBSeconds: Double = -1.0,
     chapters: List<ChapterInfo> = emptyList(),
@@ -144,6 +146,7 @@ fun BoxScope.PlayerControlsOverlay(
     val onToggleOrientation = actions.onToggleOrientation
     val onBack = actions.onBack
     val onToggleSubtitle = actions.onToggleSubtitle
+    val onToggleDanmaku = actions.onToggleDanmaku
     val onSetAbLoopA = actions.onSetAbLoopA
     val onSetAbLoopB = actions.onSetAbLoopB
     val onClearAbLoop = actions.onClearAbLoop
@@ -344,6 +347,9 @@ fun BoxScope.PlayerControlsOverlay(
                     onSeekToFraction = onSeekToFraction,
                     subtitleEnabled = subtitleEnabled,
                     onToggleSubtitle = onToggleSubtitle,
+                    showDanmakuButton = showDanmakuButton,
+                    danmakuEnabled = danmakuEnabled,
+                    onToggleDanmaku = onToggleDanmaku,
                     abLoopASeconds = abLoopASeconds,
                     abLoopBSeconds = abLoopBSeconds,
                     onClearAbLoop = onClearAbLoop,

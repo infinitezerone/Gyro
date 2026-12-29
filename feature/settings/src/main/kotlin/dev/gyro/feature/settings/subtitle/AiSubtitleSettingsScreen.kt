@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
+import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -63,6 +66,7 @@ private enum class ActiveAiSubtitleSheet {
     TRANSLATION_MODELS,
     CLOUD_TRANSLATION,
     TARGET_LANG,
+    VAD_MODEL,
 }
 
 private data class AiSubtitleReadiness(
@@ -93,6 +97,7 @@ fun AiSubtitleSettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val modelStates by viewModel.aiSubtitleModelStates.collectAsStateWithLifecycle()
     val translationModelStates by viewModel.aiSubtitleTranslationModelStates.collectAsStateWithLifecycle()
+    val sileroVadInstalled by viewModel.sileroVadInstalled.collectAsStateWithLifecycle()
     val deviceCapability by viewModel.onDeviceAiCapability.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
@@ -128,6 +133,7 @@ fun AiSubtitleSettingsScreen(
         persisted = settings.aiSubtitle,
         modelStates = modelStates,
         translationModelStates = translationModelStates,
+        sileroVadInstalled = sileroVadInstalled,
         deviceCapability = deviceCapability,
         onBack = onBack,
         onSave = { updated, showNotice ->
@@ -137,6 +143,7 @@ fun AiSubtitleSettingsScreen(
             }
         },
         onTestConnection = viewModel::testAiSubtitleConnection,
+        onTestTranslationConnection = viewModel::testAiSubtitleTranslationConnection,
         onDownloadModel = viewModel::downloadAiSubtitleModel,
         onCancelDownload = viewModel::cancelAiSubtitleModelDownload,
         onImportModel = { modelId ->
@@ -151,6 +158,7 @@ fun AiSubtitleSettingsScreen(
             translationImportLauncher.launch(arrayOf("*/*"))
         },
         onDeleteTranslationModel = viewModel::deleteAiSubtitleTranslationModel,
+        onDownloadSileroVad = viewModel::downloadSileroVad,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
@@ -163,8 +171,12 @@ internal fun AiSubtitleSettingsContent(
     onSave: (AiSubtitleSettings, Boolean) -> Unit,
     onTestConnection: suspend (String, String) -> Result<Int>,
     modifier: Modifier = Modifier,
+    onTestTranslationConnection: suspend (String, String, String) -> Result<Int> = { baseUrl, apiKey, _ ->
+        onTestConnection(baseUrl, apiKey)
+    },
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState> = emptyMap(),
     translationModelStates: Map<OnDeviceTranslationModelId, OnDeviceModelInstallState> = emptyMap(),
+    sileroVadInstalled: Boolean = true,
     deviceCapability: OnDeviceAiCapability = DefaultPreviewCapability,
     onDownloadModel: (OnDeviceAsrModelId) -> Unit = {},
     onCancelDownload: (OnDeviceAsrModelId) -> Unit = {},
@@ -174,6 +186,7 @@ internal fun AiSubtitleSettingsContent(
     onCancelTranslationDownload: (OnDeviceTranslationModelId) -> Unit = {},
     onImportTranslationModel: (OnDeviceTranslationModelId) -> Unit = {},
     onDeleteTranslationModel: (OnDeviceTranslationModelId) -> Unit = {},
+    onDownloadSileroVad: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER")
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
 ) {
@@ -225,6 +238,7 @@ internal fun AiSubtitleSettingsContent(
     val readiness = computeReadiness(
         persisted = persisted,
         deviceCapability = deviceCapability,
+        sileroVadInstalled = sileroVadInstalled,
         selectedAsrInstalled = selectedAsrInstalled,
         translationInstalled = translationInstalled,
         cloudAsrConfigured = cloudAsrConfigured,
@@ -274,18 +288,19 @@ internal fun AiSubtitleSettingsContent(
                 }
             }
 
-            if (persisted.enabled) {
-                // 2. 语言与显示（先决定「要什么效果」，再决定「用什么引擎跑」）
-                item {
+            // 2. 语言与显示（先决定「要什么效果」，再决定「用什么引擎跑」）
+            item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         GyroSectionHeader(title = stringResource(R.string.ai_subtitle_language_display_section))
                         GyroSettingsGroup {
-                            GyroNavigationRow(
-                                title = stringResource(R.string.ai_subtitle_source_lang_row),
-                                value = formatLanguageLabel(persisted.sourceLanguage, isSource = true),
-                                onClick = { activeSheet = ActiveAiSubtitleSheet.SOURCE_LANG },
-                            )
-                            GyroGroupDivider(insetStart = GyroDimens.ContentInset)
+                            if (persisted.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) {
+                                GyroNavigationRow(
+                                    title = stringResource(R.string.ai_subtitle_source_lang_row),
+                                    value = formatLanguageLabel(persisted.sourceLanguage, isSource = true),
+                                    onClick = { activeSheet = ActiveAiSubtitleSheet.SOURCE_LANG },
+                                )
+                                GyroGroupDivider(insetStart = GyroDimens.ContentInset)
+                            }
                             GyroNavigationRow(
                                 title = stringResource(R.string.ai_subtitle_translate_to_row),
                                 value = if (persisted.translationEnabled) {
@@ -369,6 +384,7 @@ internal fun AiSubtitleSettingsContent(
                                     } else {
                                         notInstalledLabel
                                     },
+                                    subtitle = selectedAsrSpec.languagesSummary,
                                     onClick = { activeSheet = ActiveAiSubtitleSheet.ASR_MODELS },
                                 )
                             } else {
@@ -414,7 +430,6 @@ internal fun AiSubtitleSettingsContent(
                         }
                     }
                 }
-            }
         }
     }
 
@@ -454,8 +469,13 @@ internal fun AiSubtitleSettingsContent(
         )
         ActiveAiSubtitleSheet.CLOUD_TRANSLATION -> CloudTranslationConfigSheet(
             current = persisted,
-            onTestConnection = onTestConnection,
+            onTestConnection = onTestTranslationConnection,
             onSave = { updated -> onSave(updated, true) },
+            onDismiss = { activeSheet = null },
+        )
+        ActiveAiSubtitleSheet.VAD_MODEL -> SileroVadSheet(
+            installed = sileroVadInstalled,
+            onDownload = onDownloadSileroVad,
             onDismiss = { activeSheet = null },
         )
         ActiveAiSubtitleSheet.TARGET_LANG -> AiSubtitleLanguageSheet(
@@ -473,6 +493,46 @@ internal fun AiSubtitleSettingsContent(
             onDismiss = { activeSheet = null },
         )
         null -> Unit
+    }
+}
+
+@Composable
+private fun SileroVadSheet(
+    installed: Boolean,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GyroBottomSheet(
+        title = stringResource(R.string.ai_subtitle_vad_model_row),
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ai_subtitle_vad_sheet_desc),
+                style = GyroTypography.Subtitle,
+                color = GyroColors.TextSecondary,
+            )
+            GyroSettingsGroup {
+                GyroNavigationRow(
+                    title = stringResource(R.string.ai_subtitle_vad_model_row),
+                    value = if (installed) {
+                        stringResource(R.string.ai_subtitle_status_installed)
+                    } else {
+                        stringResource(R.string.ai_subtitle_model_download)
+                    },
+                    icon = GyroIcons.Download,
+                    onClick = {
+                        if (!installed) onDownload()
+                        onDismiss()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -519,6 +579,7 @@ private fun ReadinessStatusBanner(
 private fun computeReadiness(
     persisted: AiSubtitleSettings,
     deviceCapability: OnDeviceAiCapability,
+    sileroVadInstalled: Boolean,
     selectedAsrInstalled: Boolean,
     translationInstalled: Boolean,
     cloudAsrConfigured: Boolean,
@@ -537,6 +598,9 @@ private fun computeReadiness(
         )
     }
     val missingItems = buildList {
+        if (!sileroVadInstalled) {
+            add(stringResource(R.string.ai_subtitle_missing_item_vad) to ActiveAiSubtitleSheet.VAD_MODEL)
+        }
         if (usesLocalAsr && !selectedAsrInstalled) {
             add(stringResource(R.string.ai_subtitle_missing_item_local_asr) to ActiveAiSubtitleSheet.ASR_MODELS)
         } else if (!usesLocalAsr && !cloudAsrConfigured) {

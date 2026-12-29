@@ -35,6 +35,8 @@ data class TrackInfo(
     val demuxDurationSec: Double? = null,
     val demuxFps: Double? = null,
     val demuxBitrate: Long? = null,
+    val isExternal: Boolean = false,
+    val externalFilename: String? = null,
 )
 
 /**

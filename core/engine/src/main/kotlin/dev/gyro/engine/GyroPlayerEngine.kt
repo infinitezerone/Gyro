@@ -199,6 +199,44 @@ class GyroPlayerEngine(
         }
     }
 
+    override fun extractSubtitleTrackToSrt(uri: Uri, subtitleOrdinal: Int, outSrtPath: String): Int =
+        try {
+            GyroNative.preload()
+            when (uri.scheme?.lowercase()) {
+                "content" -> {
+                    val ctx = context ?: return 0
+                    ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        GyroNative.extractSubtitleTrackToSrt(
+                            inputPath = "/proc/self/fd/${pfd.fd}",
+                            subtitleOrdinal = subtitleOrdinal,
+                            outSrtPath = outSrtPath,
+                        ).also {
+                            runCatching { android.util.Log.i("Gyro/Engine", "subtitle extract result=$it path=/proc/self/fd/${pfd.fd}") }
+                        }
+                    } ?: run {
+                        runCatching { android.util.Log.w("Gyro/Engine", "subtitle extract: cannot open fd for $uri") }
+                        0
+                    }
+                }
+                "file" -> GyroNative.extractSubtitleTrackToSrt(
+                    inputPath = uri.path ?: uri.toString(),
+                    subtitleOrdinal = subtitleOrdinal,
+                    outSrtPath = outSrtPath,
+                )
+                null -> GyroNative.extractSubtitleTrackToSrt(
+                    inputPath = uri.toString(),
+                    subtitleOrdinal = subtitleOrdinal,
+                    outSrtPath = outSrtPath,
+                )
+                else -> 0
+            }
+        } catch (t: Throwable) {
+            runCatching {
+                android.util.Log.w("Gyro/Engine", "subtitle track extraction failed for $uri", t)
+            }
+            0
+        }
+
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
     override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 

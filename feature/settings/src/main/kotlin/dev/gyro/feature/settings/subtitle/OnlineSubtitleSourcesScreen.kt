@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -68,6 +70,7 @@ fun OnlineSubtitleSourcesScreen(
         settings = settings,
         onBack = onBack,
         onUpdateBuiltInSource = viewModel::setOnlineSubtitleSourceConfig,
+        onTestBuiltInSource = viewModel::testOnlineSubtitleSource,
         onUpsertCustomSource = viewModel::upsertCustomOnlineSubtitleSource,
         onRemoveCustomSource = viewModel::removeCustomOnlineSubtitleSource,
         modifier = modifier,
@@ -79,6 +82,7 @@ fun OnlineSubtitleSourcesContent(
     settings: UserSettings,
     onBack: () -> Unit,
     onUpdateBuiltInSource: (OnlineSubtitleSourceId, OnlineSubtitleSourceConfig) -> Unit,
+    onTestBuiltInSource: suspend (OnlineSubtitleSourceId, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     onUpsertCustomSource: (CustomOnlineSubtitleSource) -> Unit,
     onRemoveCustomSource: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -172,6 +176,9 @@ fun OnlineSubtitleSourcesContent(
     editingBuiltIn?.let { sourceId ->
         val current = settings.onlineSubtitleSources[sourceId.key] ?: OnlineSubtitleSourceConfig()
         val keyState = remember(sourceId) { TextFieldState(current.apiKey) }
+        val scope = rememberCoroutineScope()
+        var isTesting by remember(sourceId) { mutableStateOf(false) }
+        var testStatus by remember(sourceId) { mutableStateOf<Result<Unit>?>(null) }
         GyroAlertDialog(
             onDismissRequest = { editingBuiltIn = null },
             title = {
@@ -200,6 +207,50 @@ fun OnlineSubtitleSourcesContent(
                         fontSize = 11.5.sp,
                         color = GyroColors.TextMuted,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val statusText = when {
+                            isTesting -> stringResource(R.string.sub_online_testing_connection)
+                            testStatus?.isSuccess == true -> stringResource(R.string.sub_online_test_ok)
+                            testStatus?.isFailure == true -> stringResource(
+                                R.string.sub_online_test_failed_fmt,
+                                testStatus?.exceptionOrNull()?.message ?: "Error",
+                            )
+                            else -> ""
+                        }
+                        Text(
+                            text = statusText,
+                            fontSize = 12.sp,
+                            color = when {
+                                testStatus?.isSuccess == true -> GyroColors.AccentGreenStrong
+                                testStatus?.isFailure == true -> GyroColors.Error
+                                else -> GyroColors.TextSecondary
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            enabled = !isTesting && keyState.text.isNotBlank(),
+                            onClick = {
+                                isTesting = true
+                                testStatus = null
+                                val trimmed = keyState.text.toString().trim()
+                                scope.launch {
+                                    testStatus = onTestBuiltInSource(sourceId, trimmed)
+                                    isTesting = false
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sub_online_test_action),
+                                color = GyroColors.PrimaryLight,
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {

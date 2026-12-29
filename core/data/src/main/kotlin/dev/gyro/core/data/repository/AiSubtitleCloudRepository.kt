@@ -25,6 +25,12 @@ interface AiSubtitleCloudRepository {
         apiKey: String,
     ): Result<Int>
 
+    suspend fun testTranslationConnection(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+    ): Result<Int>
+
     suspend fun translate(
         baseUrl: String,
         apiKey: String,
@@ -33,7 +39,17 @@ interface AiSubtitleCloudRepository {
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
         mediaTitle: String? = null,
+        glossary: Map<String, String> = emptyMap(),
     ): List<LiveSubtitleCue>
+
+    suspend fun extractGlossary(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        sampleLines: List<String>,
+        targetLanguage: String,
+        mediaTitle: String? = null,
+    ): Map<String, String> = emptyMap()
 }
 
 @Singleton
@@ -61,6 +77,12 @@ class DefaultAiSubtitleCloudRepository @Inject constructor(
         apiKey: String,
     ): Result<Int> = transcriptionClient.testConnection(baseUrl, apiKey)
 
+    override suspend fun testTranslationConnection(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+    ): Result<Int> = translationClient.testConnection(baseUrl, apiKey, model)
+
     override suspend fun translate(
         baseUrl: String,
         apiKey: String,
@@ -69,12 +91,30 @@ class DefaultAiSubtitleCloudRepository @Inject constructor(
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
         mediaTitle: String?,
+        glossary: Map<String, String>,
     ): List<LiveSubtitleCue> = translationClient.translate(
         baseUrl = baseUrl,
         apiKey = apiKey,
         model = model,
         cues = cues,
         contextHistory = contextHistory,
+        targetLanguage = targetLanguage,
+        mediaTitle = mediaTitle,
+        glossary = glossary,
+    )
+
+    override suspend fun extractGlossary(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        sampleLines: List<String>,
+        targetLanguage: String,
+        mediaTitle: String?,
+    ): Map<String, String> = translationClient.extractGlossary(
+        baseUrl = baseUrl,
+        apiKey = apiKey,
+        model = model,
+        sampleLines = sampleLines,
         targetLanguage = targetLanguage,
         mediaTitle = mediaTitle,
     )

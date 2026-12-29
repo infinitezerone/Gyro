@@ -106,20 +106,15 @@ class OnDeviceSubtitleAdaptersTest {
     )
 
     @Test
-    fun `SileroWithFallbackVad uses Silero runtime when enabled and model installed`() = runTest {
+    fun `SileroVadDetector uses Silero runtime when model installed`() = runTest {
         val sileroSpan = sampleSegment(1_200L, 2_500L)
         val runtime = FakeSpeechRuntime(vadResult = listOf(sileroSpan))
         val vadFile = File("/tmp/silero_vad_v5.onnx")
-        val fallback = object : SpeechActivityDetector {
-            override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
-                error("Fallback should not be called")
-        }
 
-        val vad = SileroWithFallbackVad(
+        val vad = SileroVadDetector(
             runtime = runtime,
             modelManager = FakeModelManager(vadFile = vadFile),
-            fallbackVad = fallback,
-            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            settingsProvider = { AiSubtitleSettings() },
         )
 
         val spans = vad.detectSpeechSpans(sampleSegment())
@@ -128,43 +123,40 @@ class OnDeviceSubtitleAdaptersTest {
     }
 
     @Test
-    fun `SileroWithFallbackVad falls back when Silero runtime throws or disabled`() = runTest {
+    fun `SileroVadDetector throws when runtime missing model missing or inference fails`() = runTest {
         val input = sampleSegment()
-        val fallbackSpan = sampleSegment(1_000L, 1_500L)
         val logs = mutableListOf<String>()
-        val fallback = object : SpeechActivityDetector {
-            override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
-                listOf(fallbackSpan)
-        }
+
+        val missingRuntime = SileroVadDetector(
+            runtime = null,
+            modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
+            settingsProvider = { AiSubtitleSettings() },
+        )
+        val runtimeError = runCatching { missingRuntime.detectSpeechSpans(input) }.exceptionOrNull()
+        assertTrue(runtimeError is IllegalStateException)
+
+        val missingModel = SileroVadDetector(
+            runtime = FakeSpeechRuntime(),
+            modelManager = FakeModelManager(vadFile = null),
+            settingsProvider = { AiSubtitleSettings() },
+            onLog = logs::add,
+        )
+        val modelError = runCatching { missingModel.detectSpeechSpans(input) }.exceptionOrNull()
+        assertTrue(modelError is IllegalStateException)
+        assertEquals("Silero VAD model is not installed", modelError?.message)
 
         val throwingRuntime = FakeSpeechRuntime(vadError = IllegalStateException("corrupt model"))
-        val vadWithError = SileroWithFallbackVad(
+        val inferenceFailed = SileroVadDetector(
             runtime = throwingRuntime,
             modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
-            fallbackVad = fallback,
-            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            settingsProvider = { AiSubtitleSettings() },
             onLog = logs::add,
         )
-        assertEquals(listOf(fallbackSpan), vadWithError.detectSpeechSpans(input))
-        assertEquals(listOf(fallbackSpan), vadWithError.detectSpeechSpans(input))
-        assertEquals(
-            1,
-            logs.count {
-                it.contains("event=vad_fallback from=silero to=energy reason=inference_failed") &&
-                    it.contains("error=IllegalStateException")
-            },
-        )
+        val inferenceError = runCatching { inferenceFailed.detectSpeechSpans(input) }.exceptionOrNull()
+        assertTrue(inferenceError is IllegalStateException)
+        assertEquals("corrupt model", inferenceError?.message)
+        assertTrue(logs.any { it.contains("event=vad_error vad=silero") && it.contains("error=IllegalStateException") })
         assertFalse(logs.any { it.contains("corrupt model") || it.contains("/tmp/silero.onnx") })
-
-        val vadDisabled = SileroWithFallbackVad(
-            runtime = FakeSpeechRuntime(),
-            modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
-            fallbackVad = fallback,
-            settingsProvider = { AiSubtitleSettings(useSileroVad = false) },
-            onLog = logs::add,
-        )
-        assertEquals(listOf(fallbackSpan), vadDisabled.detectSpeechSpans(input))
-        assertTrue(logs.any { it.contains("event=vad_fallback from=silero to=energy reason=disabled") })
     }
 
     @Test
@@ -175,7 +167,7 @@ class OnDeviceSubtitleAdaptersTest {
         val runtimeMissing = SileroStreamingVadFactory(
             runtime = null,
             modelManager = FakeModelManager(vadFile = vadFile),
-            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            settingsProvider = { AiSubtitleSettings() },
             onLog = logs::add,
         )
         assertEquals("silero", runtimeMissing.id)
@@ -185,7 +177,7 @@ class OnDeviceSubtitleAdaptersTest {
         val modelMissing = SileroStreamingVadFactory(
             runtime = FakeSpeechRuntime(),
             modelManager = FakeModelManager(vadFile = null),
-            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            settingsProvider = { AiSubtitleSettings() },
             onLog = logs::add,
         )
         assertEquals(null, modelMissing.openSession())
@@ -194,7 +186,7 @@ class OnDeviceSubtitleAdaptersTest {
         val openFailed = SileroStreamingVadFactory(
             runtime = FakeSpeechRuntime(),
             modelManager = FakeModelManager(vadFile = vadFile),
-            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            settingsProvider = { AiSubtitleSettings() },
             onLog = logs::add,
         )
         assertEquals(null, openFailed.openSession())
@@ -204,12 +196,12 @@ class OnDeviceSubtitleAdaptersTest {
 
     @Test
     fun `OnDeviceSherpaTranscriptionEngine reports availability and transcribes`() = runTest {
-        val modelDir = File("/tmp/models/sense_voice")
+        val modelDir = File("/tmp/models/parakeet_ja")
         val runtime = FakeSpeechRuntime(transcribeResult = "こんにちは世界")
         val manager = FakeModelManager(
-            modelDirs = mapOf(OnDeviceAsrModelId.SENSE_VOICE_INT8 to modelDir),
+            modelDirs = mapOf(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 to modelDir),
         )
-        var selectedModel = OnDeviceAsrModelId.SENSE_VOICE_INT8
+        var selectedModel = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8
 
         val engine = OnDeviceSherpaTranscriptionEngine(
             runtime = runtime,
@@ -230,7 +222,7 @@ class OnDeviceSubtitleAdaptersTest {
         assertEquals("こんにちは世界", cues[0].originalText)
         assertEquals(5_000L, cues[0].startMs)
         assertEquals(7_500L, cues[0].endMs)
-        assertEquals(OnDeviceAsrModelId.SENSE_VOICE_INT8, runtime.lastModelId)
+        assertEquals(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8, runtime.lastModelId)
         assertEquals(modelDir.absolutePath, runtime.lastModelDir)
         assertEquals("ja", runtime.lastLanguageHint)
 

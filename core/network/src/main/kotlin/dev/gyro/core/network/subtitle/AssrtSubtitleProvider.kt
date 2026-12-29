@@ -94,15 +94,23 @@ class AssrtSubtitleProvider internal constructor(
         targetFile: File,
         apiKey: String,
         episodeHint: Int?,
-    ): Boolean = withContext(ioDispatcher) {
+    ): Boolean = downloadResult(item, targetFile, apiKey, episodeHint).isSuccess
+
+    override suspend fun downloadResult(
+        item: OnlineSubtitleItem,
+        targetFile: File,
+        apiKey: String,
+        episodeHint: Int?,
+    ): Result<Unit> = withContext(ioDispatcher) {
         val trimmedToken = apiKey.trim()
-        if (trimmedToken.isBlank()) return@withContext false
+        if (trimmedToken.isBlank()) return@withContext Result.failure(IOException("Missing ASSRT Token"))
 
         val subId = item.downloadUrl.removePrefix(DOWNLOAD_SCHEME_PREFIX).toLongOrNull()
             ?: item.id.toLongOrNull()
-            ?: return@withContext false
+            ?: return@withContext Result.failure(IOException("Invalid ASSRT subtitle ID"))
 
-        val base = baseUrl.trimEnd('/').toHttpUrlOrNull() ?: return@withContext false
+        val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
+            ?: return@withContext Result.failure(IOException("Invalid base URL"))
         val detailUrl = base.newBuilder()
             .addPathSegments("sub/detail")
             .addQueryParameter("token", trimmedToken)
@@ -112,15 +120,50 @@ class AssrtSubtitleProvider internal constructor(
         val detailBody = try {
             val request = Request.Builder().url(detailUrl).get().build()
             httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext false
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(IOException("ASSRT detail HTTP ${response.code}"))
+                }
                 response.body?.string().orEmpty()
             }
-        } catch (_: Throwable) {
-            return@withContext false
+        } catch (t: Throwable) {
+            return@withContext Result.failure(t)
         }
 
-        val directUrl = extractDownloadUrlFromDetail(detailBody, episodeHint) ?: return@withContext false
-        SubtitleDownloadHelper.downloadUrlToFile(httpClient, directUrl, targetFile, episodeHint)
+        val directUrl = extractDownloadUrlFromDetail(detailBody, episodeHint)
+            ?: return@withContext Result.failure(IOException("No downloadable subtitle file in ASSRT entry"))
+        SubtitleDownloadHelper.downloadUrlToFileResult(httpClient, directUrl, targetFile, episodeHint)
+    }
+
+    override suspend fun testConnection(apiKey: String): Result<Unit> = withContext(ioDispatcher) {
+        val trimmedToken = apiKey.trim()
+        if (trimmedToken.isBlank()) return@withContext Result.failure(IOException("Token is blank"))
+        val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
+            ?: return@withContext Result.failure(IOException("Invalid base URL"))
+        val url = base.newBuilder()
+            .addPathSegments("sub/search")
+            .addQueryParameter("token", trimmedToken)
+            .addQueryParameter("q", "matrix")
+            .addQueryParameter("cnt", "1")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("ASSRT HTTP ${response.code}")
+                }
+                val body = response.body?.string().orEmpty()
+                val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    ?: throw IOException("Invalid ASSRT response")
+                val status = root["status"]?.jsonPrimitive?.intOrNull ?: -1
+                if (status != 0) {
+                    throw IOException(root["errmsg"]?.jsonPrimitive?.contentOrNull ?: "ASSRT status $status")
+                }
+            }
+        }
     }
 
     internal fun parseSearchResponse(bodyText: String): List<OnlineSubtitleItem> {

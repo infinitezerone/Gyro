@@ -77,13 +77,13 @@ class UserSettingsDataStoreFactoryTest {
     }
 
     @Test
-    fun removedOnDeviceAsrModelEnumCoercesToDefaultSenseVoice() = runTest {
+    fun removedOnDeviceAsrModelEnumCoercesToDefault() = runTest {
         val file = tempFolder.newFile("legacy_ai_model.json")
-        file.writeText("""{"aiSubtitle":{"localModelId":"WHISPER_TURBO_INT8"}}""")
+        file.writeText("""{"aiSubtitle":{"localModelId":"SENSE_VOICE_INT8"}}""")
         val scope = newScope()
         try {
             val read = UserSettingsDataStoreFactory.createForFile(file, scope).data.first()
-            assertEquals(OnDeviceAsrModelId.SENSE_VOICE_INT8, read.aiSubtitle.localModelId)
+            assertEquals(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8, read.aiSubtitle.localModelId)
         } finally {
             scope.coroutineContext[Job]?.cancelAndJoin()
         }

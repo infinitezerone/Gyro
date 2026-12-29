@@ -41,6 +41,7 @@ internal class DanmakuCoordinator(
 
     private var loadJob: Job? = null
     private var loadedMediaUri: Uri? = null
+    private var loadedConfig: DanmakuConfig? = null
 
     fun syncForMedia(
         uri: Uri?,
@@ -50,24 +51,31 @@ internal class DanmakuCoordinator(
         if (uri == null) {
             if (loadedMediaUri != null) {
                 loadedMediaUri = null
+                loadedConfig = null
                 loadJob?.cancel()
                 _state.value = DanmakuUiState()
             }
             return
         }
+        val configChanged = config != loadedConfig &&
+            _state.value.sourceType != DanmakuSourceType.LOCAL_XML
         if (uri != loadedMediaUri) {
             loadJob?.cancel()
+            loadedConfig = null
             _state.value = DanmakuUiState()
             if (!enabled) {
                 loadedMediaUri = null
                 return
             }
-        } else if (!enabled || _state.value.isLoading || _state.value.sourceType != DanmakuSourceType.NONE) {
+        } else if (!enabled || (!configChanged && (_state.value.isLoading || _state.value.sourceType != DanmakuSourceType.NONE))) {
             return
+        } else if (configChanged) {
+            loadJob?.cancel()
         }
 
         if (repository == null) return
         loadedMediaUri = uri
+        loadedConfig = config
         val uriString = uri.toString()
         val title = effectiveTitleProvider()
         loadJob = scope.launch {
@@ -133,6 +141,20 @@ internal class DanmakuCoordinator(
             )
             applyResultIfCurrent(targetUri, result, query = _state.value.lastQuery)
         }
+    }
+
+    suspend fun loadXmlUriAndReport(xmlUri: Uri): Int {
+        val targetUri = activeUriProvider() ?: return -1
+        val repo = repository ?: return -1
+        loadJob?.cancel()
+        loadedMediaUri = targetUri
+        _state.update { it.copy(isLoading = true, errorMessage = null) }
+        val result = repo.loadFromXmlUri(
+            xmlUri = xmlUri.toString(),
+            mediaUri = targetUri.toString(),
+        )
+        applyResultIfCurrent(targetUri, result, query = _state.value.lastQuery)
+        return if (result.errorMessage == null) result.items.size else -1
     }
 
     fun setTimeOffset(offsetMs: Long) {

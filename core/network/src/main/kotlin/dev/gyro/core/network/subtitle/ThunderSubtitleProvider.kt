@@ -16,6 +16,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,7 +27,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Key-free Thunder (Xunlei) subtitle lookup by file CID (`sub.xmp.sandai.net`).
+ * Key-free Thunder (Xunlei) Oracle subtitle lookup supporting both keyword (`name`) and
+ * file fingerprint (`cid`) matching (`https://api-shoulei-ssl.xunlei.com/oracle/subtitle`).
  */
 @Singleton
 class ThunderSubtitleProvider internal constructor(
@@ -49,24 +51,32 @@ class ThunderSubtitleProvider internal constructor(
     override val requiresApiKey: Boolean = false
 
     override suspend fun search(query: String, apiKey: String): List<OnlineSubtitleItem> =
-        emptyList()
+        search(query, apiKey, fingerprint = null)
 
     override suspend fun search(
         query: String,
         apiKey: String,
         fingerprint: VideoFingerprint?,
+        preferredLanguages: List<String>,
     ): List<OnlineSubtitleItem> {
-        val cid = fingerprint?.thunderCid?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val cleanedName = SubtitleDownloadHelper.stripVideoExtension(query).trim()
+        val cid = fingerprint?.thunderCid?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanedName.isEmpty() && cid == null) return emptyList()
+
         return withContext(ioDispatcher) {
             val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
                 ?: throw IOException("Invalid base URL: $baseUrl")
-            val url = base.newBuilder()
-                .addPathSegment("subxl")
-                .addPathSegment("$cid.json")
-                .build()
+            val urlBuilder = base.newBuilder()
+                .addPathSegments("oracle/subtitle")
+            if (cleanedName.isNotEmpty()) {
+                urlBuilder.addQueryParameter("name", cleanedName)
+            }
+            if (cid != null) {
+                urlBuilder.addQueryParameter("cid", cid)
+            }
 
             val request = Request.Builder()
-                .url(url)
+                .url(urlBuilder.build())
                 .header("Accept", "application/json")
                 .get()
                 .build()
@@ -78,7 +88,7 @@ class ThunderSubtitleProvider internal constructor(
                 response.body?.string().orEmpty()
             }
 
-            parseSearchResponse(bodyText)
+            parseSearchResponse(bodyText, requestedCid = cid)
         }
     }
 
@@ -93,52 +103,74 @@ class ThunderSubtitleProvider internal constructor(
         targetFile: File,
         apiKey: String,
         episodeHint: Int?,
-    ): Boolean = withContext(ioDispatcher) {
-        SubtitleDownloadHelper.downloadUrlToFile(httpClient, item.downloadUrl, targetFile, episodeHint)
+    ): Boolean = downloadResult(item, targetFile, apiKey, episodeHint).isSuccess
+
+    override suspend fun downloadResult(
+        item: OnlineSubtitleItem,
+        targetFile: File,
+        apiKey: String,
+        episodeHint: Int?,
+    ): Result<Unit> = withContext(ioDispatcher) {
+        SubtitleDownloadHelper.downloadUrlToFileResult(httpClient, item.downloadUrl, targetFile, episodeHint)
     }
 
-    internal fun parseSearchResponse(bodyText: String): List<OnlineSubtitleItem> {
+    internal fun parseSearchResponse(
+        bodyText: String,
+        requestedCid: String? = null,
+    ): List<OnlineSubtitleItem> {
         if (bodyText.isBlank()) return emptyList()
         val root = runCatching { json.parseToJsonElement(bodyText).jsonObject }.getOrNull()
             ?: return emptyList()
-        val sublist = root["sublist"]?.jsonArray ?: return emptyList()
+        val code = root["code"]?.jsonPrimitive?.intOrNull ?: 0
+        if (code != 0) return emptyList()
+        val data = root["data"]?.jsonArray ?: return emptyList()
 
-        return sublist.mapIndexedNotNull { index, element ->
+        return data.mapIndexedNotNull { index, element ->
             val obj = element as? JsonObject ?: return@mapIndexedNotNull null
-            val surl = obj["surl"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            if (!surl.startsWith("http://") && !surl.startsWith("https://")) {
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
                 return@mapIndexedNotNull null
             }
 
-            val scid = obj["scid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                .ifBlank { "thunder_$index" }
-            val cleanFileName = cleanThunderName(
-                rawName = obj["sname"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                fallbackUrl = surl,
-            )
-            val ext = cleanFileName.substringAfterLast('.', "").lowercase()
-                .takeIf { it.isNotBlank() && it.length <= 5 }
-                ?: surl.substringAfterLast('.', "srt").substringBefore('?').lowercase()
-                    .ifBlank { "srt" }
+            val gcid = obj["gcid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val cid = obj["cid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val itemId = gcid.ifBlank { cid }.ifBlank { "thunder_$index" }
 
-            val rawLang = obj["language"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            val normalizedLang = normalizeLanguage(rawLang, cleanFileName)
-            val rate = obj["rate"]?.jsonPrimitive?.doubleOrNull
-                ?: obj["rate"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
-                ?: 0.0
-            val votes = obj["svote"]?.jsonPrimitive?.intOrNull ?: 0
-            val score = rate + (votes.coerceAtMost(2000) / 1000.0)
+            val rawName = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val cleanFileName = cleanThunderName(rawName = rawName, fallbackUrl = url)
+            val simpleName = obj["simple_name"]?.jsonPrimitive?.contentOrNull?.trim()
+                ?.takeIf { it.isNotEmpty() && '\uFFFD' !in it }
+            val title = simpleName ?: cleanFileName
+
+            val extField = obj["ext"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase()
+                ?.takeIf { it.isNotBlank() && it.length <= 5 }
+            val fileExt = cleanFileName.substringAfterLast('.', "").lowercase()
+                .takeIf { it.isNotBlank() && it.length <= 5 }
+            val ext = extField ?: fileExt ?: "srt"
+
+            val jsonLangs = obj["languages"]?.jsonArray
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { l -> l.isNotEmpty() && '\uFFFD' !in l } }
+                .orEmpty()
+            val detectedLang = detectLanguageFromName(cleanFileName, title)
+            val languages = (jsonLangs + listOfNotNull(detectedLang)).distinct()
+
+            val durationMs = obj["duration"]?.jsonPrimitive?.longOrNull?.coerceAtLeast(0L) ?: 0L
+            val score = obj["score"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            val fpScore = obj["fingerprintf_score"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            val isHashMatch = fpScore > 0.0 ||
+                (!requestedCid.isNullOrBlank() && cid.equals(requestedCid, ignoreCase = true))
 
             OnlineSubtitleItem(
-                id = scid,
-                title = cleanFileName,
+                id = itemId,
+                title = title,
                 fileName = cleanFileName,
                 extension = ext,
-                languages = listOfNotNull(normalizedLang),
-                downloadUrl = surl,
+                languages = languages,
+                downloadUrl = url,
                 sourceName = id.displayName,
+                durationMs = durationMs,
                 score = score,
-                isHashMatch = true,
+                isHashMatch = isHashMatch,
             )
         }
     }
@@ -151,24 +183,18 @@ class ThunderSubtitleProvider internal constructor(
         return fallbackUrl.substringAfterLast('/').substringBefore('?').ifBlank { "subtitle.srt" }
     }
 
-    private fun normalizeLanguage(rawLang: String, fileName: String): String? {
-        val lowerName = fileName.lowercase()
-        val validRaw = rawLang.takeIf {
-            it.isNotBlank() &&
-                '\uFFFD' !in it &&
-                "未知" !in it
-        }
+    private fun detectLanguageFromName(fileName: String, title: String): String? {
+        val lower = "$fileName $title".lowercase()
         return when {
-            validRaw != null -> validRaw
-            lowerName.contains(".chs.") || lowerName.contains(".sc.") -> "简体"
-            lowerName.contains(".cht.") || lowerName.contains(".tc.") || lowerName.contains(".big5.") -> "繁体"
-            lowerName.contains(".eng.") || lowerName.contains(".en.") -> "English"
+            lower.contains("简体") || lower.contains(".chs.") || lower.contains(".sc.") -> "简体"
+            lower.contains("繁体") || lower.contains(".cht.") || lower.contains(".tc.") -> "繁体"
+            lower.contains(".eng.") || lower.contains(".en.") -> "English"
             else -> null
         }
     }
 
     companion object {
-        private const val DEFAULT_BASE_URL = "http://sub.xmp.sandai.net:8000"
+        private const val DEFAULT_BASE_URL = "https://api-shoulei-ssl.xunlei.com"
         private val json = Json { ignoreUnknownKeys = true }
     }
 }

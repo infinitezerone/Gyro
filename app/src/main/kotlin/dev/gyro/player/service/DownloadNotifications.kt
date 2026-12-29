@@ -95,71 +95,11 @@ internal object DownloadNotifications {
         context: Context,
         activeModels: List<ModelDownloadNotificationItem>,
     ): Notification {
-        val count = activeModels.size
-        val downloadingModels = activeModels.mapNotNull { it.state as? OnDeviceModelInstallState.Downloading }
-        val pctValues = activeModels.mapNotNull { model ->
-            when (val st = model.state) {
-                is OnDeviceModelInstallState.Downloading ->
-                    if (st.totalBytes > 0L) (st.progress * 100f).toInt().coerceIn(0, 100) else null
-                is OnDeviceModelInstallState.Extracting ->
-                    if (st.totalBytes > 0L) ((st.readBytes * 100L) / st.totalBytes).toInt().coerceIn(0, 100) else null
-                else -> null
-            }
-        }
-        val pct = if (pctValues.isNotEmpty()) pctValues.average().toInt().coerceIn(0, 100) else null
-        val speedBytes = downloadingModels.sumOf { it.bytesPerSecond.coerceAtLeast(0L) }
-        val allDownloadingKnown = activeModels.none { it.isExtracting } &&
-            downloadingModels.isNotEmpty() &&
-            downloadingModels.all { it.totalBytes > 0L }
-        val etaSeconds = if (allDownloadingKnown && speedBytes > 0L) {
-            val remaining = downloadingModels.sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
-            remaining / speedBytes
-        } else {
-            null
-        }
-        val title = if (count > 1) {
-            context.getString(R.string.download_notification_multi_title_fmt, count)
-        } else {
-            context.getString(R.string.download_notification_title)
-        }
-        val baseText = when {
-            count > 1 && pct != null ->
-                context.getString(R.string.download_notification_multi_progress_fmt, pct)
-            count == 1 -> {
-                val model = activeModels[0]
-                when (model.state) {
-                    is OnDeviceModelInstallState.Extracting -> if (pct != null) {
-                        context.getString(R.string.download_notification_extracting_pct_fmt, model.title, pct)
-                    } else {
-                        context.getString(R.string.download_notification_extracting_fmt, model.title)
-                    }
-                    is OnDeviceModelInstallState.Downloading -> if (pct != null) {
-                        context.getString(R.string.download_notification_progress_fmt, model.title, pct)
-                    } else {
-                        context.getString(R.string.download_notification_preparing)
-                    }
-                    else -> context.getString(R.string.download_notification_preparing)
-                }
-            }
-            else -> context.getString(R.string.download_notification_preparing)
-        }
-        val singleExtracting = count == 1 && activeModels[0].isExtracting
-        val text = if (!singleExtracting && speedBytes > 0L && count > 0) {
-            val speedText = Formatter.formatShortFileSize(context, speedBytes)
-            val suffix = if (etaSeconds != null) {
-                context.getString(R.string.download_notification_speed_eta_fmt, speedText, formatDuration(etaSeconds))
-            } else {
-                context.getString(R.string.downloads_speed_fmt, speedText)
-            }
-            "$baseText · $suffix"
-        } else {
-            baseText
-        }
-
+        val metrics = computeModelProgressMetrics(activeModels)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_arrow_downward)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(modelProgressTitle(context, activeModels.size))
+            .setContentText(modelProgressText(context, activeModels, metrics))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -170,22 +110,106 @@ internal object DownloadNotifications {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openAiSettingsPendingIntent(context))
 
-        applyProgress(builder, count, pct)
-        if (count == 1) {
-            builder.addAction(
+        applyProgress(builder, activeModels.size, metrics.percent)
+        applyModelCancelActions(builder, context, activeModels)
+        return builder.build()
+    }
+
+    private fun computeModelProgressMetrics(
+        activeModels: List<ModelDownloadNotificationItem>,
+    ): ModelProgressMetrics {
+        val pctValues = activeModels.mapNotNull { modelInstallProgressPercent(it.state) }
+        val pct = if (pctValues.isNotEmpty()) pctValues.average().toInt().coerceIn(0, 100) else null
+        val downloading = activeModels.mapNotNull { it.state as? OnDeviceModelInstallState.Downloading }
+        val speedBytes = downloading.sumOf { it.bytesPerSecond.coerceAtLeast(0L) }
+        val allKnown = activeModels.none { it.isExtracting } &&
+            downloading.isNotEmpty() &&
+            downloading.all { it.totalBytes > 0L }
+        val etaSeconds = if (allKnown && speedBytes > 0L) {
+            downloading.sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) } / speedBytes
+        } else {
+            null
+        }
+        return ModelProgressMetrics(pct, speedBytes, etaSeconds)
+    }
+
+    private fun modelProgressTitle(context: Context, count: Int): String =
+        if (count > 1) {
+            context.getString(R.string.download_notification_multi_title_fmt, count)
+        } else {
+            context.getString(R.string.download_notification_title)
+        }
+
+    private fun modelProgressText(
+        context: Context,
+        activeModels: List<ModelDownloadNotificationItem>,
+        metrics: ModelProgressMetrics,
+    ): String {
+        val baseText = modelProgressBaseText(context, activeModels, metrics.percent)
+        val singleExtracting = activeModels.size == 1 && activeModels[0].isExtracting
+        if (singleExtracting || metrics.speedBytes <= 0L || activeModels.isEmpty()) return baseText
+        val speedText = Formatter.formatShortFileSize(context, metrics.speedBytes)
+        val suffix = if (metrics.etaSeconds != null) {
+            context.getString(
+                R.string.download_notification_speed_eta_fmt,
+                speedText,
+                formatDuration(metrics.etaSeconds),
+            )
+        } else {
+            context.getString(R.string.downloads_speed_fmt, speedText)
+        }
+        return "$baseText · $suffix"
+    }
+
+    private fun modelProgressBaseText(
+        context: Context,
+        activeModels: List<ModelDownloadNotificationItem>,
+        pct: Int?,
+    ): String {
+        val count = activeModels.size
+        if (count > 1 && pct != null) {
+            return context.getString(R.string.download_notification_multi_progress_fmt, pct)
+        }
+        val model = activeModels.singleOrNull() ?: return context.getString(R.string.download_notification_preparing)
+        return when (model.state) {
+            is OnDeviceModelInstallState.Extracting -> if (pct != null) {
+                context.getString(R.string.download_notification_extracting_pct_fmt, model.title, pct)
+            } else {
+                context.getString(R.string.download_notification_extracting_fmt, model.title)
+            }
+            is OnDeviceModelInstallState.Downloading -> if (pct != null) {
+                context.getString(R.string.download_notification_progress_fmt, model.title, pct)
+            } else {
+                context.getString(R.string.download_notification_preparing)
+            }
+            else -> context.getString(R.string.download_notification_preparing)
+        }
+    }
+
+    private fun applyModelCancelActions(
+        builder: NotificationCompat.Builder,
+        context: Context,
+        activeModels: List<ModelDownloadNotificationItem>,
+    ) {
+        when {
+            activeModels.size == 1 -> builder.addAction(
                 R.drawable.ic_close,
                 context.getString(R.string.download_notification_action_cancel),
                 cancelModelPendingIntent(context, activeModels[0].kind, activeModels[0].idName),
             )
-        } else if (count > 1) {
-            builder.addAction(
+            activeModels.size > 1 -> builder.addAction(
                 R.drawable.ic_close,
                 context.getString(R.string.download_notification_action_cancel),
                 cancelAllModelsPendingIntent(context),
             )
         }
-        return builder.build()
     }
+
+    private data class ModelProgressMetrics(
+        val percent: Int?,
+        val speedBytes: Long,
+        val etaSeconds: Long?,
+    )
 
     private fun notificationTitle(
         context: Context,

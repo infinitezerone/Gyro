@@ -9,7 +9,7 @@ enum class OnlineSubtitleSourceId(
     val requiresApiKey: Boolean = true,
     val supportsKeywordSearch: Boolean = true,
 ) {
-    THUNDER("thunder", "迅雷字幕", requiresApiKey = false, supportsKeywordSearch = false),
+    THUNDER("thunder", "迅雷字幕", requiresApiKey = false, supportsKeywordSearch = true),
     OPENSUBTITLES("opensubtitles", "OpenSubtitles", requiresApiKey = true),
     ASSRT("assrt", "ASSRT", requiresApiKey = true);
 

@@ -26,6 +26,9 @@ import kotlin.math.abs
 private const val FIXED_DURATION_MS = 4_000L
 private const val DEFAULT_MIN_SPACING_PX = 32f
 private const val INTERPOLATION_WINDOW_MS = 500L
+private const val MAX_VISIBLE_DANMAKU = 80
+private const val MIN_SCROLL_DURATION_MS = 3_000L
+private const val MAX_SCROLL_DURATION_MS = 24_000L
 
 /**
  * 经过弹道排版预计算后的弹幕实例。
@@ -34,52 +37,40 @@ internal data class PositionedDanmaku(
     val item: DanmakuItem,
     val trackIndex: Int,
     val textWidth: Float,
+    val durationMs: Long,
 )
 
 /**
- * 判定滚动弹道对于候选弹幕 [newItem] 是否安全（入场不重叠、屏幕内不追尾）。
+ * 恒定像素速度模型下判定滚动弹道对于候选弹幕是否安全（前一条尾巴已完全离开右边界并留出间距）。
  */
 internal fun isScrollTrackSafe(
-    lastItem: DanmakuItem,
+    lastTimeMs: Long,
     lastWidth: Float,
-    newItem: DanmakuItem,
-    newWidth: Float,
-    canvasWidth: Float,
-    durationMs: Long,
+    newTimeMs: Long,
+    speedPxPerSec: Float,
     minSpacingPx: Float = DEFAULT_MIN_SPACING_PX,
 ): Boolean {
-    val deltaT = newItem.timeMs - lastItem.timeMs
-    if (deltaT < 0L) return false
-    if (deltaT >= durationMs) return true
-
-    val tailX = (canvasWidth + lastWidth) * (1f - deltaT.toFloat() / durationMs)
-    if (tailX > canvasWidth - minSpacingPx) {
-        return false
-    }
-    if (newWidth <= lastWidth) {
-        return true
-    }
-
-    val elapsedNew = durationMs - deltaT
-    val headX = canvasWidth - (elapsedNew.toFloat() / durationMs) * (canvasWidth + newWidth)
-    return headX >= minSpacingPx
+    if (newTimeMs < lastTimeMs || speedPxPerSec <= 0f) return false
+    val clearTimeMs = lastTimeMs + (((lastWidth + minSpacingPx) / speedPxPerSec) * 1000f).toLong()
+    return newTimeMs >= clearTimeMs
 }
 
 /**
- * 基于空间防重叠与时间防追尾动态弹道分配算法，为整组弹幕预计算弹道与排版。
+ * 基于恒定像素速度与防重叠弹道分配算法，为整组弹幕预计算弹道、时长与排版。
+ * 弹道全部占满时跳过溢出弹幕，避免高能片段多层糊成一团。
  */
 internal fun computeDanmakuLayout(
     danmakus: List<DanmakuItem>,
     canvasWidth: Float,
     canvasHeight: Float,
     trackHeightPx: Float,
-    durationMs: Long = DanmakuDisplaySettings.BASE_SCROLL_DURATION_MS,
+    speedPxPerSec: Float,
     measureTextWidth: (String) -> Float,
     minSpacingPx: Float = DEFAULT_MIN_SPACING_PX,
     displayAreaRatio: Float = DanmakuDisplaySettings.DEFAULT_DISPLAY_AREA_RATIO,
     fixedDurationMs: Long = FIXED_DURATION_MS,
 ): List<PositionedDanmaku> {
-    if (danmakus.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f || trackHeightPx <= 0f) {
+    if (danmakus.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f || trackHeightPx <= 0f || speedPxPerSec <= 0f) {
         return emptyList()
     }
 
@@ -93,96 +84,52 @@ internal fun computeDanmakuLayout(
     val maxTopTracks = (maxScrollTracks / 2).coerceIn(1, 5)
     val maxBottomTracks = (maxScrollTracks / 2).coerceIn(1, 5)
 
-    val lastScrollItems = arrayOfNulls<DanmakuItem>(maxScrollTracks)
-    val lastScrollWidths = FloatArray(maxScrollTracks)
+    val scrollTracksFreeUntil = LongArray(maxScrollTracks)
     val topTracksFreeUntil = LongArray(maxTopTracks)
     val bottomTracksFreeUntil = LongArray(maxBottomTracks)
 
     val result = ArrayList<PositionedDanmaku>(danmakus.size)
     for (item in danmakus) {
         val textWidth = measureTextWidth(item.text)
-        val track = when (item.mode) {
-            DanmakuMode.SCROLL -> assignScrollTrack(
-                item = item,
-                textWidth = textWidth,
-                lastItems = lastScrollItems,
-                lastWidths = lastScrollWidths,
-                canvasWidth = canvasWidth,
-                durationMs = durationMs,
-                minSpacingPx = minSpacingPx,
-            )
-            DanmakuMode.TOP -> assignFixedTrack(item.timeMs, topTracksFreeUntil, fixedDurationMs)
-            DanmakuMode.BOTTOM -> assignFixedTrack(item.timeMs, bottomTracksFreeUntil, fixedDurationMs)
+        when (item.mode) {
+            DanmakuMode.SCROLL -> {
+                val track = scrollTracksFreeUntil.indices.firstOrNull { scrollTracksFreeUntil[it] <= item.timeMs }
+                    ?: continue
+                val itemDurationMs = (((canvasWidth + textWidth) / speedPxPerSec) * 1000f)
+                    .toLong()
+                    .coerceIn(MIN_SCROLL_DURATION_MS, MAX_SCROLL_DURATION_MS)
+                val clearMs = (((textWidth + minSpacingPx) / speedPxPerSec) * 1000f).toLong()
+                scrollTracksFreeUntil[track] = item.timeMs + clearMs
+                result.add(PositionedDanmaku(item, track, textWidth, itemDurationMs))
+            }
+            DanmakuMode.TOP -> {
+                val track = topTracksFreeUntil.indices.firstOrNull { topTracksFreeUntil[it] <= item.timeMs }
+                    ?: continue
+                topTracksFreeUntil[track] = item.timeMs + fixedDurationMs
+                result.add(PositionedDanmaku(item, track, textWidth, fixedDurationMs))
+            }
+            DanmakuMode.BOTTOM -> {
+                val track = bottomTracksFreeUntil.indices.firstOrNull { bottomTracksFreeUntil[it] <= item.timeMs }
+                    ?: continue
+                bottomTracksFreeUntil[track] = item.timeMs + fixedDurationMs
+                result.add(PositionedDanmaku(item, track, textWidth, fixedDurationMs))
+            }
         }
-        result.add(PositionedDanmaku(item, track, textWidth))
     }
     return result
 }
 
-private fun assignScrollTrack(
-    item: DanmakuItem,
-    textWidth: Float,
-    lastItems: Array<DanmakuItem?>,
-    lastWidths: FloatArray,
-    canvasWidth: Float,
-    durationMs: Long,
-    minSpacingPx: Float,
-): Int {
-    for (track in lastItems.indices) {
-        val lastItem = lastItems[track]
-        if (lastItem == null || isScrollTrackSafe(
-                lastItem = lastItem,
-                lastWidth = lastWidths[track],
-                newItem = item,
-                newWidth = textWidth,
-                canvasWidth = canvasWidth,
-                durationMs = durationMs,
-                minSpacingPx = minSpacingPx,
-            )
-        ) {
-            lastItems[track] = item
-            lastWidths[track] = textWidth
-            return track
-        }
-    }
-    var minTailX = Float.MAX_VALUE
-    var bestTrack = 0
-    for (track in lastItems.indices) {
-        val lastItem = lastItems[track]!!
-        val elapsed = (item.timeMs - lastItem.timeMs).coerceAtLeast(0L)
-        val tailX = (canvasWidth + lastWidths[track]) * (1f - elapsed.toFloat() / durationMs)
-        if (tailX < minTailX) {
-            minTailX = tailX
-            bestTrack = track
-        }
-    }
-    lastItems[bestTrack] = item
-    lastWidths[bestTrack] = textWidth
-    return bestTrack
-}
-
-private fun assignFixedTrack(
-    timeMs: Long,
-    tracksFreeUntil: LongArray,
-    fixedDurationMs: Long,
-): Int {
-    val chosen = (tracksFreeUntil.indices.firstOrNull { tracksFreeUntil[it] <= timeMs })
-        ?: (tracksFreeUntil.indices.minByOrNull { tracksFreeUntil[it] } ?: 0)
-    tracksFreeUntil[chosen] = timeMs + fixedDurationMs
-    return chosen
-}
-
 /**
- * 二分查找当前活跃时间窗口的已排版弹幕。
+ * 二分查找当前活跃时间窗口的已排版弹幕，并限制单帧最大绘制条数。
  */
 internal fun findActivePositionedDanmakus(
     danmakus: List<PositionedDanmaku>,
     currentMs: Long,
-    scrollDurationMs: Long = DanmakuDisplaySettings.BASE_SCROLL_DURATION_MS,
+    maxDurationMs: Long = MAX_SCROLL_DURATION_MS,
+    maxVisible: Int = MAX_VISIBLE_DANMAKU,
 ): List<PositionedDanmaku> {
-    if (danmakus.isEmpty() || currentMs < 0L) return emptyList()
-    val maxWindow = maxOf(scrollDurationMs, FIXED_DURATION_MS)
-    val minTime = currentMs - maxWindow
+    if (danmakus.isEmpty() || currentMs < 0L || maxVisible <= 0) return emptyList()
+    val minTime = currentMs - maxDurationMs.coerceAtLeast(FIXED_DURATION_MS)
     var low = 0
     var high = danmakus.size
     while (low < high) {
@@ -201,12 +148,9 @@ internal fun findActivePositionedDanmakus(
         val posItem = danmakus[i]
         if (posItem.item.timeMs > currentMs) break
         val elapsed = currentMs - posItem.item.timeMs
-        val isActive = when (posItem.item.mode) {
-            DanmakuMode.SCROLL -> elapsed in 0L..scrollDurationMs
-            DanmakuMode.TOP, DanmakuMode.BOTTOM -> elapsed in 0L..FIXED_DURATION_MS
-        }
-        if (isActive) {
+        if (elapsed in 0L..posItem.durationMs) {
             result.add(posItem)
+            if (result.size >= maxVisible) break
         }
     }
     return result
@@ -263,15 +207,14 @@ fun DanmakuOverlay(
     val effectiveAlpha = displaySettings.alpha.coerceIn(0.15f, 1.0f)
     val fontSizeSp = displaySettings.fontSizeSp.coerceIn(12f, 28f)
     val speedMultiplier = displaySettings.speedMultiplier.coerceIn(0.5f, 2.0f)
-    val scrollDurationMs = (DanmakuDisplaySettings.BASE_SCROLL_DURATION_MS / speedMultiplier)
-        .toLong()
-        .coerceIn(3_000L, 18_000L)
     val areaRatio = displaySettings.displayAreaRatio.coerceIn(0.25f, 1.0f)
 
     val density = LocalDensity.current
     val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
     val trackHeightPx = with(density) { (fontSizeSp * 1.65f).dp.toPx() }
     val strokeWidthPx = with(density) { 1.25.dp.toPx() }
+    val speedPxPerSec = with(density) { DanmakuDisplaySettings.BASE_SCROLL_SPEED_DP_PER_SEC.dp.toPx() } *
+        speedMultiplier
 
     val fillPaint = remember(fontSizePx) {
         Paint().apply {
@@ -310,8 +253,6 @@ fun DanmakuOverlay(
         )
     }
 
-    val renderedPositionMs = animPosition.value.toLong()
-
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val canvasWidthPx = if (maxWidth.isSpecified && maxWidth != Dp.Infinity && maxWidth > 0.dp) {
             with(density) { maxWidth.toPx() }
@@ -329,7 +270,7 @@ fun DanmakuOverlay(
             canvasWidthPx,
             canvasHeightPx,
             trackHeightPx,
-            scrollDurationMs,
+            speedPxPerSec,
             areaRatio,
         ) {
             if (canvasWidthPx > 0f && canvasHeightPx > 0f) {
@@ -338,13 +279,17 @@ fun DanmakuOverlay(
                     canvasWidth = canvasWidthPx,
                     canvasHeight = canvasHeightPx,
                     trackHeightPx = trackHeightPx,
-                    durationMs = scrollDurationMs,
+                    speedPxPerSec = speedPxPerSec,
                     measureTextWidth = { fillPaint.measureText(it) },
                     displayAreaRatio = areaRatio,
                 )
             } else {
                 emptyList()
             }
+        }
+        val maxWindowDurationMs = remember(positionedDanmakus) {
+            positionedDanmakus.maxOfOrNull { it.durationMs }?.coerceAtLeast(FIXED_DURATION_MS)
+                ?: FIXED_DURATION_MS
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -353,14 +298,15 @@ fun DanmakuOverlay(
                 val canvasHeight = size.height
                 if (canvasWidth <= 0f || canvasHeight <= 0f) return@runCatching
 
+                val renderedPositionMs = animPosition.value.toLong()
                 val nativeCanvas = drawContext.canvas.nativeCanvas
                 val visibleItems = findActivePositionedDanmakus(
                     danmakus = positionedDanmakus,
                     currentMs = renderedPositionMs,
-                    scrollDurationMs = scrollDurationMs,
+                    maxDurationMs = maxWindowDurationMs,
                 )
                 val bottomBaseY = if (areaRatio > 0.85f) {
-                    canvasHeight * 0.88f
+                    canvasHeight * 0.80f
                 } else {
                     canvasHeight * areaRatio
                 }
@@ -375,7 +321,7 @@ fun DanmakuOverlay(
 
                     val (x, y) = when (item.mode) {
                         DanmakuMode.SCROLL -> {
-                            val progress = elapsed.toFloat() / scrollDurationMs
+                            val progress = elapsed.toFloat() / posItem.durationMs.coerceAtLeast(1L)
                             val posX = canvasWidth - progress * (canvasWidth + textWidth)
                             val posY = (trackIndex + 1) * trackHeightPx
                             posX to posY

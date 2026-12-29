@@ -146,6 +146,9 @@ internal fun PlayerSheetsHost(
                 viewModel.prepareOnlineSubtitleSearch()
                 sheetNav.push(PlayerSheetRoute.ONLINE_SUBTITLES)
             },
+            onOpenAiSubtitlePanel = {
+                sheetNav.push(PlayerSheetRoute.AI_SUBTITLES)
+            },
             onImportCustomShader = onImportCustomShader,
             onAutoSwitchedToHwPlus = {
                 playerState.showNotice(
@@ -239,8 +242,13 @@ internal fun createPlayerSheetCallbacks(
     viewModel: PlayerViewModel,
     playerState: PlayerState,
     onToggleAiSubtitle: (Boolean) -> Unit = viewModel::setAiSubtitleEnabled,
+    onSetAiSubtitleOverlayVisible: (Boolean) -> Unit = viewModel::setAiSubtitleOverlayVisible,
+    onSetAiSubtitleShowBilingual: (Boolean) -> Unit = viewModel::setAiSubtitleShowBilingual,
+    onUpdateAiSubtitleOverlay: ((dev.gyro.core.model.AiSubtitleOverlaySettings) -> dev.gyro.core.model.AiSubtitleOverlaySettings) -> Unit =
+        viewModel::updateAiSubtitleOverlay,
     onExportAiSubtitles: () -> Unit = {},
     onOpenOnlineSubtitleSearch: () -> Unit = {},
+    onOpenAiSubtitlePanel: () -> Unit = {},
     onImportCustomShader: () -> Unit = {},
     onAutoSwitchedToHwPlus: () -> Unit = {},
     onQualitySwitching: (String) -> Unit = {},
@@ -350,6 +358,7 @@ internal fun createPlayerSheetCallbacks(
         onSetAmbientMode = viewModel::setAmbientMode,
         onAddExternalAudio = onAddExternalAudio,
         onOpenOnlineSubtitleSearch = onOpenOnlineSubtitleSearch,
+        onOpenAiSubtitlePanel = onOpenAiSubtitlePanel,
         onSearchOnlineSubtitles = viewModel::searchOnlineSubtitles,
         onDownloadOnlineSubtitle = viewModel::downloadAndApplyOnlineSubtitle,
         onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
@@ -366,6 +375,9 @@ internal fun createPlayerSheetCallbacks(
         onResetDanmakuTimeOffset = viewModel::resetDanmakuTimeOffset,
         onClearDanmakuBinding = viewModel::clearDanmakuBinding,
         onToggleAiSubtitle = onToggleAiSubtitle,
-        onExportAiSubtitles = onExportAiSubtitles,
+        onSetAiSubtitleOverlayVisible = onSetAiSubtitleOverlayVisible, onSetAiSubtitleShowBilingual = onSetAiSubtitleShowBilingual,
+        onUpdateAiSubtitleOverlay = onUpdateAiSubtitleOverlay, onExportAiSubtitles = onExportAiSubtitles,
+        onTranslateCurrentSubtitleTrack = viewModel::translateSelectedSubtitleTrack,
+        onCancelTextSubtitleTranslation = viewModel::cancelTextSubtitleTranslation,
     )
 }

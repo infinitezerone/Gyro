@@ -10,20 +10,25 @@ import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.core.model.OnDeviceTranslationModelId
+import dev.gyro.core.model.formatTargetLanguageLabel
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
 import dev.gyro.engine.api.OnDeviceTranslationRuntime
 import dev.gyro.engine.api.PlayerEngine
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -64,10 +69,9 @@ class AiSubtitleSessionController internal constructor(
                 EngineLookaheadAudioFeeder(extractor) { playerEngine.activeHttpHeaderFields }
             }
             ?: NoOpLookaheadAudioFeeder,
-        vad = SileroWithFallbackVad(
+        vad = SileroVadDetector(
             runtime = playerEngine.onDeviceSpeechRuntime,
             modelManager = modelManager,
-            fallbackVad = EnergyThresholdVad(),
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
             onLog = ::androidSubtitleLog,
         ),
@@ -121,7 +125,6 @@ class AiSubtitleSessionController internal constructor(
         val audioTrackIndex: Int?,
         val backendKind: AiSubtitleBackendKind,
         val localModelId: OnDeviceAsrModelId,
-        val useSileroVad: Boolean,
         val vadModelName: String,
         val asrBaseUrl: String,
         val asrApiKey: String,
@@ -169,7 +172,12 @@ class AiSubtitleSessionController internal constructor(
     private var pendingPositionMs: Long = 0L
 
     @Volatile
-    private var pendingMediaTitle: String? = null
+    private var textTranslationJob: Job? = null
+
+    private val _textTranslationState =
+        MutableStateFlow<TextSubtitleTranslationState>(TextSubtitleTranslationState.Idle)
+    val textTranslationState: StateFlow<TextSubtitleTranslationState> =
+        _textTranslationState.asStateFlow()
 
     private val emptyModelStates = MutableStateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>(emptyMap())
     private val emptyTranslationModelStates =
@@ -193,19 +201,45 @@ class AiSubtitleSessionController internal constructor(
      * is enabled with a target language) is ready to run.
      */
     fun isConfigured(settings: AiSubtitleSettings): Boolean {
+        if (modelManager != null && !modelManager.sileroVadInstalled.value) return false
         val clean = settings.sanitized()
         val activeAsr = when (clean.backendKind) {
             AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
             AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
         }
         if (!activeAsr.isAvailable()) return false
-        val needsTranslation = clean.translationEnabled && clean.targetLanguage.isNotBlank()
-        if (!needsTranslation) return true
+        if (clean.effectiveTranslationTarget() == null) return true
         val activeTranslation = when (clean.translationBackendKind) {
             AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranslationEngine
             AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> translationEngine
         }
         return activeTranslation?.isAvailable() == true
+    }
+
+    /**
+     * Checks whether text subtitle translation is ready to run (decoupled from Silero VAD and ASR).
+     */
+    fun isTranslationConfigured(settings: AiSubtitleSettings): Boolean {
+        val clean = settings.sanitized()
+        if (clean.targetLanguage.isBlank()) return false
+        return resolveTextTranslationEngine(clean) != null
+    }
+
+    /**
+     * Resolves a translation engine for explicit text subtitle translation, preferring the user's
+     * configured backend and falling back to the other backend when available.
+     */
+    fun resolveTextTranslationEngine(settings: AiSubtitleSettings): SubtitleTranslationEngine? {
+        val clean = settings.sanitized()
+        if (clean.targetLanguage.isBlank()) return null
+        return when (clean.translationBackendKind) {
+            AiSubtitleBackendKind.ON_DEVICE_LOCAL ->
+                onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+                    ?: translationEngine?.takeIf { it.isAvailable() }
+            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE ->
+                translationEngine?.takeIf { it.isAvailable() }
+                    ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+        }
     }
 
     fun syncPlayback(
@@ -214,7 +248,6 @@ class AiSubtitleSessionController internal constructor(
         positionMs: Long,
         isActivePlayback: Boolean,
         settings: AiSubtitleSettings,
-        mediaTitle: String? = null,
         owner: Any? = null,
     ) {
         synchronized(sessionLock) {
@@ -230,17 +263,16 @@ class AiSubtitleSessionController internal constructor(
                 return
             }
 
-            val vadModelName = if (clean.useSileroVad) {
-                modelManager?.resolveSileroVadFile()?.name ?: "energy"
+            val vadModelName = if (modelManager == null) {
+                VAD_MODEL_UNMANAGED
             } else {
-                "energy"
+                modelManager.resolveSileroVadFile()?.name ?: VAD_MODEL_MISSING
             }
             val nextKey = SessionKey(
                 mediaUri = mediaUri,
                 audioTrackIndex = audioTrackIndex,
                 backendKind = clean.backendKind,
                 localModelId = clean.localModelId,
-                useSileroVad = clean.useSileroVad,
                 vadModelName = vadModelName,
                 asrBaseUrl = clean.asrBaseUrl,
                 asrApiKey = clean.asrApiKey,
@@ -260,12 +292,11 @@ class AiSubtitleSessionController internal constructor(
             if (activeKey != nextKey) {
                 if (startDebounceMs <= 0L) {
                     cancelPendingStart()
-                    startSession(nextKey, clean, vadModelName, positionMs, mediaTitle, owner)
+                    startSession(nextKey, clean, vadModelName, positionMs, owner)
                 } else {
                     if (pendingKey == nextKey && startDebounceJob?.isActive == true) {
                         activeOwner = owner
                         pendingPositionMs = positionMs
-                        pendingMediaTitle = mediaTitle
                         return
                     }
                     startDebounceJob?.cancel()
@@ -275,17 +306,15 @@ class AiSubtitleSessionController internal constructor(
                     activeOwner = owner
                     pendingKey = nextKey
                     pendingPositionMs = positionMs
-                    pendingMediaTitle = mediaTitle
                     startDebounceJob = scope.launch(workerDispatcher) {
                         delay(startDebounceMs)
                         synchronized(sessionLock) {
                             if (pendingKey == nextKey) {
                                 val targetPos = pendingPositionMs
-                                val targetTitle = pendingMediaTitle
                                 val targetOwner = activeOwner
                                 pendingKey = null
                                 startDebounceJob = null
-                                startSession(nextKey, clean, vadModelName, targetPos, targetTitle, targetOwner)
+                                startSession(nextKey, clean, vadModelName, targetPos, targetOwner)
                             }
                         }
                     }
@@ -309,9 +338,18 @@ class AiSubtitleSessionController internal constructor(
         clean: AiSubtitleSettings,
         vadModelName: String,
         positionMs: Long,
-        mediaTitle: String?,
         owner: Any?,
     ) {
+        if (vadModelName == VAD_MODEL_MISSING) {
+            activeKey = nextKey
+            activeOwner = owner
+            onLog(
+                "session skipped (vad_unavailable) track=${nextKey.audioTrackIndex} " +
+                    "backend=${clean.backendKind} model=${clean.localModelId}",
+            )
+            orchestrator.reportError(SILERO_VAD_MODEL_MISSING_MESSAGE)
+            return
+        }
         activeKey = nextKey
         activeOwner = owner
         val activeTranscriptionEngine = when (clean.backendKind) {
@@ -323,15 +361,19 @@ class AiSubtitleSessionController internal constructor(
         } else {
             clean.asrModel
         }
-        val activeTranslationEngine = when {
-            clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ->
-                onDeviceTranslationEngine?.takeIf { it.isAvailable() }
-                    ?: translationEngine?.takeIf { it.isAvailable() }
-            else ->
-                translationEngine?.takeIf { it.isAvailable() }
-                    ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+        val translationConfigured = clean.effectiveTranslationTarget() != null
+        val activeTranslationEngine = if (translationConfigured) {
+            when {
+                clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ->
+                    onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+                        ?: translationEngine?.takeIf { it.isAvailable() }
+                else ->
+                    translationEngine?.takeIf { it.isAvailable() }
+                        ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+            }
+        } else {
+            null
         }
-        val translationConfigured = clean.translationEnabled && clean.targetLanguage.isNotBlank()
         val asrAvailable = activeTranscriptionEngine.isAvailable()
         if (!asrAvailable) {
             onLog(
@@ -354,7 +396,7 @@ class AiSubtitleSessionController internal constructor(
                 "translation_configured=$translationConfigured " +
                 "translation_preference=${clean.translationBackendKind} " +
                 "translation=${activeTranslationEngine?.id ?: "none"} " +
-                "tr_batch=${profile.translationBatchSize} title_ctx=${profile.includeMediaTitleInTranslation} " +
+                "tr_batch=${profile.translationBatchSize} " +
                 "target=${clean.targetLanguage.takeIf { translationConfigured } ?: "off"} " +
                 "pos=${positionMs}ms",
         )
@@ -365,7 +407,6 @@ class AiSubtitleSessionController internal constructor(
             config = clean.toRuntimeConfig(),
             audioTrackIndex = nextKey.audioTrackIndex,
             initialPositionMs = positionMs,
-            mediaTitle = mediaTitle,
             profile = profile,
         )
     }
@@ -398,6 +439,10 @@ class AiSubtitleSessionController internal constructor(
     suspend fun testConnection(baseUrl: String, apiKey: String): Result<Int> =
         cloudRepository?.testTranscriptionConnection(baseUrl, apiKey)
             ?: Result.failure(IllegalStateException("OpenAI transcription client is unavailable"))
+
+    suspend fun testTranslationConnection(baseUrl: String, apiKey: String, model: String): Result<Int> =
+        cloudRepository?.testTranslationConnection(baseUrl, apiKey, model)
+            ?: Result.failure(IllegalStateException("OpenAI translation client is unavailable"))
 
     suspend fun downloadModel(id: OnDeviceAsrModelId): Result<Unit> =
         modelManager?.downloadModel(id)?.map { }
@@ -447,6 +492,108 @@ class AiSubtitleSessionController internal constructor(
     suspend fun deleteTranslationModel(id: OnDeviceTranslationModelId): Long =
         modelManager?.deleteTranslationModel(id) ?: 0L
 
+    fun cancelTextSubtitleTranslation() {
+        textTranslationJob?.cancel()
+        textTranslationJob = null
+        _textTranslationState.value = TextSubtitleTranslationState.Idle
+    }
+
+    fun startTextSubtitleTranslation(
+        sourceFile: File?,
+        extractEmbedded: (suspend (File) -> Int)?,
+        sourceFormatHint: String?,
+        trackTitle: String,
+        settings: AiSubtitleSettings,
+        mediaTitle: String? = null,
+        preferAssExtraction: Boolean = false,
+        onCompleted: suspend (File, String) -> Unit,
+    ) {
+        val clean = settings.sanitized()
+        val translator = resolveTextTranslationEngine(clean)
+        if (translator == null || clean.targetLanguage.isBlank()) {
+            _textTranslationState.value = TextSubtitleTranslationState.Failed(
+                "Translation engine or target language is not configured",
+            )
+            return
+        }
+        val cacheDir = modelManager?.subtitleTrackCacheDir()
+            ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp", "subtitle_tracks")
+
+        textTranslationJob?.cancel()
+        textTranslationJob = scope.launch(workerDispatcher) {
+            var tempExtracted: File? = null
+            try {
+                val inputFile = if (sourceFile != null && sourceFile.isFile) {
+                    sourceFile
+                } else {
+                    _textTranslationState.value = TextSubtitleTranslationState.Extracting(trackTitle)
+                    cacheDir.mkdirs()
+                    val extractExt = if (preferAssExtraction) ".ass" else ".srt"
+                    val out = File.createTempFile("extract_sub_", extractExt, cacheDir)
+                    tempExtracted = out
+                    val count = extractEmbedded?.invoke(out) ?: 0
+                    if (count <= 0 || !out.isFile || out.length() <= 0L) {
+                        throw IllegalStateException("Failed to extract text subtitle track")
+                    }
+                    out
+                }
+
+                val rawText = inputFile.readText(Charsets.UTF_8)
+                val doc = TextSubtitleDocument.parse(
+                    raw = rawText,
+                    formatHint = sourceFormatHint ?: inputFile.name,
+                )
+                if (doc.items.isEmpty()) {
+                    throw IllegalStateException("No translatable lines found in subtitle track")
+                }
+
+                val total = doc.items.size
+                val targetLabel = formatTargetLanguageLabel(clean.targetLanguage)
+                _textTranslationState.value = TextSubtitleTranslationState.Translating(
+                    completedCues = 0,
+                    totalCues = total,
+                    trackTitle = trackTitle,
+                    targetLanguage = targetLabel,
+                )
+                val modelTag = if (translator.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) {
+                    clean.translationModel
+                } else {
+                    "on_device"
+                }
+                val outputFile = TextSubtitleTranslator.translateDocument(
+                    document = doc,
+                    translator = translator,
+                    targetLanguage = clean.targetLanguage,
+                    bilingual = clean.showBilingual,
+                    modelTag = modelTag,
+                    cacheDir = cacheDir,
+                    mediaTitle = mediaTitle,
+                    onProgress = { completed, count ->
+                        _textTranslationState.value = TextSubtitleTranslationState.Translating(
+                            completedCues = completed,
+                            totalCues = count,
+                            trackTitle = trackTitle,
+                            targetLanguage = targetLabel,
+                        )
+                    },
+                )
+                val displayTitle = "$trackTitle ($targetLabel)"
+                onCompleted(outputFile, displayTitle)
+                _textTranslationState.value = TextSubtitleTranslationState.Idle
+            } catch (ce: CancellationException) {
+                _textTranslationState.value = TextSubtitleTranslationState.Idle
+                throw ce
+            } catch (t: Throwable) {
+                onLog("text subtitle translation failed: ${t.message}")
+                _textTranslationState.value = TextSubtitleTranslationState.Failed(
+                    t.message ?: t.javaClass.simpleName,
+                )
+            } finally {
+                tempExtracted?.let { runCatching { it.delete() } }
+            }
+        }
+    }
+
     fun pause() {
         cancelPendingStart()
         seekDebounceJob?.cancel()
@@ -479,6 +626,8 @@ class AiSubtitleSessionController internal constructor(
     private companion object {
         const val SEEK_DEBOUNCE_MS = 250L
         const val DEFAULT_START_DEBOUNCE_MS = 120L
+        const val VAD_MODEL_MISSING = "missing"
+        const val VAD_MODEL_UNMANAGED = "unmanaged"
     }
 }
 

@@ -307,6 +307,42 @@ class OpenAiSubtitleClientsTest {
     }
 
     @Test
+    fun translationClient_testConnection_sendsMinimalChatRequestAndReportsParseFailures() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """{"choices":[{"message":{"content":"{\"translations\":{\"1\":\"你好\"}}"}}]}""",
+                ),
+            )
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """{"choices":[{"message":{"content":"not-a-translation"}}]}""",
+                ),
+            )
+            server.enqueue(MockResponse().setResponseCode(401).setBody("invalid api key"))
+            server.start()
+
+            val client = OpenAiTranslationClient(OkHttpClient(), Dispatchers.IO)
+            val ok = client.testConnection(server.url("/v1").toString(), "sk-ok", "gpt-4o-mini")
+            assertTrue(ok.isSuccess)
+            assertEquals(1, ok.getOrNull())
+            val recorded = server.takeRequest()
+            assertEquals("POST", recorded.method)
+            assertEquals("/v1/chat/completions", recorded.path)
+            val body = recorded.body.readUtf8()
+            assertTrue(body.contains("\"model\":\"gpt-4o-mini\""))
+            assertTrue(body.contains("lines"))
+            assertTrue(body.contains("target_language"))
+
+            val unparseable = client.testConnection(server.url("/v1").toString(), "sk-ok", "gpt-4o-mini")
+            assertTrue(unparseable.isFailure)
+
+            val bad = client.testConnection(server.url("/v1").toString(), "sk-bad", "gpt-4o-mini")
+            assertTrue(bad.isFailure)
+        }
+    }
+
+    @Test
     fun retryPolicy_retries429And503AndFailsImmediatelyOn401() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(

@@ -27,12 +27,14 @@ class DanmakuCoordinatorTest {
         var gate: CompletableDeferred<DanmakuResult>? = null
         var lastClearedUri: String? = null
         var lastSavedOffset: Pair<String, Long>? = null
+        var loadForMediaCalls: Int = 0
 
         override suspend fun loadForMedia(
             mediaUri: String,
             mediaTitle: String?,
             config: DanmakuConfig,
         ): DanmakuResult {
+            loadForMediaCalls++
             gate?.let { return it.await() }
             return DanmakuResult(
                 items = listOf(DanmakuItem(1_000L, "Auto item")),
@@ -143,5 +145,33 @@ class DanmakuCoordinatorTest {
         scope.advanceUntilIdle()
         assertEquals(0L, coordinator.state.value.timeOffsetMs)
         assertEquals("content://video/1" to 0L, repo.lastSavedOffset)
+    }
+
+    @Test
+    fun syncForMedia_reloadsWhenConfigChangesUnlessLocalXml() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val repo = FakeDanmakuRepository()
+        val activeUri = TestUri("content://video/cfg")
+        val coordinator = DanmakuCoordinator(
+            repository = repo,
+            scope = scope,
+            activeUriProvider = { activeUri },
+            effectiveTitleProvider = { "Video Cfg" },
+        )
+
+        coordinator.syncForMedia(activeUri, enabled = true, config = DanmakuConfig())
+        scope.advanceUntilIdle()
+        assertEquals(1, repo.loadForMediaCalls)
+
+        // Same config does not reload.
+        coordinator.syncForMedia(activeUri, enabled = true, config = DanmakuConfig())
+        scope.advanceUntilIdle()
+        assertEquals(1, repo.loadForMediaCalls)
+
+        // Updated endpoint triggers a reload.
+        coordinator.syncForMedia(activeUri, enabled = true, config = DanmakuConfig(endpoint = "https://danmu.example.com"))
+        scope.advanceUntilIdle()
+        assertEquals(2, repo.loadForMediaCalls)
     }
 }

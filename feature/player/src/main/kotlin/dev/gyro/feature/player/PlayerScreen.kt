@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.text.format.Formatter
 import android.util.Rational
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,6 +113,7 @@ fun PlayerScreen(
     currentUri: Uri? = null,
     isActiveDestination: Boolean = true,
     isExitingDestination: Boolean = false,
+    isRootDestination: Boolean = false,
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = onOpenSettings,
@@ -150,6 +152,9 @@ fun PlayerScreen(
             }
             onBack()
         }
+    }
+    BackHandler(enabled = isRootDestination) {
+        onBackCommitted()
     }
     LaunchedEffect(isExitingDestination) {
         if (isExitingDestination) {
@@ -503,6 +508,7 @@ fun PlayerScreen(
         activeUri = activeUri?.toString().orEmpty(),
         orientationPolicy = liveSettings.playbackOrientationMode,
         hasSubtitleTracks = hasSubtitleTracks,
+        danmakuEnabled = liveSettings.danmakuEnabled,
         onEnterPiP = { pipState.enterPip() },
         onCast = handleCast,
     )
@@ -685,20 +691,41 @@ fun PlayerScreen(
         )
 
         if (!isPipLayout) {
-            AiLiveSubtitleOverlay(
-                state = aiSubtitleState,
-                showBilingual = liveSettings.aiSubtitle.showBilingual,
-                translationEnabled = liveSettings.aiSubtitle.translationEnabled,
-                showControls = playerState.showControls,
-                isLandscape = isLandscape,
-                visualStyle = AiSubtitleVisualStyle(
+            val aiOverlay = liveSettings.aiSubtitle.overlay
+            val aiVisualStyle = if (aiOverlay.followSubtitleStyle) {
+                AiSubtitleVisualStyle(
                     scale = liveSettings.subtitleScale,
                     textColorHex = liveSettings.subtitleColor,
                     backColorHex = liveSettings.subtitleBackColor,
                     borderSize = liveSettings.subtitleBorderSize,
                     positionPercent = liveSettings.subtitlePositionPercent,
-                ),
-                modifier = Modifier.align(Alignment.BottomCenter),
+                    useDefaultBackdrop = true,
+                )
+            } else {
+                AiSubtitleVisualStyle(
+                    scale = aiOverlay.scale,
+                    textColorHex = aiOverlay.textColor,
+                    backColorHex = aiOverlay.backColor,
+                    borderSize = aiOverlay.borderSize,
+                    positionPercent = liveSettings.subtitlePositionPercent,
+                    useDefaultBackdrop = false,
+                )
+            }
+            AiLiveSubtitleOverlay(
+                state = aiSubtitleState,
+                showBilingual = liveSettings.aiSubtitle.showBilingual,
+                translationEnabled = liveSettings.aiSubtitle.effectiveTranslationTarget() != null,
+                showControls = playerState.showControls,
+                isLandscape = isLandscape,
+                visualStyle = aiVisualStyle,
+                visible = aiOverlay.visible,
+                nativeSubtitleVisible = subtitleEnabled,
+                avoidNativeSubtitle = aiOverlay.avoidNativeSubtitle,
+                freeDrag = aiOverlay.freeDrag,
+                anchorFraction = aiOverlay.anchorFraction,
+                portraitVideoBottomDp = videoBottomDp,
+                onAnchorFractionChanged = viewModel::setAiSubtitleAnchorFraction,
+                modifier = Modifier.matchParentSize(),
             )
         }
 
@@ -842,6 +869,8 @@ fun PlayerScreen(
                 scrubState = scrubState,
                 overlayActions = overlayActions,
                 subtitleEnabled = subtitleEnabled,
+                danmakuEnabled = liveSettings.danmakuEnabled,
+                danmakuConfigured = liveSettings.danmakuConfig.isConfigured,
                 abLoopASeconds = uiState.snapshot.abLoopASeconds,
                 abLoopBSeconds = uiState.snapshot.abLoopBSeconds,
                 chapters = chapters,
@@ -866,6 +895,19 @@ fun PlayerScreen(
             )
         }
 
+        var reopenOnlineSearchOnResume by rememberSaveable { mutableStateOf(false) }
+        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+            if (reopenOnlineSearchOnResume) {
+                reopenOnlineSearchOnResume = false
+                playerState.activeSheetTab = dev.gyro.feature.player.component.sheet.PlayerSheetRoute.ONLINE_SUBTITLES
+                val currentQuery = viewModel.onlineSubtitleState.value.query
+                if (currentQuery.isNotBlank()) {
+                    viewModel.searchOnlineSubtitles(currentQuery)
+                }
+            }
+            onPauseOrDispose {}
+        }
+
         // 7. Modal Tabbed Settings & Playlist Bottom Sheet
         PlayerSheetMountHost(
             playerState = playerState,
@@ -879,7 +921,10 @@ fun PlayerScreen(
             activeUri = activeUri,
             filePickers = filePickers,
             onOpenSettings = onOpenSettings,
-            onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
+            onOpenOnlineSubtitleSources = {
+                reopenOnlineSearchOnResume = true
+                onOpenOnlineSubtitleSources()
+            },
             onOpenAiSubtitleSettings = onOpenAiSubtitleSettings,
             onEnterPip = { pipState.enterPip() },
             onEnterBackgroundPlayback = {

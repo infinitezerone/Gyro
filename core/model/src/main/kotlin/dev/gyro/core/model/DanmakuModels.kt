@@ -66,8 +66,9 @@ data class DanmakuDisplaySettings(
         const val DEFAULT_ALPHA = 0.85f
         const val DEFAULT_FONT_SIZE_SP = 16f
         const val DEFAULT_SPEED_MULTIPLIER = 1.0f
-        const val DEFAULT_DISPLAY_AREA_RATIO = 0.75f
+        const val DEFAULT_DISPLAY_AREA_RATIO = 0.50f
         const val BASE_SCROLL_DURATION_MS = 8_500L
+        const val BASE_SCROLL_SPEED_DP_PER_SEC = 110f
     }
 }
 

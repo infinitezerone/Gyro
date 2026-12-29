@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Stable
+import dev.gyro.core.model.AiSubtitleOverlaySettings
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.DanmakuEpisodeCandidate
@@ -27,8 +28,10 @@ data class OnlineSubtitleUiState(
     val noEnabledSources: Boolean = false,
     val downloadingId: String? = null,
     val loadedId: String? = null,
+    val loadedItem: OnlineSubtitleItem? = null,
     val errorMessage: String? = null,
     val downloadFailed: Boolean = false,
+    val downloadError: String? = null,
 )
 
 /**
@@ -109,13 +112,19 @@ class PlayerSheetCallbacks(
     val onSetAmbientMode: (Boolean) -> Unit = {},
     val onAddExternalAudio: () -> Unit = {},
     val onOpenOnlineSubtitleSearch: () -> Unit = {},
+    val onOpenAiSubtitlePanel: () -> Unit = {},
     val onSearchOnlineSubtitles: (String) -> Unit = {},
     val onDownloadOnlineSubtitle: (OnlineSubtitleItem) -> Unit = {},
     val onSetSkipIntroSeconds: (Int) -> Unit = {},
     val onSetSkipOutroSeconds: (Int) -> Unit = {},
     val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
     val onToggleAiSubtitle: (Boolean) -> Unit = {},
+    val onSetAiSubtitleOverlayVisible: (Boolean) -> Unit = {},
+    val onSetAiSubtitleShowBilingual: (Boolean) -> Unit = {},
+    val onUpdateAiSubtitleOverlay: ((AiSubtitleOverlaySettings) -> AiSubtitleOverlaySettings) -> Unit = {},
     val onExportAiSubtitles: () -> Unit = {},
+    val onTranslateCurrentSubtitleTrack: () -> Unit = {},
+    val onCancelTextSubtitleTranslation: () -> Unit = {},
     val onSetDanmakuEnabled: (Boolean) -> Unit = {},
     val onSetDanmakuConfig: (DanmakuConfig) -> Unit = {},
     val onUpdateDanmakuDisplay: ((DanmakuDisplaySettings) -> DanmakuDisplaySettings) -> Unit = {},

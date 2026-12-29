@@ -22,7 +22,9 @@ internal class OnlineSubtitleCoordinator(
     private val scope: CoroutineScope,
     private val activeUriProvider: () -> Uri?,
     private val effectiveTitleProvider: () -> String?,
-    private val applySubtitle: suspend (Uri) -> Boolean,
+    private val durationMsProvider: () -> Long = { 0L },
+    private val httpHeadersProvider: () -> String? = { null },
+    private val applySubtitle: suspend (Uri, String?) -> Boolean,
 ) {
     private val _state = MutableStateFlow(OnlineSubtitleUiState())
     val state: StateFlow<OnlineSubtitleUiState> = _state.asStateFlow()
@@ -51,6 +53,7 @@ internal class OnlineSubtitleCoordinator(
                     hasSearched = false,
                     errorMessage = null,
                     downloadFailed = false,
+                    downloadError = null,
                 )
             }
             return
@@ -64,12 +67,15 @@ internal class OnlineSubtitleCoordinator(
                     isSearching = true,
                     errorMessage = null,
                     downloadFailed = false,
+                    downloadError = null,
                 )
             }
             val result = repository.search(
                 query = trimmed,
                 mediaTitle = effectiveTitleProvider(),
                 mediaUri = activeUri?.toString(),
+                mediaDurationMs = durationMsProvider(),
+                httpHeadersRaw = httpHeadersProvider(),
             )
             applySearchResult(result)
         }
@@ -83,19 +89,24 @@ internal class OnlineSubtitleCoordinator(
                 it.copy(
                     downloadingId = item.id,
                     downloadFailed = false,
+                    downloadError = null,
                 )
             }
-            val cachedUri = repository.downloadToCache(item, mediaTitle = effectiveTitleProvider())
+            val cacheResult = repository.downloadToCacheResult(item, mediaTitle = effectiveTitleProvider())
             if (activeUriProvider() != targetUri) {
                 _state.update { it.copy(downloadingId = null) }
                 return@launch
             }
-            val applied = cachedUri != null && applySubtitle(cachedUri)
+            val cachedUri = cacheResult.getOrNull()
+            val applied = cachedUri != null && applySubtitle(cachedUri, item.title)
+            val failureMessage = cacheResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
             _state.update {
                 it.copy(
                     downloadingId = null,
                     loadedId = if (applied) item.id else it.loadedId,
+                    loadedItem = if (applied) item else it.loadedItem,
                     downloadFailed = !applied,
+                    downloadError = if (applied) null else failureMessage,
                 )
             }
         }

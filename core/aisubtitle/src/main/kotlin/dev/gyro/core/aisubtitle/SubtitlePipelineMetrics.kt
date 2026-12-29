@@ -20,7 +20,7 @@ internal class SubtitlePipelineMetrics(
     private var totalAudioReadNanos = 0L
     private var totalVadSpans = 0
     private var vadFlushes = 0
-    private var streamVadFallbacks = 0
+    private var streamVadReopens = 0
     private var asrOk = 0
     private var asrEmpty = 0
     private var asrError = 0
@@ -189,17 +189,15 @@ internal class SubtitlePipelineMetrics(
         event("vad_selected", "vad" to vad, "path" to path)
     }
 
-    fun vadFallback(
-        from: String,
-        to: String = "energy",
-        reason: String? = null,
-        errorClass: String? = null,
-    ) {
-        synchronized(lock) { streamVadFallbacks++ }
-        val fields = mutableListOf("from" to from, "to" to to)
-        if (!reason.isNullOrBlank()) fields += "reason" to reason
+    fun vadReopen(from: String, errorClass: String? = null) {
+        synchronized(lock) { streamVadReopens++ }
+        val fields = mutableListOf("from" to from)
         if (!errorClass.isNullOrBlank()) fields += "error" to errorClass
-        event("vad_fallback", *fields.toTypedArray())
+        event("vad_reopen", *fields.toTypedArray())
+    }
+
+    fun vadUnavailable(vad: String) {
+        event("vad_unavailable", "vad" to vad)
     }
 
     fun event(name: String, vararg fields: Pair<String, String>) {
@@ -224,7 +222,7 @@ internal class SubtitlePipelineMetrics(
                     if (!errorClass.isNullOrBlank()) append(" error=").append(errorClass)
                     append(" elapsed_ms=${millis(elapsed)}")
                     append(" vad_spans=$totalVadSpans vad_flushes=$vadFlushes")
-                    append(" stream_vad_fallbacks=$streamVadFallbacks")
+                    append(" stream_vad_reopens=$streamVadReopens")
                     append(" asr_ok=$asrOk asr_empty=$asrEmpty asr_error=$asrError asr_retries=$asrRetries")
                     append(" cues_published=$publishedCues publish_events=$publishEvents")
                     append(" translation_ok=$translationOk translation_empty=$translationEmpty")

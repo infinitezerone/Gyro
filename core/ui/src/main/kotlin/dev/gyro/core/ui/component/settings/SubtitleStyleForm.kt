@@ -66,6 +66,7 @@ fun SubtitleStyleForm(
     modifier: Modifier = Modifier,
     showOverrideSelector: Boolean = true,
     showAppearanceDetails: Boolean = true,
+    showPositionSlider: Boolean = true,
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onSetScaleFinished: ((Double) -> Unit)? = null,
     onSetPosFinished: ((Long) -> Unit)? = null,
@@ -172,7 +173,7 @@ fun SubtitleStyleForm(
                     },
                 )
             }
-            if (styleApplies) {
+            if (styleApplies && showPositionSlider) {
                 GyroFineTuneSliderRow(
                     label = stringResource(R.string.sub_pos_title),
                     valueText = "$pos%",

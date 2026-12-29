@@ -65,6 +65,7 @@ import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.engine.model.ResizeMode
+import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.CancellationException
@@ -80,6 +81,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -382,7 +384,9 @@ class PlayerViewModel @Inject constructor(
                 ?: session.state.value.mediaTitle.takeIf { it.isNotBlank() }
                 ?: session.currentUri.value?.lastPathSegment
         },
-        applySubtitle = session::addExternalSubtitle,
+        durationMsProvider = { session.state.value.durationMs },
+        httpHeadersProvider = { session.activeHttpHeaderFields },
+        applySubtitle = { uri, title -> session.addExternalSubtitle(uri, displayTitle = title) },
     )
     val onlineSubtitleState: StateFlow<OnlineSubtitleUiState> get() = onlineSubtitleCoordinator.state
 
@@ -400,8 +404,12 @@ class PlayerViewModel @Inject constructor(
 
     private val aiSubtitleModelVersion: StateFlow<Int> =
         aiSubtitleController?.let { controller ->
-            combine(controller.modelStates, controller.translationModelStates) { asr, tr ->
-                asr.hashCode() * 31 + tr.hashCode()
+            combine(
+                controller.modelStates,
+                controller.translationModelStates,
+                controller.sileroVadInstalled,
+            ) { asr, tr, vadInstalled ->
+                (asr.hashCode() * 31 + tr.hashCode()) * 31 + vadInstalled.hashCode()
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
         } ?: MutableStateFlow(0)
 
@@ -416,6 +424,8 @@ class PlayerViewModel @Inject constructor(
         subtitleFolderCoverage = subtitleFolderCoverage,
         subtitleFonts = subtitleFonts,
         aiSubtitleState = aiSubtitleState,
+        textTranslationState = aiSubtitleController?.textTranslationState
+            ?: MutableStateFlow(dev.gyro.core.aisubtitle.TextSubtitleTranslationState.Idle),
         onlineSubtitleState = onlineSubtitleState,
         danmakuState = danmakuState,
         timeline = timeline,
@@ -423,6 +433,11 @@ class PlayerViewModel @Inject constructor(
         mpvVersion = bundledMpvVersion,
         aiSubtitlesAvailable = appEdition.aiSubtitlesEnabled,
         isAiSubtitleConfigured = { aiSettings -> aiSubtitleController?.isConfigured(aiSettings) == true },
+        isAiTextTranslationConfigured = { aiSettings -> aiSubtitleController?.isTranslationConfigured(aiSettings) == true },
+        isAiTranslationLocal = { aiSettings ->
+            aiSubtitleController?.resolveTextTranslationEngine(aiSettings)?.backendKind ==
+                dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL
+        },
         aiSubtitleModelVersion = aiSubtitleModelVersion,
     )
 
@@ -439,6 +454,13 @@ class PlayerViewModel @Inject constructor(
 
     init {
         if (appEdition.aiSubtitlesEnabled && aiSubtitleController != null) {
+            viewModelScope.launch {
+                session.currentUri
+                    .drop(1)
+                    .collect {
+                        aiSubtitleController.cancelTextSubtitleTranslation()
+                    }
+            }
             @OptIn(ExperimentalCoroutinesApi::class)
             viewModelScope.launch {
                 val playbackGate = AiSubtitlePlaybackGate()
@@ -519,7 +541,6 @@ class PlayerViewModel @Inject constructor(
                             positionMs = input.positionMs,
                             isActivePlayback = isActivePlayback,
                             settings = input.settings,
-                            mediaTitle = input.mediaTitle,
                             owner = this@PlayerViewModel,
                         )
                     }
@@ -546,14 +567,94 @@ class PlayerViewModel @Inject constructor(
     )
 
     override fun onCleared() {
+        aiSubtitleController?.cancelTextSubtitleTranslation()
         aiSubtitleController?.stop(owner = this)
         super.onCleared()
+    }
+
+    fun translateSelectedSubtitleTrack() {
+        if (!appEdition.aiSubtitlesEnabled) return
+        val controller = aiSubtitleController ?: return
+        val startUri = session.currentUri.value ?: return
+        val tracks = session.state.value.tracks
+        val primaryTrack = tracks.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected } ?: return
+        if (primaryTrack.subtitleKind == SubtitleTrackKind.BITMAP) return
+
+        val externalFile = if (primaryTrack.isExternal && !primaryTrack.externalFilename.isNullOrBlank()) {
+            File(primaryTrack.externalFilename!!).takeIf { it.isFile && it.canRead() }
+        } else {
+            null
+        }
+        val embeddedOrdinal = if (externalFile == null) {
+            tracks.filter {
+                it.type == TrackType.SUBTITLE && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
+            }.indexOfFirst { it.id == primaryTrack.id }
+        } else {
+            -1
+        }
+        if (externalFile == null && embeddedOrdinal < 0) return
+
+        val trackTitle = primaryTrack.title?.takeIf { it.isNotBlank() }
+            ?: primaryTrack.lang?.uppercase()
+            ?: "Sub #${primaryTrack.id}"
+        val preferAss = externalFile == null && primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED
+        val mediaTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+            ?: session.state.value.mediaTitle.takeIf { it.isNotBlank() }
+
+        controller.startTextSubtitleTranslation(
+            sourceFile = externalFile,
+            extractEmbedded = if (externalFile == null) {
+                { outFile -> session.extractSubtitleTrackToSrt(startUri, embeddedOrdinal, outFile.absolutePath) }
+            } else {
+                null
+            },
+            sourceFormatHint = externalFile?.extension ?: if (preferAss) "ass" else "srt",
+            trackTitle = trackTitle,
+            settings = settings.value.aiSubtitle,
+            mediaTitle = mediaTitle,
+            preferAssExtraction = preferAss,
+            onCompleted = { outputFile, displayTitle ->
+                if (session.currentUri.value == startUri) {
+                    session.addExternalSubtitle(Uri.fromFile(outputFile), displayTitle = displayTitle)
+                }
+            },
+        )
+    }
+
+    fun cancelTextSubtitleTranslation() {
+        aiSubtitleController?.cancelTextSubtitleTranslation()
     }
 
     fun setAiSubtitleEnabled(enabled: Boolean) {
         if (!appEdition.aiSubtitlesEnabled) return
         viewModelScope.launch {
             settingsDelegate.settingsRepository.setAiSubtitleEnabled(enabled)
+        }
+    }
+
+    fun setAiSubtitleOverlayVisible(visible: Boolean) {
+        updateAiSubtitleOverlay { it.copy(visible = visible) }
+    }
+
+    fun updateAiSubtitleOverlay(
+        transform: (dev.gyro.core.model.AiSubtitleOverlaySettings) -> dev.gyro.core.model.AiSubtitleOverlaySettings,
+    ) {
+        if (!appEdition.aiSubtitlesEnabled) return
+        viewModelScope.launch {
+            settingsDelegate.settingsRepository.updateAiSubtitleSettings { current ->
+                current.copy(overlay = transform(current.overlay))
+            }
+        }
+    }
+
+    fun setAiSubtitleAnchorFraction(fraction: Float?) {
+        updateAiSubtitleOverlay { it.copy(anchorFraction = fraction?.coerceIn(0f, 1f)) }
+    }
+
+    fun setAiSubtitleShowBilingual(show: Boolean) {
+        if (!appEdition.aiSubtitlesEnabled) return
+        viewModelScope.launch {
+            settingsDelegate.settingsRepository.updateAiSubtitleSettings { it.copy(showBilingual = show) }
         }
     }
 
@@ -952,6 +1053,9 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { session.addExternalSubtitle(uri) }
     }
 
+    suspend fun addExternalSubtitleAndReport(uri: Uri): Boolean =
+        session.addExternalSubtitle(uri)
+
     fun addExternalAudioTrack(uri: Uri) {
         viewModelScope.launch { session.addExternalAudioTrack(uri) }
     }
@@ -996,6 +1100,13 @@ class PlayerViewModel @Inject constructor(
             persistSetting { setDanmakuEnabled(true) }
         }
         danmakuCoordinator.loadXmlUri(uri)
+    }
+
+    suspend fun loadDanmakuXmlAndReport(uri: Uri): Int {
+        if (!settings.value.danmakuEnabled) {
+            persistSetting { setDanmakuEnabled(true) }
+        }
+        return danmakuCoordinator.loadXmlUriAndReport(uri)
     }
 
     fun setDanmakuTimeOffset(offsetMs: Long) =

@@ -183,6 +183,32 @@ class ExternalSubtitlesBucketProvider @Inject constructor(
 }
 
 @Singleton
+class LocalDanmakuBucketProvider @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+) : StorageBucketProvider {
+
+    override val id: StorageBucketId = StorageBucketId.LOCAL_DANMAKU
+    override val group: StorageBucketGroup = StorageBucketGroup.USER_DATA
+    override val clearable: Boolean = true
+
+    override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
+        val (bytes, count) = measureDirectoryUsage(File(context.filesDir, "danmaku_xml"))
+        StorageBucketUsage(
+            id = id,
+            group = group,
+            bytes = bytes,
+            itemCount = count,
+            clearable = clearable,
+        )
+    }
+
+    override suspend fun clear(): Long = withContext(ioDispatcher) {
+        clearDirectoryContents(File(context.filesDir, "danmaku_xml"))
+    }
+}
+
+@Singleton
 class AiSubtitleModelsBucketProvider @Inject constructor(
     private val modelManager: AiSubtitleModelManager,
 ) : StorageBucketProvider {

@@ -227,4 +227,44 @@ class DefaultDanmakuRepositoryTest {
         assertEquals(-1500L, reloaded.timeOffsetMs)
         assertEquals("Reloaded", reloaded.items.single().text)
     }
+
+    @Test
+    fun loadFromXmlUri_contentUri_persistsLocalCopyAndStoresFileUri() = runBlocking {
+        val filesRoot = tempFolder.newFolder("app_files")
+        val resolver = mockk<android.content.ContentResolver>(relaxed = true)
+        val xmlBytes = """<?xml version="1.0" encoding="UTF-8"?><i><d p="1.5,1,25,16777215,0,0,u,1">Saved XML</d></i>""".toByteArray()
+        val contentUri = TestUri("content://com.android.externalstorage.documents/document/primary%3Atest.xml")
+        every { context.filesDir } returns filesRoot
+        every { context.contentResolver } returns resolver
+        every { resolver.openInputStream(contentUri) } answers { xmlBytes.inputStream() }
+        every { Uri.fromFile(any()) } answers { TestUri("file://${firstArg<File>().absolutePath}") }
+
+        val store = LinkedHashMap<String, DanmakuBindingEntity>()
+        val fakeDao = object : DanmakuBindingDao {
+            override suspend fun get(mediaUri: String): DanmakuBindingEntity? = store[mediaUri]
+            override suspend fun upsert(binding: DanmakuBindingEntity) {
+                store[binding.mediaUri] = binding
+            }
+            override suspend fun delete(mediaUri: String) {
+                store.remove(mediaUri)
+            }
+        }
+        val daoRepo = DefaultDanmakuRepository(
+            context = context,
+            dandanplayClient = DandanplayClient(OkHttpClient(), Dispatchers.IO),
+            bindingDao = fakeDao,
+            ioDispatcher = Dispatchers.IO,
+            defaultDispatcher = Dispatchers.Default,
+        )
+
+        val result = daoRepo.loadFromXmlUri(contentUri.toString(), mediaUri = "content://video/42")
+
+        assertEquals(1, result.items.size)
+        assertEquals("Saved XML", result.items.single().text)
+        assertTrue(result.localXmlUri?.startsWith("file://") == true)
+        assertEquals(result.localXmlUri, store["content://video/42"]?.localXmlUri)
+        val persistedFiles = File(filesRoot, "danmaku_xml").listFiles().orEmpty()
+        assertEquals(1, persistedFiles.size)
+        assertTrue(persistedFiles.single().readText().contains("Saved XML"))
+    }
 }

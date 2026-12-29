@@ -2,6 +2,7 @@ package dev.gyro.core.aisubtitle
 
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleConfig
+import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.engine.api.AudioExtractResult
@@ -241,7 +242,7 @@ class StreamingSubtitlePipelineTest {
     }
 
     @Test
-    fun unavailableStreamingVadFallsBackToEnergyAndIsReportedInSummary() = runTest {
+    fun unavailableStreamingVadSurfacesSessionError() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
         var read = 0
@@ -295,19 +296,18 @@ class StreamingSubtitlePipelineTest {
         )
         advanceUntilIdle()
 
-        assertTrue(logs.any { it.contains("stage=stream status=ok") && it.contains("vad=energy") })
-        assertTrue(
-            logs.any {
-                it.contains("event=vad_fallback from=silero to=energy reason=session_unavailable")
-            },
-        )
+        val state = orchestrator.state.value
+        assertTrue(state is AiSubtitleSessionState.Error)
+        assertEquals("Silero VAD is unavailable", (state as AiSubtitleSessionState.Error).reason)
+        assertTrue(logs.any { it.contains("event=vad_unavailable vad=silero") })
+        assertTrue(logs.none { it.contains("vad=energy") })
+        assertTrue(logs.none { it.contains("to=energy") })
 
         orchestrator.stop()
         advanceUntilIdle()
         val summary = logs.filter { it.contains("stage=session_end") }.single()
-        assertTrue(summary.contains("reason=stopped"))
-        assertTrue(summary.contains("vad_spans=0"))
-        assertTrue(summary.contains("stream_vad_fallbacks=1"))
+        assertTrue(summary.contains("reason=worker_error"))
+        assertTrue(summary.contains("stream_vad_reopens=0"))
         workerScope.cancel()
     }
 
@@ -380,19 +380,21 @@ class StreamingSubtitlePipelineTest {
 
     @Test
     fun laggingAudioIsProcessedWhileTranslationWaits() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
         val readGate = CompletableDeferred<Unit>()
         val translationGate = CompletableDeferred<Unit>()
-        var playhead = 0L
-        var seeks = 0
         var index = 0
         val stream = object : AudioPcmStream {
             override suspend fun readChunk(maxSamples: Int): AudioExtractResult {
                 readGate.await()
                 if (index == 3) return AudioExtractResult.EndOfStream
                 val start = index++ * 1_000L
-                return AudioExtractResult.Segment(AudioPcmSegment(start, start + 1_000L, pcm16 = byteArrayOf(1, 2)))
+                return AudioExtractResult.Segment(
+                    AudioPcmSegment(start, start + 1_000L, pcm16 = byteArrayOf(1, 2)),
+                )
             }
-            override suspend fun seek(positionMs: Long): Boolean { seeks++; return true }
+            override suspend fun seek(positionMs: Long): Boolean = true
             override fun cancel() = Unit
             override fun close() = Unit
         }
@@ -414,40 +416,49 @@ class StreamingSubtitlePipelineTest {
             override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
             override fun isAvailable() = true
             override suspend fun translate(
-                cues: List<LiveSubtitleCue>, contextHistory: List<LiveSubtitleCue>, targetLanguage: String,
+                cues: List<LiveSubtitleCue>,
+                contextHistory: List<LiveSubtitleCue>,
+                targetLanguage: String,
             ): List<LiveSubtitleCue> {
                 translationGate.await()
                 return cues.map { it.copy(translatedText = "译文") }
             }
         }
-        val cache = LiveSubtitleTimelineCache()
-        val signal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-        val pipeline = StreamingSubtitlePipeline(
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
             streamFactory = object : LookaheadAudioStreamFactory {
                 override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = stream
             },
             streamingVadFactory = StreamingVadFactory { vad },
-            cache = cache, playheadProvider = { playhead }, isEpochActive = { true },
-            applyPadding = { cues, _ -> cues }, publishState = {}, onCuesUpdated = {}, onLog = {},
         )
-        val job = launch {
-            pipeline.run(StreamingSubtitlePipeline.RunParams(
-                epoch = 1, mediaUri = "file:///demo", audioTrackIndex = null,
-                transcriptionEngine = asr, translationEngine = translator,
-                config = AiSubtitleConfig(lookaheadWindowMs = 20_000L, targetLanguage = "zh-CN"),
-                signal = signal,
-            ))
-        }
+        orchestrator.start(
+            mediaUri = "file:///demo",
+            transcriptionEngine = asr,
+            translationEngine = translator,
+            config = AiSubtitleConfig(lookaheadWindowMs = 20_000L, targetLanguage = "zh-CN"),
+            initialPositionMs = 0L,
+        )
         runCurrent()
-        playhead = 8_000L
         readGate.complete(Unit)
         runCurrent()
-        assertEquals(0, seeks)
-        assertEquals(3, cache.snapshotCommittedCues().size)
+        // Audio pipeline keeps committing cues while translation is still blocked on the gate.
+        assertEquals(3, orchestrator.snapshotCues().size)
+        assertTrue(orchestrator.snapshotCues().all { it.translatedText.isNullOrBlank() })
+
         translationGate.complete(Unit)
-        runCurrent()
-        assertTrue(cache.snapshotCommittedCues().all { it.translatedText == "译文" })
-        job.cancel()
+        advanceUntilIdle()
+        assertTrue(orchestrator.snapshotCues().all { it.translatedText == "译文" })
+        orchestrator.stop()
+        workerScope.cancel()
     }
 
     @Test
@@ -511,7 +522,6 @@ class StreamingSubtitlePipelineTest {
                     mediaUri = "file:///demo",
                     audioTrackIndex = null,
                     transcriptionEngine = asr,
-                    translationEngine = null,
                     config = AiSubtitleConfig(lookaheadWindowMs = 10_000L),
                     signal = signal,
                 ),

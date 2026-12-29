@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,10 +22,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.ui.component.overlay.DanmakuServiceConfigDialog
+import dev.gyro.core.ui.component.overlay.DanmakuServiceConfigForm
 import dev.gyro.core.designsystem.component.settings.GyroActionRow
-import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroNavigationRow
@@ -55,7 +49,6 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DanmakuDisplaySettings
-import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.DanmakuMatchState
 import dev.gyro.core.model.DanmakuSourceType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -77,25 +70,12 @@ private val AreaOptions = listOf(0.25f, 0.50f, 0.75f, 1.0f)
 internal fun DanmakuPanelContent(
     state: PlayerDanmakuPanelUiState,
     callbacks: PlayerSheetCallbacks,
+    onOpenDanmakuSearch: () -> Unit = {},
+    onOpenDanmakuService: () -> Unit = {},
 ) {
     val danmaku = state.danmakuState
     val display = state.danmakuDisplay
-    val defaultQuery = rememberSaveable(state.mediaTitle) {
-        SubtitleQueryParser.parse(state.mediaTitle).title
-    }
-    val queryState = remember {
-        TextFieldState(danmaku.lastQuery.ifBlank { defaultQuery })
-    }
-    val queryText = queryState.text.toString()
-    var showCandidatePicker by remember { mutableStateOf(false) }
-    var showServiceDialog by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
     val onlineConfigured = state.danmakuConfig.isConfigured
-
-    val submitSearch = {
-        keyboard?.hide()
-        callbacks.onSearchDanmaku(queryText)
-    }
 
     Column(
         modifier = Modifier
@@ -128,57 +108,18 @@ internal fun DanmakuPanelContent(
                         GyroGroupDivider()
 
                         if (onlineConfigured) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                GyroSearchBar(
-                                    state = queryState,
-                                    placeholder = stringResource(R.string.danmaku_search_hint),
-                                    onSubmit = submitSearch,
-                                    containerColor = GyroColors.PanelCardElevated,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                val searchEnabled = !danmaku.isLoading && queryText.isNotBlank()
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f)
-                                            else GyroColors.PanelTrack,
-                                        )
-                                        .clickable(enabled = searchEnabled, onClick = submitSearch),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = GyroIcons.Search,
-                                        contentDescription = stringResource(R.string.danmaku_search_action),
-                                        tint = if (searchEnabled) GyroColors.PrimaryLight else GyroColors.TextMuted,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
+                            GyroNavigationRow(
+                                title = stringResource(R.string.danmaku_search_online),
+                                icon = GyroIcons.Search,
+                                value = danmaku.match?.chosen?.episodeTitle,
+                                valueHighlighted = danmaku.match?.state == DanmakuMatchState.FALLBACK,
+                                onClick = onOpenDanmakuSearch,
+                            )
                         } else {
                             GyroActionRow(
                                 title = stringResource(R.string.danmaku_configure_service),
                                 icon = GyroIcons.Settings,
-                                onClick = { showServiceDialog = true },
-                            )
-                        }
-
-                        val candidates = danmaku.match?.candidates.orEmpty()
-                        if (onlineConfigured && candidates.isNotEmpty()) {
-                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                            GyroNavigationRow(
-                                title = stringResource(R.string.danmaku_pick_episode_fmt, candidates.size),
-                                icon = GyroIcons.PlaylistPlay,
-                                value = danmaku.match?.chosen?.episodeTitle,
-                                valueHighlighted = danmaku.match?.state == DanmakuMatchState.FALLBACK,
-                                onClick = { showCandidatePicker = true },
+                                onClick = onOpenDanmakuService,
                             )
                         }
 
@@ -338,43 +279,6 @@ internal fun DanmakuPanelContent(
                 }
             }
         }
-
-        // 5. 服务端点与开放平台凭据
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SheetSectionHeader(title = stringResource(R.string.danmaku_section_service))
-            GyroSettingsGroup {
-                GyroNavigationRow(
-                    title = stringResource(R.string.danmaku_service_title),
-                    subtitle = stringResource(R.string.danmaku_service_subtitle),
-                    icon = GyroIcons.Settings,
-                    value = state.danmakuConfig.configuredEndpoint
-                        .removePrefix("https://")
-                        .removePrefix("http://")
-                        .ifBlank { stringResource(R.string.danmaku_service_unconfigured) },
-                    onClick = { showServiceDialog = true },
-                )
-            }
-        }
-    }
-
-    if (showCandidatePicker) {
-        DanmakuCandidatePickerSheet(
-            candidates = danmaku.match?.candidates.orEmpty(),
-            selected = danmaku.match?.chosen,
-            onSelect = { candidate ->
-                showCandidatePicker = false
-                callbacks.onSelectDanmakuCandidate(candidate)
-            },
-            onDismiss = { showCandidatePicker = false },
-        )
-    }
-
-    if (showServiceDialog) {
-        DanmakuServiceConfigDialog(
-            currentConfig = state.danmakuConfig,
-            onSave = callbacks.onSetDanmakuConfig,
-            onDismiss = { showServiceDialog = false },
-        )
     }
 }
 
@@ -402,8 +306,7 @@ private fun DanmakuStatusRow(state: PlayerDanmakuPanelUiState) {
         } else {
             Column(modifier = Modifier.weight(1f)) {
                 val primaryText = when {
-                    danmaku.errorMessage != null -> danmaku.errorMessage
-                    danmaku.items.isEmpty() && danmaku.sourceType == DanmakuSourceType.NONE ->
+                    danmaku.items.isEmpty() ->
                         stringResource(
                             if (state.danmakuConfig.isConfigured) {
                                 R.string.danmaku_status_empty
@@ -425,7 +328,7 @@ private fun DanmakuStatusRow(state: PlayerDanmakuPanelUiState) {
                 Text(
                     text = primaryText,
                     fontSize = 13.sp,
-                    color = if (danmaku.errorMessage != null) GyroColors.Error else GyroColors.TextPrimary,
+                    color = GyroColors.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -453,62 +356,178 @@ private fun DanmakuStatusRow(state: PlayerDanmakuPanelUiState) {
 }
 
 @Composable
-private fun DanmakuCandidatePickerSheet(
-    candidates: List<DanmakuEpisodeCandidate>,
-    selected: DanmakuEpisodeCandidate?,
-    onSelect: (DanmakuEpisodeCandidate) -> Unit,
-    onDismiss: () -> Unit,
+internal fun DanmakuServicePanelContent(
+    state: PlayerDanmakuPanelUiState,
+    callbacks: PlayerSheetCallbacks,
+    onSaved: () -> Unit = {},
 ) {
-    GyroBottomSheet(
-        title = stringResource(R.string.danmaku_pick_episode_title),
-        subtitle = stringResource(R.string.danmaku_pick_episode_subtitle),
-        onDismissRequest = onDismiss,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 12.dp),
     ) {
-        Column(
+        GyroSettingsGroup {
+            DanmakuServiceConfigForm(
+                currentConfig = state.danmakuConfig,
+                onSave = { config ->
+                    callbacks.onSetDanmakuConfig(config)
+                    onSaved()
+                },
+                modifier = Modifier.padding(GyroDimens.ContentInset),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DanmakuSearchPanelContent(
+    state: PlayerDanmakuPanelUiState,
+    callbacks: PlayerSheetCallbacks,
+    onSelected: () -> Unit = {},
+    onOpenDanmakuService: () -> Unit = {},
+) {
+    val danmaku = state.danmakuState
+    val defaultQuery = rememberSaveable(state.mediaTitle) {
+        SubtitleQueryParser.parse(state.mediaTitle).title
+            .ifBlank { SubtitleQueryParser.stripVideoExtension(state.mediaTitle) }
+            .trim()
+    }
+    val initialQuery = danmaku.lastQuery.ifBlank { defaultQuery }
+    val queryState = remember(initialQuery) { TextFieldState(initialQuery) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submitSearch = {
+        keyboard?.hide()
+        callbacks.onSearchDanmaku(queryState.text.toString())
+    }
+    val candidates = danmaku.match?.candidates.orEmpty()
+    val selected = danmaku.match?.chosen
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = GyroDimens.ContentInset, vertical = 4.dp),
+                .padding(horizontal = GyroDimens.ContentInset),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LazyColumn(
+            GyroSearchBar(
+                state = queryState,
+                placeholder = stringResource(R.string.danmaku_search_hint),
+                onSubmit = submitSearch,
+                containerColor = GyroColors.PanelCardElevated,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GyroColors.PanelCardElevated)
+                    .clickable(onClick = onOpenDanmakuService),
+                contentAlignment = Alignment.Center,
             ) {
-                items(candidates, key = { it.episodeId }) { candidate ->
-                    val isSelected = candidate.episodeId == selected?.episodeId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(candidate) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { onSelect(candidate) },
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = candidate.animeTitle,
-                                fontSize = 12.sp,
-                                color = GyroColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                Icon(
+                    imageVector = GyroIcons.Settings,
+                    contentDescription = stringResource(R.string.danmaku_service_title),
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        when {
+            danmaku.isLoading -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 20.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = GyroColors.PrimaryLight,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.danmaku_status_loading),
+                        fontSize = 13.sp,
+                        color = GyroColors.TextSecondary,
+                    )
+                }
+            }
+            danmaku.errorMessage != null -> {
+                val rawError = danmaku.errorMessage
+                val isNetworkError = rawError.contains("Failed to connect", ignoreCase = true) ||
+                    rawError.contains("timeout", ignoreCase = true) ||
+                    rawError.contains("Unable to resolve host", ignoreCase = true) ||
+                    rawError.contains("Socket", ignoreCase = true) ||
+                    rawError.contains("ConnectException", ignoreCase = true) ||
+                    rawError.contains("HTTP", ignoreCase = false)
+                Text(
+                    text = if (isNetworkError) {
+                        stringResource(R.string.danmaku_search_error_connect)
+                    } else {
+                        rawError
+                    },
+                    fontSize = 13.sp,
+                    color = GyroColors.Error,
+                    modifier = Modifier.padding(horizontal = GyroDimens.ContentInset, vertical = 4.dp),
+                )
+            }
+            candidates.isNotEmpty() -> {
+                GyroSettingsGroup {
+                    candidates.forEachIndexed { index, candidate ->
+                        if (index > 0) {
+                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        }
+                        val isSelected = candidate.episodeId == selected?.episodeId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    callbacks.onSelectDanmakuCandidate(candidate)
+                                    onSelected()
+                                }
+                                .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    callbacks.onSelectDanmakuCandidate(candidate)
+                                    onSelected()
+                                },
                             )
-                            Text(
-                                text = candidate.episodeTitle,
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = GyroColors.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = candidate.animeTitle,
+                                    fontSize = 12.sp,
+                                    color = GyroColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = candidate.episodeTitle,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = GyroColors.TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

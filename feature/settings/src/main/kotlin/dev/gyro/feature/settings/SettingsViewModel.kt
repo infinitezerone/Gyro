@@ -61,6 +61,7 @@ class SettingsViewModel @Inject constructor(
     private val diagnosticLogRepository: DiagnosticLogRepository,
     private val aiSubtitleController: AiSubtitleSessionController,
     private val onDeviceAiCapabilityProvider: OnDeviceAiCapabilityProvider,
+    private val onlineSubtitleRepository: dev.gyro.core.data.repository.OnlineSubtitleRepository,
     appEdition: AppEdition = AppEdition(),
 ) : ViewModel() {
     val engineCoreInfo: StateFlow<EngineCoreInfo> = engineCoreInfoProvider.engineCoreInfo
@@ -431,6 +432,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    suspend fun testOnlineSubtitleSource(
+        sourceId: OnlineSubtitleSourceId,
+        apiKey: String,
+    ): Result<Unit> = onlineSubtitleRepository.testBuiltInSource(sourceId, apiKey)
+
     fun upsertCustomOnlineSubtitleSource(source: CustomOnlineSubtitleSource) {
         viewModelScope.launch {
             repository.upsertCustomOnlineSubtitleSource(source)
@@ -546,4 +552,10 @@ class SettingsViewModel @Inject constructor(
 
     suspend fun testAiSubtitleConnection(baseUrl: String, apiKey: String): Result<Int> =
         aiSubtitleController.testConnection(baseUrl, apiKey)
+
+    suspend fun testAiSubtitleTranslationConnection(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+    ): Result<Int> = aiSubtitleController.testTranslationConnection(baseUrl, apiKey, model)
 }

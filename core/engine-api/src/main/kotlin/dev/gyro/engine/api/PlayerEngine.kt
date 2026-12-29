@@ -123,6 +123,13 @@ interface PlayerEngine {
     /** Releases any cached native FFmpeg frame-extractor session held for filmstrip scrubbing. */
     fun releaseVideoFrameExtractor() {}
 
+    /**
+     * Extracts the [subtitleOrdinal]-th text subtitle stream (0-based; -1 = first text stream)
+     * from the container behind [uri] into a UTF-8 SRT file at [outSrtPath].
+     * Returns the number of extracted cues, or a value <= 0 on failure.
+     */
+    fun extractSubtitleTrackToSrt(uri: Uri, subtitleOrdinal: Int, outSrtPath: String): Int = 0
+
     fun play()
     fun pause()
 

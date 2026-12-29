@@ -31,6 +31,7 @@ object ExternalPlaybackIntentParser {
 
     fun parse(intent: Intent?): ExternalPlaybackRequest? {
         if (intent == null) return null
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
 
         val clipUris = buildList {
             val clipData = intent.clipData ?: return@buildList
@@ -77,6 +78,7 @@ object ExternalPlaybackIntentParser {
         return parseRaw(
             action = intent.action,
             dataUri = intent.data,
+            flags = intent.flags,
             streamUris = streamUris,
             clipUris = clipUris,
             title = resolvedTitle,
@@ -93,6 +95,7 @@ object ExternalPlaybackIntentParser {
     internal fun parseRaw(
         action: String?,
         dataUri: Uri?,
+        flags: Int = 0,
         streamUris: List<Uri> = emptyList(),
         clipUris: List<Uri> = emptyList(),
         title: String? = null,
@@ -104,6 +107,7 @@ object ExternalPlaybackIntentParser {
         videoListUris: List<Uri> = emptyList(),
         videoListNames: List<String> = emptyList(),
     ): ExternalPlaybackRequest? {
+        if ((flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
         val candidateStreams = when (action) {
             Intent.ACTION_SEND -> streamUris.ifEmpty { clipUris.take(1) }
             Intent.ACTION_SEND_MULTIPLE -> streamUris.ifEmpty { clipUris }

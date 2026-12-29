@@ -20,7 +20,7 @@ adb logcat -s 'Gyro/AiSubtitle:I'
 - `stage=asr` 记录每次识别的结果数量、耗时、状态和异常类型。`status` 为 `ok`、`empty` 或 `error`；耗时包含引擎内部和流水线重试。
 - `stage=publish` 记录字幕写入内存时间轴时距离播放位置的 `lead_ms`。负值表示字幕已经晚于该句起点。
 - `stage=translation` 记录每次翻译请求的条目数、完成数、耗时、状态和异常类型。重试会作为新的请求单独计数。
-- `stage=session_end` 每个流水线 epoch 只输出一次，`reason` 包括 `stopped`、`paused`、`seek`、`replaced`、`worker_error`、`asr_unavailable` 等。汇总包含 `vad_spans`、`asr_ok/empty/error/retries`、`cues_published`、`translation_ok/empty/error`、`translation_requested/completed`，以及 VAD、ASR、翻译和读音频累计耗时；`stream_vad_fallbacks` 只统计流式 VAD 的回退次数。
+- `stage=session_end` 每个流水线 epoch 只输出一次，`reason` 包括 `stopped`、`paused`、`seek`、`replaced`、`worker_error`、`asr_unavailable` 等。汇总包含 `vad_spans`、`asr_ok/empty/error/retries`、`cues_published`、`translation_ok/empty/error`、`translation_requested/completed`，以及 VAD、ASR、翻译和读音频累计耗时；`stream_vad_reopens` 只统计流式 VAD 失败后重开会话的次数（已移除能量阈值 VAD 降级，Silero VAD 未安装时直接报可恢复错误）。
 
 日志只记录时间、数量、状态、引擎 ID 和异常类名，不包含字幕文本、音频、媒体地址或凭据。暂停、Seek 或切换配置会结束当前 epoch 并重新开始统计，因此一次播放可能看到多条 `session_end`，每条对应一个 epoch。
 

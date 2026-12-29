@@ -119,21 +119,27 @@ class LiveSubtitleOrchestratorTest {
     }
 
     @Test
-    fun localTranslationBrieflyCombinesOnlyUpcomingCues() = runTest {
+    fun localTranslationProcessesOneCuePerRequest() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
         val batches = mutableListOf<List<String>>()
         val feeder = object : LookaheadAudioFeeder {
             override suspend fun readSegment(
                 mediaUri: String, audioTrackIndex: Int?, fromMs: Long, maxDurationMs: Long,
-            ): AudioPcmSegment? = null
+            ): AudioPcmSegment? = if (fromMs == 0L) {
+                AudioPcmSegment(0L, 8_000L, pcm16 = byteArrayOf(1, 2))
+            } else null
         }
         val asr = object : SpeechTranscriptionEngine {
             override val id = "asr"
             override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
             override fun isAvailable() = true
-            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
-                emptyList<LiveSubtitleCue>()
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) = listOf(
+                LiveSubtitleCue(0, 1000, "first"),
+                LiveSubtitleCue(5000, 5500, "second"),
+                LiveSubtitleCue(6000, 6500, "third"),
+                LiveSubtitleCue(7000, 7500, "fourth"),
+            )
         }
         val translator = object : SubtitleTranslationEngine {
             override val id = "local"
@@ -148,17 +154,11 @@ class LiveSubtitleOrchestratorTest {
         }
         val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
         orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
-        orchestrator.hydrate(listOf(LiveSubtitleCue(0, 1000, "first")), emptyList())
-        runCurrent()
-        assertEquals(listOf(listOf("first")), batches)
-        orchestrator.hydrate(listOf(LiveSubtitleCue(5000, 5500, "second")), emptyList())
-        runCurrent()
-        advanceTimeBy(100)
-        orchestrator.hydrate(
-            listOf(LiveSubtitleCue(6000, 6500, "third"), LiveSubtitleCue(7000, 7500, "fourth")), emptyList(),
+        advanceUntilIdle()
+        assertEquals(
+            listOf(listOf("first"), listOf("second", "third", "fourth")),
+            batches,
         )
-        runCurrent()
-        assertEquals(listOf("second", "third", "fourth"), batches[1])
         workerScope.cancel()
     }
 
@@ -174,14 +174,16 @@ class LiveSubtitleOrchestratorTest {
                 audioTrackIndex: Int?,
                 fromMs: Long,
                 maxDurationMs: Long,
-            ): AudioPcmSegment? = null
+            ): AudioPcmSegment? = if (fromMs == 0L) {
+                AudioPcmSegment(0L, 2_000L, pcm16 = byteArrayOf(1, 2))
+            } else null
         }
         val asr = object : SpeechTranscriptionEngine {
             override val id = "fake-asr"
             override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
             override fun isAvailable() = true
             override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
-                emptyList<LiveSubtitleCue>()
+                listOf(LiveSubtitleCue(0L, 1_000L, "source"))
         }
         val translator = object : SubtitleTranslationEngine {
             override val id = "retry-translator"
@@ -204,7 +206,6 @@ class LiveSubtitleOrchestratorTest {
             onLog = logs::add,
         )
         orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
-        orchestrator.hydrate(listOf(LiveSubtitleCue(0L, 1_000L, "source")), listOf(0L to 1_000L))
         advanceUntilIdle()
         assertEquals(4, attempts)
         assertEquals("source", orchestrator.snapshotCues().single().originalText)
@@ -747,75 +748,6 @@ class LiveSubtitleOrchestratorTest {
     }
 
     @Test
-    fun twoStageDeliveryAndHydrateSkipAlreadyCoveredIntervals() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
-        val extractedStarts = mutableListOf<Long>()
-        val feeder = object : LookaheadAudioFeeder {
-            override suspend fun readSegment(
-                mediaUri: String,
-                audioTrackIndex: Int?,
-                fromMs: Long,
-                maxDurationMs: Long,
-            ): AudioPcmSegment? {
-                extractedStarts += fromMs
-                return if (fromMs < 10_000L) {
-                    AudioPcmSegment(fromMs, fromMs + 4_000L, pcm16 = byteArrayOf(1, 2))
-                } else {
-                    null
-                }
-            }
-        }
-        val asr = object : SpeechTranscriptionEngine {
-            override val id = "asr"
-            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
-            override fun isAvailable() = true
-            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
-                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "Orig ${segment.startMs}"))
-        }
-        val translator = object : SubtitleTranslationEngine {
-            override val id = "tr"
-            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-            override fun isAvailable() = true
-            override suspend fun translate(
-                cues: List<LiveSubtitleCue>,
-                contextHistory: List<LiveSubtitleCue>,
-                targetLanguage: String,
-            ) = cues.map { it.copy(translatedText = "译:${it.originalText}") }
-        }
-        val updates = mutableListOf<List<LiveSubtitleCue>>()
-        val orchestrator = LiveSubtitleOrchestrator(
-            audioFeeder = feeder,
-            scope = workerScope,
-            workerDispatcher = dispatcher,
-            onCuesUpdated = { cues, _ -> updates += cues },
-            isNativeTrackMountedProvider = { true },
-        )
-
-        orchestrator.start(
-            mediaUri = "file:///demo.mkv",
-            transcriptionEngine = asr,
-            translationEngine = translator,
-            config = AiSubtitleConfig(lookaheadWindowMs = 12_000L, chunkDurationMs = 5_000L, targetLanguage = "zh-CN"),
-            initialPositionMs = 0L,
-        )
-        orchestrator.hydrate(
-            cues = listOf(LiveSubtitleCue(0L, 4_000L, "Cached", "已缓存")),
-            coveredIntervals = listOf(0L to 5_000L),
-        )
-        advanceUntilIdle()
-
-        // Covered interval 0..5000 was skipped; extraction started at 5000ms
-        assertEquals(listOf(5_000L, 9_000L), extractedStarts)
-        // Two-stage delivery: original cue emitted before translation, then updated with translation
-        assertTrue(updates.any { list -> list.any { it.originalText == "Orig 5000" && it.translatedText == null } })
-        assertTrue(updates.any { list -> list.any { it.originalText == "Orig 5000" && it.translatedText == "译:Orig 5000" } })
-        val running = orchestrator.state.value as AiSubtitleSessionState.Running
-        assertTrue(running.isNativeTrackMounted)
-        workerScope.cancel()
-    }
-
-    @Test
     fun timelineCacheTrimsSlightOverlapInsteadOfDeletingNeighborCue() {
         val cache = LiveSubtitleTimelineCache()
         cache.upsertCues(listOf(LiveSubtitleCue(888_430L, 892_600L, "Prev line", "上一句")))
@@ -833,93 +765,5 @@ class LiveSubtitleOrchestratorTest {
         val updated = cache.snapshotCommittedCues()
         assertEquals(2, updated.size)
         assertEquals("修正译文", updated[0].translatedText)
-    }
-
-    @Test
-    fun hydratedUntranslatedCuesAreTranslatedEvenWhenAudioIsCovered() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
-        val feeder = object : LookaheadAudioFeeder {
-            override suspend fun readSegment(
-                mediaUri: String, audioTrackIndex: Int?, fromMs: Long, maxDurationMs: Long,
-            ): AudioPcmSegment? = null
-        }
-        val asr = object : SpeechTranscriptionEngine {
-            override val id = "asr"
-            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
-            override fun isAvailable() = true
-            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
-                emptyList<LiveSubtitleCue>()
-        }
-        val translator = object : SubtitleTranslationEngine {
-            override val id = "translator"
-            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
-            override fun isAvailable() = true
-            override suspend fun translate(
-                cues: List<LiveSubtitleCue>, contextHistory: List<LiveSubtitleCue>, targetLanguage: String,
-            ) = cues.map { it.copy(translatedText = "译文") }
-        }
-        val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
-        orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
-        orchestrator.hydrate(listOf(LiveSubtitleCue(0L, 2_000L, "source")), listOf(0L to 30_000L))
-        advanceUntilIdle()
-        assertEquals("译文", orchestrator.snapshotCues().single().translatedText)
-        workerScope.cancel()
-    }
-
-    @Test
-    fun urgentUpcomingTranslationsPreemptPastBackfill() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
-        val feeder = object : LookaheadAudioFeeder {
-            override suspend fun readSegment(
-                mediaUri: String, audioTrackIndex: Int?, fromMs: Long, maxDurationMs: Long,
-            ): AudioPcmSegment? = null
-        }
-        val asr = object : SpeechTranscriptionEngine {
-            override val id = "asr"
-            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
-            override fun isAvailable() = true
-            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
-                emptyList<LiveSubtitleCue>()
-        }
-        val translatedStarts = mutableListOf<List<Long>>()
-        val translator = object : SubtitleTranslationEngine {
-            override val id = "translator"
-            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
-            override fun isAvailable() = true
-            override suspend fun translate(
-                cues: List<LiveSubtitleCue>, contextHistory: List<LiveSubtitleCue>, targetLanguage: String,
-            ): List<LiveSubtitleCue> {
-                translatedStarts += cues.map { it.startMs }
-                return cues.map { it.copy(translatedText = "译:${it.originalText}") }
-            }
-        }
-        val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
-        // Playhead at 30_000ms; stale past cue at 0..2s (28s old), recent past cue at 25..27s,
-        // and 4 urgent upcoming batches within +8s
-        orchestrator.start(
-            mediaUri = "file:///demo",
-            transcriptionEngine = asr,
-            translationEngine = translator,
-            config = AiSubtitleConfig(chunkDurationMs = 2_000L, targetLanguage = "zh-CN"),
-            initialPositionMs = 30_000L,
-        )
-        orchestrator.hydrate(
-            cues = listOf(
-                LiveSubtitleCue(0L, 2_000L, "stale-past"),
-                LiveSubtitleCue(25_000L, 27_000L, "recent-past"),
-                LiveSubtitleCue(30_500L, 31_000L, "u1"),
-                LiveSubtitleCue(32_600L, 33_000L, "u2"),
-                LiveSubtitleCue(34_700L, 35_000L, "u3"),
-                LiveSubtitleCue(36_800L, 37_500L, "u4"),
-            ),
-            coveredIntervals = listOf(0L to 60_000L),
-        )
-        advanceUntilIdle()
-
-        val flattened = translatedStarts.flatten()
-        assertEquals(listOf(30_500L, 32_600L, 34_700L, 36_800L, 25_000L), flattened)
-        workerScope.cancel()
     }
 }

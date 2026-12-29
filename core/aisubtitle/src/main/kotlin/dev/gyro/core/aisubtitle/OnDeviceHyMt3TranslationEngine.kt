@@ -29,14 +29,15 @@ class OnDeviceHyMt3TranslationEngine(
         runtime?.cancel()
     }
 
+    @Volatile
+    private var rollingContextPrimed: Boolean = false
+
     override fun resetSession() {
+        rollingContextPrimed = false
         runtime?.resetSession()
     }
 
     override fun isAvailable(): Boolean {
-        val settings = settingsProvider().sanitized()
-        if (!settings.translationEnabled) return false
-        if (settings.translationBackendKind != AiSubtitleBackendKind.ON_DEVICE_LOCAL) return false
         if (runtime == null || !runtime.isAvailable()) return false
         return modelManager?.resolveInstalledTranslationModel(OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT) != null
     }
@@ -45,17 +46,8 @@ class OnDeviceHyMt3TranslationEngine(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
-    ): List<LiveSubtitleCue> = translateWithContext(cues, contextHistory, targetLanguage, mediaTitle = null)
-
-    override suspend fun translateWithContext(
-        cues: List<LiveSubtitleCue>,
-        contextHistory: List<LiveSubtitleCue>,
-        targetLanguage: String,
-        mediaTitle: String?,
     ): List<LiveSubtitleCue> {
         val settings = settingsProvider().sanitized()
-        if (!settings.translationEnabled) return cues
-        if (settings.translationBackendKind != AiSubtitleBackendKind.ON_DEVICE_LOCAL) return cues
         val modelFile = modelManager?.resolveInstalledTranslationModel(
             OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT,
         ) ?: return cues
@@ -69,7 +61,6 @@ class OnDeviceHyMt3TranslationEngine(
         }
         val targetName = HyMt3Languages.chineseNameFor(targetLanguage)
         val background = HyMt3PromptBuilder.buildBackground(
-            mediaTitle = mediaTitle,
             contextHistory = contextHistory.takeLast(settings.contextWindowLines.coerceIn(0, 2)),
         )
 
@@ -77,82 +68,115 @@ class OnDeviceHyMt3TranslationEngine(
         coroutineContext.ensureActive()
         val startedNs = System.nanoTime()
         return try {
-            // 调用方（LiveSubtitleOrchestrator）在 IO 工作线程上执行翻译，JNI 生成在此线程阻塞等待。
-            val outputs: Map<Int, String> = if (request.size == 1 && activeRuntime.supportsRollingSession()) {
-                val raw = activeRuntime.generateTurn(
-                    modelPath = modelFile.absolutePath,
-                    systemPrompt = HyMt3PromptBuilder.buildRollingSystemPrompt(targetName),
-                    userTurn = HyMt3PromptBuilder.buildRollingUserTurn(request.first().originalText),
-                    maxTokens = maxTokensFor(request.first().originalText),
-                )
-                mapOf(0 to HyMt3PromptBuilder.cleanOutput(raw))
-            } else if (request.size == 1) {
-                val prompt = HyMt3PromptBuilder.buildSingle(
-                    sourceText = request.first().originalText,
-                    targetLanguage = targetName,
-                    background = background,
-                )
-                val raw = activeRuntime.generate(
-                    modelPath = modelFile.absolutePath,
-                    prompt = prompt,
-                    maxTokens = maxTokensFor(request.first().originalText),
-                )
-                mapOf(0 to HyMt3PromptBuilder.cleanOutput(raw))
-            } else {
-                val prompt = HyMt3PromptBuilder.buildBatch(
-                    cues = request,
-                    targetLanguage = targetName,
-                    background = background,
-                )
-                val raw = activeRuntime.generate(
-                    modelPath = modelFile.absolutePath,
-                    prompt = prompt,
-                    maxTokens = maxTokensForBatch(request),
-                )
-                val results = HyMt3PromptBuilder.parseBatch(raw, request.size).toMutableMap()
-                // Publish partial results immediately. If the batch format is unusable,
-                // translate one line so repeated batch failures still make progress.
-                if (results.isEmpty()) {
-                    val index = 0
-                    val cue = request[index]
-                    coroutineContext.ensureActive()
-                    try {
-                            val singlePrompt = HyMt3PromptBuilder.buildSingle(
-                                sourceText = cue.originalText,
-                                targetLanguage = targetName,
-                                background = background,
-                            )
-                            val singleRaw = activeRuntime.generate(
-                                modelPath = modelFile.absolutePath,
-                                prompt = singlePrompt,
-                                maxTokens = maxTokensFor(cue.originalText),
-                            )
-                            val cleaned = HyMt3PromptBuilder.cleanOutput(singleRaw)
-                            if (cleaned.isNotEmpty()) results[index] = cleaned
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        onLog("local translation line $index failed: ${t.diagnosticName()}")
-                    }
-                }
-                results
-            }
+            val outputs = requestOutputs(activeRuntime, modelFile, request, targetName, background)
             coroutineContext.ensureActive()
             onLog("local translation finished: ${outputs.count { it.value.isNotBlank() }}/${request.size} cues in ${(System.nanoTime() - startedNs) / 1_000_000}ms")
-            val result = cues.toMutableList()
-            indices.forEachIndexed { position, originalIndex ->
-                val cleaned = outputs[position]
-                    ?.let(SubtitleTextPreprocessor::cleanTranslation)
-                    ?.takeIf { it.isNotEmpty() }
-                result[originalIndex] = cues[originalIndex].copy(translatedText = cleaned)
-            }
-            result
+            mergeTranslations(cues, indices, outputs)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             onLog("local translation failed: ${t.diagnosticName()}")
             cues
         }
+    }
+
+    // 调用方（LiveSubtitleOrchestrator）在 IO 工作线程上执行翻译，JNI 生成在此线程阻塞等待。
+    private suspend fun requestOutputs(
+        activeRuntime: OnDeviceTranslationRuntime,
+        modelFile: java.io.File,
+        request: List<LiveSubtitleCue>,
+        targetName: String,
+        background: String,
+    ): Map<Int, String> =
+        if (request.size == 1 && activeRuntime.supportsRollingSession()) {
+            // Rolling KV keeps prior turns as implicit context; only the first turn after a
+            // reset needs cached history as a one-off background block to stay KV-cache friendly.
+            val bootstrapBackground = if (rollingContextPrimed) null else background
+            val raw = activeRuntime.generateTurn(
+                modelPath = modelFile.absolutePath,
+                systemPrompt = HyMt3PromptBuilder.buildRollingSystemPrompt(targetName),
+                userTurn = HyMt3PromptBuilder.buildRollingUserTurn(
+                    sourceText = request.first().originalText,
+                    background = bootstrapBackground,
+                ),
+                maxTokens = maxTokensFor(request.first().originalText),
+            )
+            rollingContextPrimed = true
+            mapOf(0 to HyMt3PromptBuilder.cleanOutput(raw))
+        } else if (request.size == 1) {
+            val prompt = HyMt3PromptBuilder.buildSingle(
+                sourceText = request.first().originalText,
+                targetLanguage = targetName,
+                background = background,
+            )
+            val raw = activeRuntime.generate(
+                modelPath = modelFile.absolutePath,
+                prompt = prompt,
+                maxTokens = maxTokensFor(request.first().originalText),
+            )
+            mapOf(0 to HyMt3PromptBuilder.cleanOutput(raw))
+        } else {
+            requestBatchOutputs(activeRuntime, modelFile, request, targetName, background)
+        }
+
+    private suspend fun requestBatchOutputs(
+        activeRuntime: OnDeviceTranslationRuntime,
+        modelFile: java.io.File,
+        request: List<LiveSubtitleCue>,
+        targetName: String,
+        background: String,
+    ): Map<Int, String> {
+        val prompt = HyMt3PromptBuilder.buildBatch(
+            cues = request,
+            targetLanguage = targetName,
+            background = background,
+        )
+        val raw = activeRuntime.generate(
+            modelPath = modelFile.absolutePath,
+            prompt = prompt,
+            maxTokens = maxTokensForBatch(request),
+        )
+        val results = HyMt3PromptBuilder.parseBatch(raw, request.size).toMutableMap()
+        // Publish partial results immediately. If the batch format is unusable, translate the
+        // first line so repeated batch failures still make progress.
+        if (results.isEmpty()) {
+            val cue = request.first()
+            currentCoroutineContext().ensureActive()
+            try {
+                val singlePrompt = HyMt3PromptBuilder.buildSingle(
+                    sourceText = cue.originalText,
+                    targetLanguage = targetName,
+                    background = background,
+                )
+                val singleRaw = activeRuntime.generate(
+                    modelPath = modelFile.absolutePath,
+                    prompt = singlePrompt,
+                    maxTokens = maxTokensFor(cue.originalText),
+                )
+                val cleaned = HyMt3PromptBuilder.cleanOutput(singleRaw)
+                if (cleaned.isNotEmpty()) results[0] = cleaned
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                onLog("local translation line 0 failed: ${t.diagnosticName()}")
+            }
+        }
+        return results
+    }
+
+    private fun mergeTranslations(
+        cues: List<LiveSubtitleCue>,
+        indices: List<Int>,
+        outputs: Map<Int, String>,
+    ): List<LiveSubtitleCue> {
+        val result = cues.toMutableList()
+        indices.forEachIndexed { position, originalIndex ->
+            val cleaned = outputs[position]
+                ?.let(SubtitleTextPreprocessor::cleanTranslation)
+                ?.takeIf { it.isNotEmpty() }
+            result[originalIndex] = cues[originalIndex].copy(translatedText = cleaned)
+        }
+        return result
     }
 
     private fun maxTokensFor(text: String): Int =
@@ -293,9 +317,8 @@ internal object HyMt3PromptBuilder {
     private val numberedLineRegex = Regex("""^\s*\[?(\d+)\]?\s*[.:、)\-]\s*(.+?)\s*$""")
     private val wrappingQuoteChars = charArrayOf('"', '\'', '“', '”', '「', '」', '『', '』')
 
-    fun buildBackground(mediaTitle: String?, contextHistory: List<LiveSubtitleCue>): String {
+    fun buildBackground(contextHistory: List<LiveSubtitleCue>): String {
         val parts = mutableListOf<String>()
-        SubtitleTextPreprocessor.sanitizeMediaTitle(mediaTitle)?.let { parts += "作品标题：$it" }
         val lines = contextHistory.asReversed().filter { it.originalText.isNotBlank() }.map { cue ->
             val original = cue.originalText.trim().take(MAX_HISTORY_TEXT_CHARS)
             val translated = cue.translatedText?.trim()?.take(MAX_HISTORY_TEXT_CHARS)?.takeIf { it.isNotEmpty() }
@@ -325,8 +348,14 @@ internal object HyMt3PromptBuilder {
         return "$BOS${USER}将以下文本翻译为$targetLanguage，注意只需要输出翻译后的结果，不要额外解释：\n\nこんにちは${ASSISTANT}$demoOutput<｜hy_place▁holder▁no▁2｜>"
     }
 
-    fun buildRollingUserTurn(sourceText: String): String =
-        "$USER$sourceText$ASSISTANT"
+    fun buildRollingUserTurn(sourceText: String, background: String? = null): String {
+        val body = if (background.isNullOrBlank()) {
+            sourceText
+        } else {
+            "*【前文参考，仅用于保持人称与术语一致，不要翻译】*\n$background\n\n*【待翻译文本】*\n$sourceText"
+        }
+        return "$USER$body$ASSISTANT"
+    }
 
     fun buildSingle(sourceText: String, targetLanguage: String, background: String?): String {
         val body = if (background.isNullOrBlank()) {

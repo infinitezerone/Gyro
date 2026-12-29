@@ -91,7 +91,7 @@ internal fun AsrModelManagerSheet(
         ) {
             if (fastModels.isNotEmpty()) {
                 AsrModelGroupBlock(
-                    header = stringResource(R.string.ai_subtitle_model_group_recommended),
+                    header = stringResource(R.string.ai_subtitle_model_group_regular),
                     specs = fastModels,
                     selectedModelId = selectedModelId,
                     modelStates = modelStates,
@@ -348,8 +348,7 @@ private fun TranslationModelSheetRow(
 @Composable
 private fun ModelSuitabilityBadge(suitability: ModelSuitability) {
     val (labelRes, tint) = when (suitability) {
-        ModelSuitability.RECOMMENDED -> R.string.ai_subtitle_badge_recommended to GyroColors.AccentGreenStrong
-        ModelSuitability.COMPATIBLE -> R.string.ai_subtitle_badge_compatible to GyroColors.PrimaryLight
+        ModelSuitability.COMPATIBLE -> return
         ModelSuitability.HEAVY -> R.string.ai_subtitle_badge_heavy to GyroColors.AccentOrange
         ModelSuitability.UNSUPPORTED -> R.string.ai_subtitle_badge_unsupported to GyroColors.Error
     }
@@ -681,7 +680,7 @@ internal fun CloudAsrConfigSheet(
 @Composable
 internal fun CloudTranslationConfigSheet(
     current: AiSubtitleSettings,
-    onTestConnection: suspend (String, String) -> Result<Int>,
+    onTestConnection: suspend (String, String, String) -> Result<Int>,
     onSave: (AiSubtitleSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -696,7 +695,7 @@ internal fun CloudTranslationConfigSheet(
 
     val scope = rememberCoroutineScope()
     val testingLabel = stringResource(R.string.ai_subtitle_test_testing)
-    val successFmt = stringResource(R.string.ai_subtitle_test_success_fmt)
+    val successLabel = stringResource(R.string.ai_subtitle_test_translation_success)
     val failedFmt = stringResource(R.string.ai_subtitle_test_failed_fmt)
 
     GyroBottomSheet(
@@ -796,12 +795,13 @@ internal fun CloudTranslationConfigSheet(
                         if (isTesting) return@GyroButton
                         isTesting = true
                         testStatus = testingLabel
-                        val testUrl = baseUrl.trim().ifBlank { current.asrBaseUrl }
-                        val testKey = apiKey.trim().ifBlank { current.asrApiKey }
+                        val testUrl = baseUrl.trim().ifBlank { current.effectiveTranslationBaseUrl }
+                        val testKey = apiKey.trim().ifBlank { current.effectiveTranslationApiKey }
+                        val testModel = model.trim().ifBlank { current.translationModel }
                         scope.launch {
-                            val result = onTestConnection(testUrl, testKey)
+                            val result = onTestConnection(testUrl, testKey, testModel)
                             testStatus = result.fold(
-                                onSuccess = { count -> String.format(successFmt, count) },
+                                onSuccess = { successLabel },
                                 onFailure = { err ->
                                     String.format(failedFmt, err.message ?: err::class.simpleName)
                                 },

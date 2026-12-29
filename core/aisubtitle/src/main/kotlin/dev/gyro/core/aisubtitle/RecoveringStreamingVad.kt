@@ -4,40 +4,39 @@ import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.engine.api.StreamingVadSession
 import kotlinx.coroutines.CancellationException
 
-/** Keeps a bounded audio tail so a native VAD failure can fall back without dropping buffered speech. */
+/**
+ * Keeps a bounded audio tail so a native Silero VAD failure can reopen the session once and replay
+ * buffered speech without dropping or duplicating emitted spans. If reopening fails, the original
+ * failure is thrown so the session surfaces a recoverable error instead of degrading to another VAD.
+ */
 internal class RecoveringStreamingVad(
-    private var primary: StreamingVadSession?,
-    private val onFallback: (Throwable) -> Unit = {},
-    private val fallback: StreamingVadSession = BufferedEnergyStreamingVad(),
+    private var primary: StreamingVadSession,
+    private val reopen: (suspend () -> StreamingVadSession?)? = null,
+    private val onRecovered: (Throwable) -> Unit = {},
 ) : StreamingVadSession {
     private val history = ArrayDeque<AudioPcmSegment>()
     private var emittedUntilMs = 0L
 
     override suspend fun feed(segment: AudioPcmSegment): List<AudioPcmSegment> {
-        val active = primary ?: return accept(fallback.feed(segment))
         history.addLast(segment)
         val cutoff = segment.endMs - HISTORY_MS
         while (history.size > 1 && history.first().endMs <= cutoff) history.removeFirst()
         return try {
-            accept(active.feed(segment))
+            accept(primary.feed(segment))
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            switchToFallback(t)
-            replayHistory()
+            recoverAndReplay(t)
         }
     }
 
     override suspend fun flush(): List<AudioPcmSegment> {
-        val active = primary ?: return accept(fallback.flush())
         val result = try {
-            accept(active.flush())
+            accept(primary.flush())
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            switchToFallback(t)
-            val replayed = replayHistory()
-            replayed + accept(fallback.flush())
+            recoverAndReplay(t) + accept(primary.flush())
         }
         history.clear()
         return result
@@ -46,39 +45,39 @@ internal class RecoveringStreamingVad(
     override suspend fun reset() {
         history.clear()
         emittedUntilMs = 0L
-        val active = primary
-        if (active == null) {
-            fallback.reset()
-        } else {
-            try {
-                active.reset()
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                switchToFallback(t)
-                fallback.reset()
-            }
+        try {
+            primary.reset()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            recover(t)
         }
     }
 
     override fun close() {
-        runCatching { primary?.close() }
-        primary = null
-        fallback.close()
+        runCatching { primary.close() }
         history.clear()
     }
 
-    private fun switchToFallback(error: Throwable) {
-        runCatching { onFallback(error) }
-        runCatching { primary?.close() }
-        primary = null
+    private suspend fun recoverAndReplay(error: Throwable): List<AudioPcmSegment> {
+        recover(error)
+        val replayed = mutableListOf<AudioPcmSegment>()
+        for (segment in history) replayed += accept(primary.feed(segment))
+        history.clear()
+        return replayed
     }
 
-    private suspend fun replayHistory(): List<AudioPcmSegment> {
-        val result = mutableListOf<AudioPcmSegment>()
-        for (segment in history) result += accept(fallback.feed(segment))
-        history.clear()
-        return result
+    private suspend fun recover(error: Throwable) {
+        runCatching { primary.close() }
+        val replacement = try {
+            reopen?.invoke()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        } ?: throw error
+        primary = replacement
+        onRecovered(error)
     }
 
     private fun accept(spans: List<AudioPcmSegment>): List<AudioPcmSegment> {

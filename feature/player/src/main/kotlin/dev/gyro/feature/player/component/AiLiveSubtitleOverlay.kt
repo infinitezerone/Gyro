@@ -6,9 +6,12 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -16,30 +19,46 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gyro.core.model.AI_SUBTITLE_DEFAULT_BACKDROP_HEX
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.LiveSubtitleCue
-import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 
 internal data class AiSubtitleVisualStyle(
     val scale: Double = 1.0,
     val textColorHex: String = SUBTITLE_COLOR_WHITE,
-    val backColorHex: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
+    val backColorHex: String = AI_SUBTITLE_DEFAULT_BACKDROP_HEX,
     val borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val positionPercent: Long = 100L,
+    /** 未显式设置背景色时是否回退到默认半透明黑底（跟随普通字幕时启用）。 */
+    val useDefaultBackdrop: Boolean = true,
 )
 
 internal data class AiSubtitleDisplayLines(
@@ -56,6 +75,15 @@ internal fun parseSubtitleHexColor(hex: String, fallback: Color): Color {
         else -> null
     } ?: return fallback
     return Color(parsed.toInt())
+}
+
+internal fun resolveAiSubtitleContainerColor(
+    backColor: Color,
+    useDefaultBackdrop: Boolean,
+): Color = when {
+    backColor.alpha > 0.01f -> backColor
+    useDefaultBackdrop -> parseSubtitleHexColor(AI_SUBTITLE_DEFAULT_BACKDROP_HEX, Color.Black)
+    else -> Color.Transparent
 }
 
 /**
@@ -86,21 +114,38 @@ internal fun resolveOverlayDisplayLines(
     }
 }
 
+internal const val AI_AVOID_NATIVE_SUBTITLE_DP = 72
+internal const val AI_PORTRAIT_VIDEO_GAP_DP = 8
+internal const val AI_PORTRAIT_BELOW_VIDEO_MIN_SPACE_DP = 88
+
 internal fun computeAiSubtitleBottomPaddingDp(
     showControls: Boolean,
     isLandscape: Boolean,
     positionPercent: Long,
+    avoidNativeSubtitle: Boolean = true,
+    nativeSubtitleVisible: Boolean = false,
 ): Int {
-    if (showControls) {
-        return if (isLandscape) 124 else 132
-    }
+    if (showControls) return if (isLandscape) 124 else 132
     val base = if (isLandscape) 24 else 36
     val offset = ((100L - positionPercent.coerceIn(20L, 100L)) * 3L).toInt()
-    return base + offset
+    val avoidNative = if (avoidNativeSubtitle && nativeSubtitleVisible) {
+        AI_AVOID_NATIVE_SUBTITLE_DP
+    } else {
+        0
+    }
+    return base + offset + avoidNative
 }
 
+internal fun canAnchorAiSubtitleBelowVideo(
+    containerHeightDp: Float,
+    videoBottomDp: Float?,
+): Boolean = videoBottomDp != null &&
+    containerHeightDp - videoBottomDp >= AI_PORTRAIT_BELOW_VIDEO_MIN_SPACE_DP
+
 /**
- * 播放器双语 AI 实时字幕叠加层（非交互，不拦截手势）。
+ * 播放器 AI 实时字幕叠加层。
+ *
+ * 默认允许非交互地透传手势；开启自由拖动后仅在字幕区域内接管纵向拖动。
  */
 @Composable
 internal fun AiLiveSubtitleOverlay(
@@ -111,9 +156,15 @@ internal fun AiLiveSubtitleOverlay(
     showControls: Boolean = false,
     isLandscape: Boolean = false,
     visualStyle: AiSubtitleVisualStyle = AiSubtitleVisualStyle(),
+    visible: Boolean = true,
+    nativeSubtitleVisible: Boolean = false,
+    avoidNativeSubtitle: Boolean = true,
+    freeDrag: Boolean = false,
+    anchorFraction: Float? = null,
+    portraitVideoBottomDp: Dp? = null,
+    onAnchorFractionChanged: (Float?) -> Unit = {},
 ) {
     val running = state as? AiSubtitleSessionState.Running
-    if (running?.isNativeTrackMounted == true) return
 
     val activeCue = running?.activeCue
     val displayCue = activeCue ?: running?.recentCue
@@ -121,40 +172,27 @@ internal fun AiLiveSubtitleOverlay(
 
     val lines = resolveOverlayDisplayLines(
         cue = displayCue,
-        showBilingual = showBilingual,
+        // 原生字幕已显示原文时，AI 层只画译文，避免同一句原文出现两遍。
+        showBilingual = showBilingual && !nativeSubtitleVisible,
         translationEnabled = translationEnabled,
     )
     val hasContent = lines.primaryText.isNotEmpty() || lines.secondaryText.isNotEmpty()
-
-    val bottomPadding by animateDpAsState(
-        targetValue = computeAiSubtitleBottomPaddingDp(
-            showControls = showControls,
-            isLandscape = isLandscape,
-            positionPercent = visualStyle.positionPercent,
-        ).dp,
-        label = "aiSubtitleBottomPadding",
-    )
 
     val scaleFactor = visualStyle.scale.coerceIn(0.6, 2.0).toFloat()
     val textColor = parseSubtitleHexColor(visualStyle.textColorHex, Color.White)
     val backColor = parseSubtitleHexColor(visualStyle.backColorHex, Color.Transparent)
     val borderSize = visualStyle.borderSize.coerceIn(0.0, 6.0).toFloat()
-    val hasExplicitBack = backColor.alpha > 0.01f
-    val containerColor = when {
-        hasExplicitBack -> backColor
-        borderSize < 0.5f -> Color.Black.copy(alpha = 0.36f)
-        else -> Color.Transparent
-    }
-    val textShadow = if (hasExplicitBack) {
-        null
-    } else {
-        val blur = (borderSize * 2.2f).coerceIn(2.5f, 10f)
-        Shadow(
-            color = Color.Black.copy(alpha = 0.92f),
-            offset = Offset(0f, 1.5f),
-            blurRadius = blur,
-        )
-    }
+    val containerColor = resolveAiSubtitleContainerColor(
+        backColor = backColor,
+        useDefaultBackdrop = visualStyle.useDefaultBackdrop,
+    )
+    val hasBackdrop = containerColor.alpha > 0.01f
+    val blur = (borderSize * 2.2f).coerceIn(2.5f, 10f)
+    val textShadow = Shadow(
+        color = Color.Black.copy(alpha = 0.92f),
+        offset = Offset(0f, 1.5f),
+        blurRadius = blur,
+    )
 
     val primaryStyle = TextStyle(
         color = textColor,
@@ -174,49 +212,188 @@ internal fun AiLiveSubtitleOverlay(
     )
 
     AnimatedVisibility(
-        visible = hasContent,
+        visible = hasContent && visible,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = bottomPadding),
+        modifier = modifier.fillMaxSize(),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val density = LocalDensity.current
+            val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+            var dragFraction by remember { mutableStateOf<Float?>(null) }
+            var measuredTopPx by remember { mutableFloatStateOf(0f) }
+            var measuredHeightPx by remember { mutableIntStateOf(0) }
+
+            LaunchedEffect(freeDrag, anchorFraction) {
+                if (!freeDrag || anchorFraction == null) dragFraction = null
+            }
+
+            val manualFraction = if (freeDrag) {
+                (dragFraction ?: anchorFraction)?.coerceIn(0f, 1f)
+            } else {
+                null
+            }
+            val portraitBelowVideo = !isLandscape &&
+                avoidNativeSubtitle &&
+                portraitVideoBottomDp != null &&
+                canAnchorAiSubtitleBelowVideo(
+                    containerHeightDp = maxHeight.value,
+                    videoBottomDp = portraitVideoBottomDp.value,
+                )
+            val topAnchored = manualFraction != null || portraitBelowVideo
+            val targetTopPadding = when {
+                manualFraction != null -> maxHeight * manualFraction
+                portraitBelowVideo -> portraitVideoBottomDp!! + AI_PORTRAIT_VIDEO_GAP_DP.dp
+                else -> 0.dp
+            }
+            val animatedTopPadding by animateDpAsState(
+                targetValue = targetTopPadding,
+                label = "aiSubtitleTopPadding",
+            )
+            val bottomPadding by animateDpAsState(
+                targetValue = if (topAnchored) {
+                    0.dp
+                } else {
+                    computeAiSubtitleBottomPaddingDp(
+                        showControls = showControls,
+                        isLandscape = isLandscape,
+                        positionPercent = visualStyle.positionPercent,
+                        avoidNativeSubtitle = avoidNativeSubtitle,
+                        nativeSubtitleVisible = nativeSubtitleVisible,
+                    ).dp
+                },
+                label = "aiSubtitleBottomPadding",
+            )
+            val effectiveTopPadding = if (manualFraction != null) targetTopPadding else animatedTopPadding
+
+            Box(
                 modifier = Modifier
-                    .widthIn(max = 680.dp)
-                    .alpha(if (isLingering) 0.92f else 1f)
-                    .background(
-                        color = containerColor,
-                        shape = RoundedCornerShape(8.dp),
+                    .align(if (topAnchored) Alignment.TopCenter else Alignment.BottomCenter)
+                    .then(
+                        if (topAnchored) {
+                            Modifier.padding(top = effectiveTopPadding)
+                        } else {
+                            Modifier.navigationBarsPadding().padding(bottom = bottomPadding)
+                        },
                     )
-                    .padding(
-                        horizontal = if (containerColor.alpha > 0.01f) 12.dp else 4.dp,
-                        vertical = if (containerColor.alpha > 0.01f) 6.dp else 2.dp,
-                    )
-                    .animateContentSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .then(
+                        if (freeDrag) {
+                            Modifier
+                                .onGloballyPositioned { coords ->
+                                    measuredTopPx = coords.positionInParent().y
+                                    measuredHeightPx = coords.size.height
+                                }
+                                .pointerInput(freeDrag, containerHeightPx) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            val maxTop = (containerHeightPx - measuredHeightPx.toFloat())
+                                                .coerceAtLeast(0f)
+                                            val startTop = measuredTopPx.coerceIn(0f, maxTop)
+                                            dragFraction = (startTop / containerHeightPx).coerceIn(0f, 1f)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val maxFraction = (
+                                                (containerHeightPx - measuredHeightPx.toFloat()) /
+                                                    containerHeightPx
+                                                ).coerceIn(0f, 1f)
+                                            val next = (
+                                                (dragFraction ?: 0f) + dragAmount.y / containerHeightPx
+                                                ).coerceIn(0f, maxFraction)
+                                            dragFraction = next
+                                        },
+                                        onDragEnd = {
+                                            dragFraction?.let(onAnchorFractionChanged)
+                                        },
+                                        onDragCancel = {
+                                            dragFraction?.let(onAnchorFractionChanged)
+                                        },
+                                    )
+                                }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                if (lines.primaryText.isNotEmpty()) {
-                    Text(
-                        text = lines.primaryText,
-                        style = primaryStyle,
-                    )
-                }
-                if (lines.secondaryText.isNotEmpty()) {
-                    Text(
-                        text = lines.secondaryText,
-                        style = secondaryStyle,
-                    )
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .alpha(if (isLingering) 0.92f else 1f)
+                        .background(
+                            color = containerColor,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .padding(
+                            horizontal = if (hasBackdrop) 12.dp else 4.dp,
+                            vertical = if (hasBackdrop) 6.dp else 2.dp,
+                        )
+                        .animateContentSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (lines.primaryText.isNotEmpty()) {
+                        AutoFitSingleLineText(
+                            text = lines.primaryText,
+                            style = primaryStyle,
+                        )
+                    }
+                    if (lines.secondaryText.isNotEmpty()) {
+                        AutoFitSingleLineText(
+                            text = lines.secondaryText,
+                            style = secondaryStyle,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+private const val AI_AUTO_FIT_MIN_SCALE = 0.65f
+private const val AI_AUTO_FIT_STEP = 0.04f
+
+/**
+ * 单行字幕排版：在可用宽度内按步长缩小字号，最低到基准字号的 65%；
+ * 仍放不下才以省略号截断，保证每条字幕永远只占一行。
+ */
+@Composable
+private fun AutoFitSingleLineText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val maxWidthPx = constraints.maxWidth
+        val measurer = rememberTextMeasurer()
+        val fittedStyle = remember(text, style, maxWidthPx, measurer) {
+            var scale = 1f
+            var candidate = style
+            while (true) {
+                candidate = style.copy(
+                    fontSize = style.fontSize * scale,
+                    lineHeight = style.lineHeight * scale,
+                )
+                if (scale <= AI_AUTO_FIT_MIN_SCALE || maxWidthPx <= 0) break
+                val measuredWidth = measurer.measure(
+                    text = AnnotatedString(text),
+                    style = candidate,
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width
+                if (measuredWidth <= maxWidthPx) break
+                scale = (scale - AI_AUTO_FIT_STEP).coerceAtLeast(AI_AUTO_FIT_MIN_SCALE)
+            }
+            candidate
+        }
+        Text(
+            text = text,
+            style = fittedStyle,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

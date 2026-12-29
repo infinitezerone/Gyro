@@ -134,6 +134,10 @@ internal object GyroNative {
 
     external fun releaseVideoFrameExtractor()
 
+    // ---------- Native FFmpeg Text Subtitle Track Extraction ----------
+    /** Extracts the [subtitleOrdinal]-th text subtitle stream (0-based, -1 = first) to an SRT file. */
+    external fun extractSubtitleTrackToSrt(inputPath: String, subtitleOrdinal: Int, outSrtPath: String): Int
+
     // ---------- Diagnostic Log Ring Buffer ----------
     external fun getNativeLogs(): String
     external fun clearNativeLogs()

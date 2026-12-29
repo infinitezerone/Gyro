@@ -41,25 +41,30 @@ class VideoFingerprintExtractor @Inject constructor(
             size > MAX_CACHE_ENTRIES
     }
 
-    suspend fun extract(uriString: String): VideoFingerprint? {
+    suspend fun extract(
+        uriString: String,
+        httpHeadersRaw: String? = null,
+    ): VideoFingerprint? {
         val trimmed = uriString.trim()
         if (trimmed.isBlank()) return null
+        val headerKey = httpHeadersRaw?.trim().orEmpty()
+        val cacheKey = if (headerKey.isEmpty()) trimmed else "$trimmed|${headerKey.hashCode()}"
 
         synchronized(cacheLock) {
-            cache[trimmed]?.let { return it.fingerprint }
+            cache[cacheKey]?.let { return it.fingerprint }
         }
 
         val computed = withContext(ioDispatcher) {
-            runCatching { computeForUri(trimmed) }.getOrNull()
+            runCatching { computeForUri(trimmed, headerKey) }.getOrNull()
         }
 
         synchronized(cacheLock) {
-            cache[trimmed] = CacheEntry(computed)
+            cache[cacheKey] = CacheEntry(computed)
         }
         return computed
     }
 
-    private fun computeForUri(uriString: String): VideoFingerprint? {
+    private fun computeForUri(uriString: String, httpHeadersRaw: String): VideoFingerprint? {
         val parsed = uriString.toUri()
         val scheme = parsed.scheme?.lowercase()
         return when {
@@ -88,17 +93,36 @@ class VideoFingerprintExtractor @Inject constructor(
                 }
             }
 
-            scheme == "http" || scheme == "https" -> computeForHttp(uriString)
+            scheme == "http" || scheme == "https" -> computeForHttp(uriString, parseHttpHeaders(httpHeadersRaw))
             else -> null
         }
     }
 
-    private fun computeForHttp(url: String): VideoFingerprint? {
-        val probeReq = Request.Builder()
+    private fun parseHttpHeaders(raw: String): List<Pair<String, String>> {
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence()
+            .mapNotNull { line ->
+                val colon = line.indexOf(':')
+                if (colon <= 0) return@mapNotNull null
+                val k = line.substring(0, colon).trim()
+                val v = line.substring(colon + 1).trim()
+                if (k.isEmpty() || v.isEmpty()) null else k to v
+            }
+            .toList()
+    }
+
+    private fun computeForHttp(
+        url: String,
+        headers: List<Pair<String, String>>,
+    ): VideoFingerprint? {
+        val probeBuilder = Request.Builder()
             .url(url)
             .header("Range", "bytes=0-0")
             .get()
-            .build()
+        for ((k, v) in headers) {
+            probeBuilder.header(k, v)
+        }
+        val probeReq = probeBuilder.build()
 
         val totalSize = rangeClient.newCall(probeReq).execute().use { resp ->
             if (resp.code != 206) return null
@@ -107,7 +131,7 @@ class VideoFingerprintExtractor @Inject constructor(
         } ?: return null
 
         if (totalSize <= 0L) return null
-        val reader = HttpByteRangeReader(rangeClient, url, totalSize)
+        val reader = HttpByteRangeReader(rangeClient, url, totalSize, headers)
         return VideoFingerprintHasher.computeFingerprint(reader)?.toModel()
     }
 
@@ -122,16 +146,20 @@ class VideoFingerprintExtractor @Inject constructor(
         private val client: OkHttpClient,
         private val url: String,
         override val sizeBytes: Long,
+        private val headers: List<Pair<String, String>>,
     ) : VideoFingerprintHasher.ByteRangeReader {
         override fun readRange(offset: Long, length: Int): ByteArray {
             if (length <= 0 || offset < 0L || offset >= sizeBytes) return ByteArray(0)
             val end = minOf(sizeBytes - 1L, offset + length.toLong() - 1L)
             val expectedSize = (end - offset + 1L).toInt()
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(url)
                 .header("Range", "bytes=$offset-$end")
                 .get()
-                .build()
+            for ((k, v) in headers) {
+                reqBuilder.header(k, v)
+            }
+            val req = reqBuilder.build()
             return client.newCall(req).execute().use { resp ->
                 if (resp.code != 206 && resp.code != 200) return@use ByteArray(0)
                 val bytes = resp.body?.bytes() ?: return@use ByteArray(0)

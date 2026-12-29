@@ -1,5 +1,6 @@
 package dev.gyro.feature.player
 
+import dev.gyro.core.aisubtitle.TextSubtitleTranslationState
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AiSubtitleSettings
@@ -22,11 +23,14 @@ internal class PlayerSubtitlePanelStateHolder(
     subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage>,
     subtitleFonts: StateFlow<List<SubtitleFont>>,
     aiSubtitleState: StateFlow<AiSubtitleSessionState>,
+    textTranslationState: StateFlow<TextSubtitleTranslationState> = MutableStateFlow(TextSubtitleTranslationState.Idle),
     danmakuState: StateFlow<DanmakuUiState>,
     mediaInfo: StateFlow<MediaInfo?>,
     onlineSubtitleState: StateFlow<OnlineSubtitleUiState>,
     aiSubtitlesAvailable: Boolean = true,
     isAiSubtitleConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
+    isAiTextTranslationConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
+    isAiTranslationLocal: ((AiSubtitleSettings) -> Boolean)? = null,
     aiSubtitleModelVersion: StateFlow<Int> = MutableStateFlow(0),
 ) {
     private val started = SharingStarted.WhileSubscribed(5_000)
@@ -36,16 +40,19 @@ internal class PlayerSubtitlePanelStateHolder(
         combine(settings, aiSubtitleModelVersion) { currentSettings, _ -> currentSettings },
         subtitleFolderCoverage,
         subtitleFonts,
-        aiSubtitleState,
-    ) { playback, settings, coverage, fonts, aiState ->
+        combine(aiSubtitleState, textTranslationState) { aiState, textState -> aiState to textState },
+    ) { playback, settings, coverage, fonts, (aiState, textState) ->
         toPlayerSubtitleSettingsPanelUiState(
             playback = playback,
             settings = settings,
             subtitleFolderCoverage = coverage,
             subtitleFonts = fonts,
             aiSubtitleState = aiState,
+            textTranslationState = textState,
             aiSubtitlesAvailable = aiSubtitlesAvailable,
             aiSubtitleConfigured = isAiSubtitleConfigured?.invoke(settings.aiSubtitle),
+            aiTextTranslationConfigured = isAiTextTranslationConfigured?.invoke(settings.aiSubtitle),
+            aiTranslationUsesLocalModel = isAiTranslationLocal?.invoke(settings.aiSubtitle),
         )
     }.stateIn<PlayerSubtitleSettingsPanelUiState?>(scope, started, null)
 
@@ -53,8 +60,18 @@ internal class PlayerSubtitlePanelStateHolder(
         playback,
         mediaInfo,
         onlineSubtitleState,
-    ) { playback, mediaInfo, online ->
-        toPlayerOnlineSubtitlePanelUiState(playback, mediaInfo, online)
+        combine(settings, aiSubtitleModelVersion) { currentSettings, _ -> currentSettings },
+        textTranslationState,
+    ) { playback, mediaInfo, online, currentSettings, textState ->
+        toPlayerOnlineSubtitlePanelUiState(
+            playback = playback,
+            mediaInfo = mediaInfo,
+            onlineSubtitleState = online,
+            settings = currentSettings,
+            textTranslationState = textState,
+            aiSubtitlesAvailable = aiSubtitlesAvailable,
+            aiTextTranslationConfigured = isAiTextTranslationConfigured?.invoke(currentSettings.aiSubtitle),
+        )
     }.stateIn<PlayerOnlineSubtitlePanelUiState?>(scope, started, null)
 
     val danmaku: StateFlow<PlayerDanmakuPanelUiState?> = combine(

@@ -10,60 +10,51 @@ import org.junit.Test
 class DanmakuOverlayLayoutTest {
 
     @Test
-    fun isScrollTrackSafe_detectsEntryOverlapAndRearEndCollision() {
-        val canvasWidth = 1000f
-        val durationMs = 8_000L
-        val shortFirst = DanmakuItem(timeMs = 1_000L, text = "hi")
-        val immediateSecond = DanmakuItem(timeMs = 1_050L, text = "hello")
-
+    fun isScrollTrackSafe_detectsEntryClearanceAtConstantSpeed() {
+        val speedPxPerSec = 200f // 200px per second -> 200px + 32px spacing clears in 1160ms
         assertFalse(
             isScrollTrackSafe(
-                lastItem = shortFirst,
+                lastTimeMs = 1_000L,
                 lastWidth = 200f,
-                newItem = immediateSecond,
-                newWidth = 200f,
-                canvasWidth = canvasWidth,
-                durationMs = durationMs,
-            )
+                newTimeMs = 1_500L,
+                speedPxPerSec = speedPxPerSec,
+            ),
         )
-
-        val laterShort = DanmakuItem(timeMs = 3_000L, text = "ok")
         assertTrue(
             isScrollTrackSafe(
-                lastItem = shortFirst,
+                lastTimeMs = 1_000L,
                 lastWidth = 200f,
-                newItem = laterShort,
-                newWidth = 100f,
-                canvasWidth = canvasWidth,
-                durationMs = durationMs,
-            )
+                newTimeMs = 2_200L,
+                speedPxPerSec = speedPxPerSec,
+            ),
         )
     }
 
     @Test
-    fun computeDanmakuLayout_separatesBurstScrollItemsAcrossTracks() {
+    fun computeDanmakuLayout_usesConstantSpeedAndDropsOverflowWhenTracksFull() {
         val items = listOf(
-            DanmakuItem(timeMs = 1_000L, text = "First", mode = DanmakuMode.SCROLL),
-            DanmakuItem(timeMs = 1_010L, text = "Second", mode = DanmakuMode.SCROLL),
-            DanmakuItem(timeMs = 1_020L, text = "Third", mode = DanmakuMode.SCROLL),
+            DanmakuItem(timeMs = 1_000L, text = "Short", mode = DanmakuMode.SCROLL),
+            DanmakuItem(timeMs = 1_010L, text = "A much longer danmaku line", mode = DanmakuMode.SCROLL),
+            DanmakuItem(timeMs = 1_020L, text = "Third overflow", mode = DanmakuMode.SCROLL),
         )
+        // canvasHeight=160 * 0.50 = 80px, trackHeightPx=40 -> 2 scroll tracks; 3rd burst item is dropped.
         val laidOut = computeDanmakuLayout(
             danmakus = items,
-            canvasWidth = 1200f,
-            canvasHeight = 720f,
+            canvasWidth = 1_000f,
+            canvasHeight = 160f,
             trackHeightPx = 40f,
-            durationMs = 8_500L,
+            speedPxPerSec = 200f,
             measureTextWidth = { it.length * 20f },
             displayAreaRatio = 0.50f,
         )
-        assertEquals(3, laidOut.size)
+        assertEquals(2, laidOut.size)
         assertEquals(0, laidOut[0].trackIndex)
         assertEquals(1, laidOut[1].trackIndex)
-        assertEquals(2, laidOut[2].trackIndex)
+        assertTrue(laidOut[1].durationMs > laidOut[0].durationMs)
     }
 
     @Test
-    fun findActivePositionedDanmakus_returnsOnlyWindowVisibleItems() {
+    fun findActivePositionedDanmakus_respectsPerItemDurationAndMaxVisibleCap() {
         val items = listOf(
             DanmakuItem(timeMs = 1_000L, text = "Expired", mode = DanmakuMode.SCROLL),
             DanmakuItem(timeMs = 10_000L, text = "Active Scroll", mode = DanmakuMode.SCROLL),
@@ -72,15 +63,24 @@ class DanmakuOverlayLayoutTest {
         )
         val laidOut = computeDanmakuLayout(
             danmakus = items,
-            canvasWidth = 1200f,
+            canvasWidth = 1_200f,
             canvasHeight = 720f,
             trackHeightPx = 40f,
-            durationMs = 8_500L,
+            speedPxPerSec = 200f,
             measureTextWidth = { 100f },
         )
-        val active = findActivePositionedDanmakus(laidOut, currentMs = 12_000L, scrollDurationMs = 8_500L)
+        val maxDuration = laidOut.maxOf { it.durationMs }
+        val active = findActivePositionedDanmakus(laidOut, currentMs = 12_000L, maxDurationMs = maxDuration)
         assertEquals(2, active.size)
         assertEquals("Active Scroll", active[0].item.text)
         assertEquals("Active Top", active[1].item.text)
+
+        val capped = findActivePositionedDanmakus(
+            laidOut,
+            currentMs = 12_000L,
+            maxDurationMs = maxDuration,
+            maxVisible = 1,
+        )
+        assertEquals(1, capped.size)
     }
 }

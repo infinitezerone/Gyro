@@ -42,13 +42,17 @@ interface LookaheadAudioStreamFactory {
 }
 
 /**
- * 连续状态机 VAD 会话工厂；返回 null 时回退到能量阈值分段器。
+ * 连续状态机 VAD 会话工厂；返回 null 表示 VAD 不可用，调用方应上报并终止会话，
+ * 不再降级到能量阈值分段器。
  */
 fun interface StreamingVadFactory {
     val id: String get() = "streaming"
 
     suspend fun openSession(): StreamingVadSession?
 }
+
+internal const val SILERO_VAD_MODEL_MISSING_MESSAGE = "Silero VAD model is not installed"
+internal const val SILERO_VAD_UNAVAILABLE_MESSAGE = "Silero VAD is unavailable"
 
 /**
  * Stage 2: 语音活动检测（如端侧 Silero VAD），过滤纯背景音与静音段并切分有效人声区间。
@@ -95,19 +99,23 @@ interface SubtitleTranslationEngine {
     fun resetSession() = Unit
 
 
+    suspend fun extractGlossary(
+        sampleLines: List<String>,
+        targetLanguage: String,
+        mediaTitle: String? = null,
+    ): Map<String, String> = emptyMap()
+
     suspend fun translate(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
     ): List<LiveSubtitleCue>
 
-    /**
-     * 带媒体标题上下文的翻译入口；默认回退到 [translate]，由具体引擎按需利用标题稳定人名/术语。
-     */
-    suspend fun translateWithContext(
+    suspend fun translate(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
         mediaTitle: String?,
+        glossary: Map<String, String>,
     ): List<LiveSubtitleCue> = translate(cues, contextHistory, targetLanguage)
 }

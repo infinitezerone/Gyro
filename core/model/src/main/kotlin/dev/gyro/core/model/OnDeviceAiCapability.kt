@@ -15,7 +15,6 @@ enum class OnDeviceAiTier {
  * 单个端侧模型在当前设备上的适配度评估结果。
  */
 enum class ModelSuitability {
-    RECOMMENDED,
     COMPATIBLE,
     HEAVY,
     UNSUPPORTED,
@@ -81,10 +80,8 @@ object OnDeviceAiCapabilityEvaluator {
                 OnDeviceAiTier.STANDARD -> ModelSuitability.HEAVY
                 OnDeviceAiTier.CONSTRAINED, OnDeviceAiTier.UNSUPPORTED -> ModelSuitability.UNSUPPORTED
             }
-            spec.id == OnDeviceAsrModelId.SENSE_VOICE_INT8 -> ModelSuitability.RECOMMENDED
             else -> when (capability.tier) {
-                OnDeviceAiTier.HIGH -> ModelSuitability.RECOMMENDED
-                OnDeviceAiTier.STANDARD -> ModelSuitability.COMPATIBLE
+                OnDeviceAiTier.HIGH, OnDeviceAiTier.STANDARD -> ModelSuitability.COMPATIBLE
                 OnDeviceAiTier.CONSTRAINED -> ModelSuitability.HEAVY
                 OnDeviceAiTier.UNSUPPORTED -> ModelSuitability.UNSUPPORTED
             }
@@ -104,7 +101,7 @@ object OnDeviceAiCapabilityEvaluator {
         val insufficientStorage = capability.availableStorageMb in 0 until requiredStorageMb
         val suitability = when (capability.tier) {
             OnDeviceAiTier.UNSUPPORTED -> ModelSuitability.UNSUPPORTED
-            OnDeviceAiTier.HIGH -> ModelSuitability.RECOMMENDED
+            OnDeviceAiTier.HIGH -> ModelSuitability.COMPATIBLE
             OnDeviceAiTier.STANDARD -> {
                 if (capability.hasDotProd && capability.totalRamMb >= spec.minRecommendedRamMb - 512) {
                     ModelSuitability.COMPATIBLE
@@ -125,20 +122,5 @@ object OnDeviceAiCapabilityEvaluator {
             insufficientStorage = insufficientStorage,
             requiredStorageMb = requiredStorageMb,
         )
-    }
-
-    fun recommendAsrModel(
-        capability: OnDeviceAiCapability,
-        sourceLanguage: String,
-    ): OnDeviceAsrModelId {
-        val normalized = sourceLanguage.trim().lowercase()
-        if (capability.tier == OnDeviceAiTier.HIGH || capability.tier == OnDeviceAiTier.STANDARD) {
-            return when (normalized) {
-                "ja" -> OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8
-                "en" -> OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8
-                else -> OnDeviceAsrModelId.SENSE_VOICE_INT8
-            }
-        }
-        return OnDeviceAsrModelId.SENSE_VOICE_INT8
     }
 }

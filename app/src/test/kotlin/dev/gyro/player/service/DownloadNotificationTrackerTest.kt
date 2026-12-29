@@ -105,10 +105,10 @@ class DownloadNotificationTrackerTest {
     fun tracksModelTransitionsAndCombinesWithVideoProgress() {
         val tracker = DownloadNotificationTracker { fakeNanoTime }
         val modelDownloading = ModelDownloadNotificationItem(
-            key = "asr:SENSE_VOICE_INT8",
-            title = "SenseVoice Small (INT8)",
+            key = "asr:PARAKEET_TDT_JA_INT8",
+            title = "Parakeet TDT-CTC 0.6B 日语 (INT8)",
             kind = MODEL_KIND_ASR,
-            idName = "SENSE_VOICE_INT8",
+            idName = "PARAKEET_TDT_JA_INT8",
             state = OnDeviceModelInstallState.Downloading(
                 progress = 0.5f,
                 downloadedBytes = 5_000L,
@@ -134,7 +134,7 @@ class DownloadNotificationTrackerTest {
         )
         assertTrue(installed.hasNewCompleted)
         assertEquals(1, installed.completedCount)
-        assertEquals("SenseVoice Small (INT8)", installed.lastCompletedName)
+        assertEquals("Parakeet TDT-CTC 0.6B 日语 (INT8)", installed.lastCompletedName)
         assertFalse(installed.hasNewFailed)
     }
 }

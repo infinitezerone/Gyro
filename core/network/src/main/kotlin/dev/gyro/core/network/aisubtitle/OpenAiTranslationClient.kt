@@ -7,6 +7,7 @@ import dev.gyro.core.network.di.BaseHttpClient
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -50,6 +51,7 @@ class OpenAiTranslationClient @Inject constructor(
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
         mediaTitle: String? = null,
+        glossary: Map<String, String> = emptyMap(),
     ): List<LiveSubtitleCue> {
         if (cues.isEmpty()) return emptyList()
         val trimmedKey = apiKey.trim()
@@ -64,14 +66,15 @@ class OpenAiTranslationClient @Inject constructor(
             cues = cues,
             contextHistory = contextHistory,
             targetLanguage = targetLanguage.trim(),
-            includeResponseFormat = true,
             mediaTitle = mediaTitle,
+            glossary = glossary,
+            includeResponseFormat = true,
         )
 
         runCatching {
             android.util.Log.i(
                 "Gyro/AiSubtitle",
-                "Translation POST $url model=$trimmedModel lines=${cues.size} ctx=${contextHistory.size}",
+                "Translation POST $url model=$trimmedModel lines=${cues.size} ctx=${contextHistory.size} glossary=${glossary.size}",
             )
         }
         val responseText = try {
@@ -83,8 +86,9 @@ class OpenAiTranslationClient @Inject constructor(
                     cues = cues,
                     contextHistory = contextHistory,
                     targetLanguage = targetLanguage.trim(),
-                    includeResponseFormat = false,
                     mediaTitle = mediaTitle,
+                    glossary = glossary,
+                    includeResponseFormat = false,
                 )
                 executeTranslationRequest(url, trimmedKey, fallbackPayload)
             } else {
@@ -93,6 +97,89 @@ class OpenAiTranslationClient @Inject constructor(
         }
 
         return mergeTranslations(cues, parseTranslationResponse(responseText, expectedCount = cues.size))
+    }
+
+    /**
+     * Extracts up to 20 recurring proper nouns/names/terms from sampled subtitle lines so
+     * concurrent batches translate character names and terminology consistently.
+     */
+    suspend fun extractGlossary(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        sampleLines: List<String>,
+        targetLanguage: String,
+        mediaTitle: String? = null,
+    ): Map<String, String> {
+        if (sampleLines.isEmpty()) return emptyMap()
+        val trimmedKey = apiKey.trim()
+        val trimmedModel = model.trim()
+        if (trimmedKey.isEmpty() || trimmedModel.isEmpty()) return emptyMap()
+
+        return try {
+            val url = resolveOpenAiEndpoint(baseUrl, "chat/completions")
+            val userPayload = buildJsonObject {
+                put("target_language", targetLanguage.trim())
+                mediaTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { put("media_title", it) }
+                putJsonArray("sample_lines") {
+                    sampleLines.take(MAX_GLOSSARY_SAMPLES).forEach { add(it) }
+                }
+            }.toString()
+            val body = buildJsonObject {
+                put("model", trimmedModel)
+                put("temperature", TRANSLATION_TEMPERATURE)
+                putJsonObject("response_format") { put("type", "json_object") }
+                putJsonArray("messages") {
+                    addJsonObject {
+                        put("role", "system")
+                        put("content", GLOSSARY_SYSTEM_PROMPT)
+                    }
+                    addJsonObject {
+                        put("role", "user")
+                        put("content", userPayload)
+                    }
+                }
+            }.toString()
+            val responseText = executeTranslationRequest(url, trimmedKey, body)
+            parseGlossaryResponse(responseText)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    /** Sends one minimal translation request to verify URL, key and model without exposing audio. */
+    suspend fun testConnection(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+    ): Result<Int> {
+        val trimmedKey = apiKey.trim()
+        val trimmedModel = model.trim()
+        if (trimmedKey.isEmpty()) return Result.failure(IOException("API key is blank"))
+        if (trimmedModel.isEmpty()) return Result.failure(IOException("Model is blank"))
+        return try {
+            val url = resolveOpenAiEndpoint(baseUrl, "chat/completions")
+            val payload = buildRequestPayload(
+                model = trimmedModel,
+                cues = listOf(LiveSubtitleCue(0L, 1_000L, "こんにちは")),
+                contextHistory = emptyList(),
+                targetLanguage = "zh-CN",
+                includeResponseFormat = false,
+            )
+            val responseText = executeTranslationRequest(url, trimmedKey, payload)
+            val parsed = parseTranslationResponse(responseText, expectedCount = 1)
+            if (parsed.isEmpty()) {
+                Result.failure(IOException("Translation response could not be parsed"))
+            } else {
+                Result.success(parsed.size)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
 
     private suspend fun executeTranslationRequest(
@@ -134,12 +221,22 @@ class OpenAiTranslationClient @Inject constructor(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
-        includeResponseFormat: Boolean = true,
         mediaTitle: String? = null,
+        glossary: Map<String, String> = emptyMap(),
+        includeResponseFormat: Boolean = true,
     ): String {
         val userPayload = buildJsonObject {
             put("target_language", targetLanguage)
             mediaTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { put("media_title", it) }
+            if (glossary.isNotEmpty()) {
+                putJsonObject("glossary") {
+                    glossary.forEach { (source, target) ->
+                        if (source.isNotBlank() && target.isNotBlank()) {
+                            put(source.trim(), target.trim())
+                        }
+                    }
+                }
+            }
             putJsonArray("context") {
                 contextHistory.forEach { item ->
                     addJsonObject {
@@ -195,6 +292,23 @@ class OpenAiTranslationClient @Inject constructor(
             }
         }
         return parseNumberedLinesFallback(cleaned, expectedCount)
+    }
+
+    private fun parseGlossaryResponse(responseText: String): Map<String, String> {
+        val content = extractMessageContent(responseText) ?: return emptyMap()
+        val cleaned = stripMarkdownCodeFence(content)
+        val root = runCatching { json.parseToJsonElement(cleaned).jsonObject }.getOrNull() ?: return emptyMap()
+        val glossaryObj = (root["glossary"] as? JsonObject) ?: root
+        val result = linkedMapOf<String, String>()
+        for ((key, value) in glossaryObj) {
+            if (result.size >= MAX_GLOSSARY_ENTRIES) break
+            val src = key.trim()
+            val dst = runCatching { value.jsonPrimitive.contentOrNull?.trim() }.getOrNull().orEmpty()
+            if (src.isNotEmpty() && dst.isNotEmpty() && src != dst) {
+                result[src] = dst
+            }
+        }
+        return result
     }
 
     private fun extractMessageContent(responseText: String): String? {
@@ -278,12 +392,20 @@ class OpenAiTranslationClient @Inject constructor(
         const val HTTP_BAD_REQUEST = 400
         const val TRANSLATION_TEMPERATURE = 0.2
         const val ERROR_SNIPPET_LIMIT = 200
+        const val MAX_GLOSSARY_SAMPLES = 60
+        const val MAX_GLOSSARY_ENTRIES = 20
         const val SYSTEM_PROMPT =
             "You are a professional film and anime subtitle translator. Translate each item in " +
                 "`lines` (each has `id` and `text`) into natural, concise, idiomatic `target_language` " +
-                "suitable for on-screen subtitles. Use `context` only to keep character pronouns, " +
-                "terminology, and tone consistent. Ignore or omit any stray sound-effect markers or " +
-                "music tags if present. Return strictly a JSON object " +
+                "suitable for on-screen subtitles. Keep a strict 1:1 line mapping without merging or " +
+                "splitting items. Follow `glossary` strictly for names and terms, and use `media_title` " +
+                "and `context` to keep pronouns, terminology, and tone consistent. Ignore stray " +
+                "sound-effect or music tags. Return strictly a JSON object " +
                 "{\"translations\": {\"1\": \"...\", \"2\": \"...\"}} keyed by each input `id` string."
+        const val GLOSSARY_SYSTEM_PROMPT =
+            "Extract up to 20 recurring proper nouns, character names, place names, or domain terms " +
+                "from `sample_lines` (using `media_title` if helpful) and provide their consistent " +
+                "`target_language` translation. Return strictly a JSON object " +
+                "{\"glossary\": {\"OriginalTerm\": \"TranslatedTerm\"}}."
     }
 }

@@ -30,21 +30,48 @@ internal object SubtitleDownloadHelper {
         rawUrl: String,
         targetFile: File,
         episodeHint: Int? = null,
-    ): Boolean {
-        val url = rawUrl.trim().toHttpUrlOrNull() ?: return false
-        if (url.scheme != "http" && url.scheme != "https") return false
-        if (!ensureParentDir(targetFile)) return false
+    ): Boolean = downloadUrlToFileResult(httpClient, rawUrl, targetFile, episodeHint).isSuccess
+
+    fun downloadUrlToFileResult(
+        httpClient: OkHttpClient,
+        rawUrl: String,
+        targetFile: File,
+        episodeHint: Int? = null,
+    ): Result<Unit> {
+        val url = rawUrl.trim().toHttpUrlOrNull()
+            ?: return Result.failure(java.io.IOException("Invalid download URL"))
+        if (url.scheme != "http" && url.scheme != "https") {
+            return Result.failure(java.io.IOException("Unsupported URL scheme"))
+        }
+        if (!ensureParentDir(targetFile)) {
+            return Result.failure(java.io.IOException("Cannot create cache directory"))
+        }
 
         val tempFile = File(targetFile.parentFile ?: targetFile.absoluteFile.parentFile, "${targetFile.name}.part")
         return try {
-            val rawBytes = fetchBoundedBytes(httpClient, url) ?: return false
-            val processedBytes = finalizeSubtitleBytes(rawBytes, episodeHint) ?: return false
-            if (processedBytes.isEmpty()) return false
+            val rawBytes = fetchBoundedBytesResult(httpClient, url).getOrElse { return Result.failure(it) }
+            if (isUnsupportedArchive(rawBytes)) {
+                return Result.failure(java.io.IOException("Unsupported archive format (.rar/.7z)"))
+            }
+            val extracted = if (isZipArchive(rawBytes)) {
+                extractBestSubtitleFromZip(rawBytes, episodeHint)
+                    ?: return Result.failure(java.io.IOException("No subtitle file found in ZIP"))
+            } else {
+                rawBytes
+            }
+            val processedBytes = normalizeToUtf8(extracted)
+            if (processedBytes.isEmpty()) {
+                return Result.failure(java.io.IOException("Subtitle file is empty"))
+            }
             writeTempAndPromote(tempFile, targetFile, processedBytes)
-            targetFile.exists() && targetFile.length() > 0L
-        } catch (_: Throwable) {
+            if (targetFile.exists() && targetFile.length() > 0L) {
+                Result.success(Unit)
+            } else {
+                Result.failure(java.io.IOException("Failed to write subtitle file"))
+            }
+        } catch (t: Throwable) {
             tempFile.delete()
-            false
+            Result.failure(t)
         }
     }
 
@@ -53,12 +80,16 @@ internal object SubtitleDownloadHelper {
         return parent.exists() || parent.mkdirs()
     }
 
-    private fun fetchBoundedBytes(httpClient: OkHttpClient, url: okhttp3.HttpUrl): ByteArray? {
+    private fun fetchBoundedBytesResult(httpClient: OkHttpClient, url: okhttp3.HttpUrl): Result<ByteArray> {
         val request = Request.Builder().url(url).get().build()
         return httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val body = response.body ?: return null
-            if (body.contentLength() > MAX_SUBTITLE_BYTES) return null
+            if (!response.isSuccessful) {
+                return Result.failure(java.io.IOException("HTTP ${response.code}"))
+            }
+            val body = response.body ?: return Result.failure(java.io.IOException("Empty response body"))
+            if (body.contentLength() > MAX_SUBTITLE_BYTES) {
+                return Result.failure(java.io.IOException("Subtitle file exceeds 10 MB limit"))
+            }
 
             val bufferOut = ByteArrayOutputStream()
             var totalRead = 0L
@@ -68,11 +99,13 @@ internal object SubtitleDownloadHelper {
                     val read = input.read(buffer)
                     if (read < 0) break
                     totalRead += read
-                    if (totalRead > MAX_SUBTITLE_BYTES) return null
+                    if (totalRead > MAX_SUBTITLE_BYTES) {
+                        return Result.failure(java.io.IOException("Subtitle file exceeds 10 MB limit"))
+                    }
                     bufferOut.write(buffer, 0, read)
                 }
             }
-            bufferOut.toByteArray()
+            Result.success(bufferOut.toByteArray())
         }
     }
 
@@ -87,12 +120,26 @@ internal object SubtitleDownloadHelper {
 
     internal fun finalizeSubtitleBytes(rawBytes: ByteArray, episodeHint: Int? = null): ByteArray? {
         if (rawBytes.isEmpty()) return null
+        if (isUnsupportedArchive(rawBytes)) return null
         val extracted = if (isZipArchive(rawBytes)) {
             extractBestSubtitleFromZip(rawBytes, episodeHint) ?: return null
         } else {
             rawBytes
         }
         return normalizeToUtf8(extracted)
+    }
+
+    private fun isUnsupportedArchive(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        // RAR: "Rar!" (0x52 0x61 0x72 0x21)
+        if (b0 == 0x52 && b1 == 0x61 && b2 == 0x72 && b3 == 0x21) return true
+        // 7z: "7z\xBC\xAF\x27\x1C"
+        if (b0 == 0x37 && b1 == 0x7A && b2 == 0xBC && b3 == 0xAF) return true
+        return false
     }
 
     private fun isZipArchive(bytes: ByteArray): Boolean {

@@ -22,9 +22,12 @@ import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.feature.player.PlayerSheetPanelStates
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.common.currentEditionShortLabel
+import dev.gyro.feature.player.component.sheet.panels.AiSubtitlePanelContent
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 import dev.gyro.feature.player.component.sheet.panels.DanmakuPanelContent
+import dev.gyro.feature.player.component.sheet.panels.DanmakuSearchPanelContent
+import dev.gyro.feature.player.component.sheet.panels.DanmakuServicePanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
@@ -130,9 +133,41 @@ fun PlayerSettingsSheetContent(
                     val state by panelStates.onlineSubtitles.collectAsStateWithLifecycle()
                     state?.let { OnlineSubtitleSearchPanelContent(it, callbacks) }
                 }
+                PlayerSheetRoute.AI_SUBTITLES -> {
+                    val state by panelStates.subtitleSettings.collectAsStateWithLifecycle()
+                    state?.let { AiSubtitlePanelContent(it, callbacks) }
+                }
                 PlayerSheetRoute.DANMAKU -> {
                     val state by panelStates.danmaku.collectAsStateWithLifecycle()
-                    state?.let { DanmakuPanelContent(it, callbacks) }
+                    state?.let {
+                        DanmakuPanelContent(
+                            state = it,
+                            callbacks = callbacks,
+                            onOpenDanmakuSearch = { onSelectTab(PlayerSheetRoute.DANMAKU_SEARCH) },
+                            onOpenDanmakuService = { onSelectTab(PlayerSheetRoute.DANMAKU_SERVICE) },
+                        )
+                    }
+                }
+                PlayerSheetRoute.DANMAKU_SEARCH -> {
+                    val state by panelStates.danmaku.collectAsStateWithLifecycle()
+                    state?.let {
+                        DanmakuSearchPanelContent(
+                            state = it,
+                            callbacks = callbacks,
+                            onSelected = { onSelectTab(PlayerSheetRoute.DANMAKU) },
+                            onOpenDanmakuService = { onSelectTab(PlayerSheetRoute.DANMAKU_SERVICE) },
+                        )
+                    }
+                }
+                PlayerSheetRoute.DANMAKU_SERVICE -> {
+                    val state by panelStates.danmaku.collectAsStateWithLifecycle()
+                    state?.let {
+                        DanmakuServicePanelContent(
+                            state = it,
+                            callbacks = callbacks,
+                            onSaved = { onSelectTab(PlayerSheetRoute.DANMAKU) },
+                        )
+                    }
                 }
                 PlayerSheetRoute.SPEED -> {
                     val state by panelStates.speed.collectAsStateWithLifecycle()

@@ -60,7 +60,7 @@ class SubtitlePipelineMetricsTest {
                 LiveSubtitleCue(2_000, 2_500, "secret dialogue two"),
             ),
         )
-        metrics.vadFallback("silero", reason = "model_missing")
+        metrics.vadReopen("silero", errorClass = "IllegalStateException")
         clock = 50_000_000L
 
         metrics.sessionEnd("stopped")
@@ -71,7 +71,7 @@ class SubtitlePipelineMetricsTest {
         val summary = summaries.single()
         assertTrue(summary.contains("reason=stopped"))
         assertTrue(summary.contains("elapsed_ms=50"))
-        assertTrue(summary.contains("vad_spans=3 vad_flushes=1 stream_vad_fallbacks=1"))
+        assertTrue(summary.contains("vad_spans=3 vad_flushes=1 stream_vad_reopens=1"))
         assertTrue(summary.contains("asr_ok=1 asr_empty=1 asr_error=1 asr_retries=1"))
         assertTrue(summary.contains("cues_published=2 publish_events=1"))
         assertTrue(
@@ -90,7 +90,7 @@ class SubtitlePipelineMetricsTest {
                     it.contains("error=IOException")
             },
         )
-        assertTrue(logs.any { it.contains("event=vad_fallback") && it.contains("reason=model_missing") })
+        assertTrue(logs.any { it.contains("event=vad_reopen") && it.contains("error=IllegalStateException") })
         assertFalse(logs.any { it.contains("secret dialogue") })
     }
 }

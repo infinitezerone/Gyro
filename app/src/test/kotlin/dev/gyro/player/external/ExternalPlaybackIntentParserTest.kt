@@ -129,4 +129,15 @@ class ExternalPlaybackIntentParserTest {
 
         assertEquals("Dune.Part.Two.2024.2160p.mkv", request.title)
     }
+
+    @Test
+    fun parseLaunchedFromHistoryReturnsNull() {
+        assertNull(
+            ExternalPlaybackIntentParser.parseRaw(
+                action = Intent.ACTION_VIEW,
+                dataUri = TestUri("file:///sdcard/a.mp4"),
+                flags = Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY,
+            )
+        )
+    }
 }

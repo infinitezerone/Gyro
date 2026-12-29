@@ -238,6 +238,7 @@ fun StorageManagementContent(
         val sizeText = Formatter.formatShortFileSize(context, bucket.bytes.coerceAtLeast(0L))
         val message = when (bucket.id) {
             StorageBucketId.EXTERNAL_SUBTITLES -> stringResource(R.string.storage_clear_external_subs_dialog_msg, sizeText)
+            StorageBucketId.LOCAL_DANMAKU -> stringResource(R.string.storage_clear_local_danmaku_dialog_msg, sizeText)
             StorageBucketId.CUSTOM_SHADERS -> stringResource(R.string.storage_clear_custom_shaders_dialog_msg, sizeText)
             StorageBucketId.AI_SUBTITLE_MODELS -> stringResource(R.string.storage_clear_ai_models_dialog_msg, sizeText)
             else -> stringResource(R.string.storage_clear_cache_bucket_dialog_msg, bucketTitle, sizeText)
@@ -482,6 +483,11 @@ private fun bucketUiMeta(id: StorageBucketId): StorageBucketUiMeta = when (id) {
         titleRes = R.string.storage_bucket_external_subs_title,
         subtitleRes = R.string.storage_bucket_external_subs_subtitle,
         color = { Color(0xFF38BDF8) },
+    )
+    StorageBucketId.LOCAL_DANMAKU -> StorageBucketUiMeta(
+        titleRes = R.string.storage_bucket_local_danmaku_title,
+        subtitleRes = R.string.storage_bucket_local_danmaku_subtitle,
+        color = { Color(0xFF34D399) },
     )
     StorageBucketId.CUSTOM_SHADERS -> StorageBucketUiMeta(
         titleRes = R.string.storage_bucket_custom_shaders_title,

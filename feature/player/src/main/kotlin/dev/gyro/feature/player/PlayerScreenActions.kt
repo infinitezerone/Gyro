@@ -35,6 +35,7 @@ fun rememberPlayerScreenActions(
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
     hasSubtitleTracks: Boolean = true,
+    danmakuEnabled: Boolean = false,
     activeUri: String = "",
     orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
     onEnterPiP: () -> Unit = {},
@@ -57,6 +58,7 @@ fun rememberPlayerScreenActions(
         subtitleEnabled,
         lastSubTrackId,
         hasSubtitleTracks,
+        danmakuEnabled,
         activeUri,
         orientationPolicy,
     ) {
@@ -74,6 +76,7 @@ fun rememberPlayerScreenActions(
             subtitleEnabled = subtitleEnabled,
             lastSubTrackId = lastSubTrackId,
             hasSubtitleTracks = hasSubtitleTracks,
+            danmakuEnabled = danmakuEnabled,
             activeUri = activeUri,
             orientationPolicy = orientationPolicy,
             onEnterPiP = { onEnterPiPState.value() },
@@ -100,6 +103,7 @@ fun createPlayerOverlayActions(
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
     hasSubtitleTracks: Boolean = true,
+    danmakuEnabled: Boolean = false,
     activeUri: String = "",
     orientationPolicy: PlaybackOrientation = PlaybackOrientation.BY_VIDEO,
     onEnterPiP: () -> Unit = {},
@@ -150,6 +154,10 @@ fun createPlayerOverlayActions(
         onToggleSubtitle = {
             onResetControlsTimeout()
             toggleSubtitleTrack(viewModel, playerState, subtitleEnabled, lastSubTrackId, hasSubtitleTracks)
+        },
+        onToggleDanmaku = {
+            onResetControlsTimeout()
+            viewModel.setDanmakuEnabled(!danmakuEnabled)
         },
         onSetAbLoopA = { positionMs ->
             onResetControlsTimeout()

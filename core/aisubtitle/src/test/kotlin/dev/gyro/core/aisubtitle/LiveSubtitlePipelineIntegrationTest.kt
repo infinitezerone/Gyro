@@ -86,7 +86,21 @@ class LiveSubtitlePipelineIntegrationTest {
 
             val orchestrator = LiveSubtitleOrchestrator(
                 audioFeeder = feeder,
-                vad = EnergyThresholdVad(),
+                vad = object : SpeechActivityDetector {
+                    override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> {
+                        val third = segment.pcm16.size / 3
+                        return listOf(
+                            segment.copy(
+                                endMs = segment.startMs + 1_000L,
+                                pcm16 = segment.pcm16.copyOfRange(0, third),
+                            ),
+                            segment.copy(
+                                startMs = segment.startMs + 2_000L,
+                                pcm16 = segment.pcm16.copyOfRange(2 * third, segment.pcm16.size),
+                            ),
+                        )
+                    }
+                },
                 scope = scope,
                 workerDispatcher = Dispatchers.Default,
             )
@@ -114,18 +128,21 @@ class LiveSubtitlePipelineIntegrationTest {
             assertTrue(srt.contains("译:Speech at"))
 
             // Rapid seek discards prior lookahead and continues cleanly at new position.
+            // The second seek lands inside the tolerance window, so work resumes from 6000ms.
             orchestrator.onSeek(6_000L)
             orchestrator.onSeek(7_000L)
             withTimeout(10_000L) {
-                while (orchestrator.snapshotCues().none { it.startMs >= 7_000L && it.originalText.startsWith("Speech at 7") } ||
-                    orchestrator.snapshotCues().none { it.startMs >= 8_500L }
+                while (orchestrator.snapshotCues().none {
+                        it.startMs >= 6_000L && it.originalText.startsWith("Speech at 6")
+                    } ||
+                    orchestrator.snapshotCues().none { it.startMs >= 8_000L }
                 ) delay(20)
             }
             val afterSeek = orchestrator.state.value
             assertTrue(afterSeek is AiSubtitleSessionState.Running)
             val cuesAfterSeek = orchestrator.snapshotCues()
-            assertTrue(cuesAfterSeek.any { it.startMs >= 7_000L && it.originalText.startsWith("Speech at 7") })
-            assertTrue(cuesAfterSeek.any { it.startMs >= 8_500L })
+            assertTrue(cuesAfterSeek.any { it.startMs >= 6_000L && it.originalText.startsWith("Speech at 6") })
+            assertTrue(cuesAfterSeek.any { it.startMs >= 8_000L })
         } finally {
             scope.cancel()
         }

@@ -84,7 +84,15 @@ interface AiSubtitleModelManager {
 
     suspend fun clearAll(): Long
     suspend fun measureUsage(): Pair<Long, Int>
+
+    /** Cache directory for extracted subtitle-track SRT files used by AI subtitle pretranslation. */
+    fun subtitleTrackCacheDir(): File = File(System.getProperty("java.io.tmpdir") ?: "/tmp")
 }
+
+internal data class ExpectedFileIntegrity(
+    val sha256: String,
+    val sizeBytes: Long? = null,
+)
 
 @Singleton
 class DefaultAiSubtitleModelManager internal constructor(
@@ -237,38 +245,13 @@ class DefaultAiSubtitleModelManager internal constructor(
                 vadMutex.withLock { ensureSileroVadLocked(modelIdForCancel = id) }
                 throwIfCancelled(id)
 
-                if (spec.hfRepo != null && spec.hfFiles.isNotEmpty()) {
-                    // Preferred path: unpacked files straight from HF-Mirror / Hugging Face. They
-                    // resolve quickly in mainland China and skip the multi-minute bzip2 extraction.
-                    val hfOutcome = runCatching { downloadFromHuggingFace(id, spec, finalDir) }
-                    hfOutcome.exceptionOrNull()?.let { error ->
-                        if (error is CancellationException || isCancelled(id)) throw error
-                    }
-                    hfOutcome.getOrNull()?.let { installed -> return@withLock Result.success(installed) }
-                    updateState(id, OnDeviceModelInstallState.Downloading(0f, 0L, 0L, 0L))
-                }
-
-                if (!archivePart.isFile || !completedArchive.isFile) {
-                    completedArchive.delete()
-                    downloadUrlsWithEngine(
-                        urls = spec.candidateUrls,
-                        workDir = downloadWorkDir,
-                        destFile = archivePart,
-                        checkCancelled = { throwIfCancelled(id) },
-                        isCancelled = { isCancelled(id) },
-                        onProgress = { downloaded, total, speed ->
-                            val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
-                            updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
-                        },
-                    )
-                    check(completedArchive.createNewFile()) { "Cannot mark downloaded archive complete" }
-                }
+                tryHfDownload(id, spec, finalDir)?.let { installed -> return@withLock Result.success(installed) }
+                ensureArchiveReady(id, spec, archivePart, completedArchive, downloadWorkDir)
                 throwIfCancelled(id)
 
                 installFromArchiveFile(id, archivePart, stagingDir, finalDir, deleteArchiveOnSuccess = true).also {
                     if (it.isSuccess) {
-                        completedArchive.delete()
-                        downloadWorkDir.deleteRecursively()
+                        cleanupAfterArchiveInstall(id, completedArchive, downloadWorkDir)
                     }
                 }
             } catch (ce: CancellationException) {
@@ -411,6 +394,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                     urls = spec.candidateUrls,
                     workDir = dir,
                     destFile = part,
+                    integrity = ExpectedFileIntegrity(spec.sha256),
                     checkCancelled = { throwIfTranslationCancelled(id) },
                     isCancelled = { isTranslationCancelled(id) },
                     onProgress = { downloaded, total, speed ->
@@ -524,10 +508,73 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
+    override fun subtitleTrackCacheDir(): File =
+        File(rootDir, "subtitle_tracks").apply { mkdirs() }
+
     /**
      * Downloads every file of [spec] from its Hugging Face repo into `<id>_hf/` (resumable across
      * restarts, one multi-part transfer per file), then atomically moves it to [finalDir].
      */
+    /**
+     * Preferred path: unpacked files straight from HF-Mirror / Hugging Face, skipping the
+     * multi-minute bzip2 extraction. Returns null when unavailable so the caller falls back to
+     * the verified archive.
+     */
+    private suspend fun tryHfDownload(
+        id: OnDeviceAsrModelId,
+        spec: OnDeviceAsrModelSpec,
+        finalDir: File,
+    ): File? {
+        if (spec.hfRepo == null || spec.hfFiles.isEmpty()) return null
+        val outcome = runCatching { downloadFromHuggingFace(id, spec, finalDir) }
+        outcome.exceptionOrNull()?.let { error ->
+            if (error is CancellationException || isCancelled(id)) throw error
+        }
+        val installed = outcome.getOrNull()
+        if (installed == null) {
+            updateState(id, OnDeviceModelInstallState.Downloading(0f, 0L, 0L, 0L))
+        }
+        return installed
+    }
+
+    private suspend fun ensureArchiveReady(
+        id: OnDeviceAsrModelId,
+        spec: OnDeviceAsrModelSpec,
+        archivePart: File,
+        completedArchive: File,
+        downloadWorkDir: File,
+    ) {
+        val hasVerifiedArchive = archivePart.isFile && completedArchive.isFile &&
+            sha256Hex(archivePart).equals(spec.archiveSha256, ignoreCase = true)
+        if (hasVerifiedArchive) return
+        archivePart.delete()
+        completedArchive.delete()
+        downloadUrlsWithEngine(
+            urls = spec.candidateUrls,
+            workDir = downloadWorkDir,
+            destFile = archivePart,
+            integrity = ExpectedFileIntegrity(spec.archiveSha256),
+            checkCancelled = { throwIfCancelled(id) },
+            isCancelled = { isCancelled(id) },
+            onProgress = { downloaded, total, speed ->
+                val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
+            },
+        )
+        check(completedArchive.createNewFile()) { "Cannot mark downloaded archive complete" }
+    }
+
+    private fun cleanupAfterArchiveInstall(
+        id: OnDeviceAsrModelId,
+        completedArchive: File,
+        downloadWorkDir: File,
+    ) {
+        completedArchive.delete()
+        downloadWorkDir.deleteRecursively()
+        File(rootDir, "${id.name.lowercase()}_hf").deleteRecursively()
+        File(rootDir, "${id.name.lowercase()}_hf_dl").deleteRecursively()
+    }
+
     private suspend fun downloadFromHuggingFace(
         id: OnDeviceAsrModelId,
         spec: OnDeviceAsrModelSpec,
@@ -535,16 +582,21 @@ class DefaultAiSubtitleModelManager internal constructor(
     ): File {
         val hfDir = File(rootDir, "${id.name.lowercase()}_hf").apply { mkdirs() }
         val workRoot = File(rootDir, "${id.name.lowercase()}_hf_dl")
-        val sizes = spec.hfFiles.map { path -> probeFirstAvailableSize(spec.hfFileUrls(path)) }
-        val grandTotal = sizes.sum()
+        val files = spec.hfFiles
+        val grandTotal = files.sumOf { it.sizeBytes }
         var completedBytes = 0L
-        spec.hfFiles.forEachIndexed { index, path ->
+        files.forEachIndexed { index, fileSpec ->
             throwIfCancelled(id)
+            val path = fileSpec.path
+            val expectedBytes = fileSpec.sizeBytes
             val target = File(hfDir, path)
-            if (target.isFile && target.length() == sizes[index]) {
-                completedBytes += sizes[index]
+            val cachedValid = target.isFile && target.length() == expectedBytes &&
+                sha256Hex(target).equals(fileSpec.sha256, ignoreCase = true)
+            if (cachedValid) {
+                completedBytes += expectedBytes
                 return@forEachIndexed
             }
+            target.delete()
             target.parentFile?.mkdirs()
             val part = File(hfDir, "$path.part")
             val workDir = File(workRoot, index.toString())
@@ -553,6 +605,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 urls = spec.hfFileUrls(path),
                 workDir = workDir,
                 destFile = part,
+                integrity = ExpectedFileIntegrity(fileSpec.sha256, expectedBytes),
                 checkCancelled = { throwIfCancelled(id) },
                 isCancelled = { isCancelled(id) },
                 onProgress = { downloaded, _, speed ->
@@ -561,17 +614,13 @@ class DefaultAiSubtitleModelManager internal constructor(
                     updateState(id, OnDeviceModelInstallState.Downloading(progress, done, grandTotal, speed))
                 },
             )
-            if (part.length() != sizes[index]) {
-                part.delete()
-                throw IOException("Downloaded $path has unexpected size ${part.length()} (expected ${sizes[index]})")
-            }
             target.delete()
             if (!part.renameTo(target)) {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
             workDir.deleteRecursively()
-            completedBytes += sizes[index]
+            completedBytes += expectedBytes
         }
         workRoot.deleteRecursively()
         finalDir.deleteRecursively()
@@ -581,22 +630,6 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
         updateState(id, OnDeviceModelInstallState.Installed(dirSizeBytes(finalDir)))
         return finalDir
-    }
-
-    private suspend fun probeFirstAvailableSize(urls: List<String>): Long {
-        var lastError: Throwable? = null
-        for (url in urls) {
-            try {
-                val reader = DirectHttpRangeReader(url, emptyMap(), downloadClient, ioDispatcher)
-                val total = probeWithRetry(reader).totalBytes
-                if (total > 0L) return total
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Exception) {
-                lastError = t
-            }
-        }
-        throw lastError ?: IOException("Unable to determine remote file size")
     }
 
     private suspend fun installFromArchiveFile(
@@ -668,16 +701,11 @@ class DefaultAiSubtitleModelManager internal constructor(
                 urls = OnDeviceAsrModelCatalog.SILERO_VAD_CANDIDATE_URLS,
                 workDir = workDir,
                 destFile = part,
+                integrity = ExpectedFileIntegrity(OnDeviceAsrModelCatalog.SILERO_VAD_SHA256),
                 checkCancelled = { if (modelIdForCancel != null) throwIfCancelled(modelIdForCancel) },
                 isCancelled = { modelIdForCancel != null && isCancelled(modelIdForCancel) },
                 onProgress = { _, _, _ -> },
             )
-            val digest = MessageDigest.getInstance("SHA-256").digest(part.readBytes())
-                .joinToString("") { "%02x".format(it) }
-            if (digest != OnDeviceAsrModelCatalog.SILERO_VAD_SHA256) {
-                part.delete()
-                throw IOException("Silero VAD checksum mismatch")
-            }
             if (!part.renameTo(target)) {
                 part.copyTo(target, overwrite = true)
                 part.delete()
@@ -694,26 +722,32 @@ class DefaultAiSubtitleModelManager internal constructor(
 
     /**
      * Reuses the shared HTTP download engine ([DirectHttpRangeReader], [MultiPartDownloadRunner],
-     * and [DownloadRetryPolicy]) across mirror fallback candidates.
+     * and [DownloadRetryPolicy]) across mirror fallback candidates. Each candidate must pass the
+     * pinned SHA-256 check; a mismatched candidate's partial file and chunks are discarded so bytes
+     * from different origins never mix.
      */
-    private suspend fun downloadUrlsWithEngine(
+    internal suspend fun downloadUrlsWithEngine(
         urls: List<String>,
         workDir: File,
         destFile: File,
-        checkCancelled: () -> Unit,
-        isCancelled: () -> Boolean,
-        onProgress: (Long, Long, Long) -> Unit,
+        integrity: ExpectedFileIntegrity,
+        checkCancelled: () -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Long, Long, Long) -> Unit = { _, _, _ -> },
     ) {
         var lastError: Throwable? = null
         for (url in urls) {
             currentCoroutineContext().ensureActive()
             checkCancelled()
             try {
-                downloadSingleUrlWithEngine(url, workDir, destFile, checkCancelled, onProgress)
+                downloadSingleUrlWithEngine(url, workDir, destFile, integrity, checkCancelled, onProgress)
+                verifySha256(destFile, integrity.sha256)
                 return
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Exception) {
+                destFile.delete()
+                MultiPartDownloadRunner.clearChunks(workDir)
                 if (isCancelled()) {
                     throw CancellationException("Download cancelled")
                 }
@@ -727,6 +761,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         url: String,
         workDir: File,
         destFile: File,
+        integrity: ExpectedFileIntegrity,
         checkCancelled: () -> Unit,
         onProgress: (Long, Long, Long) -> Unit,
     ) {
@@ -738,6 +773,9 @@ class DefaultAiSubtitleModelManager internal constructor(
         )
         val snapshot = probeWithRetry(reader)
         val totalBytes = snapshot.totalBytes
+        if (integrity.sizeBytes != null && totalBytes > 0L && totalBytes != integrity.sizeBytes) {
+            throw IOException("Size mismatch: expected ${integrity.sizeBytes}, got $totalBytes")
+        }
         val speedTracker = SpeedProgressTracker(totalBytes, onProgress)
 
         val useMultiPart = snapshot.supportsRanges && totalBytes >= MultiPartDownloadRunner.DEFAULT_MIN_BYTES
@@ -808,6 +846,27 @@ class DefaultAiSubtitleModelManager internal constructor(
                 delay(DownloadRetryPolicy.backoffMs(attempt))
             }
         }
+    }
+
+    private suspend fun verifySha256(file: File, expectedSha256: String) {
+        if (!sha256Hex(file).equals(expectedSha256, ignoreCase = true)) {
+            throw IOException("SHA-256 mismatch for ${file.name}")
+        }
+    }
+
+    private suspend fun sha256Hex(file: File): String {
+        if (!file.isFile) throw IOException("Missing downloaded file: ${file.name}")
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(HASH_BUFFER_SIZE)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read > 0) digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private class SpeedProgressTracker(
@@ -924,8 +983,9 @@ class DefaultAiSubtitleModelManager internal constructor(
         singleChild.deleteRecursively()
     }
 
-    private fun scanAllStates(): Map<OnDeviceAsrModelId, OnDeviceModelInstallState> =
-        OnDeviceAsrModelId.entries.associateWith { id ->
+    private fun scanAllStates(): Map<OnDeviceAsrModelId, OnDeviceModelInstallState> {
+        purgeRetiredModelDirs()
+        return OnDeviceAsrModelId.entries.associateWith { id ->
             val installed = resolveInstalledModelDir(id)
             if (installed != null) {
                 OnDeviceModelInstallState.Installed(dirSizeBytes(installed))
@@ -933,6 +993,21 @@ class DefaultAiSubtitleModelManager internal constructor(
                 OnDeviceModelInstallState.NotInstalled
             }
         }
+    }
+
+    /** Deletes leftovers of models removed from the catalog (currently SenseVoice Small). */
+    private fun purgeRetiredModelDirs() {
+        if (!rootDir.isDirectory) return
+        RETIRED_MODEL_DIR_NAMES.forEach { name ->
+            val dir = File(rootDir, name)
+            if (dir.exists()) runCatching { dir.deleteRecursively() }
+        }
+        rootDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith(RETIRED_MODEL_ARCHIVE_PREFIX)) {
+                runCatching { file.delete() }
+            }
+        }
+    }
 
     private fun measureUsageLocked(): Pair<Long, Int> {
         if (!rootDir.exists()) return 0L to 0
@@ -1041,5 +1116,14 @@ class DefaultAiSubtitleModelManager internal constructor(
         const val READ_TIMEOUT_SEC = 20L
         const val PROGRESS_INTERVAL_NS = 200_000_000L
         const val NANOS_PER_SECOND = 1_000_000_000L
+        const val HASH_BUFFER_SIZE = 128 * 1024
+        val RETIRED_MODEL_DIR_NAMES = listOf(
+            "sense_voice_int8",
+            "sense_voice_int8_hf",
+            "sense_voice_int8_hf_dl",
+            "sense_voice_int8_dl",
+            "sense_voice_int8_staging",
+        )
+        const val RETIRED_MODEL_ARCHIVE_PREFIX = "sherpa-onnx-sense-voice-"
     }
 }

@@ -62,6 +62,20 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         query: String,
         mediaTitle: String?,
         mediaUri: String?,
+    ): OnlineSubtitleSearchResult = search(
+        query = query,
+        mediaTitle = mediaTitle,
+        mediaUri = mediaUri,
+        mediaDurationMs = 0L,
+        httpHeadersRaw = null,
+    )
+
+    override suspend fun search(
+        query: String,
+        mediaTitle: String?,
+        mediaUri: String?,
+        mediaDurationMs: Long,
+        httpHeadersRaw: String?,
     ): OnlineSubtitleSearchResult = withContext(ioDispatcher) {
         val userSettings = settingsRepository.settings.first()
         val sourceConfigs = userSettings.onlineSubtitleSources
@@ -86,7 +100,13 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
             return@withContext OnlineSubtitleSearchResult.Success(emptyList())
         }
 
-        val fingerprint = mediaUri?.let { runCatching { fingerprintExtractor?.extract(it) }.getOrNull() }
+        val fingerprint = mediaUri?.let {
+            runCatching { fingerprintExtractor?.extract(it, httpHeadersRaw) }.getOrNull()
+        }
+        val preferredLangs = userSettings.preferredSubtitleLanguages
+            .split(',', ' ')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
 
         val outcomes = coroutineScope {
             val builtInJobs = activeBuiltIns.map { (provider, apiKey) ->
@@ -94,7 +114,7 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
                     runWithTimeout(
                         sourceId = provider.id.key,
                         sourceName = provider.name,
-                    ) { provider.search(query, apiKey, fingerprint) }
+                    ) { provider.search(query, apiKey, fingerprint, preferredLangs) }
                 }
             }
             val customJobs = activeCustomSources.map { custom ->
@@ -125,13 +145,9 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         }
 
         val mediaContext = SubtitleQueryParser.parse(mediaTitle?.takeIf { it.isNotBlank() } ?: query)
-        val preferredLangs = userSettings.preferredSubtitleLanguages
-            .split(',', ' ')
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() }
 
         val sorted = aggregated.sortedByDescending { item ->
-            scoreCandidate(item, mediaContext, preferredLangs)
+            scoreCandidate(item, mediaContext, preferredLangs, mediaDurationMs)
         }
 
         val usedKeywordSearch = activeCustomSources.isNotEmpty() ||
@@ -150,10 +166,15 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
     override suspend fun downloadToCache(
         item: OnlineSubtitleItem,
         mediaTitle: String?,
-    ): Uri? = withContext(ioDispatcher) {
+    ): Uri? = downloadToCacheResult(item, mediaTitle).getOrNull()
+
+    override suspend fun downloadToCacheResult(
+        item: OnlineSubtitleItem,
+        mediaTitle: String?,
+    ): Result<Uri> = withContext(ioDispatcher) {
         val cacheDir = File(context.cacheDir, CACHE_DIR_NAME)
         if (!cacheDir.exists() && !cacheDir.mkdirs()) {
-            return@withContext null
+            return@withContext Result.failure(java.io.IOException("Cannot create subtitle cache directory"))
         }
         trimCache(cacheDir)
 
@@ -170,23 +191,48 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         val episodeHint = mediaTitle?.let { SubtitleQueryParser.extractEpisodeNumber(it) }
 
         val builtInProvider = providers.firstOrNull { it.name == item.sourceName }
-        val downloaded = if (builtInProvider != null) {
+        val downloadResult = if (builtInProvider != null) {
             val apiKey = settingsRepository.settings.first()
                 .onlineSubtitleSources[builtInProvider.id.key]
                 ?.apiKey
                 .orEmpty()
-            builtInProvider.download(item, targetFile, apiKey, episodeHint)
+            builtInProvider.downloadResult(item, targetFile, apiKey, episodeHint)
         } else if (customJsonProvider != null) {
-            customJsonProvider.download(item, targetFile, episodeHint)
+            if (customJsonProvider.download(item, targetFile, episodeHint)) {
+                Result.success(Unit)
+            } else {
+                Result.failure(java.io.IOException("Download failed"))
+            }
         } else {
-            false
+            Result.failure(java.io.IOException("Subtitle source unavailable"))
         }
 
-        if (downloaded && targetFile.exists() && targetFile.length() > 0L) {
-            Uri.fromFile(targetFile)
+        if (downloadResult.isSuccess && targetFile.exists() && targetFile.length() > 0L) {
+            val finalFile = if (rawExt in ARCHIVE_EXTENSIONS) {
+                val sniffedExt = sniffSubtitleExtension(targetFile)
+                if (sniffedExt != ext) {
+                    val renamed = File(cacheDir, "${safeBase}_${hash8}.$sniffedExt")
+                    if (renamed.exists()) renamed.delete()
+                    if (targetFile.renameTo(renamed)) renamed else targetFile
+                } else {
+                    targetFile
+                }
+            } else {
+                targetFile
+            }
+            Result.success(Uri.fromFile(finalFile))
         } else {
-            null
+            Result.failure(downloadResult.exceptionOrNull() ?: java.io.IOException("Download failed"))
         }
+    }
+
+    override suspend fun testBuiltInSource(
+        sourceId: dev.gyro.core.model.OnlineSubtitleSourceId,
+        apiKey: String,
+    ): Result<Unit> {
+        val provider = providers.firstOrNull { it.id == sourceId }
+            ?: return Result.failure(IllegalStateException("Provider not found"))
+        return provider.testConnection(apiKey)
     }
 
     private suspend inline fun runWithTimeout(
@@ -235,10 +281,30 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         config: OnlineSubtitleSourceConfig?,
     ): Boolean = provider.id.isEnabled(config)
 
+    private fun sniffSubtitleExtension(file: File): String {
+        val head = runCatching {
+            file.bufferedReader(Charsets.UTF_8).use { reader ->
+                buildString {
+                    repeat(15) {
+                        val line = reader.readLine() ?: return@repeat
+                        appendLine(line)
+                    }
+                }
+            }
+        }.getOrDefault("")
+        return when {
+            head.contains("[Script Info]", ignoreCase = true) ||
+                head.contains("Dialogue:", ignoreCase = true) -> "ass"
+            head.trimStart().startsWith("WEBVTT", ignoreCase = true) -> "vtt"
+            else -> "srt"
+        }
+    }
+
     private fun scoreCandidate(
         item: OnlineSubtitleItem,
         mediaContext: ParsedSubtitleMedia,
         preferredLangs: List<String>,
+        mediaDurationMs: Long = 0L,
     ): Double {
         var total = if (item.isHashMatch) 200.0 else 0.0
         total += languagePriority(item.languages, preferredLangs) * 100.0
@@ -259,6 +325,16 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
             val itemTokens = SubtitleQueryParser.extractReleaseTokens(candidateText)
             val overlap = mediaContext.releaseTokens.count { it in itemTokens }
             total += (overlap * 20.0).coerceAtMost(80.0)
+        }
+
+        if (mediaDurationMs > 0L && item.durationMs > 0L) {
+            val diffMs = kotlin.math.abs(mediaDurationMs - item.durationMs)
+            total += when {
+                diffMs <= 15_000L -> 40.0
+                diffMs <= 60_000L -> 15.0
+                diffMs > 300_000L -> -30.0
+                else -> 0.0
+            }
         }
 
         total += extensionPriority(item.extension) * 4.0

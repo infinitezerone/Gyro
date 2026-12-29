@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.playback.session.PlaylistRepeatMode
 import dev.gyro.core.playback.session.SleepTimerMode
+import dev.gyro.core.aisubtitle.TextSubtitleTranslationState
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.CastSessionState
@@ -151,7 +152,22 @@ data class PlayerSubtitleSettingsPanelUiState(
     val aiSubtitleState: AiSubtitleSessionState = AiSubtitleSessionState.Idle,
     val aiSubtitleEnabled: Boolean = false,
     val aiSubtitleConfigured: Boolean = false,
+    val aiTextTranslationConfigured: Boolean = false,
+    val aiTargetLanguage: String = "zh-CN",
+    val aiTranslationUsesLocalModel: Boolean = false,
+    val textTranslationState: TextSubtitleTranslationState = TextSubtitleTranslationState.Idle,
     val aiSubtitlesAvailable: Boolean = true,
+    val aiSubtitleOverlayVisible: Boolean = true,
+    val aiSubtitleShowBilingual: Boolean = true,
+    val aiSubtitleTranslationEnabled: Boolean = false,
+    val aiSubtitleAvoidNativeSubtitle: Boolean = true,
+    val aiSubtitleFreeDrag: Boolean = false,
+    val aiSubtitleHasAnchor: Boolean = false,
+    val aiSubtitleFollowSubtitleStyle: Boolean = true,
+    val aiSubtitleScale: Double = 1.0,
+    val aiSubtitleColor: String = SUBTITLE_COLOR_WHITE,
+    val aiSubtitleBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
+    val aiSubtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
 ) {
     val subtitleTracks: List<TrackInfo> get() = tracks.subtitleTracks()
     val effectiveSecondarySubId: Int get() = effectiveSecondarySubtitleId(tracks, secondarySubId)
@@ -171,6 +187,10 @@ data class PlayerDanmakuPanelUiState(
 data class PlayerOnlineSubtitlePanelUiState(
     val onlineSubtitleState: OnlineSubtitleUiState = OnlineSubtitleUiState(),
     val mediaTitle: String = "",
+    val aiSubtitlesAvailable: Boolean = false,
+    val aiTextTranslationConfigured: Boolean = false,
+    val aiTargetLanguage: String = "zh-CN",
+    val textTranslationState: TextSubtitleTranslationState = TextSubtitleTranslationState.Idle,
 )
 
 @Immutable
@@ -336,8 +356,11 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     subtitleFolderCoverage: SubtitleFolderCoverage,
     subtitleFonts: List<SubtitleFont>,
     aiSubtitleState: AiSubtitleSessionState = AiSubtitleSessionState.Idle,
+    textTranslationState: TextSubtitleTranslationState = TextSubtitleTranslationState.Idle,
     aiSubtitlesAvailable: Boolean = true,
     aiSubtitleConfigured: Boolean? = null,
+    aiTextTranslationConfigured: Boolean? = null,
+    aiTranslationUsesLocalModel: Boolean? = null,
 ): PlayerSubtitleSettingsPanelUiState = PlayerSubtitleSettingsPanelUiState(
     tracks = playback.snapshot.tracks,
     secondarySubId = playback.snapshot.secondarySubId,
@@ -362,7 +385,27 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     aiSubtitleConfigured = aiSubtitleConfigured
         ?: (settings.aiSubtitle.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
             (settings.aiSubtitle.asrApiKey.isNotBlank() && settings.aiSubtitle.asrBaseUrl.isNotBlank())),
+    aiTextTranslationConfigured = aiTextTranslationConfigured
+        ?: (settings.aiSubtitle.targetLanguage.isNotBlank() &&
+            (settings.aiSubtitle.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
+                (settings.aiSubtitle.effectiveTranslationApiKey.isNotBlank() &&
+                    settings.aiSubtitle.effectiveTranslationBaseUrl.isNotBlank()))),
+    aiTargetLanguage = settings.aiSubtitle.targetLanguage.ifBlank { "zh-CN" },
+    aiTranslationUsesLocalModel = aiTranslationUsesLocalModel
+        ?: (settings.aiSubtitle.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL),
+    textTranslationState = textTranslationState,
     aiSubtitlesAvailable = aiSubtitlesAvailable,
+    aiSubtitleOverlayVisible = settings.aiSubtitle.overlay.visible,
+    aiSubtitleShowBilingual = settings.aiSubtitle.showBilingual,
+    aiSubtitleTranslationEnabled = settings.aiSubtitle.effectiveTranslationTarget() != null,
+    aiSubtitleAvoidNativeSubtitle = settings.aiSubtitle.overlay.avoidNativeSubtitle,
+    aiSubtitleFreeDrag = settings.aiSubtitle.overlay.freeDrag,
+    aiSubtitleHasAnchor = settings.aiSubtitle.overlay.anchorFraction != null,
+    aiSubtitleFollowSubtitleStyle = settings.aiSubtitle.overlay.followSubtitleStyle,
+    aiSubtitleScale = settings.aiSubtitle.overlay.scale,
+    aiSubtitleColor = settings.aiSubtitle.overlay.textColor,
+    aiSubtitleBackColor = settings.aiSubtitle.overlay.backColor,
+    aiSubtitleBorderSize = settings.aiSubtitle.overlay.borderSize,
 )
 
 internal fun toPlayerDanmakuPanelUiState(
@@ -382,9 +425,21 @@ internal fun toPlayerOnlineSubtitlePanelUiState(
     playback: PlayerPlaybackUiState,
     mediaInfo: MediaInfo?,
     onlineSubtitleState: OnlineSubtitleUiState,
+    settings: UserSettings = UserSettings(),
+    textTranslationState: TextSubtitleTranslationState = TextSubtitleTranslationState.Idle,
+    aiSubtitlesAvailable: Boolean = false,
+    aiTextTranslationConfigured: Boolean? = null,
 ): PlayerOnlineSubtitlePanelUiState = PlayerOnlineSubtitlePanelUiState(
     onlineSubtitleState = onlineSubtitleState,
-    mediaTitle = mediaInfo?.title ?: playback.snapshot.mediaTitle,
+    mediaTitle = mediaInfo?.title?.takeIf { it.isNotBlank() } ?: playback.snapshot.mediaTitle,
+    aiSubtitlesAvailable = aiSubtitlesAvailable,
+    aiTextTranslationConfigured = aiTextTranslationConfigured
+        ?: (settings.aiSubtitle.targetLanguage.isNotBlank() &&
+            (settings.aiSubtitle.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
+                (settings.aiSubtitle.effectiveTranslationApiKey.isNotBlank() &&
+                    settings.aiSubtitle.effectiveTranslationBaseUrl.isNotBlank()))),
+    aiTargetLanguage = settings.aiSubtitle.targetLanguage.ifBlank { "zh-CN" },
+    textTranslationState = textTranslationState,
 )
 
 internal fun toPlayerQualitySettingsPanelUiState(

@@ -185,35 +185,42 @@ class SubtitleProvidersTest {
     }
 
     @Test
-    fun thunder_parsesSublistSkipsEmptyAndDecodesNames() {
+    fun thunder_parsesOracleResponseWithTitleExtDurationAndHashMatch() {
         val provider = ThunderSubtitleProvider(
             httpClient = OkHttpClient(),
             ioDispatcher = Dispatchers.IO,
-            baseUrl = "http://sub.xmp.sandai.net:8000",
+            baseUrl = "https://api-shoulei-ssl.xunlei.com",
         )
         val json = """
             {
-              "sublist": [
+              "code": 0,
+              "data": [
                 {
-                  "scid": "ABC123",
-                  "sname": "C%3A%5CSubs%5CDune.Part.Two.chs.ass",
-                  "language": "未知语言",
-                  "rate": "4",
-                  "surl": "http://subtitle.v.geilijiasu.com/AB/C1/ABC123.ass",
-                  "svote": 1200
+                  "gcid": "GCID123",
+                  "cid": "CID999",
+                  "url": "https://subtitle.v.geilijiasu.com/AB/C1/GCID123.ass",
+                  "ext": "ass",
+                  "name": "Dune.Part.Two.chs.ass",
+                  "simple_name": "简体[ASS]沙丘2",
+                  "duration": 9960000,
+                  "languages": ["简体"],
+                  "score": 88,
+                  "fingerprintf_score": 0
                 },
                 {}
               ]
             }
         """.trimIndent()
 
-        val items = provider.parseSearchResponse(json)
+        val items = provider.parseSearchResponse(json, requestedCid = "CID999")
         assertEquals(1, items.size)
         val item = items.first()
-        assertEquals("ABC123", item.id)
+        assertEquals("GCID123", item.id)
+        assertEquals("简体[ASS]沙丘2", item.title)
         assertEquals("Dune.Part.Two.chs.ass", item.fileName)
         assertEquals("ass", item.extension)
         assertEquals(listOf("简体"), item.languages)
+        assertEquals(9_960_000L, item.durationMs)
         assertEquals(OnlineSubtitleSourceId.THUNDER.displayName, item.sourceName)
         assertTrue(item.isHashMatch)
     }

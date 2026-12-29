@@ -52,23 +52,46 @@ class OpenAiCompatibleTranslationEngine(
 
     override fun isAvailable(): Boolean {
         val settings = settingsProvider().sanitized()
-        return settings.translationEnabled &&
-            settings.effectiveTranslationBaseUrl.isNotBlank() &&
+        return settings.effectiveTranslationBaseUrl.isNotBlank() &&
             settings.effectiveTranslationApiKey.isNotBlank() &&
             settings.translationModel.isNotBlank()
+    }
+
+    override suspend fun extractGlossary(
+        sampleLines: List<String>,
+        targetLanguage: String,
+        mediaTitle: String?,
+    ): Map<String, String> {
+        val settings = settingsProvider().sanitized()
+        if (!isAvailable()) return emptyMap()
+        return cloudRepository.extractGlossary(
+            baseUrl = settings.effectiveTranslationBaseUrl,
+            apiKey = settings.effectiveTranslationApiKey,
+            model = settings.translationModel,
+            sampleLines = sampleLines,
+            targetLanguage = targetLanguage,
+            mediaTitle = mediaTitle,
+        )
     }
 
     override suspend fun translate(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
-    ): List<LiveSubtitleCue> = translateWithContext(cues, contextHistory, targetLanguage, mediaTitle = null)
+    ): List<LiveSubtitleCue> = translate(
+        cues = cues,
+        contextHistory = contextHistory,
+        targetLanguage = targetLanguage,
+        mediaTitle = null,
+        glossary = emptyMap(),
+    )
 
-    override suspend fun translateWithContext(
+    override suspend fun translate(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
         mediaTitle: String?,
+        glossary: Map<String, String>,
     ): List<LiveSubtitleCue> {
         val settings = settingsProvider().sanitized()
         return cloudRepository.translate(
@@ -79,6 +102,7 @@ class OpenAiCompatibleTranslationEngine(
             contextHistory = contextHistory,
             targetLanguage = targetLanguage,
             mediaTitle = mediaTitle,
+            glossary = glossary,
         )
     }
 }

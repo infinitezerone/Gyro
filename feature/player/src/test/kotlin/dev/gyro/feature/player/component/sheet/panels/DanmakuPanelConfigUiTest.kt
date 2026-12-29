@@ -35,10 +35,10 @@ class DanmakuPanelConfigUiTest {
 
         val configure = composeRule.activity.getString(R.string.danmaku_configure_service)
         val unconfigured = composeRule.activity.getString(R.string.danmaku_status_unconfigured)
-        val searchHint = composeRule.activity.getString(R.string.danmaku_search_hint)
+        val searchOnline = composeRule.activity.getString(R.string.danmaku_search_online)
         composeRule.onNodeWithText(configure).assertIsDisplayed()
         composeRule.onNodeWithText(unconfigured).assertIsDisplayed()
-        composeRule.onNodeWithText(searchHint).assertDoesNotExist()
+        composeRule.onNodeWithText(searchOnline).assertDoesNotExist()
         val importXml = composeRule.activity.getString(R.string.danmaku_import_xml)
         composeRule.onNodeWithText(importXml).assertIsDisplayed()
     }
@@ -57,9 +57,13 @@ class DanmakuPanelConfigUiTest {
             }
         }
 
+        val searchOnline = composeRule.activity.getString(R.string.danmaku_search_online)
+        val serviceTitle = composeRule.activity.getString(R.string.danmaku_service_title)
         val searchHint = composeRule.activity.getString(R.string.danmaku_search_hint)
         val configure = composeRule.activity.getString(R.string.danmaku_configure_service)
-        composeRule.onNodeWithText(searchHint).assertIsDisplayed()
+        composeRule.onNodeWithText(searchOnline).assertIsDisplayed()
+        composeRule.onNodeWithText(serviceTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(searchHint).assertDoesNotExist()
         composeRule.onNodeWithText(configure).assertDoesNotExist()
     }
 }

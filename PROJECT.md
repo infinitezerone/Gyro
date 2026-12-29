@@ -79,7 +79,7 @@ Production invariants and schema rules enforced on public builds (`v1.0.0+`).
 
 | Gate | Current invariant | Verified by |
 |---|---|---|
-| Room schema migrations | Shipped builds start at schema `v3` (`exportSchema = true`). Destructive fallback applies only to pre-release `v1`/`v2` schemas and explicit downgrades; every `v3+` upgrade requires an explicit `Migration` and matching exported JSON under `core/database/schemas/`. | `GyroDatabaseMigrationTest` |
+| Room schema migrations | `exportSchema = true`. Destructive fallback applies only to explicit downgrades and legacy pre-release schemas; every other upgrade requires an explicit `Migration` and matching exported JSON under `core/database/schemas/`. | `GyroDatabaseMigrationTest` |
 
 ## Resolved Failures & Their Diagnostics
 

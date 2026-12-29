@@ -58,25 +58,25 @@ jobs:
             echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
           } >> "$GITHUB_ENV"
 
-      - name: Configure release signing (if secrets present)
+      - name: Configure release signing
         env:
           GYRO_KEYSTORE_BASE64: ${{ secrets.GYRO_KEYSTORE_BASE64 }}
           GYRO_KEYSTORE_PASSWORD: ${{ secrets.GYRO_KEYSTORE_PASSWORD }}
           GYRO_KEY_ALIAS: ${{ secrets.GYRO_KEY_ALIAS }}
           GYRO_KEY_PASSWORD: ${{ secrets.GYRO_KEY_PASSWORD }}
         run: |
-          if [ -n "$GYRO_KEYSTORE_BASE64" ]; then
-            echo "$GYRO_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            {
-              echo "GYRO_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
-              echo "GYRO_KEYSTORE_PASSWORD=$GYRO_KEYSTORE_PASSWORD"
-              echo "GYRO_KEY_ALIAS=$GYRO_KEY_ALIAS"
-              echo "GYRO_KEY_PASSWORD=$GYRO_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "Configured release signing from repository secrets."
-          else
-            echo "GYRO_KEYSTORE_BASE64 secret is unset; using debug-key signing fallback."
+          if [ -z "$GYRO_KEYSTORE_BASE64" ] || [ -z "$GYRO_KEYSTORE_PASSWORD" ] || [ -z "$GYRO_KEY_ALIAS" ] || [ -z "$GYRO_KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are missing (need GYRO_KEYSTORE_BASE64, GYRO_KEYSTORE_PASSWORD, GYRO_KEY_ALIAS and GYRO_KEY_PASSWORD). Refusing to publish a debug-signed release."
+            exit 1
           fi
+          echo "$GYRO_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          {
+            echo "GYRO_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
+            echo "GYRO_KEYSTORE_PASSWORD=$GYRO_KEYSTORE_PASSWORD"
+            echo "GYRO_KEY_ALIAS=$GYRO_KEY_ALIAS"
+            echo "GYRO_KEY_PASSWORD=$GYRO_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Configured release signing from repository secrets."
 
       # Quality gates (unit tests, rustfmt, clippy, detekt, lint, coverage) run once in ci.yml
       # on master; release.yml focuses strictly on assembling, signing, and publishing release artifacts.

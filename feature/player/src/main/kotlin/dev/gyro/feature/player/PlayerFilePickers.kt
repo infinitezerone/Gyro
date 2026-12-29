@@ -37,7 +37,20 @@ internal fun rememberPlayerFilePickers(
     val subtitlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        uri?.let(viewModel::addExternalSubtitle)
+        if (uri != null) {
+            scope.launch {
+                val loaded = viewModel.addExternalSubtitleAndReport(uri)
+                showNoticeState.value(
+                    resources.getString(
+                        if (loaded) {
+                            dev.gyro.core.designsystem.R.string.sub_import_success
+                        } else {
+                            dev.gyro.core.designsystem.R.string.sub_import_failed
+                        },
+                    ),
+                )
+            }
+        }
     }
 
     val subtitleFontPicker = rememberLauncherForActivityResult(
@@ -98,7 +111,23 @@ internal fun rememberPlayerFilePickers(
     val danmakuXmlPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        uri?.let(viewModel::loadDanmakuXml)
+        if (uri != null) {
+            scope.launch {
+                val count = viewModel.loadDanmakuXmlAndReport(uri)
+                showNoticeState.value(
+                    if (count >= 0) {
+                        resources.getString(
+                            dev.gyro.core.designsystem.R.string.danmaku_import_success_fmt,
+                            count,
+                        )
+                    } else {
+                        resources.getString(
+                            dev.gyro.core.designsystem.R.string.danmaku_import_failed,
+                        )
+                    },
+                )
+            }
+        }
     }
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -132,7 +161,7 @@ internal fun rememberPlayerFilePickers(
         PlayerFilePickers(
             onImportCustomShader = { shaderPicker.launch(arrayOf("*/*")) },
             onAddExternalSubtitle = {
-                subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/*"))
+                subtitlePicker.launch(arrayOf("*/*"))
             },
             onImportSubtitleFonts = { subtitleFontPicker.launch(arrayOf("*/*")) },
             onGrantSubtitleFolder = {

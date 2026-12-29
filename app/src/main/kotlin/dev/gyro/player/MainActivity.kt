@@ -195,7 +195,11 @@ class MainActivity : AppCompatActivity() {
         LaunchedEffect(sessionInfo.isActive) {
             if (wasSessionActive && !sessionInfo.isActive) {
                 if (!appState.removePlayerScreens()) {
-                    finish()
+                    if (appState.startedFromExternalIntent) {
+                        finishAndRemoveTask()
+                    } else {
+                        finish()
+                    }
                 }
             }
             wasSessionActive = sessionInfo.isActive
@@ -247,7 +251,11 @@ class MainActivity : AppCompatActivity() {
                                         if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
                                             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                                         }
-                                        finish()
+                                        if (appState.startedFromExternalIntent) {
+                                            finishAndRemoveTask()
+                                        } else {
+                                            finish()
+                                        }
                                     },
                                     onPlayerExited = {
                                         viewModel.onPlayerDestinationRemoved()

@@ -124,4 +124,13 @@ class AiSubtitleModelsTest {
         assertTrue(roundTrip.aiSubtitle.enabled)
         assertEquals("sk-test", roundTrip.aiSubtitle.asrApiKey)
     }
+
+    @Test
+    fun isSameLanguageFamily_recognizesChineseLabelsAndDistinguishesEnglish() {
+        assertTrue(isSameLanguageFamily("繁体&英语", "zh-CN"))
+        assertTrue(isSameLanguageFamily("简体", "zh-CN"))
+        assertTrue(isSameLanguageFamily("中文", "zh-TW"))
+        assertFalse(isSameLanguageFamily("English", "zh-CN"))
+        assertFalse(isSameLanguageFamily("英语", "zh-CN"))
+    }
 }

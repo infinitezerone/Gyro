@@ -69,26 +69,7 @@ class SubtitleTextPreprocessorTest {
     }
 
     @Test
-    fun sanitizeMediaTitle_dropsMeaninglessTitlesAndKeepsRealOnes() {
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle(null))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("  "))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("video.mp4"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("download"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("123456"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("a1b2c3d4e5f6a7b8"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("550e8400-e29b-41d4-a716-446655440000"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("VID_20241220_123456.mp4"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("https://example.com/watch?v=1"))
-        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("fdclose://abc"))
-
-        assertEquals("测试番剧", SubtitleTextPreprocessor.sanitizeMediaTitle("测试番剧"))
-        assertEquals("Frieren - 04 [1080p]", SubtitleTextPreprocessor.sanitizeMediaTitle("Frieren - 04 [1080p].mkv"))
-        assertEquals("葬送的芙莉莲 第4话", SubtitleTextPreprocessor.sanitizeMediaTitle("葬送的芙莉莲 第4话.mp4"))
-    }
-
-    @Test
     fun translateCues_skipsSoundCuesAndMergesBackByOriginalIndex() = runTest {
-        var capturedMediaTitle: String? = null
         var capturedCues: List<LiveSubtitleCue> = emptyList()
         val engine = object : SubtitleTranslationEngine {
             override val id = "fake"
@@ -98,16 +79,8 @@ class SubtitleTextPreprocessorTest {
                 cues: List<LiveSubtitleCue>,
                 contextHistory: List<LiveSubtitleCue>,
                 targetLanguage: String,
-            ): List<LiveSubtitleCue> = cues
-
-            override suspend fun translateWithContext(
-                cues: List<LiveSubtitleCue>,
-                contextHistory: List<LiveSubtitleCue>,
-                targetLanguage: String,
-                mediaTitle: String?,
             ): List<LiveSubtitleCue> {
                 capturedCues = cues
-                capturedMediaTitle = mediaTitle
                 return cues.map { it.copy(translatedText = "译:${it.originalText}") }
             }
         }
@@ -121,27 +94,16 @@ class SubtitleTextPreprocessorTest {
             cues = cues,
             contextHistory = emptyList(),
             targetLanguage = "zh-CN",
-            mediaTitle = "测试番剧",
         )
 
         assertEquals(1, capturedCues.size)
         assertEquals("你好", capturedCues.first().originalText)
-        assertEquals("测试番剧", capturedMediaTitle)
         assertNull(result[0].translatedText)
         assertEquals("译:你好", result[1].translatedText)
-
-        SubtitleTextPreprocessor.translateCues(
-            translator = engine,
-            cues = cues,
-            contextHistory = emptyList(),
-            targetLanguage = "zh-CN",
-            mediaTitle = "video.mp4",
-        )
-        assertNull(capturedMediaTitle)
     }
 
     @Test
-    fun hyMt3Prompt_containsTemplateTitleContextAndParsesBatch() {
+    fun hyMt3Prompt_containsTemplateContextAndParsesBatch() {
         assertEquals("中文", HyMt3Languages.chineseNameFor("zh-CN"))
         assertEquals("日语", HyMt3Languages.chineseNameFor("ja-JP"))
         assertEquals("custom", HyMt3Languages.chineseNameFor("custom"))
@@ -149,13 +111,13 @@ class SubtitleTextPreprocessorTest {
         val prompt = HyMt3PromptBuilder.buildSingle(
             sourceText = "こんにちは",
             targetLanguage = "中文",
-            background = "作品标题：测试番剧\n前文台词：\n原文：前文\n译文：前文译",
+            background = "前文台词：\n原文：前文\n译文：前文译",
         )
         assertTrue(prompt.startsWith("<｜hy_begin▁of▁sentence｜><｜hy_User｜>"))
-        assertTrue(prompt.contains("作品标题：测试番剧"))
+        assertTrue(prompt.contains("前文台词"))
         assertTrue(prompt.contains("将以下文本翻译为中文"))
         assertTrue(prompt.endsWith("<｜hy_Assistant｜>"))
-        assertEquals("", HyMt3PromptBuilder.buildBackground("video.mp4", emptyList()))
+        assertEquals("", HyMt3PromptBuilder.buildBackground(emptyList()))
 
         val batch = HyMt3PromptBuilder.buildBatch(
             cues = listOf(
@@ -212,25 +174,22 @@ class SubtitleTextPreprocessorTest {
         )
         assertTrue(engine.isAvailable())
 
-        val single = engine.translateWithContext(
+        val single = engine.translate(
             cues = listOf(LiveSubtitleCue(0L, 1_000L, "こんにちは")),
             contextHistory = listOf(LiveSubtitleCue(-2_000L, -1_000L, "前文", "前文译")),
             targetLanguage = "zh-CN",
-            mediaTitle = "测试番剧",
         )
         assertEquals("你好", single.single().translatedText)
-        assertTrue(prompts.last().contains("作品标题：测试番剧"))
         assertTrue(prompts.last().contains("前文台词"))
         assertTrue(prompts.last().contains("中文"))
 
-        val batch = engine.translateWithContext(
+        val batch = engine.translate(
             cues = listOf(
                 LiveSubtitleCue(0L, 1_000L, "こんにちは"),
                 LiveSubtitleCue(1_000L, 2_000L, "さようなら"),
             ),
             contextHistory = emptyList(),
             targetLanguage = "zh-CN",
-            mediaTitle = null,
         )
         assertEquals("你好", batch[0].translatedText)
         assertEquals("再见", batch[1].translatedText)
@@ -272,7 +231,7 @@ class SubtitleTextPreprocessorTest {
     @Test
     fun localBackgroundKeepsRecentHistoryWithinBudget() {
         val history = (0..9).map { LiveSubtitleCue(it * 1000L, (it + 1) * 1000L, "source$it " + "a".repeat(150), "译".repeat(150)) }
-        val background = HyMt3PromptBuilder.buildBackground("A title", history)
+        val background = HyMt3PromptBuilder.buildBackground(history)
         assertTrue(background.length <= 500)
         assertTrue(background.contains("source9"))
         assertFalse(background.contains("source0"))
@@ -285,6 +244,7 @@ class SubtitleTextPreprocessorTest {
         var resetCalls = 0
         var lastSystemPrompt = ""
         var lastUserTurn = ""
+        val userTurns = mutableListOf<String>()
         val runtime = object : OnDeviceTranslationRuntime {
             override fun generate(
                 modelPath: String,
@@ -308,6 +268,7 @@ class SubtitleTextPreprocessorTest {
                 turnCalls++
                 lastSystemPrompt = systemPrompt
                 lastUserTurn = userTurn
+                userTurns += userTurn
                 return "随时可以重启"
             }
 
@@ -330,19 +291,37 @@ class SubtitleTextPreprocessorTest {
             },
         )
 
-        val result = engine.translateWithContext(
+        val history = listOf(LiveSubtitleCue(0L, 500L, "前文", "前文译"))
+        val result = engine.translate(
             cues = listOf(LiveSubtitleCue(0L, 1_500L, "いつでも再会できますね")),
-            contextHistory = emptyList(),
+            contextHistory = history,
             targetLanguage = "zh-CN",
-            mediaTitle = "ignored",
         )
         assertEquals(1, turnCalls)
         assertEquals("随时可以重启", result.single().translatedText)
         assertTrue(lastSystemPrompt.contains("将以下文本翻译为中文"))
         assertTrue(lastUserTurn.contains("いつでも再会できますね"))
+        assertTrue(lastUserTurn.contains("前文台词"))
 
+        // Later turns reuse the rolling KV context and do not repeat the background block.
+        engine.translate(
+            cues = listOf(LiveSubtitleCue(1_500L, 3_000L, "次の文")),
+            contextHistory = history,
+            targetLanguage = "zh-CN",
+        )
+        assertEquals(2, turnCalls)
+        assertFalse(userTurns.last().contains("前文参考"))
+
+        // After a reset the next turn bootstraps cached context again.
         engine.resetSession()
         assertEquals(1, resetCalls)
+        engine.translate(
+            cues = listOf(LiveSubtitleCue(3_000L, 4_500L, "リセット後")),
+            contextHistory = history,
+            targetLanguage = "zh-CN",
+        )
+        assertTrue(lastUserTurn.contains("前文参考"))
+        assertTrue(lastUserTurn.contains("前文台词"))
     }
 
     private class FakeTranslationModelManager(

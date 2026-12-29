@@ -616,6 +616,7 @@ fun GyroNavDisplay(
                     currentUri = targetInitUri ?: playerScreen.uri,
                     isActiveDestination = appState.currentScreen is Screen.Player,
                     isExitingDestination = !appState.isPlayerOnStack,
+                    isRootDestination = appState.backStack.size == 1 && appState.currentScreen is Screen.Player,
                     onBack = {
                         if (appState.popBack() == null) onFinish()
                     },

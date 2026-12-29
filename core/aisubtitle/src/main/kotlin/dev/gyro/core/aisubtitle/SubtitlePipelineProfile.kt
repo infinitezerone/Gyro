@@ -25,7 +25,6 @@ data class SubtitlePipelineProfile(
     val translationFirstBatchSize: Int? = null,
     val translationBatchSpanMs: Long? = null,
     val translationContextLines: Int? = null,
-    val includeMediaTitleInTranslation: Boolean = true,
     val urgentTranslationLeadMs: Long = 8_000L,
 ) {
     companion object {
@@ -98,7 +97,6 @@ object SubtitlePipelineProfileResolver {
             } else {
                 maxOf(settings.contextWindowLines, 4).coerceAtMost(6)
             },
-            includeMediaTitleInTranslation = !isLocalTranslation,
             urgentTranslationLeadMs = 8_000L,
         )
     }

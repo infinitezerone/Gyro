@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -191,6 +192,11 @@ class DefaultDanmakuRepository @Inject constructor(
 
         val items = withContext(defaultDispatcher) { DanmakuParser.parseXml(xmlText) }
         val label = resolveDisplayName(uri) ?: "XML"
+        val effectiveLocalXmlUri = if (!mediaUri.isNullOrBlank() && uri.scheme == ContentResolver.SCHEME_CONTENT) {
+            persistLocalXmlCopy(xmlText) ?: xmlUri
+        } else {
+            xmlUri
+        }
         var offsetMs = 0L
         if (!mediaUri.isNullOrBlank()) {
             val prev = runCatching { bindingDao?.get(mediaUri) }.getOrNull()
@@ -203,7 +209,7 @@ class DefaultDanmakuRepository @Inject constructor(
                         dandanAnimeTitle = null,
                         dandanEpisodeId = null,
                         dandanEpisodeTitle = null,
-                        localXmlUri = xmlUri,
+                        localXmlUri = effectiveLocalXmlUri,
                         timeOffsetMs = offsetMs,
                         updatedAt = System.currentTimeMillis(),
                     )
@@ -214,7 +220,7 @@ class DefaultDanmakuRepository @Inject constructor(
             items = items,
             sourceType = DanmakuSourceType.LOCAL_XML,
             sourceLabel = label,
-            localXmlUri = xmlUri,
+            localXmlUri = effectiveLocalXmlUri,
             timeOffsetMs = offsetMs,
         )
     }
@@ -337,6 +343,20 @@ class DefaultDanmakuRepository @Inject constructor(
         } ?: return null
         return Uri.fromFile(matched).toString()
     }
+
+    private fun persistLocalXmlCopy(xmlText: String): String? = runCatching {
+        val dir = File(context.filesDir, "danmaku_xml").apply { mkdirs() }
+        val bytes = xmlText.toByteArray(Charsets.UTF_8)
+        val hash16 = MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        val target = File(dir, "$hash16.xml")
+        if (!target.isFile || target.length() == 0L) {
+            target.writeBytes(bytes)
+        }
+        Uri.fromFile(target).toString()
+    }.getOrNull()
 
     private fun readTextFromUri(uri: Uri): String? {
         if (uri.scheme == ContentResolver.SCHEME_FILE ||

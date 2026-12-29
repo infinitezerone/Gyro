@@ -20,6 +20,7 @@ data class PlayerOverlayActions(
     val onToggleOrientation: () -> Unit,
     val onBack: () -> Unit,
     val onToggleSubtitle: () -> Unit = {},
+    val onToggleDanmaku: () -> Unit = {},
     val onSetAbLoopA: (Long) -> Unit = {},
     val onSetAbLoopB: (Long) -> Unit = {},
     val onClearAbLoop: () -> Unit = {},

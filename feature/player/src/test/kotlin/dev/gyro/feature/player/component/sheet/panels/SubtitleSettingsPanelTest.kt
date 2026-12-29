@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.gyro.core.aisubtitle.TextSubtitleTranslationState
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.engine.model.SubtitleTrackKind
@@ -182,11 +183,53 @@ class SubtitleSettingsPanelTest {
     }
 
     @Test
-    fun unconfiguredAiSubtitle_routesDirectlyToAiSettings() {
-        var openedAiSettings = false
+    fun aiSubtitleEntryRow_opensAiPanelAndShowsCompactProgressWhenTranslating() {
+        var openedAiPanel = false
+        var cancelledTranslation = false
+        var translationState by mutableStateOf<TextSubtitleTranslationState>(TextSubtitleTranslationState.Idle)
+
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
+                        aiSubtitlesAvailable = true,
+                        aiSubtitleConfigured = false,
+                        aiSubtitleEnabled = false,
+                        textTranslationState = translationState,
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onOpenAiSubtitlePanel = { openedAiPanel = true },
+                        onCancelTextSubtitleTranslation = { cancelledTranslation = true },
+                    ),
+                )
+            }
+        }
+
+        val entryTitle = composeRule.activity.getString(R.string.ai_subtitle_panel_title)
+        composeRule.onNodeWithText(entryTitle).performScrollTo().assertIsDisplayed().performClick()
+        assertTrue(openedAiPanel)
+
+        composeRule.runOnIdle {
+            translationState = TextSubtitleTranslationState.Translating(
+                completedCues = 12,
+                totalCues = 100,
+                trackTitle = "English",
+                targetLanguage = "简体中文",
+            )
+        }
+        val compactProgress = composeRule.activity.getString(R.string.ai_subtitle_translate_compact_progress, 12, 100)
+        composeRule.onNodeWithText(compactProgress).performScrollTo().assertIsDisplayed()
+        val cancelLabel = composeRule.activity.getString(R.string.ai_subtitle_translate_cancel)
+        composeRule.onNodeWithText(cancelLabel).performClick()
+        assertTrue(cancelledTranslation)
+    }
+
+    @Test
+    fun aiSubtitlePanel_unconfiguredLiveAsr_routesToAiSettingsAndNoTrackShowsHint() {
+        var openedAiSettings = false
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                AiSubtitlePanelContent(
                     state = PlayerSubtitleSettingsPanelUiState(
                         aiSubtitlesAvailable = true,
                         aiSubtitleConfigured = false,
@@ -199,8 +242,81 @@ class SubtitleSettingsPanelTest {
             }
         }
 
+        val noTrackHint = composeRule.activity.getString(R.string.ai_subtitle_translate_no_track)
+        composeRule.onNodeWithText(noTrackHint).assertIsDisplayed()
+
         val setupLabel = composeRule.activity.getString(R.string.ai_subtitle_action_setup_now)
         composeRule.onNodeWithText(setupLabel).performScrollTo().assertIsDisplayed().performClick()
         assertTrue(openedAiSettings)
+    }
+
+    @Test
+    fun aiSubtitlePanel_textSubtitleTrack_triggersTranslateCallback() {
+        var translateClicked = false
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                AiSubtitlePanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
+                        tracks = listOf(
+                            TrackInfo(
+                                id = 1,
+                                type = TrackType.SUBTITLE,
+                                title = "English",
+                                lang = "eng",
+                                isSelected = true,
+                                codec = "subrip",
+                            ),
+                        ),
+                        aiSubtitlesAvailable = true,
+                        aiTextTranslationConfigured = true,
+                        aiTargetLanguage = "zh-CN",
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onTranslateCurrentSubtitleTrack = { translateClicked = true },
+                    ),
+                )
+            }
+        }
+
+        val translateLabel = composeRule.activity.getString(
+            R.string.ai_subtitle_translate_track_title,
+            "简体中文",
+        )
+        composeRule.onNodeWithText(translateLabel).performScrollTo().assertIsDisplayed().performClick()
+        assertTrue(translateClicked)
+    }
+
+    @Test
+    fun aiSubtitlePanel_bitmapSubtitleTrack_showsUnsupportedMessageInsteadOfTranslateAction() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                AiSubtitlePanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
+                        tracks = listOf(
+                            TrackInfo(
+                                id = 1,
+                                type = TrackType.SUBTITLE,
+                                title = "PGS",
+                                lang = "eng",
+                                isSelected = true,
+                                codec = "hdmv_pgs_subtitle",
+                            ),
+                        ),
+                        aiSubtitlesAvailable = true,
+                        aiTextTranslationConfigured = true,
+                        aiTargetLanguage = "zh-CN",
+                    ),
+                    callbacks = PlayerSheetCallbacks(),
+                )
+            }
+        }
+
+        val unsupportedLabel = composeRule.activity.getString(R.string.ai_subtitle_translate_bitmap_unsupported)
+        composeRule.onNodeWithText(unsupportedLabel).performScrollTo().assertIsDisplayed()
+        val translateLabel = composeRule.activity.getString(
+            R.string.ai_subtitle_translate_track_title,
+            "简体中文",
+        )
+        composeRule.onNodeWithText(translateLabel).assertDoesNotExist()
     }
 }

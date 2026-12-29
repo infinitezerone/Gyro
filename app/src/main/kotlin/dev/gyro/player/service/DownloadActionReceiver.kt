@@ -36,56 +36,54 @@ class DownloadActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != ACTION_PAUSE_TASK &&
-            action != ACTION_PAUSE_ALL &&
-            action != ACTION_RETRY_FAILED &&
-            action != ACTION_CANCEL_MODEL &&
-            action != ACTION_CANCEL_ALL_MODELS
-        ) {
-            return
-        }
-        val taskId = intent.getStringExtra(EXTRA_TASK_ID)
-        val modelKind = intent.getStringExtra(EXTRA_MODEL_KIND)
-        val modelIdName = intent.getStringExtra(EXTRA_MODEL_ID)
+        if (action !in HANDLED_ACTIONS) return
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + ioDispatcher).launch {
             try {
-                when (action) {
-                    ACTION_PAUSE_TASK -> {
-                        if (!taskId.isNullOrBlank()) repository.pause(taskId)
-                    }
-                    ACTION_CANCEL_MODEL -> {
-                        when (modelKind) {
-                            MODEL_KIND_ASR -> modelIdName
-                                ?.let { name -> OnDeviceAsrModelId.entries.firstOrNull { it.name == name } }
-                                ?.let { modelManager.cancelDownload(it) }
-                            MODEL_KIND_TRANSLATION -> modelIdName
-                                ?.let { name -> OnDeviceTranslationModelId.entries.firstOrNull { it.name == name } }
-                                ?.let { modelManager.cancelTranslationDownload(it) }
-                        }
-                    }
-                    ACTION_CANCEL_ALL_MODELS -> {
-                        modelManager.cancelAllDownloads()
-                    }
-                    ACTION_PAUSE_ALL -> {
-                        val activeIds = repository.observeTasks().first()
-                            .filter {
-                                it.status == DownloadStatus.DOWNLOADING ||
-                                    it.status == DownloadStatus.QUEUED
-                            }
-                            .map { it.id }
-                        activeIds.forEach { repository.pause(it) }
-                    }
-                    ACTION_RETRY_FAILED -> {
-                        val failedIds = repository.observeTasks().first()
-                            .filter { it.status == DownloadStatus.FAILED }
-                            .map { it.id }
-                        failedIds.forEach { repository.resume(it) }
-                    }
-                }
+                handleAction(action, intent)
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    private suspend fun handleAction(action: String, intent: Intent) {
+        when (action) {
+            ACTION_PAUSE_TASK -> {
+                val taskId = intent.getStringExtra(EXTRA_TASK_ID)
+                if (!taskId.isNullOrBlank()) repository.pause(taskId)
+            }
+            ACTION_CANCEL_MODEL -> cancelModel(
+                kind = intent.getStringExtra(EXTRA_MODEL_KIND),
+                idName = intent.getStringExtra(EXTRA_MODEL_ID),
+            )
+            ACTION_CANCEL_ALL_MODELS -> modelManager.cancelAllDownloads()
+            ACTION_PAUSE_ALL -> pauseTasksByStatus(DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, pause = true)
+            ACTION_RETRY_FAILED -> pauseTasksByStatus(DownloadStatus.FAILED, pause = false)
+        }
+    }
+
+    private fun cancelModel(kind: String?, idName: String?) {
+        when (kind) {
+            MODEL_KIND_ASR -> OnDeviceAsrModelId.entries
+                .firstOrNull { it.name == idName }
+                ?.let { modelManager.cancelDownload(it) }
+            MODEL_KIND_TRANSLATION -> OnDeviceTranslationModelId.entries
+                .firstOrNull { it.name == idName }
+                ?.let { modelManager.cancelTranslationDownload(it) }
+        }
+    }
+
+    private suspend fun pauseTasksByStatus(
+        first: DownloadStatus,
+        second: DownloadStatus? = null,
+        pause: Boolean,
+    ) {
+        val ids = repository.observeTasks().first()
+            .filter { it.status == first || (second != null && it.status == second) }
+            .map { it.id }
+        for (id in ids) {
+            if (pause) repository.pause(id) else repository.resume(id)
         }
     }
 
@@ -98,5 +96,13 @@ class DownloadActionReceiver : BroadcastReceiver() {
         const val EXTRA_TASK_ID = "dev.gyro.player.extra.DOWNLOAD_TASK_ID"
         const val EXTRA_MODEL_KIND = "dev.gyro.player.extra.DOWNLOAD_MODEL_KIND"
         const val EXTRA_MODEL_ID = "dev.gyro.player.extra.DOWNLOAD_MODEL_ID"
+
+        private val HANDLED_ACTIONS = setOf(
+            ACTION_PAUSE_TASK,
+            ACTION_PAUSE_ALL,
+            ACTION_RETRY_FAILED,
+            ACTION_CANCEL_MODEL,
+            ACTION_CANCEL_ALL_MODELS,
+        )
     }
 }

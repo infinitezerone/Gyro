@@ -19,6 +19,22 @@ class AiLiveSubtitleOverlayTest {
     }
 
     @Test
+    fun resolveAiSubtitleContainerColor_usesDefaultTranslucentBackdropWhenMissing() {
+        assertEquals(
+            Color(0x8C000000.toInt()),
+            resolveAiSubtitleContainerColor(Color.Transparent, useDefaultBackdrop = true),
+        )
+        assertEquals(
+            Color.Transparent,
+            resolveAiSubtitleContainerColor(Color.Transparent, useDefaultBackdrop = false),
+        )
+        assertEquals(
+            Color(0xCC000000.toInt()),
+            resolveAiSubtitleContainerColor(Color(0xCC000000.toInt()), useDefaultBackdrop = false),
+        )
+    }
+
+    @Test
     fun resolveOverlayDisplayLines_keepsOriginalInStableSecondarySlotWhenBilingual() {
         val untranslated = LiveSubtitleCue(0L, 1_000L, originalText = "おはよう", translatedText = null)
         val before = resolveOverlayDisplayLines(untranslated, showBilingual = true, translationEnabled = true)
@@ -64,5 +80,63 @@ class AiLiveSubtitleOverlayTest {
             computeAiSubtitleBottomPaddingDp(showControls = false, isLandscape = true, positionPercent = 20L),
             computeAiSubtitleBottomPaddingDp(showControls = false, isLandscape = true, positionPercent = 0L),
         )
+    }
+
+    @Test
+    fun computeAiSubtitleBottomPaddingDp_avoidsNativeSubtitlesOnlyWhenEnabled() {
+        val landscapeBase = computeAiSubtitleBottomPaddingDp(
+            showControls = false,
+            isLandscape = true,
+            positionPercent = 100L,
+        )
+        val avoid = computeAiSubtitleBottomPaddingDp(
+            showControls = false,
+            isLandscape = true,
+            positionPercent = 100L,
+            avoidNativeSubtitle = true,
+            nativeSubtitleVisible = true,
+        )
+        assertEquals(landscapeBase + AI_AVOID_NATIVE_SUBTITLE_DP, avoid)
+
+        // Turning avoidance off keeps the normal bottom position even with native subtitles visible.
+        assertEquals(
+            landscapeBase,
+            computeAiSubtitleBottomPaddingDp(
+                showControls = false,
+                isLandscape = true,
+                positionPercent = 100L,
+                avoidNativeSubtitle = false,
+                nativeSubtitleVisible = true,
+            ),
+        )
+        // No native subtitles -> no avoidance offset.
+        assertEquals(
+            landscapeBase,
+            computeAiSubtitleBottomPaddingDp(
+                showControls = false,
+                isLandscape = true,
+                positionPercent = 100L,
+                avoidNativeSubtitle = true,
+                nativeSubtitleVisible = false,
+            ),
+        )
+        // Controls already lift the overlay above the subtitle area, so no extra offset is added.
+        assertEquals(
+            124,
+            computeAiSubtitleBottomPaddingDp(
+                showControls = true,
+                isLandscape = true,
+                positionPercent = 100L,
+                avoidNativeSubtitle = true,
+                nativeSubtitleVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    fun canAnchorAiSubtitleBelowVideo_requiresEnoughSpace() {
+        assertTrue(canAnchorAiSubtitleBelowVideo(containerHeightDp = 800f, videoBottomDp = 500f))
+        assertFalse(canAnchorAiSubtitleBelowVideo(containerHeightDp = 800f, videoBottomDp = 760f))
+        assertFalse(canAnchorAiSubtitleBelowVideo(containerHeightDp = 800f, videoBottomDp = null))
     }
 }

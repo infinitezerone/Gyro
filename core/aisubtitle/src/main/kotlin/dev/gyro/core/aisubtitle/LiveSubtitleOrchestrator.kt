@@ -1,5 +1,6 @@
 package dev.gyro.core.aisubtitle
 
+import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleConfig
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AudioPcmSegment
@@ -37,8 +38,6 @@ class LiveSubtitleOrchestrator(
     private val scope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
     private val onLog: (String) -> Unit = {},
-    private val onCuesUpdated: (cues: List<LiveSubtitleCue>, coveredIntervals: List<Pair<Long, Long>>) -> Unit = { _, _ -> },
-    private val isNativeTrackMountedProvider: () -> Boolean = { false },
     private val streamFactory: LookaheadAudioStreamFactory? = null,
     private val streamingVadFactory: StreamingVadFactory? = null,
 ) {
@@ -54,8 +53,6 @@ class LiveSubtitleOrchestrator(
         const val CUE_GAP_MS = 50L
         const val EXTRACT_RETRY_BACKOFF_MS = 500L
         val TRANSLATION_RETRY_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
-        const val LOCAL_BATCH_WAIT_MS = 250L
-        const val LOCAL_BATCH_MIN_LEAD_MS = 1_500L
         const val URGENT_TRANSLATION_LEAD_MS = 8_000L
         const val MAX_PAST_BACKFILL_AGE_MS = 10_000L
     }
@@ -77,9 +74,6 @@ class LiveSubtitleOrchestrator(
 
     @Volatile
     private var activeConfig: AiSubtitleConfig = AiSubtitleConfig()
-
-    @Volatile
-    private var activeMediaTitle: String? = null
 
     @Volatile
     private var activeTranscription: SpeechTranscriptionEngine? = null
@@ -106,7 +100,6 @@ class LiveSubtitleOrchestrator(
         config: AiSubtitleConfig = AiSubtitleConfig(),
         audioTrackIndex: Int? = null,
         initialPositionMs: Long = 0L,
-        mediaTitle: String? = null,
         profile: SubtitlePipelineProfile = SubtitlePipelineProfile.DEFAULT,
     ) {
         endActiveContext("replaced")
@@ -120,7 +113,6 @@ class LiveSubtitleOrchestrator(
         activeMediaUri = mediaUri
         activeAudioTrackIndex = audioTrackIndex
         activeConfig = effectiveConfig
-        activeMediaTitle = SubtitleTextPreprocessor.sanitizeMediaTitle(mediaTitle)
         activeTranscription = transcriptionEngine
         activeTranslation = translationEngine
         activeProfile = profile
@@ -185,16 +177,6 @@ class LiveSubtitleOrchestrator(
 
     fun snapshotCoveredIntervals(): List<Pair<Long, Long>> = cache.snapshotCoveredIntervals()
 
-    fun hydrate(
-        cues: List<LiveSubtitleCue>,
-        coveredIntervals: List<Pair<Long, Long>>,
-    ) {
-        if (cues.isEmpty() && coveredIntervals.isEmpty()) return
-        cache.hydrate(cues, coveredIntervals)
-        translationSignal.trySend(Unit)
-        activeTranscription?.let { publishRunningState(it) }
-    }
-
     fun pauseWorker() {
         endActiveContext("paused")
         sessionEpoch.incrementAndGet()
@@ -209,13 +191,18 @@ class LiveSubtitleOrchestrator(
         launchLookaheadWorker(epoch)
     }
 
+    internal fun reportError(reason: String, recoverable: Boolean = true) {
+        endActiveContext("error")
+        sessionEpoch.incrementAndGet()
+        _state.value = AiSubtitleSessionState.Error(reason = reason, recoverable = recoverable)
+    }
+
     fun stop() {
         endActiveContext("stopped")
         sessionEpoch.incrementAndGet()
         activeMediaUri = null
         activeTranscription = null
         activeTranslation = null
-        activeMediaTitle = null
         cache.clear()
         _state.value = AiSubtitleSessionState.Idle
     }
@@ -235,7 +222,6 @@ class LiveSubtitleOrchestrator(
     private data class LookaheadContext(
         val epoch: Long,
         val mediaUri: String,
-        val mediaTitle: String?,
         val transcriptionEngine: SpeechTranscriptionEngine,
         val translationEngine: SubtitleTranslationEngine?,
         val config: AiSubtitleConfig,
@@ -274,7 +260,6 @@ class LiveSubtitleOrchestrator(
         val context = LookaheadContext(
             epoch = epoch,
             mediaUri = mediaUri,
-            mediaTitle = activeMediaTitle,
             transcriptionEngine = transcriptionEngine,
             translationEngine = activeTranslation,
             config = activeConfig,
@@ -349,13 +334,11 @@ class LiveSubtitleOrchestrator(
         var batchesSincePast = 0
         while (sessionEpoch.get() == context.epoch) {
             drainRetryReady(retryReady, waiting)
-            var eligible = eligibleTranslations(waiting)
+            val eligible = eligibleTranslations(waiting)
             if (eligible.isEmpty()) {
                 if (awaitTranslationWork(signals, retryReady, waiting)) return@coroutineScope
                 continue
             }
-            eligible = prepareTranslationBatch(eligible, waiting, signals, context, translator, firstRequest)
-            if (eligible.isEmpty()) continue
             val (pending, usePast) = selectBatchForContext(context, translator, eligible, firstRequest, batchesSincePast)
             if (pending.isEmpty()) {
                 if (awaitTranslationWork(signals, retryReady, waiting)) return@coroutineScope
@@ -424,11 +407,10 @@ class LiveSubtitleOrchestrator(
         val profile = context.profile
         val contextLines = profile.translationContextLines ?: context.config.contextWindowLines
         val history = cache.recentCommittedBefore(pending.first().startMs, contextLines)
-        val titleForTranslation = if (profile.includeMediaTitleInTranslation) context.mediaTitle else null
         val translationStarted = context.metrics.now()
         var translationErrorClass: String? = null
         val translated = try {
-            SubtitleTextPreprocessor.translateCues(translator, pending, history, target, titleForTranslation)
+            SubtitleTextPreprocessor.translateCues(translator, pending, history, target)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
@@ -444,48 +426,12 @@ class LiveSubtitleOrchestrator(
         )
         if (cache.applyTranslations(successful) > 0) {
             publishRunningState(context.transcriptionEngine)
-            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
         }
         scheduleTranslationRetries(pending, successful, failures, waiting, retryReady, scope)
     }
 
     private fun eligibleTranslations(waiting: Set<Pair<Long, String>>): List<LiveSubtitleCue> =
         cache.pendingTranslations().filter { (it.startMs to it.originalText) !in waiting }
-
-    private suspend fun prepareTranslationBatch(
-        eligible: List<LiveSubtitleCue>,
-        waiting: Set<Pair<Long, String>>,
-        signals: Channel<Unit>,
-        context: LookaheadContext,
-        translator: SubtitleTranslationEngine,
-        firstRequest: Boolean,
-    ): List<LiveSubtitleCue> {
-        if (firstRequest || translator.backendKind != dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-            return eligible
-        }
-        return awaitLocalBatch(eligible, waiting, signals, context.config.chunkDurationMs)
-    }
-
-    private suspend fun awaitLocalBatch(
-        initial: List<LiveSubtitleCue>,
-        waiting: Set<Pair<Long, String>>,
-        signals: Channel<Unit>,
-        durationMs: Long,
-    ): List<LiveSubtitleCue> {
-        val first = initial.minByOrNull { it.startMs } ?: return initial
-        if (initial.size >= 3 || first.startMs - playheadMs < LOCAL_BATCH_MIN_LEAD_MS) return initial
-        var available = initial
-        withTimeoutOrNull(LOCAL_BATCH_WAIT_MS) {
-            while (available.size < 3) {
-                if (signals.receiveCatching().isClosed) break
-                available = eligibleTranslations(waiting)
-                val earliest = available.minOfOrNull { it.startMs } ?: break
-                if (earliest - playheadMs < LOCAL_BATCH_MIN_LEAD_MS) break
-                if (available.count { it.startMs - earliest < durationMs.coerceAtLeast(1L) } >= 3) break
-            }
-        }
-        return available
-    }
 
     private fun selectTranslationBatch(
         eligible: List<LiveSubtitleCue>,
@@ -546,7 +492,6 @@ class LiveSubtitleOrchestrator(
             publishState = { engine -> publishRunningState(engine) },
             onCuesUpdated = {
                 translationSignal.trySend(Unit)
-                onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
             },
             onLog = onLog,
             metrics = context.metrics,
@@ -555,10 +500,8 @@ class LiveSubtitleOrchestrator(
             StreamingSubtitlePipeline.RunParams(
                 epoch = context.epoch,
                 mediaUri = context.mediaUri,
-                mediaTitle = context.mediaTitle,
                 audioTrackIndex = context.audioTrackIndex,
                 transcriptionEngine = context.transcriptionEngine,
-                translationEngine = null,
                 config = context.config,
                 signal = context.signal,
                 profile = context.profile,
@@ -601,7 +544,6 @@ class LiveSubtitleOrchestrator(
         if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
             cache.markCovered(rawSegment.startMs, coveredEndMs)
             publishRunningState(context.transcriptionEngine)
-            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
         } else if (windowCues.isNotEmpty() && sessionEpoch.get() == context.epoch) {
             publishRunningState(context.transcriptionEngine)
         }
@@ -674,7 +616,6 @@ class LiveSubtitleOrchestrator(
         cache.upsertCues(paddedCues)
         context.metrics.published(paddedCues)
         publishRunningState(context.transcriptionEngine)
-        onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
 
         translationSignal.trySend(Unit)
     }
@@ -751,7 +692,6 @@ class LiveSubtitleOrchestrator(
             bufferedUntilMs = cache.bufferedUntil(pos),
             processedCuesCount = cache.committedCount(),
             backendKind = engine.backendKind,
-            isNativeTrackMounted = isNativeTrackMountedProvider(),
             recentCue = if (activeCue == null) cache.recentCueWithin(pos) else null,
         )
     }

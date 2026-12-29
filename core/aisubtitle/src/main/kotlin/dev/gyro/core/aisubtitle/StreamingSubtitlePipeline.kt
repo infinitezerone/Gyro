@@ -6,7 +6,6 @@ import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.engine.api.AudioExtractResult
 import dev.gyro.engine.api.AudioPcmStream
 import dev.gyro.engine.api.StreamingVadSession
-import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -27,7 +26,7 @@ internal class StreamingSubtitlePipeline(
     private val isEpochActive: (Long) -> Boolean,
     private val applyPadding: (List<LiveSubtitleCue>, Long) -> List<LiveSubtitleCue>,
     private val publishState: (SpeechTranscriptionEngine) -> Unit,
-    private val onCuesUpdated: () -> Unit,
+    private val onCuesUpdated: () -> Unit = {},
     private val onLog: (String) -> Unit,
     private val metrics: SubtitlePipelineMetrics = SubtitlePipelineMetrics(onLog, playheadProvider),
 ) {
@@ -37,10 +36,8 @@ internal class StreamingSubtitlePipeline(
         val mediaUri: String,
         val audioTrackIndex: Int?,
         val transcriptionEngine: SpeechTranscriptionEngine,
-        val translationEngine: SubtitleTranslationEngine?,
         val config: AiSubtitleConfig,
         val signal: Channel<Unit>,
-        val mediaTitle: String? = null,
         val profile: SubtitlePipelineProfile = SubtitlePipelineProfile.DEFAULT,
     )
 
@@ -63,6 +60,11 @@ internal class StreamingSubtitlePipeline(
             horizonMs = playheadProvider() + params.config.lookaheadWindowMs,
         ) ?: playheadProvider()
 
+        val vadFactory = streamingVadFactory
+        if (vadFactory == null) {
+            metrics.streamOpenFailed()
+            return false
+        }
         val stream = streamFactory.openStream(
             mediaUri = params.mediaUri,
             audioTrackIndex = params.audioTrackIndex,
@@ -72,35 +74,25 @@ internal class StreamingSubtitlePipeline(
             return false
         }
 
-        val vadFactory = streamingVadFactory
-        val vadName = vadFactory?.id ?: "streaming"
-        val primaryVad = vadFactory?.openSession()
-        val vadSession: StreamingVadSession
-        val selectedVad: String
-        if (primaryVad != null) {
-            vadSession = RecoveringStreamingVad(
-                primary = primaryVad,
-                onFallback = { error ->
-                    metrics.vadFallback(
-                        from = vadName,
-                        errorClass = error.diagnosticName(),
-                    )
-                },
-            )
-            selectedVad = vadName
-            metrics.vadSelected(vadName, path = "stream")
-        } else {
-            vadSession = BufferedEnergyStreamingVad()
-            selectedVad = "energy"
-            if (vadFactory == null) {
-                metrics.vadSelected("energy", path = "stream")
-            } else {
-                metrics.vadFallback(
-                    from = vadName,
-                    reason = "session_unavailable",
-                )
-            }
+        val vadName = vadFactory.id
+        val primaryVad = vadFactory.openSession()
+        if (primaryVad == null) {
+            runCatching { stream.close() }
+            metrics.vadUnavailable(vadName)
+            throw IllegalStateException(SILERO_VAD_UNAVAILABLE_MESSAGE)
         }
+        val vadSession: StreamingVadSession = RecoveringStreamingVad(
+            primary = primaryVad,
+            reopen = { vadFactory.openSession() },
+            onRecovered = { error ->
+                metrics.vadReopen(
+                    from = vadName,
+                    errorClass = error.diagnosticName(),
+                )
+            },
+        )
+        val selectedVad: String = vadName
+        metrics.vadSelected(vadName, path = "stream")
         val queue = Channel<PipelineItem>(capacity = WORK_QUEUE_CAPACITY)
         metrics.streamOpened(initialStart, selectedVad, stream.sourceId)
 
@@ -109,23 +101,11 @@ internal class StreamingSubtitlePipeline(
                 val producer = launch {
                     runProducer(params, stream, vadSession, queue, initialStart)
                 }
-                val translations = Channel<List<LiveSubtitleCue>>(Channel.UNLIMITED)
-                val translator = launch {
-                    for (cues in translations) {
-                        if (!coroutineContextIsActive(params.epoch)) break
-                        translateBatch(cues, params)
-                    }
-                }
                 val consumer = launch {
-                    try {
-                        runConsumer(params, queue, translations)
-                    } finally {
-                        translations.close()
-                    }
+                    runConsumer(params, queue)
                 }
                 producer.join()
                 consumer.join()
-                translator.join()
             }
         } finally {
             queue.close()
@@ -269,7 +249,6 @@ internal class StreamingSubtitlePipeline(
     private suspend fun runConsumer(
         params: RunParams,
         queue: Channel<PipelineItem>,
-        translations: Channel<List<LiveSubtitleCue>>,
     ) {
         var consecutiveAsrFailures = 0
         val failedSpans = mutableListOf<Pair<Long, Long>>()
@@ -306,9 +285,6 @@ internal class StreamingSubtitlePipeline(
                 metrics.published(padded)
                 publishState(params.transcriptionEngine)
                 onCuesUpdated()
-                if (params.config.targetLanguage?.isNotBlank() == true && params.translationEngine?.isAvailable() == true) {
-                    translations.send(padded)
-                }
             } else if (coroutineContextIsActive(params.epoch)) {
                 publishState(params.transcriptionEngine)
             }
@@ -416,54 +392,6 @@ internal class StreamingSubtitlePipeline(
         return batch
     }
 
-    private suspend fun translateBatch(
-        padded: List<LiveSubtitleCue>,
-        params: RunParams,
-    ) {
-        if (padded.isEmpty()) return
-        val targetLang = params.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return
-        val translator = params.translationEngine?.takeIf { it.isAvailable() } ?: return
-        val contextLines = maxOf(params.config.contextWindowLines, MIN_ROLLING_CONTEXT_LINES)
-        val history = cache.recentCommittedBefore(padded.first().startMs, contextLines)
-        val started = metrics.now()
-        val translated = try {
-            SubtitleTextPreprocessor.translateCues(
-                translator = translator,
-                cues = padded,
-                contextHistory = history,
-                targetLanguage = targetLang,
-                mediaTitle = params.mediaTitle,
-            )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            metrics.translation(
-                startMs = padded.first().startMs,
-                started = started,
-                requested = padded.size,
-                completed = 0,
-                status = "error",
-                errorClass = t.diagnosticName(),
-            )
-            return
-        }
-        if (coroutineContextIsActive(params.epoch)) {
-            val successful = translated.filter { !it.translatedText.isNullOrBlank() }
-            metrics.translation(
-                startMs = padded.first().startMs,
-                started = started,
-                requested = padded.size,
-                completed = successful.size,
-                status = if (successful.isEmpty()) "empty" else "ok",
-            )
-            if (successful.isNotEmpty()) {
-                cache.upsertCues(successful)
-                publishState(params.transcriptionEngine)
-                onCuesUpdated()
-            }
-        }
-    }
-
     private suspend fun coroutineContextIsActive(epoch: Long): Boolean =
         kotlin.coroutines.coroutineContext.isActive && isEpochActive(epoch)
 
@@ -477,58 +405,5 @@ internal class StreamingSubtitlePipeline(
         // Covers the native VAD's maximum utterance duration (8s) and edge padding.
         const val VAD_SETTLE_MS = 10_000L
         const val SEEK_SKIP_THRESHOLD_MS = 2_000L
-        const val MIN_ROLLING_CONTEXT_LINES = 6
-    }
-}
-
-/**
- * 当未安装 TEN/Silero VAD 模型时，按 6 秒窗聚合流式切片并交由 [EnergyThresholdVad] 切分。
- */
-internal class BufferedEnergyStreamingVad(
-    private val delegate: SpeechActivityDetector = EnergyThresholdVad(),
-    private val flushWindowMs: Long = 6_000L,
-) : StreamingVadSession {
-    private val pcmBuffer = ByteArrayOutputStream()
-    private var windowStartMs: Long = -1L
-    private var lastEndMs: Long = 0L
-    private var sampleRateHz: Int = 16_000
-
-    override suspend fun feed(segment: AudioPcmSegment): List<AudioPcmSegment> {
-        if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs) return emptyList()
-        if (windowStartMs < 0L) {
-            windowStartMs = segment.startMs
-            sampleRateHz = segment.sampleRateHz
-        }
-        pcmBuffer.write(segment.pcm16)
-        lastEndMs = segment.endMs
-        return if ((lastEndMs - windowStartMs) >= flushWindowMs) flush() else emptyList()
-    }
-
-    override suspend fun flush(): List<AudioPcmSegment> {
-        val bytes = pcmBuffer.toByteArray()
-        pcmBuffer.reset()
-        val start = windowStartMs
-        val end = lastEndMs
-        windowStartMs = -1L
-        if (bytes.isEmpty() || start < 0L || end <= start) return emptyList()
-        return delegate.detectSpeechSpans(
-            AudioPcmSegment(
-                startMs = start,
-                endMs = end,
-                sampleRateHz = sampleRateHz,
-                channels = 1,
-                pcm16 = bytes,
-            ),
-        )
-    }
-
-    override suspend fun reset() {
-        pcmBuffer.reset()
-        windowStartMs = -1L
-        lastEndMs = 0L
-    }
-
-    override fun close() {
-        pcmBuffer.reset()
     }
 }

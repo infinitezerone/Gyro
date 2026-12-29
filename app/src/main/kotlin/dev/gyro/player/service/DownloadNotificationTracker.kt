@@ -11,6 +11,14 @@ import dev.gyro.core.model.OnDeviceTranslationModelId
 internal const val MODEL_KIND_ASR = "asr"
 internal const val MODEL_KIND_TRANSLATION = "translation"
 
+internal fun modelInstallProgressPercent(state: OnDeviceModelInstallState): Int? = when (state) {
+    is OnDeviceModelInstallState.Downloading ->
+        if (state.totalBytes > 0L) (state.progress * 100f).toInt().coerceIn(0, 100) else null
+    is OnDeviceModelInstallState.Extracting ->
+        if (state.totalBytes > 0L) ((state.readBytes * 100L) / state.totalBytes).toInt().coerceIn(0, 100) else null
+    else -> null
+}
+
 /** Lightweight notification projection for an AI subtitle model download/extract entry. */
 internal data class ModelDownloadNotificationItem(
     val key: String,
@@ -206,64 +214,65 @@ internal class DownloadNotificationTracker(
         models: List<ModelDownloadNotificationItem> = emptyList(),
     ): ActiveDownloadNotificationSummary {
         val videoSummary = summarizeVideoTasks(tasks)
-        val activeModels = models.filter { it.isInFlight }
-        if (activeModels.isEmpty()) return videoSummary
-        val downloadingModels = activeModels.mapNotNull { it.state as? OnDeviceModelInstallState.Downloading }
-        val modelSpeed = downloadingModels.sumOf { it.bytesPerSecond.coerceAtLeast(0L) }
-        val totalSpeed = videoSummary.bytesPerSecond + modelSpeed
-
-        val allPctValues = ArrayList<Int>()
-        videoSummary.progressPercent?.let { repeat(videoSummary.downloadingCount.coerceAtLeast(1)) { _ -> allPctValues += it } }
-        for (model in activeModels) {
-            when (val st = model.state) {
-                is OnDeviceModelInstallState.Downloading -> if (st.totalBytes > 0L) {
-                    allPctValues += (st.progress * 100f).toInt().coerceIn(0, 100)
-                }
-                is OnDeviceModelInstallState.Extracting -> if (st.totalBytes > 0L) {
-                    allPctValues += ((st.readBytes * 100L) / st.totalBytes).toInt().coerceIn(0, 100)
-                }
-                else -> Unit
-            }
-        }
-        val combinedPct = if (videoSummary.activeTasks.isEmpty() && activeModels.size == 1) {
-            val single = activeModels[0].state
-            when (single) {
-                is OnDeviceModelInstallState.Downloading ->
-                    if (single.totalBytes > 0L) (single.progress * 100f).toInt().coerceIn(0, 100) else null
-                is OnDeviceModelInstallState.Extracting ->
-                    if (single.totalBytes > 0L) ((single.readBytes * 100L) / single.totalBytes).toInt().coerceIn(0, 100) else null
-                else -> null
-            }
-        } else if (allPctValues.isNotEmpty()) {
-            allPctValues.average().toInt().coerceIn(0, 100)
-        } else {
-            null
-        }
-
-        val remainingVideo = videoSummary.activeTasks
-            .filter { it.status == DownloadStatus.DOWNLOADING && it.totalBytes > 0L }
-            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
-        val remainingModels = downloadingModels
-            .filter { it.totalBytes > 0L }
-            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
-        val videoKnown = videoSummary.activeTasks
-            .filter { it.status == DownloadStatus.DOWNLOADING }
-            .all { it.totalBytes > 0L }
-        val modelsAllDownloadingKnown = activeModels.none { it.isExtracting } &&
-            downloadingModels.all { it.totalBytes > 0L }
-        val etaSeconds = if (videoKnown && modelsAllDownloadingKnown && totalSpeed > 0L) {
-            (remainingVideo + remainingModels) / totalSpeed
-        } else {
-            null
-        }
-
+        val modelSummary = summarizeModels(models)
+        if (modelSummary.activeModels.isEmpty()) return videoSummary
+        val totalSpeed = videoSummary.bytesPerSecond + modelSummary.speedBytes
         return videoSummary.copy(
-            progressPercent = combinedPct,
+            progressPercent = combinedProgressPercent(videoSummary, modelSummary.progressPercents),
             bytesPerSecond = totalSpeed,
-            etaSeconds = etaSeconds,
-            activeModels = activeModels,
+            etaSeconds = combinedEtaSeconds(videoSummary, modelSummary, totalSpeed),
+            activeModels = modelSummary.activeModels,
         )
     }
+
+    private fun summarizeModels(models: List<ModelDownloadNotificationItem>): ModelSummary {
+        val activeModels = models.filter { it.isInFlight }
+        val downloading = activeModels.mapNotNull { it.state as? OnDeviceModelInstallState.Downloading }
+        return ModelSummary(
+            activeModels = activeModels,
+            speedBytes = downloading.sumOf { it.bytesPerSecond.coerceAtLeast(0L) },
+            progressPercents = activeModels.mapNotNull { modelInstallProgressPercent(it.state) },
+            remainingBytes = downloading
+                .filter { it.totalBytes > 0L }
+                .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) },
+            allKnownTotal = activeModels.none { it.isExtracting } &&
+                downloading.all { it.totalBytes > 0L },
+        )
+    }
+
+    private fun combinedProgressPercent(
+        videoSummary: ActiveDownloadNotificationSummary,
+        modelPercents: List<Int>,
+    ): Int? {
+        val values = ArrayList<Int>()
+        videoSummary.progressPercent?.let { pct ->
+            repeat(videoSummary.downloadingCount.coerceAtLeast(1)) { values += pct }
+        }
+        values += modelPercents
+        return if (values.isNotEmpty()) values.average().toInt().coerceIn(0, 100) else null
+    }
+
+    private fun combinedEtaSeconds(
+        videoSummary: ActiveDownloadNotificationSummary,
+        modelSummary: ModelSummary,
+        totalSpeed: Long,
+    ): Long? {
+        val downloadingVideo = videoSummary.activeTasks.filter { it.status == DownloadStatus.DOWNLOADING }
+        val videoKnown = downloadingVideo.all { it.totalBytes > 0L }
+        if (!videoKnown || !modelSummary.allKnownTotal || totalSpeed <= 0L) return null
+        val remainingVideo = downloadingVideo
+            .filter { it.totalBytes > 0L }
+            .sumOf { (it.totalBytes - it.downloadedBytes).coerceAtLeast(0L) }
+        return (remainingVideo + modelSummary.remainingBytes) / totalSpeed
+    }
+
+    private data class ModelSummary(
+        val activeModels: List<ModelDownloadNotificationItem>,
+        val speedBytes: Long,
+        val progressPercents: List<Int>,
+        val remainingBytes: Long,
+        val allKnownTotal: Boolean,
+    )
 
     private fun summarizeVideoTasks(tasks: List<DownloadTask>): ActiveDownloadNotificationSummary {
         val active = tasks.filter {

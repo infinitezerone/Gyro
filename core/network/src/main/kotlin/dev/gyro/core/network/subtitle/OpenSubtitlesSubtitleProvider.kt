@@ -61,6 +61,7 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         query: String,
         apiKey: String,
         fingerprint: VideoFingerprint?,
+        preferredLanguages: List<String>,
     ): List<OnlineSubtitleItem> {
         val cleanedQuery = SubtitleDownloadHelper.stripVideoExtension(query)
         val trimmedKey = apiKey.trim()
@@ -79,6 +80,10 @@ class OpenSubtitlesSubtitleProvider internal constructor(
             if (movieHash != null && fileSize != null) {
                 urlBuilder.addQueryParameter("moviehash", movieHash)
                 urlBuilder.addQueryParameter("moviebytesize", fileSize.toString())
+            }
+            val langParam = toOpenSubtitlesLanguages(preferredLanguages)
+            if (langParam.isNotEmpty()) {
+                urlBuilder.addQueryParameter("languages", langParam)
             }
             val url = urlBuilder.build()
 
@@ -101,6 +106,24 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         }
     }
 
+    private fun toOpenSubtitlesLanguages(preferredLanguages: List<String>): String {
+        if (preferredLanguages.isEmpty()) return ""
+        val mapped = linkedSetOf<String>()
+        for (raw in preferredLanguages) {
+            when (raw.trim().lowercase()) {
+                "zh", "chi", "zho", "chs", "cht", "zh-cn", "zh-tw" -> {
+                    mapped += "zh-cn"
+                    mapped += "zh-tw"
+                }
+                "en", "eng" -> mapped += "en"
+                "ja", "jpn" -> mapped += "ja"
+                "ko", "kor" -> mapped += "ko"
+                else -> raw.trim().lowercase().takeIf { it.isNotEmpty() }?.let { mapped += it }
+            }
+        }
+        return mapped.joinToString(",")
+    }
+
     override suspend fun download(
         item: OnlineSubtitleItem,
         targetFile: File,
@@ -112,15 +135,23 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         targetFile: File,
         apiKey: String,
         episodeHint: Int?,
-    ): Boolean = withContext(ioDispatcher) {
+    ): Boolean = downloadResult(item, targetFile, apiKey, episodeHint).isSuccess
+
+    override suspend fun downloadResult(
+        item: OnlineSubtitleItem,
+        targetFile: File,
+        apiKey: String,
+        episodeHint: Int?,
+    ): Result<Unit> = withContext(ioDispatcher) {
         val trimmedKey = apiKey.trim()
-        if (trimmedKey.isBlank()) return@withContext false
+        if (trimmedKey.isBlank()) return@withContext Result.failure(IOException("Missing OpenSubtitles API Key"))
 
         val fileId = item.downloadUrl.removePrefix(DOWNLOAD_SCHEME_PREFIX).toLongOrNull()
             ?: item.id.toLongOrNull()
-            ?: return@withContext false
+            ?: return@withContext Result.failure(IOException("Invalid subtitle file ID"))
 
-        val base = baseUrl.trimEnd('/').toHttpUrlOrNull() ?: return@withContext false
+        val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
+            ?: return@withContext Result.failure(IOException("Invalid base URL"))
         val downloadEndpoint = base.newBuilder()
             .addPathSegments("download")
             .build()
@@ -138,17 +169,51 @@ class OpenSubtitlesSubtitleProvider internal constructor(
 
         val directLink = try {
             httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext false
+                if (!response.isSuccessful) {
+                    val hint = when (response.code) {
+                        401, 403 -> "Invalid OpenSubtitles API Key (HTTP ${response.code})"
+                        406, 429 -> "OpenSubtitles daily download quota exceeded (HTTP ${response.code})"
+                        else -> "OpenSubtitles HTTP ${response.code}"
+                    }
+                    return@withContext Result.failure(IOException(hint))
+                }
                 val body = response.body?.string().orEmpty()
                 val obj = json.parseToJsonElement(body).jsonObject
                 obj["link"]?.jsonPrimitive?.contentOrNull.orEmpty()
             }
-        } catch (_: Throwable) {
-            return@withContext false
+        } catch (t: Throwable) {
+            return@withContext Result.failure(t)
         }
 
-        if (directLink.isBlank()) return@withContext false
-        SubtitleDownloadHelper.downloadUrlToFile(httpClient, directLink, targetFile, episodeHint)
+        if (directLink.isBlank()) {
+            return@withContext Result.failure(IOException("OpenSubtitles returned an empty download link"))
+        }
+        SubtitleDownloadHelper.downloadUrlToFileResult(httpClient, directLink, targetFile, episodeHint)
+    }
+
+    override suspend fun testConnection(apiKey: String): Result<Unit> = withContext(ioDispatcher) {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isBlank()) return@withContext Result.failure(IOException("API Key is blank"))
+        val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
+            ?: return@withContext Result.failure(IOException("Invalid base URL"))
+        val url = base.newBuilder()
+            .addPathSegments("subtitles")
+            .addQueryParameter("query", "matrix")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Api-Key", trimmedKey)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .get()
+            .build()
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("OpenSubtitles HTTP ${response.code}")
+                }
+            }
+        }
     }
 
     internal fun parseSearchResponse(bodyText: String): List<OnlineSubtitleItem> {

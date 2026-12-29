@@ -2,13 +2,66 @@ package dev.gyro.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnDeviceAiCapabilityTest {
 
     @Test
-    fun `MPC 34 or higher yields HIGH tier and recommends Hy-MT3`() {
+    fun `effectiveTranslationTarget skips same-language on-device pairs`() {
+        assertNull(
+            AiSubtitleSettings(
+                backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                translationBackendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
+                targetLanguage = "ja",
+            ).effectiveTranslationTarget(),
+        )
+        assertEquals(
+            "zh-CN",
+            AiSubtitleSettings(
+                backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
+                targetLanguage = "zh-CN",
+            ).effectiveTranslationTarget(),
+        )
+        assertNull(
+            AiSubtitleSettings(
+                backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                localModelId = OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8,
+                targetLanguage = "zh-TW",
+            ).effectiveTranslationTarget(),
+        )
+        assertNull(
+            AiSubtitleSettings(
+                backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                localModelId = OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8,
+                targetLanguage = "en-US",
+            ).effectiveTranslationTarget(),
+        )
+        assertNull(
+            AiSubtitleSettings(
+                backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
+                sourceLanguage = "ja",
+                targetLanguage = "ja",
+            ).effectiveTranslationTarget(),
+        )
+        assertEquals(
+            "zh-CN",
+            AiSubtitleSettings(
+                backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
+                sourceLanguage = "auto",
+                targetLanguage = "zh-CN",
+            ).effectiveTranslationTarget(),
+        )
+        assertNull(
+            AiSubtitleSettings(translationEnabled = false, targetLanguage = "zh-CN").effectiveTranslationTarget(),
+        )
+    }
+
+    @Test
+    fun `MPC 34 or higher yields HIGH tier and accepts heavy models`() {
         val capability = capability(
             mediaPerformanceClass = 35,
             totalRamMb = 15_500L,
@@ -20,7 +73,7 @@ class OnDeviceAiCapabilityTest {
             capability,
             OnDeviceTranslationModelCatalog.specFor(OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT),
         )
-        assertEquals(ModelSuitability.RECOMMENDED, hyMt3.suitability)
+        assertEquals(ModelSuitability.COMPATIBLE, hyMt3.suitability)
         assertFalse(hyMt3.insufficientStorage)
 
         val qwen3 = OnDeviceAiCapabilityEvaluator.evaluateAsr(
@@ -49,11 +102,11 @@ class OnDeviceAiCapabilityTest {
         )
         assertEquals(OnDeviceAiTier.STANDARD, capability.tier)
 
-        val senseVoice = OnDeviceAiCapabilityEvaluator.evaluateAsr(
+        val parakeet = OnDeviceAiCapabilityEvaluator.evaluateAsr(
             capability,
-            OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.SENSE_VOICE_INT8),
+            OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8),
         )
-        assertEquals(ModelSuitability.RECOMMENDED, senseVoice.suitability)
+        assertEquals(ModelSuitability.COMPATIBLE, parakeet.suitability)
 
         val hyMt3 = OnDeviceAiCapabilityEvaluator.evaluateTranslation(
             capability,
@@ -72,11 +125,11 @@ class OnDeviceAiCapabilityTest {
         )
         assertEquals(OnDeviceAiTier.CONSTRAINED, capability.tier)
 
-        val senseVoice = OnDeviceAiCapabilityEvaluator.evaluateAsr(
+        val parakeet = OnDeviceAiCapabilityEvaluator.evaluateAsr(
             capability,
-            OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.SENSE_VOICE_INT8),
+            OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8),
         )
-        assertEquals(ModelSuitability.RECOMMENDED, senseVoice.suitability)
+        assertEquals(ModelSuitability.HEAVY, parakeet.suitability)
 
         val qwen3 = OnDeviceAiCapabilityEvaluator.evaluateAsr(
             capability,
@@ -99,7 +152,7 @@ class OnDeviceAiCapabilityTest {
             ModelSuitability.UNSUPPORTED,
             OnDeviceAiCapabilityEvaluator.evaluateAsr(
                 capability,
-                OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.SENSE_VOICE_INT8),
+                OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8),
             ).suitability,
         )
         assertEquals(
@@ -116,33 +169,10 @@ class OnDeviceAiCapabilityTest {
         val capability = capability(availableStorageMb = 300L)
         val compat = OnDeviceAiCapabilityEvaluator.evaluateAsr(
             capability,
-            OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.SENSE_VOICE_INT8),
+            OnDeviceAsrModelCatalog.specFor(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8),
         )
         assertTrue(compat.insufficientStorage)
         assertTrue(compat.requiredStorageMb > 300)
-    }
-
-    @Test
-    fun `recommendAsrModel picks language-specific TDT on STANDARD or HIGH`() {
-        val high = capability(mediaPerformanceClass = 34, totalRamMb = 12_000L)
-        assertEquals(
-            OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
-            OnDeviceAiCapabilityEvaluator.recommendAsrModel(high, "ja"),
-        )
-        assertEquals(
-            OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8,
-            OnDeviceAiCapabilityEvaluator.recommendAsrModel(high, "en"),
-        )
-        assertEquals(
-            OnDeviceAsrModelId.SENSE_VOICE_INT8,
-            OnDeviceAiCapabilityEvaluator.recommendAsrModel(high, "auto"),
-        )
-
-        val constrained = capability(totalRamMb = 4_096L)
-        assertEquals(
-            OnDeviceAsrModelId.SENSE_VOICE_INT8,
-            OnDeviceAiCapabilityEvaluator.recommendAsrModel(constrained, "ja"),
-        )
     }
 
     private fun capability(

@@ -39,7 +39,6 @@ class SubtitlePipelineProfileTest {
         assertEquals(1, profile.translationFirstBatchSize)
         assertEquals(7_000L, profile.translationBatchSpanMs)
         assertEquals(2, profile.translationContextLines)
-        assertFalse(profile.includeMediaTitleInTranslation)
     }
 
     @Test
@@ -70,7 +69,6 @@ class SubtitlePipelineProfileTest {
         assertEquals(3, profile.translationFirstBatchSize)
         assertEquals(15_000L, profile.translationBatchSpanMs)
         assertEquals(4, profile.translationContextLines)
-        assertTrue(profile.includeMediaTitleInTranslation)
     }
 
     @Test

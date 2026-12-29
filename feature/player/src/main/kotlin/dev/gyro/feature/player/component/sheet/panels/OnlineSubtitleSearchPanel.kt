@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,13 +52,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerOnlineSubtitlePanelUiState
-
-private enum class LangFilter {
-    ALL,
-    ZH,
-    EN,
-    OTHER,
-}
+import java.util.Locale
 
 @Composable
 internal fun OnlineSubtitleSearchPanelContent(
@@ -78,7 +71,7 @@ internal fun OnlineSubtitleSearchPanelContent(
         mutableStateOf<String?>(null)
     }
     var selectedLangFilter by rememberSaveable(onlineState.query) {
-        mutableStateOf(LangFilter.ALL)
+        mutableStateOf<String?>(null)
     }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -94,17 +87,50 @@ internal fun OnlineSubtitleSearchPanelContent(
     val submitSearch: () -> Unit = {
         keyboard?.hide()
         selectedSourceFilter = null
-        selectedLangFilter = LangFilter.ALL
+        selectedLangFilter = null
         callbacks.onSearchOnlineSubtitles(queryText)
     }
 
+    val displayLocale = remember { Locale.getDefault() }
     val sourceCounts = onlineState.results.groupingBy { it.sourceName }.eachCount()
-    val distinctLangBuckets = onlineState.results.map { classifyLanguage(it.languages) }.toSet()
-    val filteredResults = onlineState.results.filter { item ->
-        val matchesSource = selectedSourceFilter == null || item.sourceName == selectedSourceFilter
-        val matchesLang = selectedLangFilter == LangFilter.ALL ||
-            classifyLanguage(item.languages) == selectedLangFilter
-        matchesSource && matchesLang
+    val sourceFilteredResults = remember(onlineState.results, selectedSourceFilter) {
+        if (selectedSourceFilter == null) {
+            onlineState.results
+        } else {
+            onlineState.results.filter { it.sourceName == selectedSourceFilter }
+        }
+    }
+    val itemLanguages = remember(sourceFilteredResults, displayLocale) {
+        sourceFilteredResults.associateWith { item ->
+            normalizeSubtitleLanguages(item.languages, displayLocale)
+        }
+    }
+    val orderedLanguages = remember(itemLanguages, displayLocale) {
+        val counts = linkedMapOf<String, Int>()
+        itemLanguages.values.forEach { langs ->
+            langs.forEach { lang ->
+                counts[lang] = (counts[lang] ?: 0) + 1
+            }
+        }
+        val preferredSelf = Locale.forLanguageTag(displayLocale.language)
+            .getDisplayLanguage(displayLocale)
+        counts.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Int>> {
+                    it.key == preferredSelf
+                }.thenByDescending { it.value }.thenBy { it.key }
+            )
+            .map { it.key }
+    }
+    val effectiveLangFilter = selectedLangFilter?.takeIf { it in orderedLanguages }
+    val filteredResults = remember(sourceFilteredResults, itemLanguages, effectiveLangFilter) {
+        if (effectiveLangFilter == null) {
+            sourceFilteredResults
+        } else {
+            sourceFilteredResults.filter { item ->
+                effectiveLangFilter in (itemLanguages[item].orEmpty())
+            }
+        }
     }
     val failedSources = onlineState.sourceStatuses.filter { it.errorMessage != null }
 
@@ -129,52 +155,19 @@ internal fun OnlineSubtitleSearchPanelContent(
                 onSubmit = submitSearch,
                 modifier = Modifier.weight(1f),
             )
-            val searchEnabled = !onlineState.isSearching && queryText.isNotBlank()
             Box(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f) else GyroColors.PanelTrack,
-                    )
-                    .clickable(enabled = searchEnabled, onClick = submitSearch),
+                    .background(GyroColors.PanelCard)
+                    .clickable(onClick = callbacks.onOpenOnlineSubtitleSources),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = GyroIcons.Search,
-                    contentDescription = stringResource(R.string.sub_online_search_action),
-                    tint = if (searchEnabled) GyroColors.PrimaryLight else GyroColors.TextMuted,
+                    imageVector = GyroIcons.Settings,
+                    contentDescription = stringResource(R.string.sub_online_manage_sources),
+                    tint = GyroColors.TextSecondary,
                     modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
-        if (onlineState.sourceStatuses.isNotEmpty() || !onlineState.noEnabledSources) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (onlineState.sourceStatuses.isNotEmpty()) {
-                        stringResource(R.string.sub_online_sources_count_fmt, onlineState.sourceStatuses.size)
-                    } else {
-                        stringResource(R.string.sub_online_search_desc)
-                    },
-                    fontSize = 11.5.sp,
-                    color = GyroColors.TextSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.sub_online_manage_sources),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.PrimaryLight,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = callbacks.onOpenOnlineSubtitleSources)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -202,7 +195,7 @@ internal fun OnlineSubtitleSearchPanelContent(
             }
         }
 
-        if (distinctLangBuckets.size > 1) {
+        if (orderedLanguages.size > 1) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -210,32 +203,28 @@ internal fun OnlineSubtitleSearchPanelContent(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf(
-                    LangFilter.ALL to stringResource(R.string.sub_online_lang_all),
-                    LangFilter.ZH to stringResource(R.string.sub_online_lang_zh),
-                    LangFilter.EN to stringResource(R.string.sub_online_lang_en),
-                    LangFilter.OTHER to stringResource(R.string.sub_online_lang_other),
-                ).filter { (filter, _) ->
-                    filter == LangFilter.ALL || filter in distinctLangBuckets
-                }.forEach { (filter, label) ->
+                GyroChip(
+                    label = stringResource(R.string.sub_online_lang_all),
+                    selected = effectiveLangFilter == null,
+                    onClick = { selectedLangFilter = null },
+                )
+                orderedLanguages.forEach { langLabel ->
                     GyroChip(
-                        label = label,
-                        selected = selectedLangFilter == filter,
-                        onClick = { selectedLangFilter = filter },
+                        label = langLabel,
+                        selected = effectiveLangFilter == langLabel,
+                        onClick = { selectedLangFilter = langLabel },
                     )
                 }
             }
         }
 
         if (onlineState.downloadFailed) {
+            val errorText = onlineState.downloadError?.let {
+                stringResource(R.string.sub_online_download_failed_reason_fmt, it)
+            } ?: stringResource(R.string.sub_online_download_failed)
             StatusBanner(
-                text = stringResource(R.string.sub_online_download_failed),
+                text = errorText,
                 isError = true,
-            )
-        } else if (onlineState.loadedId != null && onlineState.downloadingId == null) {
-            StatusBanner(
-                text = stringResource(R.string.sub_online_loaded),
-                isError = false,
             )
         } else if (failedSources.isNotEmpty() && onlineState.results.isNotEmpty()) {
             StatusBanner(
@@ -315,12 +304,37 @@ internal fun OnlineSubtitleSearchPanelContent(
 
             onlineState.hasSearched && filteredResults.isEmpty() -> {
                 if (onlineState.usedKeywordSearch) {
-                    Text(
-                        text = stringResource(R.string.sub_online_empty),
-                        color = GyroColors.TextSecondary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                    )
+                    val titleOnly = remember(onlineState.query) {
+                        SubtitleQueryParser.parse(onlineState.query).title.trim()
+                    }
+                    val canRetryTitleOnly = titleOnly.isNotBlank() &&
+                        !titleOnly.equals(onlineState.query.trim(), ignoreCase = true)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sub_online_empty),
+                            color = GyroColors.TextSecondary,
+                            fontSize = 13.sp,
+                        )
+                        if (canRetryTitleOnly) {
+                            GyroButton(
+                                text = stringResource(R.string.sub_online_retry_title_only_fmt, titleOnly),
+                                onClick = {
+                                    keyboard?.hide()
+                                    selectedSourceFilter = null
+                                    selectedLangFilter = null
+                                    queryState.edit { replace(0, length, titleOnly) }
+                                    callbacks.onSearchOnlineSubtitles(titleOnly)
+                                },
+                                style = GyroButtonStyle.Tonal,
+                                modifier = Modifier.align(Alignment.End),
+                            )
+                        }
+                    }
                 } else {
                     Column(
                         modifier = Modifier
@@ -516,12 +530,67 @@ private fun StatusBanner(
     }
 }
 
-private fun classifyLanguage(languages: List<String>): LangFilter {
-    val joined = languages.joinToString(" ").lowercase()
-    return when {
-        joined.contains("zh") || joined.contains("简") || joined.contains("繁") ||
-            joined.contains("中") || joined.contains("chs") || joined.contains("cht") -> LangFilter.ZH
-        joined.contains("en") || joined.contains("英") -> LangFilter.EN
-        else -> LangFilter.OTHER
+private val IGNORED_LANG_TOKENS = setOf("未知", "unknown", "und", "n/a", "none")
+private val ISO_LANG_TAG_REGEX = Regex("^[a-z]{2,3}(-[a-z0-9]{2,4})?$")
+private val LANG_SPLIT_REGEX = Regex("[/&、,+;|]+")
+
+internal fun normalizeSubtitleLanguages(
+    languages: List<String>,
+    displayLocale: Locale = Locale.getDefault(),
+): Set<String> {
+    val result = linkedSetOf<String>()
+    for (rawEntry in languages) {
+        val trimmed = rawEntry.trim()
+        if (trimmed.isEmpty() || trimmed.lowercase(Locale.ROOT) in IGNORED_LANG_TOKENS) continue
+
+        val lowerFull = trimmed.lowercase(Locale.ROOT)
+        if (lowerFull.contains("双语") || lowerFull.contains("中英") ||
+            lowerFull.contains("简英") || lowerFull.contains("繁英") ||
+            lowerFull.contains("英中") || lowerFull.contains("bilingual")
+        ) {
+            result += localizedLanguageName("zh", displayLocale)
+            result += localizedLanguageName("en", displayLocale)
+            continue
+        }
+
+        val parts = trimmed.split(LANG_SPLIT_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
+        for (part in parts) {
+            val lower = part.lowercase(Locale.ROOT)
+            if (lower in IGNORED_LANG_TOKENS) continue
+            val isoCode = when {
+                lower == "zh" || lower == "zho" || lower == "chi" || lower == "chs" || lower == "cht" ||
+                    lower.startsWith("zh-") || lower.contains("简") || lower.contains("繁") ||
+                    lower.contains("中") -> "zh"
+                lower == "en" || lower == "eng" || lower.startsWith("en-") || lower.contains("英") -> "en"
+                lower == "ja" || lower == "jp" || lower == "jpn" || lower.startsWith("ja-") ||
+                    lower.contains("日") -> "ja"
+                lower == "ko" || lower == "kr" || lower == "kor" || lower.startsWith("ko-") ||
+                    lower.contains("韩") || lower.contains("韓") -> "ko"
+                lower == "fr" || lower == "fre" || lower == "fra" || lower.startsWith("fr-") ||
+                    lower.contains("法") -> "fr"
+                lower == "de" || lower == "ger" || lower == "deu" || lower.startsWith("de-") ||
+                    lower.contains("德") -> "de"
+                lower == "es" || lower == "spa" || lower.startsWith("es-") || lower.contains("西") -> "es"
+                lower == "ru" || lower == "rus" || lower.startsWith("ru-") || lower.contains("俄") -> "ru"
+                lower == "pt" || lower == "por" || lower.startsWith("pt-") || lower.contains("葡") -> "pt"
+                lower == "it" || lower == "ita" || lower.startsWith("it-") || lower.contains("意") -> "it"
+                ISO_LANG_TAG_REGEX.matches(lower) -> {
+                    Locale.forLanguageTag(lower).language.takeIf { it.isNotBlank() && it != "und" }
+                }
+                else -> null
+            }
+            if (isoCode != null) {
+                result += localizedLanguageName(isoCode, displayLocale)
+            } else {
+                result += part
+            }
+        }
     }
+    return result
+}
+
+private fun localizedLanguageName(isoCode: String, displayLocale: Locale): String {
+    val name = Locale.forLanguageTag(isoCode).getDisplayLanguage(displayLocale)
+    return name.takeIf { it.isNotBlank() && !it.equals(isoCode, ignoreCase = true) }
+        ?: isoCode.uppercase(Locale.ROOT)
 }

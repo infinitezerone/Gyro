@@ -248,6 +248,10 @@ class TrackAndChapterManager(
                 ?.takeIf { it.isFinite() && it > 0.0 },
             demuxBitrate = bridge.getLong("track-list/$index/demux-bitrate")
                 ?.takeIf { it > 0L },
+            isExternal = bridge.getBoolean("track-list/$index/external") ?: false,
+            externalFilename = bridge.getPropertyString("track-list/$index/external-filename")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() },
         )
     }
 

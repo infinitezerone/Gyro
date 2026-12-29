@@ -2,22 +2,18 @@ package dev.gyro.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.ui.component.overlay.DanmakuServiceConfigDialog
+import dev.gyro.core.ui.component.overlay.DanmakuServiceConfigForm
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBar
-import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
-import dev.gyro.core.designsystem.component.settings.GyroNavigationRow
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
@@ -50,8 +46,6 @@ fun DanmakuSettingsContent(
     onUpdateDanmakuConfig: (DanmakuConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showDanmakuServiceDialog by remember { mutableStateOf(false) }
-
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
@@ -76,26 +70,17 @@ fun DanmakuSettingsContent(
                         checked = settings.danmakuEnabled,
                         onCheckedChange = onUpdateDanmakuEnabled,
                     )
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroNavigationRow(
-                        title = stringResource(R.string.danmaku_service_title),
-                        icon = GyroIcons.Cloud,
-                        value = settings.danmakuConfig.configuredEndpoint
-                            .removePrefix("https://")
-                            .removePrefix("http://")
-                            .ifBlank { stringResource(R.string.danmaku_service_unconfigured) },
-                        onClick = { showDanmakuServiceDialog = true },
+                }
+            }
+            item {
+                GyroSettingsGroup {
+                    DanmakuServiceConfigForm(
+                        currentConfig = settings.danmakuConfig,
+                        onSave = onUpdateDanmakuConfig,
+                        modifier = Modifier.padding(GyroDimens.ContentInset),
                     )
                 }
             }
         }
-    }
-
-    if (showDanmakuServiceDialog) {
-        DanmakuServiceConfigDialog(
-            currentConfig = settings.danmakuConfig,
-            onSave = onUpdateDanmakuConfig,
-            onDismiss = { showDanmakuServiceDialog = false },
-        )
     }
 }

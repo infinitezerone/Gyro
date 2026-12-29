@@ -1,5 +1,6 @@
 package dev.gyro.feature.player
 
+import dev.gyro.core.aisubtitle.TextSubtitleTranslationState
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AiSubtitleSettings
@@ -56,6 +57,7 @@ internal class PlayerSheetStateHolder(
     subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage>,
     subtitleFonts: StateFlow<List<SubtitleFont>>,
     aiSubtitleState: StateFlow<AiSubtitleSessionState>,
+    textTranslationState: StateFlow<TextSubtitleTranslationState> = MutableStateFlow(TextSubtitleTranslationState.Idle),
     onlineSubtitleState: StateFlow<OnlineSubtitleUiState>,
     danmakuState: StateFlow<DanmakuUiState>,
     timeline: StateFlow<PlayerTimelineUiState>,
@@ -63,6 +65,8 @@ internal class PlayerSheetStateHolder(
     mpvVersion: String,
     aiSubtitlesAvailable: Boolean = true,
     isAiSubtitleConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
+    isAiTextTranslationConfigured: ((AiSubtitleSettings) -> Boolean)? = null,
+    isAiTranslationLocal: ((AiSubtitleSettings) -> Boolean)? = null,
     aiSubtitleModelVersion: StateFlow<Int> = MutableStateFlow(0),
 ) {
     private val queuePanels = PlayerQueuePanelStateHolder(
@@ -88,11 +92,14 @@ internal class PlayerSheetStateHolder(
         subtitleFolderCoverage = subtitleFolderCoverage,
         subtitleFonts = subtitleFonts,
         aiSubtitleState = aiSubtitleState,
+        textTranslationState = textTranslationState,
         danmakuState = danmakuState,
         mediaInfo = mediaInfo,
         onlineSubtitleState = onlineSubtitleState,
         aiSubtitlesAvailable = aiSubtitlesAvailable,
         isAiSubtitleConfigured = isAiSubtitleConfigured,
+        isAiTextTranslationConfigured = isAiTextTranslationConfigured,
+        isAiTranslationLocal = isAiTranslationLocal,
         aiSubtitleModelVersion = aiSubtitleModelVersion,
     )
 

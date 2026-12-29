@@ -29,7 +29,11 @@ class OpenAiCompatibleEnginesTest {
         // Translation falls back to asrBaseUrl + asrApiKey when its own fields are blank.
         assertTrue(trEngine.isAvailable())
 
+        // Text subtitle translation remains available regardless of live ASR translationEnabled flag.
         settings = settings.copy(translationEnabled = false)
+        assertTrue(trEngine.isAvailable())
+
+        settings = settings.copy(translationModel = "")
         assertFalse(trEngine.isAvailable())
     }
 }

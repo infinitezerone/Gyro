@@ -12,80 +12,43 @@ import dev.gyro.engine.api.StreamingVadSession
 import kotlinx.coroutines.CancellationException
 
 /**
- * 优先使用 Silero VAD 进行人声切分；若未启用、未下载模型或原生调用异常，则平滑回退到能量阈值 VAD。
+ * 端侧 Silero VAD 语音活动检测：未安装 VAD 模型、运行时缺失或推理异常时直接抛出错误，
+ * 由会话进入可恢复错误状态，不再降级到能量阈值切分。
  */
-class SileroWithFallbackVad(
+class SileroVadDetector(
     private val runtime: OnDeviceSpeechRuntime?,
     private val modelManager: AiSubtitleModelManager?,
-    private val fallbackVad: SpeechActivityDetector = EnergyThresholdVad(),
     private val settingsProvider: () -> AiSubtitleSettings,
     private val onLog: (String) -> Unit = {},
 ) : SpeechActivityDetector {
 
     @Volatile
-    private var lastReportedMode: String? = null
-
-    @Volatile
     private var lastReportedAtNanos = 0L
 
     override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> {
-        val settings = settingsProvider()
-        if (!settings.useSileroVad) {
-            reportFallback("disabled")
-            return fallbackVad.detectSpeechSpans(segment)
-        }
         val activeRuntime = runtime
-        if (activeRuntime == null) {
-            reportFallback("runtime_unavailable")
-            return fallbackVad.detectSpeechSpans(segment)
-        }
+            ?: throw IllegalStateException("On-device speech runtime is unavailable")
         val vadFile = modelManager?.resolveSileroVadFile()
-        if (vadFile == null) {
-            reportFallback("model_missing")
-            return fallbackVad.detectSpeechSpans(segment)
-        }
+            ?: throw IllegalStateException(SILERO_VAD_MODEL_MISSING_MESSAGE)
+        val settings = settingsProvider()
+        val vadConfig = SubtitlePipelineProfileResolver.vadConfigFor(
+            SubtitlePipelineProfileResolver.asrFamilyFor(settings.backendKind, settings.localModelId),
+        )
         return try {
-            val vadConfig = SubtitlePipelineProfileResolver.vadConfigFor(
-                SubtitlePipelineProfileResolver.asrFamilyFor(settings.backendKind, settings.localModelId),
-            )
-            val spans = activeRuntime.detectSpeech(vadFile.absolutePath, segment, vadConfig)
-            reportSelected()
-            spans
+            activeRuntime.detectSpeech(vadFile.absolutePath, segment, vadConfig).also { reportSelected() }
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            // Silero VAD 模型损坏或推理异常时降级到能量阈值 VAD，保证字幕不中断
-            reportFallback("inference_failed", t.diagnosticName())
-            fallbackVad.detectSpeechSpans(segment)
+            onLog("subtitle_metric stage=event event=vad_error vad=silero path=legacy error=${t.diagnosticName()}")
+            throw t
         }
     }
 
-    private fun reportFallback(reason: String, errorClass: String? = null) {
-        val key = "energy:$reason:${errorClass.orEmpty()}"
-        report(
-            key = key,
-            line = buildString {
-                append("subtitle_metric stage=event event=vad_fallback from=silero to=energy")
-                append(" reason=").append(reason)
-                append(" path=legacy")
-                if (!errorClass.isNullOrBlank()) append(" error=").append(errorClass)
-            },
-        )
-    }
-
     private fun reportSelected() {
-        report(
-            key = "silero",
-            line = "subtitle_metric stage=event event=vad_selected vad=silero path=legacy",
-        )
-    }
-
-    private fun report(key: String, line: String) {
         val now = System.nanoTime()
-        if (key == lastReportedMode && now - lastReportedAtNanos < REPORT_DEDUP_NANOS) return
-        lastReportedMode = key
+        if (now - lastReportedAtNanos < REPORT_DEDUP_NANOS) return
         lastReportedAtNanos = now
-        onLog(line)
+        onLog("subtitle_metric stage=event event=vad_selected vad=silero path=legacy")
     }
 
     private companion object {
@@ -94,7 +57,8 @@ class SileroWithFallbackVad(
 }
 
 /**
- * 打开端侧连续状态机 TEN/Silero VAD 会话；若未启用或未下载模型则返回 null 交由调用方回退。
+ * 打开端侧连续状态机 Silero VAD 会话；运行时缺失、模型未安装或打开失败时返回 null，
+ * 由调用方上报不可用并终止会话（不会降级到能量 VAD）。
  */
 class SileroStreamingVadFactory(
     private val runtime: OnDeviceSpeechRuntime?,
@@ -106,11 +70,6 @@ class SileroStreamingVadFactory(
     override val id: String = "silero"
 
     override suspend fun openSession(): StreamingVadSession? {
-        val settings = settingsProvider()
-        if (!settings.useSileroVad) {
-            reportUnavailable("disabled")
-            return null
-        }
         val activeRuntime = runtime
         if (activeRuntime == null) {
             reportUnavailable("runtime_unavailable")
@@ -122,6 +81,7 @@ class SileroStreamingVadFactory(
             return null
         }
         return try {
+            val settings = settingsProvider()
             val vadConfig = SubtitlePipelineProfileResolver.vadConfigFor(
                 SubtitlePipelineProfileResolver.asrFamilyFor(settings.backendKind, settings.localModelId),
             )

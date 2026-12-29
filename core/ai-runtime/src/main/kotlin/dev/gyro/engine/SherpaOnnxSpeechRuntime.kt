@@ -7,7 +7,6 @@ import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
@@ -44,7 +43,6 @@ class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
     private var vad: Vad? = null
 
     private var loadedAsrKey: Pair<OnDeviceAsrModelId, String>? = null
-    private var loadedLanguageHint: String? = null
     private var recognizer: OfflineRecognizer? = null
 
     override suspend fun detectSpeech(
@@ -102,10 +100,9 @@ class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
         if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs || segment.sampleRateHz <= 0) {
             return@withContext OnDeviceTranscriptionResult("")
         }
-        val normalizedLang = normalizeLanguageHint(languageHint)
         asrMutex.withLock {
             runWithBackgroundPriority {
-                val activeRecognizer = ensureRecognizerLocked(modelId, modelDir, normalizedLang)
+                val activeRecognizer = ensureRecognizerLocked(modelId, modelDir)
                 val stream = activeRecognizer.createStream()
                 try {
                     stream.acceptWaveform(pcm16LeToFloatArray(segment.pcm16), segment.sampleRateHz)
@@ -284,7 +281,6 @@ class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
             recognizer?.release()
             recognizer = null
             loadedAsrKey = null
-            loadedLanguageHint = null
         }
     }
 
@@ -363,30 +359,26 @@ class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
     private fun ensureRecognizerLocked(
         modelId: OnDeviceAsrModelId,
         modelDir: String,
-        languageHint: String,
     ): OfflineRecognizer {
         val key = modelId to modelDir
         val current = recognizer
-        if (current != null && loadedAsrKey == key && loadedLanguageHint == languageHint) {
+        if (current != null && loadedAsrKey == key) {
             return current
         }
         current?.release()
-        val config = buildRecognizerConfig(modelId, File(modelDir), languageHint)
+        val config = buildRecognizerConfig(modelId, File(modelDir))
         val created = OfflineRecognizer(assetManager = null, config = config)
         recognizer = created
         loadedAsrKey = key
-        loadedLanguageHint = languageHint
         return created
     }
 
     private fun buildRecognizerConfig(
         modelId: OnDeviceAsrModelId,
         rootDir: File,
-        languageHint: String,
     ): OfflineRecognizerConfig {
         val numThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 3)
         val modelConfig = when (modelId) {
-            OnDeviceAsrModelId.SENSE_VOICE_INT8 -> buildSenseVoiceConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 -> buildParakeetConfig(rootDir, numThreads)
             OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8 -> buildParakeetTdtConfig(rootDir, numThreads)
             OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8 -> buildFireRedAsrCtcConfig(rootDir, numThreads)
@@ -396,28 +388,6 @@ class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
             featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
             modelConfig = modelConfig,
             decodingMethod = "greedy_search",
-        )
-    }
-
-    private fun buildSenseVoiceConfig(
-        rootDir: File,
-        languageHint: String,
-        numThreads: Int,
-    ): OfflineModelConfig {
-        val modelFile = requireFile(rootDir, "SenseVoice model") { name ->
-            isModelWeightFile(name) && name.contains("model", ignoreCase = true)
-        }
-        val tokensFile = requireTokensFile(rootDir)
-        return OfflineModelConfig(
-            senseVoice = OfflineSenseVoiceModelConfig(
-                model = modelFile.absolutePath,
-                language = languageHint.ifBlank { "auto" },
-                useInverseTextNormalization = true,
-            ),
-            tokens = tokensFile.absolutePath,
-            numThreads = numThreads,
-            provider = "cpu",
-            debug = false,
         )
     }
 
@@ -561,19 +531,6 @@ class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
                 runCatching { android.os.Process.setThreadPriority(previous) }
             }
         }
-    }
-}
-
-private fun normalizeLanguageHint(raw: String): String {
-    val trimmed = raw.trim().lowercase()
-    return when {
-        trimmed.isBlank() || trimmed == "auto" -> ""
-        trimmed.startsWith("zh") -> "zh"
-        trimmed.startsWith("ja") -> "ja"
-        trimmed.startsWith("en") -> "en"
-        trimmed.startsWith("ko") -> "ko"
-        trimmed.startsWith("yue") -> "yue"
-        else -> trimmed.substringBefore('-').substringBefore('_')
     }
 }
 
