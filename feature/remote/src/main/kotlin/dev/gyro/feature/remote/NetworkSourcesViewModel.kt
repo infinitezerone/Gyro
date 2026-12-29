@@ -9,6 +9,7 @@ import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.data.remote.StreamUrlProber
+import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -19,8 +20,10 @@ import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.M3uEntry
 import dev.gyro.core.model.MediaUrlTitleExtractor
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.VideoMediaItem
@@ -72,6 +75,7 @@ class NetworkSourcesViewModel @Inject constructor(
     private val m3uImportRepository: M3uImportRepository,
     private val settingsRepository: SettingsRepository,
     private val playbackHistoryRepository: PlaybackHistoryRepository,
+    private val browserHistoryRepository: BrowserHistoryRepository,
     private val favoritesRepository: FavoritesRepository,
     private val mediaItemActions: ManageMediaItemActionsUseCase,
     private val streamUrlProber: StreamUrlProber,
@@ -100,6 +104,28 @@ class NetworkSourcesViewModel @Inject constructor(
 
     val remoteSources: StateFlow<List<RemoteSource>> =
         remoteSourceRepository.observeSources()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
+        playbackHistoryRepository.recentHistory
+            .map { entries ->
+                entries
+                    .filter { PlaybackProgress.isNetworkStreamUri(it.uriString) }
+                    .take(MAX_RECENT_HUB_ITEMS)
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    val recentBrowserHistory: StateFlow<List<BrowserHistoryEntry>> =
+        browserHistoryRepository.observeHistory()
+            .map { entries -> entries.take(MAX_RECENT_HUB_ITEMS) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -306,5 +332,9 @@ class NetworkSourcesViewModel @Inject constructor(
             ?: favoritesRepository.getNode(targetFolderId)?.title
             ?: "合集"
         _events.send(NetworkSourcesUiEvent.ShowMessage("已加入「${folderTitle}」（${addedCount} 项）"))
+    }
+
+    private companion object {
+        const val MAX_RECENT_HUB_ITEMS = 4
     }
 }

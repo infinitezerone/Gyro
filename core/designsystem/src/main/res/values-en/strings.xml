@@ -1259,4 +1259,11 @@
     <string name="browser_history_clear_message">Clears built-in browser visits without affecting playback history.</string>
     <string name="browser_history_search_hint">Search browser history</string>
 
+    <!-- Network hub redesign -->
+    <string name="network_servers_empty_title">No servers yet</string>
+    <string name="network_servers_empty_desc">Supports SMB, WebDAV, and OpenList</string>
+    <string name="network_recent_streams_title">Recent streams</string>
+    <string name="network_recent_browser_title">Recent visits</string>
+    <string name="network_section_see_all">See all</string>
+
 </resources>

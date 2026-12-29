@@ -5,6 +5,7 @@ import android.net.Uri
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.data.remote.StreamUrlProber
+import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uDocument
 import dev.gyro.core.data.repository.M3uImportRepository
@@ -15,6 +16,7 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.M3uPlaylistParser
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
@@ -65,6 +67,9 @@ class NetworkSourcesViewModelTest {
         settingsRepository: SettingsRepository = defaultSettingsRepo,
         favoritesRepository: FavoritesRepository = favoritesRepo,
         m3uImportRepository: M3uImportRepository = m3uImportRepo,
+        browserHistoryRepository: BrowserHistoryRepository = mockk(relaxed = true) {
+            every { observeHistory() } returns flowOf(emptyList())
+        },
         streamUrlProber: StreamUrlProber = object : StreamUrlProber {
             override suspend fun probe(url: String, headers: Map<String, String>) = StreamProbeResult.Ok
         },
@@ -77,6 +82,7 @@ class NetworkSourcesViewModelTest {
         m3uImportRepository = m3uImportRepository,
         settingsRepository = settingsRepository,
         playbackHistoryRepository = historyRepo,
+        browserHistoryRepository = browserHistoryRepository,
         favoritesRepository = favoritesRepository,
         mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, favoritesRepository),
         streamUrlProber = streamUrlProber,
@@ -284,5 +290,39 @@ class NetworkSourcesViewModelTest {
         assertEquals(StreamProbeResult.NotMediaHtml("text/html"), result)
         assertEquals("https://example.com/item/1", receivedUrl)
         assertEquals(mapOf("X-Token" to "abc"), receivedHeaders)
+    }
+
+    @Test
+    fun recentHubFlows_filterNetworkStreamsAndCapItemsAtFour() = runTest(testDispatcher) {
+        historyRepo.saveProgress(TestUri("content://media/external/video/media/1"), 0L, 0L, "Local Clip")
+        for (i in 1..6) {
+            historyRepo.saveProgress(TestUri("https://cdn.example.com/video_$i.mp4"), 0L, 0L, "Stream $i")
+        }
+        val visits = (1..6).map { i ->
+            BrowserHistoryEntry(
+                url = "https://site$i.example/watch",
+                title = "Site $i",
+                host = "site$i.example",
+                visitedAtMs = i * 1_000L,
+            )
+        }
+        val browserRepo = mockk<BrowserHistoryRepository>(relaxed = true) {
+            every { observeHistory() } returns flowOf(visits)
+        }
+        val vm = createNetworkViewModel(browserHistoryRepository = browserRepo)
+
+        var latestStreams: List<PlaybackProgress> = emptyList()
+        var latestVisits: List<BrowserHistoryEntry> = emptyList()
+        val streamsJob = launch { vm.recentNetworkStreams.collect { latestStreams = it } }
+        val visitsJob = launch { vm.recentBrowserHistory.collect { latestVisits = it } }
+        advanceUntilIdle()
+
+        assertEquals(4, latestStreams.size)
+        assertTrue(latestStreams.all { PlaybackProgress.isNetworkStreamUri(it.uriString) })
+        assertEquals(4, latestVisits.size)
+        assertEquals("https://site1.example/watch", latestVisits.first().url)
+
+        streamsJob.cancel()
+        visitsJob.cancel()
     }
 }

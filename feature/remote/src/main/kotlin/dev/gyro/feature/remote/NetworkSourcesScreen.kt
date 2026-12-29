@@ -51,10 +51,7 @@ import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.ui.component.media.FavoriteFolderOption
 import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
-import dev.gyro.core.designsystem.component.control.GyroButton
-import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
-import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.chrome.GyroLargePageHeader
@@ -68,8 +65,11 @@ import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.UserSettings
@@ -143,6 +143,10 @@ fun NetworkSourcesScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onOpenBrowser: () -> Unit = {},
+    onOpenBrowserUrl: (String) -> Unit = { onOpenBrowser() },
+    onOpenHistory: () -> Unit = {},
+    recentNetworkStreams: List<PlaybackProgress> = emptyList(),
+    recentBrowserHistory: List<BrowserHistoryEntry> = emptyList(),
     remoteConnectionStatuses: Map<String, RemoteConnectionStatus> = emptyMap(),
     isRefreshingRemoteSources: Boolean = false,
     isLanAvailable: Boolean = true,
@@ -330,39 +334,23 @@ fun NetworkSourcesScreen(
             )
         }
 
-        item(key = "network_browser_entry") {
-            NetworkBrowserEntryCard(
-                onClick = onOpenBrowser,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+        item(key = "network_browser_hero") {
+            NetworkBrowserHeroCard(onOpenBrowser = onOpenBrowser)
         }
 
-        if (remoteSources.isEmpty()) {
-            item(key = "network_empty") {
-                GyroEmptyState(
-                    icon = GyroIcons.Globe,
-                    title = stringResource(R.string.network_empty_all_title),
-                    description = stringResource(R.string.network_empty_all_desc),
-                    actions = {
-                        GyroButton(
-                            text = stringResource(R.string.remote_add_source),
-                            onClick = { onEditRemoteSource(null) },
-                            icon = GyroIcons.Add,
-                        )
-                        GyroButton(
-                            text = stringResource(R.string.action_open_network_stream),
-                            onClick = onOpenStreamDialog,
-                            style = GyroButtonStyle.Tonal,
-                        )
-                    },
-                )
-            }
-        } else {
-            if (filteredSources.isNotEmpty()) {
-                if (filteredSources.size > 1 || viewMode == NetworkSourceViewMode.LIST) {
-                    item(key = "network_header") {
-                        NetworkSourcesToolbar(
-                            sourceCount = filteredSources.size,
+        val hasLocalSources = remoteSources.any { it.isLocalAddress }
+        item(key = "network_servers_header") {
+            NetworkSectionHeader(
+                title = stringResource(R.string.home_network_group),
+                count = filteredSources.size,
+                badgeText = if (!isLanAvailable && hasLocalSources) {
+                    stringResource(R.string.remote_status_lan_required)
+                } else {
+                    null
+                },
+                trailingContent = if (filteredSources.isNotEmpty()) {
+                    {
+                        NetworkSourcesViewSortPill(
                             viewMode = viewMode,
                             sortField = sortField,
                             sortAscending = sortAscending,
@@ -372,122 +360,108 @@ fun NetworkSourcesScreen(
                         )
                     }
                 } else {
-                    item(key = "network_header_spacer") {
-                        Spacer(Modifier.height(4.dp))
-                    }
+                    null
+                },
+            )
+        }
+
+        if (remoteSources.isEmpty()) {
+            item(key = "network_servers_empty") {
+                NetworkEmptyServersCard(
+                    onClick = { onEditRemoteSource(null) },
+                )
+            }
+        } else {
+            if (viewMode == NetworkSourceViewMode.LIST) {
+                items(
+                    items = filteredSources,
+                    key = { source -> "network_source_${source.id}" },
+                ) { source ->
+                    RemoteSourceGroupRow(
+                        source = source,
+                        status = remoteConnectionStatuses[source.id],
+                        isLanAvailable = isLanAvailable,
+                        isSelected = selectedRemoteSourceId == source.id,
+                        onOpen = { onOpenRemoteSource(source.id) },
+                        onLongClick = { sourceActionTarget = source },
+                    )
                 }
-                if (viewMode == NetworkSourceViewMode.LIST) {
-                    items(
-                        items = filteredSources,
-                        key = { source -> "network_source_${source.id}" },
-                    ) { source ->
-                        RemoteSourceGroupRow(
-                            source = source,
-                            status = remoteConnectionStatuses[source.id],
-                            isLanAvailable = isLanAvailable,
-                            isSelected = selectedRemoteSourceId == source.id,
-                            onOpen = { onOpenRemoteSource(source.id) },
-                            onLongClick = { sourceActionTarget = source },
-                        )
-                    }
-                } else {
-                    val rows = filteredSources.chunked(2)
-                    items(
-                        count = rows.size,
-                        key = { rowIndex -> "network_grid_row_${rows[rowIndex].first().id}" },
-                    ) { rowIndex ->
-                        val pair = rows[rowIndex]
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            pair.forEach { source ->
-                                RemoteSourceGridCard(
-                                    source = source,
-                                    status = remoteConnectionStatuses[source.id],
-                                    isLanAvailable = isLanAvailable,
-                                    isSelected = selectedRemoteSourceId == source.id,
-                                    onOpen = { onOpenRemoteSource(source.id) },
-                                    onLongClick = { sourceActionTarget = source },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(Modifier.weight(1f))
-                            }
+            } else {
+                val rows = filteredSources.chunked(2)
+                items(
+                    count = rows.size,
+                    key = { rowIndex -> "network_grid_row_${rows[rowIndex].first().id}" },
+                ) { rowIndex ->
+                    val pair = rows[rowIndex]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        pair.forEach { source ->
+                            RemoteSourceGridCard(
+                                source = source,
+                                status = remoteConnectionStatuses[source.id],
+                                isLanAvailable = isLanAvailable,
+                                isSelected = selectedRemoteSourceId == source.id,
+                                onOpen = { onOpenRemoteSource(source.id) },
+                                onLongClick = { sourceActionTarget = source },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
-    }
-    }
-}
 
-@Composable
-private fun NetworkBrowserEntryCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
-    val borderColor = GyroColors.TextSecondary.copy(alpha = 0.14f)
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(GyroColors.Primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Globe,
-                    contentDescription = null,
-                    tint = GyroColors.PrimaryLight,
-                    modifier = Modifier.size(22.dp),
+        if (recentNetworkStreams.isNotEmpty()) {
+            item(key = "network_recent_streams_header") {
+                NetworkSectionHeader(
+                    title = stringResource(R.string.network_recent_streams_title),
+                    actionText = stringResource(R.string.network_section_see_all),
+                    onActionClick = onOpenHistory,
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.browser_title),
-                    style = GyroTypography.RowTitle,
-                    color = GyroColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.browser_open_action),
-                    style = GyroTypography.Subtitle,
-                    color = GyroColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            item(key = "network_recent_streams_card") {
+                RecentNetworkStreamsCard(
+                    items = recentNetworkStreams,
+                    onPlayItem = { entry ->
+                        val uri = entry.uriString.toUri()
+                        val headers = entry.httpHeaders
+                        if (headers.isNotEmpty()) {
+                            onPlayNetworkStreamWithHeaders(uri, headers)
+                        } else {
+                            onPlayNetworkStream(uri)
+                        }
+                    },
                 )
             }
-            Icon(
-                imageVector = GyroIcons.ChevronRight,
-                contentDescription = null,
-                tint = GyroColors.TextSecondary,
-                modifier = Modifier.size(20.dp),
-            )
         }
+
+        if (recentBrowserHistory.isNotEmpty()) {
+            item(key = "network_recent_browser_header") {
+                NetworkSectionHeader(
+                    title = stringResource(R.string.network_recent_browser_title),
+                    actionText = stringResource(R.string.network_section_see_all),
+                    onActionClick = onOpenHistory,
+                )
+            }
+            item(key = "network_recent_browser_card") {
+                RecentBrowserHistoryCard(
+                    entries = recentBrowserHistory,
+                    onOpenUrl = onOpenBrowserUrl,
+                )
+            }
+        }
+
+        item(key = "network_bottom_spacer") {
+            Spacer(Modifier.height(12.dp))
+        }
+    }
     }
 }
 
@@ -675,8 +649,7 @@ private fun sortRemoteSources(
 }
 
 @Composable
-private fun NetworkSourcesToolbar(
-    sourceCount: Int,
+private fun NetworkSourcesViewSortPill(
     viewMode: NetworkSourceViewMode,
     sortField: NetworkSourceSortField,
     sortAscending: Boolean,
@@ -704,41 +677,27 @@ private fun NetworkSourcesToolbar(
         GyroSortFieldOption(NetworkSourceSortField.STATUS, stringResource(R.string.sort_field_status)),
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = "${stringResource(R.string.home_network_group)} · $sourceCount",
-            style = GyroTypography.SectionHeader,
-            color = GyroColors.TextSecondary,
+    Box {
+        GyroSortPill(onClick = { showSortMenu = true })
+        GyroSortMenu(
+            expanded = showSortMenu,
+            options = sortOptions,
+            currentField = sortField,
+            isAscending = sortAscending,
+            onSelectField = onSelectSortField,
+            onToggleDirection = onToggleDirection,
+            onDismissRequest = { showSortMenu = false },
+            header = {
+                GyroFloatingMenuViewToggleRow(
+                    options = viewOptions,
+                    selectedValue = viewMode,
+                    onSelect = { mode ->
+                        onSelectViewMode(mode)
+                        showSortMenu = false
+                    },
+                )
+            },
         )
-
-        Box {
-            GyroSortPill(onClick = { showSortMenu = true })
-            GyroSortMenu(
-                expanded = showSortMenu,
-                options = sortOptions,
-                currentField = sortField,
-                isAscending = sortAscending,
-                onSelectField = onSelectSortField,
-                onToggleDirection = onToggleDirection,
-                onDismissRequest = { showSortMenu = false },
-                header = {
-                    GyroFloatingMenuViewToggleRow(
-                        options = viewOptions,
-                        selectedValue = viewMode,
-                        onSelect = { mode ->
-                            onSelectViewMode(mode)
-                            showSortMenu = false
-                        },
-                    )
-                },
-            )
-        }
     }
 }
 
@@ -755,13 +714,11 @@ private fun RemoteSourceGridCard(
 ) {
     val needsLan = !isLanAvailable && source.isLocalAddress
     val failedStatus = status as? RemoteConnectionStatus.Failed
-    val borderColor = if (isSelected) GyroColors.Primary else GyroColors.TextSecondary.copy(alpha = 0.14f)
+    val borderColor = if (isSelected) GyroColors.Primary else GyroColors.PanelBorder
     val containerColor = if (isSelected) {
         GyroColors.Primary.copy(alpha = 0.08f)
-    } else if (GyroColors.IsDark) {
-        GyroColors.SurfaceVariant
     } else {
-        GyroColors.Surface
+        GyroColors.PanelCard
     }
 
     Surface(
@@ -773,7 +730,7 @@ private fun RemoteSourceGridCard(
             ),
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(GyroDimens.HairlineBorder, borderColor),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

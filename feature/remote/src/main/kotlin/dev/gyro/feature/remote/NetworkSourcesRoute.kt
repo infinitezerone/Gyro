@@ -46,9 +46,12 @@ fun NetworkSourcesRoute(
     onPlayPlaylistWithHeaders: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
     modifier: Modifier = Modifier,
     onOpenBrowser: () -> Unit = {},
+    onOpenBrowserUrl: (String) -> Unit = { onOpenBrowser() },
     selectedRemoteSourceId: String? = null,
 ) {
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
+    val recentNetworkStreams by viewModel.recentNetworkStreams.collectAsStateWithLifecycle()
+    val recentBrowserHistory by viewModel.recentBrowserHistory.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
     val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
@@ -121,6 +124,10 @@ fun NetworkSourcesRoute(
             },
             onEditRemoteSource = onEditRemoteSource,
             onOpenBrowser = onOpenBrowser,
+            onOpenBrowserUrl = onOpenBrowserUrl,
+            onOpenHistory = onOpenHistory,
+            recentNetworkStreams = recentNetworkStreams,
+            recentBrowserHistory = recentBrowserHistory,
             onDeleteRemoteSource = viewModel::deleteRemoteSource,
             onRefreshRemoteSources = viewModel::refreshRemoteSources,
             onTestRemoteSource = viewModel::testRemoteSource,

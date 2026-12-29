@@ -1267,4 +1267,11 @@
     <string name="browser_history_clear_message">清空内置浏览器的访问记录，不影响播放历史。</string>
     <string name="browser_history_search_hint">搜索浏览历史</string>
 
+    <!-- Network hub redesign -->
+    <string name="network_servers_empty_title">还没有添加服务器</string>
+    <string name="network_servers_empty_desc">支持 SMB、WebDAV 与 OpenList 云盘</string>
+    <string name="network_recent_streams_title">最近网络播放</string>
+    <string name="network_recent_browser_title">最近浏览</string>
+    <string name="network_section_see_all">全部</string>
+
 </resources>
