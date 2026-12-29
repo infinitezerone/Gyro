@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import android.net.Uri
+import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.ParsedM3u
 
 data class M3uDocument(
@@ -12,4 +13,5 @@ data class M3uDocument(
 interface M3uImportRepository {
     suspend fun loadFromUri(uri: Uri): M3uDocument
     suspend fun loadFromUrl(url: String, headers: Map<String, String> = emptyMap()): M3uDocument
+    suspend fun scanLocalM3uFiles(): List<LocalM3uFile> = emptyList()
 }

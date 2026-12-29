@@ -241,11 +241,13 @@ fun CollectionDetailScreen(
                         isSearching = false
                         searchQueryState.clearText()
                     },
+                    isLocalM3u = state.isLocalM3u,
                     onCreateFolder = { showCreateDialog = true },
+                    onSaveLocalM3u = { viewModel.saveLocalM3uToCollection() },
                 )
             },
             floatingActionButton = {
-                if (!isSelectionMode && !isSearching) {
+                if (!isSelectionMode && !isSearching && !state.isLocalM3u) {
                     Box {
                         GyroCircleActionButton(
                             onClick = { addMenuExpanded = true },
@@ -561,13 +563,15 @@ fun CollectionDetailScreen(
         val deleteLabel = stringResource(R.string.favorite_remove)
         val selectionActions = if (showSelectionBar) {
             buildList {
-                add(
-                    GyroSelectionActionItem(
-                        icon = GyroIcons.DriveFileMove,
-                        label = moveLabel,
-                        onClick = { moveTargetIds = selectedNodes.map { it.id } },
-                    ),
-                )
+                if (!state.isLocalM3u) {
+                    add(
+                        GyroSelectionActionItem(
+                            icon = GyroIcons.DriveFileMove,
+                            label = moveLabel,
+                            onClick = { moveTargetIds = selectedNodes.map { it.id } },
+                        ),
+                    )
+                }
                 if (canDownloadSelected) {
                     add(
                         GyroSelectionActionItem(
@@ -597,7 +601,7 @@ fun CollectionDetailScreen(
                         ),
                     )
                 }
-                if (selectedNodes.size == 1) {
+                if (!state.isLocalM3u && selectedNodes.size == 1) {
                     add(
                         GyroSelectionActionItem(
                             icon = GyroIcons.Edit,
@@ -606,14 +610,16 @@ fun CollectionDetailScreen(
                         ),
                     )
                 }
-                add(
-                    GyroSelectionActionItem(
-                        icon = GyroIcons.Delete,
-                        label = deleteLabel,
-                        isDestructive = true,
-                        onClick = { deleteTargetNodes = selectedNodes },
-                    ),
-                )
+                if (!state.isLocalM3u) {
+                    add(
+                        GyroSelectionActionItem(
+                            icon = GyroIcons.Delete,
+                            label = deleteLabel,
+                            isDestructive = true,
+                            onClick = { deleteTargetNodes = selectedNodes },
+                        ),
+                    )
+                }
             }
         } else {
             emptyList()
@@ -762,16 +768,18 @@ fun CollectionDetailScreen(
                         ),
                     )
                 }
-                add(
-                    MediaActionItem(
-                        label = stringResource(R.string.favorite_rename),
-                        icon = GyroIcons.Edit,
-                        onClick = {
-                            actionTargetNode = null
-                            renameTargetNode = node
-                        },
-                    ),
-                )
+                if (!state.isLocalM3u) {
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.favorite_rename),
+                            icon = GyroIcons.Edit,
+                            onClick = {
+                                actionTargetNode = null
+                                renameTargetNode = node
+                            },
+                        ),
+                    )
+                }
                 add(
                     MediaActionItem(
                         label = stringResource(R.string.action_view_details),
@@ -782,31 +790,33 @@ fun CollectionDetailScreen(
                         },
                     ),
                 )
-                add(
-                    MediaActionItem(
-                        label = stringResource(R.string.favorite_move_to),
-                        icon = GyroIcons.DriveFileMove,
-                        onClick = {
-                            actionTargetNode = null
-                            moveTargetNode = node
-                        },
-                    ),
-                )
-                add(
-                    MediaActionItem(
-                        label = stringResource(R.string.favorite_remove),
-                        icon = GyroIcons.Delete,
-                        onClick = {
-                            actionTargetNode = null
-                            if (node.isFolder) {
-                                deleteTargetNode = node
-                            } else {
-                                viewModel.delete(node.id)
-                            }
-                        },
-                        isDestructive = true,
-                    ),
-                )
+                if (!state.isLocalM3u) {
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.favorite_move_to),
+                            icon = GyroIcons.DriveFileMove,
+                            onClick = {
+                                actionTargetNode = null
+                                moveTargetNode = node
+                            },
+                        ),
+                    )
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.favorite_remove),
+                            icon = GyroIcons.Delete,
+                            onClick = {
+                                actionTargetNode = null
+                                if (node.isFolder) {
+                                    deleteTargetNode = node
+                                } else {
+                                    viewModel.delete(node.id)
+                                }
+                            },
+                            isDestructive = true,
+                        ),
+                    )
+                }
             },
             onDismiss = { actionTargetNode = null },
         )
@@ -1050,7 +1060,9 @@ private fun CollectionDetailTopBar(
     onToggleSelectAll: () -> Unit,
     onEnterSearch: () -> Unit,
     onExitSearch: () -> Unit,
+    isLocalM3u: Boolean,
     onCreateFolder: () -> Unit,
+    onSaveLocalM3u: () -> Unit,
 ) {
     GyroAnimatedSelectionSearchTopBar(
         isSelectionMode = isSelectionMode,
@@ -1087,9 +1099,15 @@ private fun CollectionDetailTopBar(
                 )
             }
             GyroFloatingTopBarActionButton(
-                onClick = { if (interactive) onCreateFolder() },
-                icon = GyroIcons.CreateNewFolder,
-                contentDescription = stringResource(R.string.playlist_new),
+                onClick = {
+                    if (interactive) {
+                        if (isLocalM3u) onSaveLocalM3u() else onCreateFolder()
+                    }
+                },
+                icon = if (isLocalM3u) GyroIcons.Add else GyroIcons.CreateNewFolder,
+                contentDescription = stringResource(
+                    if (isLocalM3u) R.string.playlist_save_to_collection else R.string.playlist_new
+                ),
                 tint = GyroColors.TextPrimary.copy(alpha = progress),
                 elevationProgress = progress,
                 modifier = Modifier.graphicsLayer {

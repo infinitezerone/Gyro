@@ -191,3 +191,15 @@ fun readMediaPermission(context: Context): MediaPermissionSnapshot {
         PackageManager.PERMISSION_GRANTED
     return MediaPermissionSnapshot(granted = hasPartial, isPartial = hasPartial)
 }
+
+/** 本地播单（.m3u/.m3u8）读取权限（Android 13+ 为 READ_MEDIA_AUDIO，更低版本为 READ_EXTERNAL_STORAGE）。 */
+fun localPlaylistPermission(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+/** 检查当前是否已授予读取本地 .m3u/.m3u8 播单文件所需的权限。 */
+fun hasLocalPlaylistPermission(context: Context): Boolean =
+    context.checkSelfPermission(localPlaylistPermission()) == PackageManager.PERMISSION_GRANTED

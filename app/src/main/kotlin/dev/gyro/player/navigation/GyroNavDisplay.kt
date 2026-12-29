@@ -354,6 +354,9 @@ fun GyroNavDisplay(
                     ),
                     onSelectTab = ::selectHomeTab,
                     onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
+                    onPlayPlaylistWithHeaders = { item, currentList, headers ->
+                        launchVideo(item, currentList, httpHeaders = headers)
+                    },
                     onOpenUri = { uri -> launchUri(uri) },
                     onOpenRemoteBrowser = { sourceId, initialPath ->
                         appState.openHomeDetail(Screen.RemoteBrowser(sourceId, initialPath), isTwoPane)

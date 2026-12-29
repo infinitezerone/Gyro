@@ -1,12 +1,18 @@
 package dev.gyro.core.data.repository
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.permission.hasLocalPlaylistPermission
+import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.M3uPlaylistParser
 import dev.gyro.core.network.di.BaseHttpClient
 import java.io.File
@@ -14,6 +20,9 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,6 +32,7 @@ class DefaultM3uImportRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @BaseHttpClient private val httpClient: OkHttpClient,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val customFolderRepository: CustomFolderRepository,
 ) : M3uImportRepository {
 
     override suspend fun loadFromUri(uri: Uri): M3uDocument = withContext(ioDispatcher) {
@@ -110,7 +120,144 @@ class DefaultM3uImportRepository @Inject constructor(
         return out.toString(Charsets.UTF_8.name())
     }
 
+    override suspend fun scanLocalM3uFiles(): List<LocalM3uFile> = withContext(ioDispatcher) {
+        val collected = ArrayList<LocalM3uFile>()
+        if (hasLocalPlaylistPermission(context)) {
+            collected += scanMediaStoreM3u()
+        }
+        val safFolders = runCatching { customFolderRepository.savedFolderUris.first() }.getOrDefault(emptyList())
+        for (folderUri in safFolders) {
+            currentCoroutineContext().ensureActive()
+            collected += scanSafFolderM3u(folderUri)
+        }
+        return@withContext collected
+            .distinctBy { "${it.folderName.lowercase()}|${it.displayName.lowercase()}|${it.sizeBytes}" }
+            .sortedByDescending { it.dateModified }
+            .map { file ->
+                currentCoroutineContext().ensureActive()
+                val count = runCatching {
+                    val doc = loadFromUri(file.uriString.toUri())
+                    if (doc.parsed.isHlsMediaPlaylist) 1 else doc.parsed.entries.size
+                }.getOrDefault(0)
+                file.copy(itemCount = count)
+            }
+    }
+
+    private suspend fun scanMediaStoreM3u(): List<LocalM3uFile> {
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
+        )
+        val selection = "${MediaStore.MediaColumns.IS_PENDING} = 0 AND (" +
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_PLAYLIST} OR " +
+            "LOWER(${MediaStore.Files.FileColumns.DISPLAY_NAME}) LIKE '%.m3u' OR " +
+            "LOWER(${MediaStore.Files.FileColumns.DISPLAY_NAME}) LIKE '%.m3u8')"
+        val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+
+        val results = ArrayList<LocalM3uFile>()
+        runCatching {
+            context.contentResolver.query(collection, projection, selection, null, sortOrder)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
+                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val relPathCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                val bucketCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+
+                while (cursor.moveToNext()) {
+                    currentCoroutineContext().ensureActive()
+                    val name = cursor.getString(nameCol) ?: continue
+                    if (!isM3uFilename(name)) continue
+                    val size = cursor.getLong(sizeCol)
+                    if (size <= 0L) continue
+                    val id = cursor.getLong(idCol)
+                    val relPath = if (relPathCol >= 0) cursor.getString(relPathCol) else null
+                    val bucket = if (bucketCol >= 0) cursor.getString(bucketCol) else null
+                    val folder = relPath
+                        ?.trim()
+                        ?.trimEnd('/')
+                        ?.substringAfterLast('/')
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: bucket?.takeIf { it.isNotBlank() }
+                        ?: "Local"
+                    results += LocalM3uFile(
+                        uriString = ContentUris.withAppendedId(collection, id).toString(),
+                        displayName = name,
+                        folderName = folder,
+                        sizeBytes = size,
+                        dateModified = cursor.getLong(dateCol),
+                    )
+                }
+            }
+        }
+        return results
+    }
+
+    private suspend fun scanSafFolderM3u(treeUri: Uri): List<LocalM3uFile> {
+        val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return emptyList()
+        val rootName = rootDocId.substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
+        val results = ArrayList<LocalM3uFile>()
+        val queue = ArrayDeque<Triple<String, String, Int>>()
+        queue.addLast(Triple(rootDocId, rootName, 0))
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        while (queue.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            val (docId, folderName, depth) = queue.removeFirst()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            runCatching {
+                context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
+                    val modCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    while (cursor.moveToNext()) {
+                        currentCoroutineContext().ensureActive()
+                        val childId = cursor.getString(idCol) ?: continue
+                        val name = cursor.getString(nameCol) ?: continue
+                        val mime = cursor.getString(mimeCol)
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < MAX_SAF_SCAN_DEPTH) {
+                                queue.addLast(Triple(childId, name, depth + 1))
+                            }
+                        } else if (isM3uFilename(name)) {
+                            val size = cursor.getLong(sizeCol)
+                            if (size > 0L) {
+                                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                                results += LocalM3uFile(
+                                    uriString = docUri.toString(),
+                                    displayName = name,
+                                    folderName = folderName,
+                                    sizeBytes = size,
+                                    dateModified = cursor.getLong(modCol) / 1000L,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    private fun isM3uFilename(name: String): Boolean {
+        val lower = name.trim().lowercase()
+        return lower.endsWith(".m3u") || lower.endsWith(".m3u8")
+    }
+
     private companion object {
         const val MAX_PLAYLIST_BYTES = 8 * 1024 * 1024
+        const val MAX_SAF_SCAN_DEPTH = 3
     }
 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -16,6 +17,7 @@ import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HlsProbeResult
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -79,6 +82,13 @@ data class CollectionDetailUiState(
     val completedLocalPathByUri: Map<String, String> = emptyMap(),
     val hlsPicker: HlsQualityPickerState? = null,
     val isLoading: Boolean = false,
+    val isLocalM3u: Boolean = false,
+)
+
+private data class LocalM3uDetailState(
+    val isLoading: Boolean = true,
+    val title: String? = null,
+    val entries: List<FavoriteNode> = emptyList(),
 )
 
 @HiltViewModel(assistedFactory = CollectionDetailViewModel.Factory::class)
@@ -92,11 +102,52 @@ class CollectionDetailViewModel @AssistedInject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
+    private val localM3uUriString: String? = extractLocalM3uUri(folderId)
+    private val isLocalM3u: Boolean = localM3uUriString != null
+    private val localM3uState = MutableStateFlow(LocalM3uDetailState(isLoading = isLocalM3u))
+
     private val _events = Channel<CollectionDetailEvent>(Channel.BUFFERED)
     val events: Flow<CollectionDetailEvent> = _events.receiveAsFlow()
 
     private val hlsPickerState = MutableStateFlow<HlsQualityPickerState?>(null)
     private var hlsProbeJob: Job? = null
+
+    init {
+        if (localM3uUriString != null) {
+            viewModelScope.launch {
+                val doc = runCatching { m3uImportRepository.loadFromUri(localM3uUriString.toUri()) }.getOrNull()
+                val parsed = doc?.parsed
+                val nodes = when {
+                    parsed == null -> emptyList()
+                    parsed.isHlsMediaPlaylist -> listOf(
+                        FavoriteNode(
+                            id = "m3u:0:$localM3uUriString",
+                            parentId = folderId,
+                            isFolder = false,
+                            title = doc.suggestedTitle,
+                            targetUri = localM3uUriString,
+                            createdAtEpochMs = 0L,
+                        )
+                    )
+                    else -> parsed.entries.mapIndexed { index, entry ->
+                        FavoriteNode(
+                            id = "m3u:$index:${entry.url}",
+                            parentId = folderId,
+                            isFolder = false,
+                            title = entry.title,
+                            targetUri = entry.url,
+                            createdAtEpochMs = index.toLong(),
+                        )
+                    }
+                }
+                localM3uState.value = LocalM3uDetailState(
+                    isLoading = false,
+                    title = doc?.suggestedTitle,
+                    entries = nodes,
+                )
+            }
+        }
+    }
 
     val viewMode: StateFlow<PlaylistViewMode> = settingsRepository.settings
         .map { PlaylistViewMode.fromSettingsValue(it.collectionDetailViewMode) }
@@ -131,12 +182,17 @@ class CollectionDetailViewModel @AssistedInject constructor(
     }
 
     val state: StateFlow<CollectionDetailUiState> = combine(
-        favoritesRepository.observeChildren(folderId),
-        favoritesRepository.observeAll(),
+        if (isLocalM3u) flowOf(emptyList()) else favoritesRepository.observeChildren(folderId),
+        if (isLocalM3u) flowOf(emptyList()) else favoritesRepository.observeAll(),
         downloadRepository.observeTasks().onStart { emit(emptyList()) },
         hlsPickerState,
-    ) { children, all, tasks, hlsPicker ->
-        val currentTitle = all.firstOrNull { it.id == folderId }?.title ?: initialTitle
+        localM3uState,
+    ) { children, all, tasks, hlsPicker, localM3u ->
+        val currentTitle = if (isLocalM3u) {
+            localM3u.title?.takeIf { it.isNotBlank() } ?: initialTitle
+        } else {
+            all.firstOrNull { it.id == folderId }?.title ?: initialTitle
+        }
         val completedLocalPathMap = tasks
             .mapNotNull { task ->
                 val localPath = task.localPath?.takeIf {
@@ -147,18 +203,23 @@ class CollectionDetailViewModel @AssistedInject constructor(
             .toMap()
         CollectionDetailUiState(
             title = currentTitle,
-            children = children,
-            allFolders = all.filter { it.isFolder },
-            childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
+            children = if (isLocalM3u) localM3u.entries else children,
+            allFolders = if (isLocalM3u) emptyList() else all.filter { it.isFolder },
+            childCounts = if (isLocalM3u) emptyMap() else all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
             downloadStatusByUri = tasks.associate { it.remoteUri to it.status },
             completedLocalPathByUri = completedLocalPathMap,
             hlsPicker = hlsPicker,
-            isLoading = false,
+            isLoading = isLocalM3u && localM3u.isLoading,
+            isLocalM3u = isLocalM3u,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = CollectionDetailUiState(title = initialTitle, isLoading = true),
+        initialValue = CollectionDetailUiState(
+            title = initialTitle,
+            isLoading = true,
+            isLocalM3u = isLocalM3u,
+        ),
     )
 
     /**
@@ -469,6 +530,32 @@ class CollectionDetailViewModel @AssistedInject constructor(
 
     fun rename(id: String, title: String) {
         viewModelScope.launch { favoritesRepository.rename(id, title) }
+    }
+
+    fun saveLocalM3uToCollection() {
+        val uriStr = localM3uUriString ?: return
+        viewModelScope.launch {
+            val doc = runCatching { m3uImportRepository.loadFromUri(uriStr.toUri()) }.getOrNull()
+            val parsed = doc?.parsed
+            if (parsed == null || parsed.isHlsMediaPlaylist || parsed.entries.isEmpty()) {
+                _events.send(
+                    CollectionDetailEvent.ShowMessage(
+                        context.getString(R.string.playlist_local_m3u_open_failed)
+                    )
+                )
+                return@launch
+            }
+            val folder = favoritesRepository.createFolder(null, doc.suggestedTitle)
+            val added = favoritesRepository.addItems(
+                parentId = folder.id,
+                items = parsed.entries.map { it.url to it.title },
+            )
+            _events.send(
+                CollectionDetailEvent.ShowMessage(
+                    context.getString(R.string.playlist_local_m3u_saved_fmt, folder.title, added)
+                )
+            )
+        }
     }
 
     fun move(id: String, newParentId: String?) {
