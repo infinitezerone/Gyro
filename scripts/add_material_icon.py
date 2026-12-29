@@ -111,6 +111,7 @@ def shift_svg_path_y(path_data: str, dy: float) -> str:
     pos = 0
     length = len(path_data)
     current_cmd = ""
+    is_first_cmd = True
 
     param_counts = {
         "M": 2, "m": 2,
@@ -165,11 +166,18 @@ def shift_svg_path_y(path_data: str, dy: float) -> str:
             val, pos = _read_number(path_data, pos)
             nums.append(val)
 
-        if current_cmd == "V":
-            nums[0] += dy
+        # Per SVG spec, a leading lowercase 'm' is treated as an absolute moveto.
+        treat_as_abs_moveto = current_cmd == "m" and is_first_cmd
+        if current_cmd == "V" or treat_as_abs_moveto:
+            if current_cmd == "V":
+                nums[0] += dy
+            else:
+                nums[1] += dy
+                emit_cmd = "M"
         elif current_cmd in ("M", "L", "T", "S", "Q", "C"):
             for idx in range(1, len(nums), 2):
                 nums[idx] += dy
+        is_first_cmd = False
 
         if count == 1:
             out.append(f"{emit_cmd}{format_num(nums[0])}")

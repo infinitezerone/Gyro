@@ -34,11 +34,8 @@ object GyroIcons {
         /** Material Symbols `replay` · fill=1 · wght=500 */
         @DrawableRes val Replay: Int = R.drawable.ic_replay
 
-        /** 经典 Material `history` 字形（24→960 等比放大）· 最近 Tab */
+        /** Material Symbols `history` · fill=1 · wght=500 */
         @DrawableRes val History: Int = R.drawable.ic_history
-
-        /** Material Symbols `skip_previous` · fill=1 · wght=500 */
-        @DrawableRes val SkipPrevious: Int = R.drawable.ic_skip_previous
 
         /** Material Symbols `skip_next` · fill=1 · wght=500 */
         @DrawableRes val SkipNext: Int = R.drawable.ic_skip_next
@@ -124,9 +121,6 @@ object GyroIcons {
         /** Material Symbols `search` · fill=1 · wght=500 */
         @DrawableRes val Search: Int = R.drawable.ic_search
 
-        /** Material Symbols `sort` · fill=1 · wght=500 · autoMirrored */
-        @DrawableRes val Sort: Int = R.drawable.ic_sort
-
         /** Material Symbols `arrow_upward` · fill=1 · wght=500 */
         @DrawableRes val ArrowUpward: Int = R.drawable.ic_arrow_upward
 
@@ -183,7 +177,7 @@ object GyroIcons {
         /** Material Symbols `create_new_folder` · fill=1 · wght=500 */
         @DrawableRes val CreateNewFolder: Int = R.drawable.ic_create_new_folder
 
-        /** 经典 Material `star` 字形（24→960 等比放大）· 收藏动作 */
+        /** Material Symbols `star` · fill=1 · wght=500 */
         @DrawableRes val Star: Int = R.drawable.ic_star
 
         /** Material Symbols `grid_view` · fill=1 · wght=500 */
@@ -192,10 +186,10 @@ object GyroIcons {
         /** Material Symbols `view_list` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val ViewList: Int = R.drawable.ic_view_list
 
-        /** 经典 Material `visibility` 字形（24→960 等比放大）· 密码明文切换 */
+        /** Material Symbols `visibility` · fill=1 · wght=500 */
         @DrawableRes val Visibility: Int = R.drawable.ic_visibility
 
-        /** 经典 Material `visibility_off` 字形（24→960 等比放大）· 密码隐藏切换 */
+        /** Material Symbols `visibility_off` · fill=1 · wght=500 */
         @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off
 
         /** Material Symbols `delete` · fill=1 · wght=500 */
@@ -207,8 +201,9 @@ object GyroIcons {
         /** Material Symbols `content_copy` · fill=1 · wght=500 */
         @DrawableRes val ContentCopy: Int = R.drawable.ic_content_copy
 
-        /** 经典 Material `edit` 字形（24→960 等比放大）· 编辑动作 */
+        /** Material Symbols `edit` · fill=1 · wght=500 */
         @DrawableRes val Edit: Int = R.drawable.ic_edit
+
         /** Material Symbols `screen_rotation` · fill=1 · wght=500 */
         @DrawableRes val ScreenRotation: Int = R.drawable.ic_screen_rotation
 
@@ -228,9 +223,6 @@ object GyroIcons {
 
         /** Material Symbols `playlist_play` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val PlaylistPlay: Int = R.drawable.ic_playlist_play
-
-        /** Material Symbols `playlist_play` · fill=0 · wght=300（未选中态） · autoMirrored */
-        @DrawableRes val PlaylistPlayOutline: Int = R.drawable.ic_playlist_play_outline
 
         /** Material Symbols `subscriptions` · fill=1 · wght=500 */
         @DrawableRes val Subscriptions: Int = R.drawable.ic_subscriptions
@@ -252,9 +244,6 @@ object GyroIcons {
 
         /** Material Symbols `speed` · fill=1 · wght=500 */
         @DrawableRes val Speed: Int = R.drawable.ic_speed
-
-        /** Material Symbols `memory` · fill=1 · wght=500 */
-        @DrawableRes val Memory: Int = R.drawable.ic_memory
 
         /** Material Symbols `auto_awesome` · fill=1 · wght=500 */
         @DrawableRes val AutoAwesome: Int = R.drawable.ic_auto_awesome
@@ -313,9 +302,6 @@ object GyroIcons {
 
     val History: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.History)
-
-    val SkipPrevious: ImageVector
-        @Composable get() = ImageVector.vectorResource(Res.SkipPrevious)
 
     val SkipNext: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.SkipNext)
@@ -406,9 +392,6 @@ object GyroIcons {
 
     val Search: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Search)
-
-    val Sort: ImageVector
-        @Composable get() = ImageVector.vectorResource(Res.Sort)
 
     val ArrowUpward: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.ArrowUpward)
@@ -511,9 +494,6 @@ object GyroIcons {
     val PlaylistPlay: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.PlaylistPlay)
 
-    val PlaylistPlayOutline: ImageVector
-        @Composable get() = ImageVector.vectorResource(Res.PlaylistPlayOutline)
-
     val Subscriptions: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Subscriptions)
 
@@ -534,9 +514,6 @@ object GyroIcons {
 
     val Speed: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Speed)
-
-    val Memory: ImageVector
-        @Composable get() = ImageVector.vectorResource(Res.Memory)
 
     val AutoAwesome: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.AutoAwesome)
@@ -593,7 +570,6 @@ object GyroIcons {
         "ic_pause",
         "ic_replay",
         "ic_history",
-        "ic_skip_previous",
         "ic_skip_next",
         "ic_fast_rewind",
         "ic_fast_forward",
@@ -620,7 +596,6 @@ object GyroIcons {
         "ic_add",
         "ic_check",
         "ic_search",
-        "ic_sort",
         "ic_arrow_upward",
         "ic_arrow_downward",
         "ic_unfold_more",
@@ -649,7 +624,6 @@ object GyroIcons {
         "ic_graphic_eq",
         "ic_tune",
         "ic_speed",
-        "ic_memory",
         "ic_auto_awesome",
         "ic_color_tone",
         "ic_info",
@@ -665,7 +639,6 @@ object GyroIcons {
         "ic_cloud",
         "ic_cloud_outline",
         "ic_folder_outline",
-        "ic_playlist_play_outline",
         "ic_subscriptions",
         "ic_subscriptions_outline",
         "ic_grid_view",
@@ -684,7 +657,6 @@ object GyroIcons {
         Res.Pause,
         Res.Replay,
         Res.History,
-        Res.SkipPrevious,
         Res.SkipNext,
         Res.FastRewind,
         Res.FastForward,
@@ -711,7 +683,6 @@ object GyroIcons {
         Res.Add,
         Res.Check,
         Res.Search,
-        Res.Sort,
         Res.ArrowUpward,
         Res.ArrowDownward,
         Res.UnfoldMore,
@@ -740,7 +711,6 @@ object GyroIcons {
         Res.GraphicEq,
         Res.Tune,
         Res.Speed,
-        Res.Memory,
         Res.AutoAwesome,
         Res.ColorTone,
         Res.Info,
@@ -756,7 +726,6 @@ object GyroIcons {
         Res.Cloud,
         Res.CloudOutline,
         Res.FolderOutline,
-        Res.PlaylistPlayOutline,
         Res.Subscriptions,
         Res.SubscriptionsOutline,
         Res.GridView,

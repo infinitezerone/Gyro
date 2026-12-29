@@ -1,5 +1,6 @@
 package dev.gyro.feature.browser
 
+import android.content.Intent
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,36 +43,51 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.chrome.GyroErrorState
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.SnackbarKind
 import dev.gyro.core.designsystem.component.chrome.showTransient
+import dev.gyro.core.designsystem.component.platform.setPlainText
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.RawNetworkResource
+import kotlinx.coroutines.launch
 
 private enum class BrowserActiveSheet {
     SNIFFER,
     TABS,
+    MENU,
 }
 
 @Composable
@@ -78,14 +96,20 @@ fun BrowserRoute(
     onBack: () -> Unit,
     onPlayMedia: (url: String, title: String, headers: Map<String, String>) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenHistory: (() -> Unit)? = null,
     viewModel: BrowserViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val focusManager = LocalFocusManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val snackbarHostState = LocalSnackbarHostState.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val recentVisits by viewModel.recentVisits.collectAsStateWithLifecycle()
     var activeSheet by remember { mutableStateOf<BrowserActiveSheet?>(null) }
+    var addressFocused by remember { mutableStateOf(false) }
+    var focusRequestToken by remember { mutableStateOf(0) }
 
     val tabManager = remember(context, viewModel) {
         BrowserTabManager(
@@ -115,6 +139,10 @@ fun BrowserRoute(
 
                 override fun onTitleChanged(tabId: String, title: String) {
                     viewModel.onTitleChanged(tabId, title)
+                }
+
+                override fun onPageError(tabId: String, url: String, description: String) {
+                    viewModel.onPageError(tabId, url, description)
                 }
 
                 override fun onMediaCandidate(tabId: String, resource: RawNetworkResource) {
@@ -171,9 +199,51 @@ fun BrowserRoute(
         }
     }
 
+    fun copyToClipboard(url: String) {
+        if (url.isBlank()) return
+        scope.launch {
+            clipboard.setPlainText(url)
+            snackbarHostState.showTransient(
+                message = resources.getString(R.string.browser_copied_url),
+                kind = SnackbarKind.CONFIRM,
+            )
+        }
+    }
+
+    fun shareUrl(url: String, title: String) {
+        if (url.isBlank()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+            if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, null))
+        }
+    }
+
+    fun openExternal(url: String) {
+        if (!isHttpUrl(url)) return
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+        val started = runCatching { context.startActivity(intent) }.isSuccess
+        if (!started) {
+            scope.launch {
+                snackbarHostState.showTransient(
+                    message = resources.getString(R.string.browser_no_external_app),
+                    kind = SnackbarKind.ERROR,
+                )
+            }
+        }
+    }
+
     BackHandler {
         when {
             activeSheet != null -> activeSheet = null
+            addressFocused -> {
+                focusManager.clearFocus()
+                viewModel.setAddressBarFocused(false)
+                viewModel.updateAddressBarText(uiState.currentUrl)
+            }
             activeTabId != null && tabManager.goBack(activeTabId) -> Unit
             else -> onBack()
         }
@@ -181,11 +251,11 @@ fun BrowserRoute(
 
     BrowserScreen(
         uiState = uiState,
+        recentVisits = recentVisits,
         activeWebView = activeWebView,
+        focusRequestToken = focusRequestToken,
         onBackClick = {
-            if (activeTabId == null || !tabManager.goBack(activeTabId)) {
-                onBack()
-            }
+            if (activeTabId != null) tabManager.goBack(activeTabId)
         },
         onForwardClick = { activeTabId?.let(tabManager::goForward) },
         onRefreshOrStopClick = {
@@ -193,25 +263,54 @@ fun BrowserRoute(
             if (uiState.isLoading) tabManager.stopLoading(id) else tabManager.reload(id)
         },
         onAddressChange = viewModel::updateAddressBarText,
-        onAddressFocusChange = viewModel::setAddressBarFocused,
+        onAddressFocusChange = { focused ->
+            addressFocused = focused
+            viewModel.setAddressBarFocused(focused)
+        },
+        onAddressCancel = {
+            focusManager.clearFocus()
+            addressFocused = false
+            viewModel.setAddressBarFocused(false)
+            viewModel.updateAddressBarText(uiState.currentUrl)
+        },
         onAddressSubmit = {
             val id = activeTabId ?: return@BrowserScreen
             focusManager.clearFocus()
+            addressFocused = false
             viewModel.setAddressBarFocused(false)
             val normalized = tabManager.loadUrl(id, uiState.addressBarText)
             viewModel.onUrlSubmitted(id, normalized)
         },
-        onToggleDesktopMode = {
-            val id = activeTabId ?: return@BrowserScreen
-            val next = viewModel.toggleDesktopMode(id)
-            tabManager.setDesktopMode(id, next)
+        onFocusOmnibox = {
+            addressFocused = true
+            viewModel.setAddressBarFocused(true)
+            focusRequestToken += 1
         },
-        onNewTab = {
-            viewModel.createTab(null)
-            activeSheet = null
+        onOpenUrl = { url ->
+            val id = activeTabId ?: return@BrowserScreen
+            focusManager.clearFocus()
+            addressFocused = false
+            viewModel.setAddressBarFocused(false)
+            val normalized = tabManager.loadUrl(id, url)
+            viewModel.onUrlSubmitted(id, normalized)
+        },
+        onOpenHistory = onOpenHistory,
+        onRetryError = {
+            val id = activeTabId ?: return@BrowserScreen
+            val target = uiState.currentUrl
+            if (target.isNotBlank()) {
+                val normalized = tabManager.loadUrl(id, target)
+                viewModel.onUrlSubmitted(id, normalized)
+            }
+        },
+        onGoHome = {
+            val id = activeTabId ?: return@BrowserScreen
+            tabManager.goHome(id)
+            viewModel.navigateHome(id)
         },
         onOpenTabsSheet = { activeSheet = BrowserActiveSheet.TABS },
         onOpenSnifferSheet = { activeSheet = BrowserActiveSheet.SNIFFER },
+        onOpenMenuSheet = { activeSheet = BrowserActiveSheet.MENU },
         modifier = modifier,
     )
 
@@ -224,6 +323,10 @@ fun BrowserRoute(
             },
             onDownload = { item ->
                 viewModel.downloadSniffedItem(item)
+            },
+            onCopyUrl = { item -> copyToClipboard(item.url) },
+            onClear = {
+                activeTabId?.let(viewModel::clearSniffedItems)
             },
             onDismiss = { activeSheet = null },
         )
@@ -238,9 +341,63 @@ fun BrowserRoute(
                 tabManager.closeTab(id)
                 viewModel.closeTab(id)
             },
+            onCloseAllTabs = {
+                tabManager.disposeAll()
+                viewModel.closeAllTabs()
+                activeSheet = null
+            },
             onNewTab = {
                 viewModel.createTab(null)
                 activeSheet = null
+            },
+            onDismiss = { activeSheet = null },
+        )
+        BrowserActiveSheet.MENU -> BrowserMenuSheet(
+            currentUrl = uiState.currentUrl,
+            isLoading = uiState.isLoading,
+            isDesktopMode = uiState.isDesktopMode,
+            canCreateTab = uiState.tabs.size < BrowserTabManager.MAX_TABS,
+            sniffedCount = uiState.sniffedItems.size,
+            onRefreshOrStop = {
+                activeSheet = null
+                val id = activeTabId ?: return@BrowserMenuSheet
+                if (uiState.isLoading) tabManager.stopLoading(id) else tabManager.reload(id)
+            },
+            onCopyUrl = {
+                activeSheet = null
+                copyToClipboard(uiState.currentUrl)
+            },
+            onShare = {
+                activeSheet = null
+                shareUrl(uiState.currentUrl, uiState.currentTitle)
+            },
+            onOpenExternal = {
+                activeSheet = null
+                openExternal(uiState.currentUrl)
+            },
+            onToggleDesktopMode = {
+                val id = activeTabId ?: return@BrowserMenuSheet
+                val next = viewModel.toggleDesktopMode(id)
+                tabManager.setDesktopMode(id, next)
+                activeSheet = null
+            },
+            onNewTab = {
+                viewModel.createTab(null)
+                activeSheet = null
+            },
+            onOpenHistory = onOpenHistory?.let { callback ->
+                {
+                    activeSheet = null
+                    callback()
+                }
+            },
+            onClearSniffed = {
+                activeTabId?.let(viewModel::clearSniffedItems)
+                activeSheet = null
+            },
+            onExitBrowser = {
+                activeSheet = null
+                onBack()
             },
             onDismiss = { activeSheet = null },
         )
@@ -251,58 +408,130 @@ fun BrowserRoute(
 @Composable
 internal fun BrowserScreen(
     uiState: BrowserUiState,
+    recentVisits: List<BrowserHistoryEntry>,
     activeWebView: WebView?,
     onBackClick: () -> Unit,
     onForwardClick: () -> Unit,
     onRefreshOrStopClick: () -> Unit,
     onAddressChange: (String) -> Unit,
     onAddressFocusChange: (Boolean) -> Unit,
+    onAddressCancel: () -> Unit,
     onAddressSubmit: () -> Unit,
-    onToggleDesktopMode: () -> Unit,
-    onNewTab: () -> Unit,
+    onFocusOmnibox: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenHistory: (() -> Unit)?,
+    onRetryError: () -> Unit,
+    onGoHome: () -> Unit,
     onOpenTabsSheet: () -> Unit,
     onOpenSnifferSheet: () -> Unit,
+    onOpenMenuSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequestToken: Int = 0,
 ) {
+    val isStartPage = uiState.currentUrl.isBlank()
+    val hasError = !isStartPage && uiState.errorMessage != null
+    var isOmniboxEditing by remember(isStartPage) { mutableStateOf(false) }
+
+    LaunchedEffect(focusRequestToken) {
+        if (focusRequestToken > 0) {
+            isOmniboxEditing = true
+        }
+    }
+
+    val showTopBar = !isStartPage || isOmniboxEditing
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(GyroColors.Background),
     ) {
-        BrowserTopBar(
-            addressBarText = uiState.addressBarText,
-            isLoading = uiState.isLoading,
-            isDesktopMode = uiState.isDesktopMode,
-            onBackClick = onBackClick,
-            onAddressChange = onAddressChange,
-            onAddressFocusChange = onAddressFocusChange,
-            onAddressSubmit = onAddressSubmit,
-            onRefreshOrStopClick = onRefreshOrStopClick,
-            onToggleDesktopMode = onToggleDesktopMode,
-        )
-        if (uiState.isLoading) {
-            LinearProgressIndicator(
-                progress = { uiState.progress / 100f },
+        if (showTopBar) {
+            BrowserOmniboxTopBar(
+                addressBarText = uiState.addressBarText,
+                currentUrl = uiState.currentUrl,
+                currentTitle = uiState.currentTitle,
+                isLoading = uiState.isLoading,
+                isDesktopMode = uiState.isDesktopMode,
+                focusRequestToken = focusRequestToken,
+                onAddressChange = onAddressChange,
+                onAddressFocusChange = { focused ->
+                    if (!focused && isStartPage) {
+                        isOmniboxEditing = false
+                    }
+                    onAddressFocusChange(focused)
+                },
+                onAddressCancel = {
+                    isOmniboxEditing = false
+                    onAddressCancel()
+                },
+                onAddressSubmit = {
+                    isOmniboxEditing = false
+                    onAddressSubmit()
+                },
+                onRefreshOrStopClick = onRefreshOrStopClick,
+            )
+            if (uiState.isLoading) {
+                LinearProgressIndicator(
+                    progress = { (uiState.progress / 100f).coerceIn(0.05f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = GyroColors.Primary,
+                    trackColor = GyroColors.PanelTrack,
+                )
+            } else {
+                HorizontalDivider(thickness = GyroDimens.HairlineBorder, color = GyroColors.PanelDivider)
+            }
+        } else {
+            Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp),
-                color = GyroColors.Primary,
-                trackColor = GyroColors.PanelTrack,
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    ),
             )
-        } else {
-            HorizontalDivider(thickness = GyroDimens.HairlineBorder, color = GyroColors.PanelDivider)
         }
 
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(GyroColors.Surface),
+                .background(GyroColors.Background),
         ) {
-            BrowserWebViewContainer(
-                activeWebView = activeWebView,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (activeWebView != null) {
+                BrowserWebViewContainer(
+                    activeWebView = activeWebView,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (isStartPage) {
+                BrowserStartPage(
+                    recentVisits = recentVisits,
+                    onFocusOmnibox = onFocusOmnibox,
+                    onOpenUrl = onOpenUrl,
+                    onOpenHistory = onOpenHistory,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (hasError) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(GyroColors.Background)
+                        .clickable(enabled = true, onClick = {}),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GyroErrorState(
+                        title = stringResource(R.string.browser_error_title),
+                        message = uiState.errorMessage.orEmpty()
+                            .ifBlank { formatDisplayDomain(uiState.currentUrl) },
+                        icon = GyroIcons.Error,
+                        retryLabel = stringResource(R.string.action_retry),
+                        onRetry = onRetryError,
+                        secondaryActionLabel = stringResource(R.string.browser_error_home),
+                        onSecondaryAction = onGoHome,
+                    )
+                }
+            }
         }
 
         HorizontalDivider(thickness = GyroDimens.HairlineBorder, color = GyroColors.PanelDivider)
@@ -310,32 +539,61 @@ internal fun BrowserScreen(
             canGoBack = uiState.canGoBack,
             canGoForward = uiState.canGoForward,
             tabCount = uiState.tabs.size,
-            canCreateTab = uiState.tabs.size < BrowserTabManager.MAX_TABS,
             sniffedCount = uiState.sniffedItems.size,
+            isDesktopMode = uiState.isDesktopMode,
             onBackClick = onBackClick,
             onForwardClick = onForwardClick,
-            onRefreshClick = onRefreshOrStopClick,
-            onNewTab = onNewTab,
-            onOpenTabsSheet = onOpenTabsSheet,
             onOpenSnifferSheet = onOpenSnifferSheet,
+            onOpenTabsSheet = onOpenTabsSheet,
+            onOpenMenuSheet = onOpenMenuSheet,
         )
     }
 }
 
 @Composable
-private fun BrowserTopBar(
+private fun BrowserOmniboxTopBar(
     addressBarText: String,
+    currentUrl: String,
+    currentTitle: String,
     isLoading: Boolean,
     isDesktopMode: Boolean,
-    onBackClick: () -> Unit,
+    focusRequestToken: Int,
     onAddressChange: (String) -> Unit,
     onAddressFocusChange: (Boolean) -> Unit,
+    onAddressCancel: () -> Unit,
     onAddressSubmit: () -> Unit,
     onRefreshOrStopClick: () -> Unit,
-    onToggleDesktopMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusRequester = remember { FocusRequester() }
     var addressFocused by remember { mutableStateOf(false) }
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(addressBarText))
+    }
+
+    // Keep TextFieldValue synced when external navigation updates addressBarText while unfocused.
+    LaunchedEffect(addressBarText, addressFocused) {
+        if (!addressFocused && textFieldValue.text != addressBarText) {
+            textFieldValue = TextFieldValue(addressBarText, TextRange(addressBarText.length))
+        }
+    }
+
+    LaunchedEffect(focusRequestToken) {
+        if (focusRequestToken > 0) {
+            textFieldValue = TextFieldValue(
+                text = addressBarText,
+                selection = TextRange(0, addressBarText.length),
+            )
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    val hasUrl = currentUrl.isNotBlank()
+    val isHttps = isHttpsUrl(currentUrl)
+    val displayDomain = formatDisplayDomain(currentUrl)
+    val hasRealTitle = currentTitle.isNotBlank() &&
+        !currentTitle.equals(displayDomain, ignoreCase = true) &&
+        !isHttpUrl(currentTitle)
 
     Row(
         modifier = modifier
@@ -344,22 +602,28 @@ private fun BrowserTopBar(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(
+                start = 12.dp,
+                end = if (addressFocused || !hasUrl) 12.dp else 6.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        IconButton(onClick = onBackClick) {
-            Icon(
-                imageVector = GyroIcons.Back,
-                contentDescription = stringResource(R.string.browser_back),
-                tint = GyroColors.TextPrimary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(38.dp),
+                .height(44.dp)
+                .clip(CircleShape)
+                .clickable(enabled = !addressFocused) {
+                    val fullText = addressBarText.ifBlank { currentUrl }
+                    textFieldValue = TextFieldValue(
+                        text = fullText,
+                        selection = TextRange(0, fullText.length),
+                    )
+                    runCatching { focusRequester.requestFocus() }
+                },
             shape = CircleShape,
             color = GyroColors.PanelCardElevated,
             border = BorderStroke(
@@ -370,28 +634,75 @@ private fun BrowserTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val (leadingIcon, leadingTint, leadingDesc) = when {
+                    addressFocused -> Triple(GyroIcons.Search, GyroColors.PrimaryLight, null)
+                    !hasUrl -> Triple(GyroIcons.Search, GyroColors.TextMuted, null)
+                    isHttps -> Triple(
+                        GyroIcons.Lock,
+                        GyroColors.AccentGreenStrong,
+                        stringResource(R.string.browser_security_https),
+                    )
+                    else -> Triple(
+                        GyroIcons.Info,
+                        GyroColors.Secondary,
+                        stringResource(R.string.browser_security_http),
+                    )
+                }
                 Icon(
-                    imageVector = GyroIcons.Globe,
-                    contentDescription = null,
-                    tint = GyroColors.TextMuted,
+                    imageVector = leadingIcon,
+                    contentDescription = leadingDesc,
+                    tint = leadingTint,
                     modifier = Modifier.size(16.dp),
                 )
+
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (addressBarText.isEmpty()) {
+                    // Unfocused display shows clean title/domain (never raw ugly URL).
+                    if (!addressFocused && hasUrl) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = if (hasRealTitle) currentTitle else displayDomain,
+                                style = GyroTypography.Body.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    lineHeight = if (hasRealTitle) 16.sp else GyroTypography.Body.lineHeight,
+                                ),
+                                color = GyroColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (hasRealTitle && displayDomain.isNotEmpty()) {
+                                Text(
+                                    text = displayDomain,
+                                    style = GyroTypography.Badge,
+                                    color = GyroColors.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else if (!addressFocused && !hasUrl) {
                         Text(
                             text = stringResource(R.string.browser_url_hint),
                             style = GyroTypography.Body,
                             color = GyroColors.TextMuted,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    // Keep BasicTextField composed so focusRequester is always attached.
                     BasicTextField(
-                        value = addressBarText,
-                        onValueChange = onAddressChange,
+                        value = textFieldValue,
+                        onValueChange = { updated ->
+                            textFieldValue = updated
+                            onAddressChange(updated.text)
+                        },
                         singleLine = true,
                         textStyle = GyroTypography.Body.copy(color = GyroColors.TextPrimary),
                         cursorBrush = SolidColor(GyroColors.Primary),
@@ -402,50 +713,76 @@ private fun BrowserTopBar(
                         keyboardActions = KeyboardActions(onGo = { onAddressSubmit() }),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged {
-                                addressFocused = it.isFocused
-                                onAddressFocusChange(it.isFocused)
+                            .alpha(if (addressFocused) 1f else 0f)
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { state ->
+                                if (addressFocused != state.isFocused) {
+                                    addressFocused = state.isFocused
+                                    if (state.isFocused) {
+                                        val full = addressBarText.ifBlank { currentUrl }
+                                        textFieldValue = TextFieldValue(
+                                            text = full,
+                                            selection = TextRange(0, full.length),
+                                        )
+                                    }
+                                    onAddressFocusChange(state.isFocused)
+                                }
                             },
                     )
                 }
-                if (addressFocused && addressBarText.isNotEmpty()) {
+
+                if (addressFocused && textFieldValue.text.isNotEmpty()) {
                     Icon(
                         imageVector = GyroIcons.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.browser_clear_url),
                         tint = GyroColors.TextMuted,
                         modifier = Modifier
-                            .size(16.dp)
+                            .size(18.dp)
                             .clip(CircleShape)
-                            .clickable { onAddressChange("") },
+                            .clickable {
+                                textFieldValue = TextFieldValue("")
+                                onAddressChange("")
+                            },
                     )
+                } else if (!addressFocused && isDesktopMode && hasUrl) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(GyroColors.Primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "PC",
+                            style = GyroTypography.Badge,
+                            color = GyroColors.PrimaryLight,
+                        )
+                    }
                 }
             }
         }
-        IconButton(onClick = onRefreshOrStopClick) {
-            Icon(
-                imageVector = if (isLoading) GyroIcons.Close else GyroIcons.Refresh,
-                contentDescription = stringResource(
-                    if (isLoading) R.string.action_cancel else R.string.browser_refresh,
-                ),
-                tint = GyroColors.TextPrimary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        IconButton(onClick = onToggleDesktopMode) {
-            Box(
+
+        if (addressFocused) {
+            Text(
+                text = stringResource(R.string.action_cancel),
+                style = GyroTypography.RowTitle,
+                color = GyroColors.PrimaryLight,
                 modifier = Modifier
-                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (isDesktopMode) GyroColors.Primary.copy(alpha = 0.16f) else GyroColors.TopBarBackground,
-                    ),
-                contentAlignment = Alignment.Center,
+                    .clickable(onClick = onAddressCancel)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+        } else if (hasUrl) {
+            IconButton(
+                onClick = onRefreshOrStopClick,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
-                    imageVector = GyroIcons.FitScreen,
-                    contentDescription = stringResource(R.string.browser_desktop_mode),
-                    tint = if (isDesktopMode) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
+                    imageVector = if (isLoading) GyroIcons.Close else GyroIcons.Refresh,
+                    contentDescription = stringResource(
+                        if (isLoading) R.string.browser_stop else R.string.browser_refresh,
+                    ),
+                    tint = GyroColors.TextPrimary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -457,14 +794,13 @@ private fun BrowserBottomToolbar(
     canGoBack: Boolean,
     canGoForward: Boolean,
     tabCount: Int,
-    canCreateTab: Boolean,
     sniffedCount: Int,
+    isDesktopMode: Boolean,
     onBackClick: () -> Unit,
     onForwardClick: () -> Unit,
-    onRefreshClick: () -> Unit,
-    onNewTab: () -> Unit,
-    onOpenTabsSheet: () -> Unit,
     onOpenSnifferSheet: () -> Unit,
+    onOpenTabsSheet: () -> Unit,
+    onOpenMenuSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -475,7 +811,7 @@ private fun BrowserBottomToolbar(
                 WindowInsets.safeDrawing
                     .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
             )
-            .height(50.dp)
+            .height(56.dp)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -496,22 +832,10 @@ private fun BrowserBottomToolbar(
                 modifier = Modifier.size(20.dp),
             )
         }
-        IconButton(onClick = onRefreshClick) {
-            Icon(
-                imageVector = GyroIcons.Refresh,
-                contentDescription = stringResource(R.string.browser_refresh),
-                tint = GyroColors.TextPrimary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        IconButton(onClick = onNewTab, enabled = canCreateTab) {
-            Icon(
-                imageVector = GyroIcons.Add,
-                contentDescription = stringResource(R.string.browser_new_tab),
-                tint = if (canCreateTab) GyroColors.TextPrimary else GyroColors.TextMuted,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        SnifferToolbarPill(
+            sniffedCount = sniffedCount,
+            onClick = onOpenSnifferSheet,
+        )
         IconButton(onClick = onOpenTabsSheet) {
             Box(
                 modifier = Modifier
@@ -527,30 +851,93 @@ private fun BrowserBottomToolbar(
                 )
             }
         }
-        IconButton(onClick = onOpenSnifferSheet) {
+        IconButton(onClick = onOpenMenuSheet) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = GyroIcons.Movie,
-                    contentDescription = stringResource(R.string.browser_sniffer_title),
-                    tint = if (sniffedCount > 0) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                    modifier = Modifier.size(21.dp),
+                    imageVector = GyroIcons.MoreVert,
+                    contentDescription = stringResource(R.string.browser_menu),
+                    tint = GyroColors.TextPrimary,
+                    modifier = Modifier.size(22.dp),
                 )
-                if (sniffedCount > 0) {
+                if (isDesktopMode) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .offset(x = 7.dp, y = (-5).dp)
+                            .offset(x = 3.dp, y = (-2).dp)
+                            .size(6.dp)
                             .clip(CircleShape)
-                            .background(GyroColors.Primary)
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            text = if (sniffedCount > 99) "99+" else sniffedCount.toString(),
-                            style = GyroTypography.Badge,
-                            color = GyroColors.OnPrimary,
-                        )
-                    }
+                            .background(GyroColors.PrimaryLight),
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnifferToolbarPill(
+    sniffedCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val active = sniffedCount > 0
+    val containerColor = if (active) {
+        GyroColors.Primary.copy(alpha = 0.16f)
+    } else {
+        GyroColors.PanelCardElevated
+    }
+    val borderColor = if (active) {
+        GyroColors.Primary.copy(alpha = 0.55f)
+    } else {
+        GyroColors.PanelBorder
+    }
+    val contentTint = if (active) GyroColors.PrimaryLight else GyroColors.TextSecondary
+
+    Surface(
+        modifier = modifier
+            .height(34.dp)
+            .widthIn(min = 66.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = containerColor,
+        border = BorderStroke(
+            width = if (active) 1.dp else GyroDimens.HairlineBorder,
+            color = borderColor,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = if (active) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Movie,
+                contentDescription = stringResource(R.string.browser_sniffer_title),
+                tint = contentTint,
+                modifier = Modifier.size(17.dp),
+            )
+            if (active) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(GyroColors.Primary)
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (sniffedCount > 99) "99+" else sniffedCount.toString(),
+                        style = GyroTypography.Badge,
+                        color = GyroColors.OnPrimary,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.browser_sniffer_pill_label),
+                    style = GyroTypography.Caption,
+                    color = contentTint,
+                    maxLines = 1,
+                )
             }
         }
     }

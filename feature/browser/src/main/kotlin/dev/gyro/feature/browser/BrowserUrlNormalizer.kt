@@ -22,6 +22,17 @@ internal fun isHttpUrl(url: String): Boolean {
         trimmed.startsWith("https://", ignoreCase = true)
 }
 
+internal fun isHttpsUrl(url: String): Boolean =
+    url.trim().startsWith("https://", ignoreCase = true)
+
+internal fun formatDisplayDomain(url: String): String {
+    val clean = url.trim()
+    if (clean.isEmpty()) return ""
+    val hostPort = extractHostPort(clean)
+    if (hostPort.isEmpty()) return clean
+    return hostPort.removePrefix("www.")
+}
+
 internal fun normalizeBrowserInput(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""

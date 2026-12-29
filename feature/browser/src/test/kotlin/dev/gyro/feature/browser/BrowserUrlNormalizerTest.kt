@@ -2,6 +2,7 @@ package dev.gyro.feature.browser
 
 import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.RawNetworkResource
@@ -9,10 +10,14 @@ import dev.gyro.core.model.SniffedMediaKind
 import dev.gyro.core.model.SniffedSource
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -274,5 +279,96 @@ class BrowserUrlNormalizerTest {
 
         vm.onPageCommitted(tabId, "http://127.0.0.1:18080/#top", "Gyro Sniffer Test Page")
         assertEquals("Gyro Sniffer Test Page", vm.uiState.value.sniffedItems.first().title)
+    }
+
+    @Test
+    fun displayDomainAndHttpsHelpers_cleanRawUrls() {
+        assertEquals("example.com", formatDisplayDomain("https://www.example.com/watch?v=1"))
+        assertEquals("127.0.0.1:18080", formatDisplayDomain("http://127.0.0.1:18080/"))
+        assertEquals("", formatDisplayDomain("   "))
+        assertTrue(isHttpsUrl("https://example.com"))
+        assertTrue(!isHttpsUrl("http://example.com"))
+    }
+
+    @Test
+    fun viewModel_clearSniffedItemsAndCloseAllTabs() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val tab1 = vm.createTab("https://site1.example/watch") ?: error("tab1")
+        val tab2 = vm.createTab("https://site2.example/watch") ?: error("tab2")
+
+        vm.onRawMediaCandidate(
+            tab2,
+            RawNetworkResource(
+                url = "https://cdn.example/video.mp4",
+                pageUrl = "https://site2.example/watch",
+                source = SniffedSource.DOM_VIDEO,
+                detectedAtMs = 1L,
+            ),
+        )
+        assertEquals(1, vm.uiState.value.sniffedItems.size)
+        assertEquals(2, vm.uiState.value.tabs.size)
+
+        vm.clearSniffedItems(tab2)
+        assertTrue(vm.uiState.value.sniffedItems.isEmpty())
+        assertEquals(0, vm.uiState.value.tabs.first { it.id == tab2 }.sniffedCount)
+
+        vm.closeAllTabs()
+        assertEquals(1, vm.uiState.value.tabs.size)
+        assertEquals("", vm.uiState.value.currentUrl)
+        assertTrue(vm.uiState.value.activeTabId != tab1 && vm.uiState.value.activeTabId != tab2)
+    }
+
+    @Test
+    fun viewModel_tracksPageErrorAcrossPageFinishedAndClearsOnStartOrHome() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val tabId = vm.createTab("https://offline.example/") ?: error("tabId")
+
+        vm.onPageError(tabId, "https://offline.example/", "net::ERR_NAME_NOT_RESOLVED")
+        assertEquals("net::ERR_NAME_NOT_RESOLVED", vm.uiState.value.errorMessage)
+        assertTrue(!vm.uiState.value.isLoading)
+
+        // WebView fires onPageFinished right after onReceivedError; error overlay must stay visible.
+        vm.onPageFinished(tabId, "https://offline.example/", "", canGoBack = false, canGoForward = false)
+        assertEquals("net::ERR_NAME_NOT_RESOLVED", vm.uiState.value.errorMessage)
+
+        vm.onPageStarted(tabId, "https://offline.example/")
+        assertNull(vm.uiState.value.errorMessage)
+
+        vm.onPageError(tabId, "https://offline.example/", "net::ERR_TIMED_OUT")
+        assertEquals("net::ERR_TIMED_OUT", vm.uiState.value.errorMessage)
+
+        vm.navigateHome(tabId)
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals("", vm.uiState.value.currentUrl)
+        assertEquals("", vm.uiState.value.currentTitle)
+    }
+
+    @Test
+    fun viewModel_capsRecentVisitsAtEight() = runTest(testDispatcher) {
+        val entries = (1..12).map { i ->
+            BrowserHistoryEntry(
+                url = "https://site$i.example/",
+                title = "Site $i",
+                host = "site$i.example",
+                visitedAtMs = i.toLong(),
+            )
+        }
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        every { historyRepo.observeHistory() } returns flowOf(entries)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = BrowserViewModel(historyRepo, downloadRepo)
+
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.recentVisits.collect {}
+        }
+        advanceUntilIdle()
+        assertEquals(8, vm.recentVisits.value.size)
+        assertEquals("https://site1.example/", vm.recentVisits.value.first().url)
+        assertEquals("https://site8.example/", vm.recentVisits.value.last().url)
+        job.cancel()
     }
 }

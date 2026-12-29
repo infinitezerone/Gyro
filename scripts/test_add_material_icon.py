@@ -77,6 +77,11 @@ class AddMaterialIconTest(unittest.TestCase):
         shifted = gen.shift_svg_path_y(raw, 960.0)
         self.assertEqual("M100,100A50,50 0 0 1 200,200a10,10 0 1 0 20,20Z", shifted)
 
+    def test_shift_svg_path_y_handles_leading_lowercase_moveto(self) -> None:
+        raw = "m759.93-82.33-134.5-132.74Z"
+        shifted = gen.shift_svg_path_y(raw, 960.0)
+        self.assertEqual("M759.93,877.67l-134.5,-132.74Z", shifted)
+
     def test_svg_to_vector_drawable_produces_contract_xml(self) -> None:
         svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="M100-860h760v760H100Z"/></svg>'
         xml = gen.svg_to_vector_drawable(svg, auto_mirrored=True)

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.BrowserTabSummary
 import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.MediaSnifferAccumulator
@@ -15,9 +16,12 @@ import dev.gyro.core.model.StreamUrlParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -34,6 +38,7 @@ data class BrowserUiState(
     val isDesktopMode: Boolean = false,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
+    val errorMessage: String? = null,
     val sniffedItems: List<SniffedMediaItem> = emptyList(),
 )
 
@@ -47,9 +52,12 @@ sealed interface BrowserUiEvent {
 private data class TabRuntimeState(
     val isLoading: Boolean = false,
     val progress: Int = 0,
+    val errorMessage: String? = null,
     val lastCommittedUrl: String = "",
     val lastCommittedTitle: String = "",
 )
+
+private const val MAX_RECENT_VISITS = 8
 
 @HiltViewModel
 class BrowserViewModel @Inject constructor(
@@ -67,6 +75,15 @@ class BrowserViewModel @Inject constructor(
 
     private val _events = MutableSharedFlow<BrowserUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<BrowserUiEvent> = _events.asSharedFlow()
+
+    val recentVisits: StateFlow<List<BrowserHistoryEntry>> =
+        browserHistoryRepository.observeHistory()
+            .map { entries -> entries.take(MAX_RECENT_VISITS) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
 
     private var initialTabEnsured = false
     private var isAddressBarFocused = false
@@ -112,6 +129,7 @@ class BrowserViewModel @Inject constructor(
                 isDesktopMode = false,
                 canGoBack = false,
                 canGoForward = false,
+                errorMessage = null,
                 sniffedItems = emptyList(),
             )
         }
@@ -133,6 +151,7 @@ class BrowserViewModel @Inject constructor(
                 isDesktopMode = target.isDesktopMode,
                 canGoBack = target.canGoBack,
                 canGoForward = target.canGoForward,
+                errorMessage = runtime.errorMessage,
                 sniffedItems = snapshot,
             )
         }
@@ -154,7 +173,12 @@ class BrowserViewModel @Inject constructor(
         }
         if (nextActiveId == null) {
             _uiState.update {
-                it.copy(tabs = emptyList(), activeTabId = null, sniffedItems = emptyList())
+                it.copy(
+                    tabs = emptyList(),
+                    activeTabId = null,
+                    errorMessage = null,
+                    sniffedItems = emptyList(),
+                )
             }
             createTab(null)
             return
@@ -175,8 +199,68 @@ class BrowserViewModel @Inject constructor(
                 isDesktopMode = active?.isDesktopMode == true,
                 canGoBack = active?.canGoBack == true,
                 canGoForward = active?.canGoForward == true,
+                errorMessage = runtime.errorMessage,
                 sniffedItems = snapshot,
             )
+        }
+    }
+
+    fun closeAllTabs() {
+        synchronized(snifferLock) {
+            snifferAccumulators.clear()
+            pageTitlesByTab.clear()
+        }
+        runtimeByTab.clear()
+        _uiState.update {
+            BrowserUiState()
+        }
+        createTab(null)
+    }
+
+    fun clearSniffedItems(tabId: String) {
+        synchronized(snifferLock) {
+            snifferAccumulators[tabId]?.clear()
+        }
+        _uiState.update { state ->
+            val updatedTabs = state.tabs.map { tab ->
+                if (tab.id == tabId) tab.copy(sniffedCount = 0) else tab
+            }
+            if (state.activeTabId == tabId) {
+                state.copy(tabs = updatedTabs, sniffedItems = emptyList())
+            } else {
+                state.copy(tabs = updatedTabs)
+            }
+        }
+    }
+
+    fun navigateHome(tabId: String) {
+        synchronized(snifferLock) {
+            snifferAccumulators[tabId]?.clear()
+            pageTitlesByTab[tabId]?.clear()
+        }
+        runtimeByTab[tabId] = TabRuntimeState()
+        _uiState.update { state ->
+            val updatedTabs = state.tabs.map { tab ->
+                if (tab.id == tabId) {
+                    tab.copy(url = "", title = "", sniffedCount = 0)
+                } else {
+                    tab
+                }
+            }
+            if (state.activeTabId == tabId) {
+                state.copy(
+                    tabs = updatedTabs,
+                    addressBarText = if (isAddressBarFocused) state.addressBarText else "",
+                    currentUrl = "",
+                    currentTitle = "",
+                    isLoading = false,
+                    progress = 0,
+                    errorMessage = null,
+                    sniffedItems = emptyList(),
+                )
+            } else {
+                state.copy(tabs = updatedTabs)
+            }
         }
     }
 
@@ -190,8 +274,25 @@ class BrowserViewModel @Inject constructor(
             snifferAccumulators[tabId]?.clear()
             pageTitlesByTab[tabId]?.clear()
         }
-        updateRuntime(tabId) { it.copy(isLoading = true, progress = 0) }
-        updateTab(tabId) { it.copy(url = normalizedUrl, sniffedCount = 0) }
+        updateRuntime(tabId) { it.copy(isLoading = true, progress = 0, errorMessage = null) }
+        _uiState.update { state ->
+            val updated = state.tabs.map {
+                if (it.id == tabId) it.copy(url = normalizedUrl, sniffedCount = 0) else it
+            }
+            if (state.activeTabId == tabId) {
+                state.copy(
+                    tabs = updated,
+                    addressBarText = if (isAddressBarFocused) state.addressBarText else normalizedUrl,
+                    currentUrl = normalizedUrl,
+                    isLoading = true,
+                    progress = 0,
+                    errorMessage = null,
+                    sniffedItems = emptyList(),
+                )
+            } else {
+                state.copy(tabs = updated)
+            }
+        }
     }
 
     fun toggleDesktopMode(tabId: String): Boolean {
@@ -217,7 +318,7 @@ class BrowserViewModel @Inject constructor(
                 pageTitlesByTab[tabId]?.clear()
             }
         }
-        updateRuntime(tabId) { it.copy(isLoading = true, progress = 10) }
+        updateRuntime(tabId) { it.copy(isLoading = true, progress = 10, errorMessage = null) }
         _uiState.update { state ->
             val updatedTabs = state.tabs.map { tab ->
                 if (tab.id != tabId) return@map tab
@@ -237,7 +338,29 @@ class BrowserViewModel @Inject constructor(
                     currentUrl = url.ifBlank { state.currentUrl },
                     isLoading = true,
                     progress = 10,
+                    errorMessage = null,
                     sniffedItems = if (changedPage) emptyList() else state.sniffedItems,
+                )
+            } else {
+                state.copy(tabs = updatedTabs)
+            }
+        }
+    }
+
+    fun onPageError(tabId: String, url: String, description: String) {
+        val message = description.trim()
+        updateRuntime(tabId) { it.copy(isLoading = false, progress = 100, errorMessage = message) }
+        _uiState.update { state ->
+            val updatedTabs = state.tabs.map { tab ->
+                if (tab.id == tabId) tab.copy(url = url.ifBlank { tab.url }) else tab
+            }
+            if (state.activeTabId == tabId) {
+                state.copy(
+                    tabs = updatedTabs,
+                    currentUrl = url.ifBlank { state.currentUrl },
+                    isLoading = false,
+                    progress = 100,
+                    errorMessage = message,
                 )
             } else {
                 state.copy(tabs = updatedTabs)

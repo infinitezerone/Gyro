@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -24,6 +25,7 @@ internal interface BrowserTabCallbacks {
     fun onPageCommitted(tabId: String, url: String, title: String)
     fun onProgressChanged(tabId: String, progress: Int)
     fun onTitleChanged(tabId: String, title: String)
+    fun onPageError(tabId: String, url: String, description: String)
     fun onMediaCandidate(tabId: String, resource: RawNetworkResource)
 }
 
@@ -137,6 +139,14 @@ internal class BrowserTabManager(
 
     fun stopLoading(tabId: String) {
         tabs[tabId]?.webView?.stopLoading()
+    }
+
+    fun goHome(tabId: String) {
+        val managed = tabs[tabId] ?: return
+        managed.currentPageUrl.set("")
+        managed.currentPageTitle.set("")
+        managed.webView.stopLoading()
+        managed.webView.loadUrl("about:blank")
     }
 
     fun goBack(tabId: String): Boolean {
@@ -265,6 +275,21 @@ internal class BrowserTabManager(
                 if (isHttpUrl(safeUrl)) {
                     callbacks.onPageCommitted(managed.id, safeUrl, title)
                 }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                if (request?.isForMainFrame != true) return
+                val failedUrl = request.url?.toString().orEmpty()
+                if (failedUrl.isBlank() || failedUrl.equals("about:blank", ignoreCase = true)) return
+                callbacks.onPageError(
+                    tabId = managed.id,
+                    url = failedUrl,
+                    description = error?.description?.toString().orEmpty(),
+                )
             }
 
             override fun shouldInterceptRequest(

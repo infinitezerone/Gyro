@@ -17,9 +17,7 @@ class GyroIconsTest {
     private val expectedDirectionalIcons = setOf(
         "ic_back",
         "ic_chevron_right",
-        "ic_sort",
         "ic_playlist_play",
-        "ic_playlist_play_outline",
         "ic_repeat",
         "ic_repeat_one",
         "ic_volume_high",
@@ -51,13 +49,13 @@ class GyroIconsTest {
 
     @Test
     fun iconSetMatchesDrawableXmlFiles() {
-        assertEquals(88, GyroIcons.allDrawableNames.size)
+        assertEquals(84, GyroIcons.allDrawableNames.size)
         assertEquals(
             "图标资源名必须唯一",
             GyroIcons.allDrawableNames.size,
             GyroIcons.allDrawableNames.distinct().size,
         )
-        assertEquals(88, GyroIcons.allDrawableIds.size)
+        assertEquals(84, GyroIcons.allDrawableIds.size)
         assertEquals(
             "图标资源 ID 必须唯一",
             GyroIcons.allDrawableIds.size,
@@ -75,7 +73,7 @@ class GyroIconsTest {
     @Test
     fun allXmlDrawablesFollowMaterialSymbolsContract() {
         val files = listIconXmlFiles()
-        assertEquals(88, files.size)
+        assertEquals(84, files.size)
 
         files.forEach { file ->
             val raw = file.readText()

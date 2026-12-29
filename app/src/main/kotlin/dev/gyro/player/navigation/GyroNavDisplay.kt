@@ -544,6 +544,7 @@ fun GyroNavDisplay(
                 dev.gyro.feature.browser.BrowserRoute(
                     initialUrl = key.initialUrl,
                     onBack = { appState.popBack() },
+                    onOpenHistory = { appState.backStack.add(Screen.History) },
                     onPlayMedia = { url, title, headers ->
                         launchUri(
                             uri = url.toUri(),

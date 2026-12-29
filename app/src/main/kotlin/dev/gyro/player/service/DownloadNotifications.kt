@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.platform.formatDownloadErrorMessage
 import dev.gyro.core.designsystem.component.platform.hasNotificationPermission
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.OnDeviceModelInstallState
@@ -72,7 +73,7 @@ internal object DownloadNotifications {
         val queued = active.firstOrNull { it.status == DownloadStatus.QUEUED }
         val pct = summary.progressPercent
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_arrow_downward)
+            .setSmallIcon(GyroIcons.Res.ArrowDownward)
             .setContentTitle(notificationTitle(context, summary))
             .setContentText(notificationText(context, summary, downloading, queued, pct))
             .setOngoing(true)
@@ -97,7 +98,7 @@ internal object DownloadNotifications {
     ): Notification {
         val metrics = computeModelProgressMetrics(activeModels)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_arrow_downward)
+            .setSmallIcon(GyroIcons.Res.ArrowDownward)
             .setContentTitle(modelProgressTitle(context, activeModels.size))
             .setContentText(modelProgressText(context, activeModels, metrics))
             .setOngoing(true)
@@ -193,12 +194,12 @@ internal object DownloadNotifications {
     ) {
         when {
             activeModels.size == 1 -> builder.addAction(
-                R.drawable.ic_close,
+                GyroIcons.Res.Close,
                 context.getString(R.string.download_notification_action_cancel),
                 cancelModelPendingIntent(context, activeModels[0].kind, activeModels[0].idName),
             )
             activeModels.size > 1 -> builder.addAction(
-                R.drawable.ic_close,
+                GyroIcons.Res.Close,
                 context.getString(R.string.download_notification_action_cancel),
                 cancelAllModelsPendingIntent(context),
             )
@@ -302,13 +303,13 @@ internal object DownloadNotifications {
     ) {
         if (active.size == 1 && downloading.size == 1) {
             builder.addAction(
-                R.drawable.ic_pause,
+                GyroIcons.Res.Pause,
                 context.getString(R.string.download_notification_action_pause),
                 pauseTaskPendingIntent(context, downloading[0].id),
             )
         } else if (active.size > 1) {
             builder.addAction(
-                R.drawable.ic_pause,
+                GyroIcons.Res.Pause,
                 context.getString(R.string.download_notification_action_pause_all),
                 pauseAllPendingIntent(context),
             )
@@ -342,7 +343,7 @@ internal object DownloadNotifications {
                 context.getString(R.string.download_notification_completed_multi_fmt, results.completedCount)
             }
             val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_check)
+                .setSmallIcon(GyroIcons.Res.Check)
                 .setContentTitle(context.getString(R.string.download_notification_completed_title))
                 .setContentText(content)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(content))
@@ -366,7 +367,7 @@ internal object DownloadNotifications {
                 context.getString(R.string.download_notification_failed_multi_fmt, results.failedCount)
             }
             val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_error)
+                .setSmallIcon(GyroIcons.Res.Error)
                 .setContentTitle(context.getString(R.string.download_notification_failed_title))
                 .setContentText(content)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(content))
@@ -376,7 +377,7 @@ internal object DownloadNotifications {
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setContentIntent(launchPendingIntent(context))
                 .addAction(
-                    R.drawable.ic_replay,
+                    GyroIcons.Res.Replay,
                     context.getString(R.string.downloads_action_retry),
                     retryFailedPendingIntent(context),
                 )
@@ -396,7 +397,7 @@ internal object DownloadNotifications {
                 context.getString(R.string.download_notification_completed_multi_fmt, results.completedCount)
             }
             val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_check)
+                .setSmallIcon(GyroIcons.Res.Check)
                 .setContentTitle(context.getString(R.string.download_notification_completed_title))
                 .setContentText(content)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(content))
@@ -420,7 +421,7 @@ internal object DownloadNotifications {
                 context.getString(R.string.download_notification_failed_multi_fmt, results.failedCount)
             }
             val notification = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_error)
+                .setSmallIcon(GyroIcons.Res.Error)
                 .setContentTitle(context.getString(R.string.download_notification_failed_title))
                 .setContentText(content)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(content))

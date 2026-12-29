@@ -6,9 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +53,8 @@ internal fun SniffedMediaSheet(
     items: List<SniffedMediaItem>,
     onPlay: (SniffedMediaItem) -> Unit,
     onDownload: (SniffedMediaItem) -> Unit,
+    onCopyUrl: (SniffedMediaItem) -> Unit,
+    onClear: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -59,46 +63,130 @@ internal fun SniffedMediaSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
     ) {
-        if (items.isEmpty()) {
-            GyroEmptyState(
-                icon = GyroIcons.Movie,
-                title = stringResource(R.string.browser_sniffer_empty),
-            )
-            return@GyroBottomSheet
+        SniffedMediaSheetContent(
+            items = items,
+            onPlay = onPlay,
+            onDownload = onDownload,
+            onCopyUrl = onCopyUrl,
+            onClear = onClear,
+        )
+    }
+}
+
+@Composable
+internal fun SniffedMediaSheetContent(
+    items: List<SniffedMediaItem>,
+    onPlay: (SniffedMediaItem) -> Unit,
+    onDownload: (SniffedMediaItem) -> Unit,
+    onCopyUrl: (SniffedMediaItem) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) {
+        GyroEmptyState(
+            icon = GyroIcons.Movie,
+            title = stringResource(R.string.browser_sniffer_empty),
+            modifier = modifier,
+        )
+        return
+    }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(GyroColors.Primary.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.browser_sniffer_count_fmt, items.size),
+                    style = GyroTypography.Caption,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroColors.PrimaryLight,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onClear)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Delete,
+                    contentDescription = null,
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = stringResource(R.string.action_clear),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
+                )
+            }
         }
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 460.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                .heightIn(max = 540.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(
                 items = items,
                 key = { it.url },
             ) { item ->
-                SniffedMediaRow(
+                SniffedMediaCard(
                     item = item,
                     onPlay = { onPlay(item) },
                     onDownload = { onDownload(item) },
+                    onCopyUrl = { onCopyUrl(item) },
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SniffedMediaRow(
+private fun SniffedMediaCard(
     item: SniffedMediaItem,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
+    onCopyUrl: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val kindLabel = when (item.kind) {
-        SniffedMediaKind.HLS_PLAYLIST -> "HLS"
-        SniffedMediaKind.DASH_MANIFEST -> "DASH"
-        SniffedMediaKind.DIRECT_VIDEO -> "VIDEO"
-        SniffedMediaKind.HLS_SEGMENT -> "SEG"
+    val (kindLabel, badgeBg, badgeFg) = when (item.kind) {
+        SniffedMediaKind.HLS_PLAYLIST -> Triple(
+            "HLS",
+            GyroColors.Primary.copy(alpha = 0.16f),
+            GyroColors.PrimaryLight,
+        )
+        SniffedMediaKind.DIRECT_VIDEO -> Triple(
+            "VIDEO",
+            GyroColors.AccentGreenContainer,
+            GyroColors.AccentGreenStrong,
+        )
+        SniffedMediaKind.DASH_MANIFEST -> Triple(
+            "DASH",
+            GyroColors.Secondary.copy(alpha = 0.16f),
+            GyroColors.Secondary,
+        )
+        SniffedMediaKind.HLS_SEGMENT -> Triple(
+            "SEG",
+            GyroColors.PanelTrack,
+            GyroColors.TextSecondary,
+        )
     }
     val metaParts = buildList {
         item.resolutionLabel?.takeIf { it.isNotBlank() }?.let(::add)
@@ -108,6 +196,7 @@ private fun SniffedMediaRow(
             add(stringResource(R.string.browser_sniffer_segments_fmt, item.segmentCount))
         }
     }
+    val isDash = item.kind == SniffedMediaKind.DASH_MANIFEST
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -117,7 +206,7 @@ private fun SniffedMediaRow(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -126,13 +215,13 @@ private fun SniffedMediaRow(
                 Box(
                     modifier = Modifier
                         .clip(GyroShapes.Badge)
-                        .background(GyroColors.Primary.copy(alpha = 0.14f))
+                        .background(badgeBg)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = kindLabel,
                         style = GyroTypography.Badge,
-                        color = GyroColors.PrimaryLight,
+                        color = badgeFg,
                     )
                 }
                 Text(
@@ -152,17 +241,32 @@ private fun SniffedMediaRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (metaParts.isNotEmpty()) {
-                Text(
-                    text = metaParts.joinToString(" · "),
-                    style = GyroTypography.Caption,
-                    color = GyroColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    metaParts.forEach { part ->
+                        Box(
+                            modifier = Modifier
+                                .clip(GyroShapes.Badge)
+                                .background(GyroColors.PanelTrack)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = part,
+                                style = GyroTypography.Caption,
+                                color = GyroColors.TextSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 GyroButton(
                     text = stringResource(R.string.browser_sniffer_play),
@@ -176,10 +280,46 @@ private fun SniffedMediaRow(
                     onClick = onDownload,
                     style = GyroButtonStyle.Tonal,
                     icon = GyroIcons.Download,
-                    enabled = item.kind != SniffedMediaKind.DASH_MANIFEST,
+                    enabled = !isDash,
                     height = 38.dp,
                     modifier = Modifier.weight(1f),
                 )
+                Surface(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onCopyUrl),
+                    shape = CircleShape,
+                    color = GyroColors.PanelCardElevated,
+                    border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = GyroIcons.ContentCopy,
+                            contentDescription = stringResource(R.string.action_copy_link),
+                            tint = GyroColors.TextSecondary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+            }
+            if (isDash) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.Info,
+                        contentDescription = null,
+                        tint = GyroColors.TextMuted,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.browser_sniffer_dash_unsupported),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextMuted,
+                    )
+                }
             }
         }
     }
@@ -191,53 +331,104 @@ internal fun BrowserTabsSheet(
     activeTabId: String?,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
+    onCloseAllTabs: () -> Unit,
     onNewTab: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     GyroBottomSheet(
         title = stringResource(R.string.browser_tabs),
+        subtitle = stringResource(
+            R.string.browser_tabs_count_fmt,
+            tabs.size,
+            BrowserTabManager.MAX_TABS,
+        ),
         onDismissRequest = onDismiss,
         modifier = modifier,
     ) {
-        Column(
+        BrowserTabsSheetContent(
+            tabs = tabs,
+            activeTabId = activeTabId,
+            onSelectTab = onSelectTab,
+            onCloseTab = onCloseTab,
+            onCloseAllTabs = onCloseAllTabs,
+            onNewTab = onNewTab,
+        )
+    }
+}
+
+@Composable
+internal fun BrowserTabsSheetContent(
+    tabs: List<BrowserTabSummary>,
+    activeTabId: String?,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onCloseAllTabs: () -> Unit,
+    onNewTab: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .heightIn(max = 420.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    items = tabs,
-                    key = { it.id },
-                ) { tab ->
-                    BrowserTabRow(
-                        tab = tab,
-                        isActive = tab.id == activeTabId,
-                        onClick = { onSelectTab(tab.id) },
-                        onClose = { onCloseTab(tab.id) },
-                    )
+            items(
+                items = tabs.chunked(2),
+                key = { row -> row.joinToString("-") { it.id } },
+            ) { rowTabs ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    rowTabs.forEach { tab ->
+                        BrowserTabGridCard(
+                            tab = tab,
+                            isActive = tab.id == activeTabId,
+                            onClick = { onSelectTab(tab.id) },
+                            onClose = { onCloseTab(tab.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (rowTabs.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(2.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (tabs.size > 1) {
+                GyroButton(
+                    text = stringResource(R.string.browser_close_all_tabs),
+                    onClick = onCloseAllTabs,
+                    style = GyroButtonStyle.Destructive,
+                    height = 44.dp,
+                )
+            }
             GyroButton(
                 text = stringResource(R.string.browser_new_tab),
                 onClick = onNewTab,
                 icon = GyroIcons.Add,
                 enabled = tabs.size < BrowserTabManager.MAX_TABS,
-                modifier = Modifier.fillMaxWidth(),
+                height = 44.dp,
+                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
 @Composable
-private fun BrowserTabRow(
+private fun BrowserTabGridCard(
     tab: BrowserTabSummary,
     isActive: Boolean,
     onClick: () -> Unit,
@@ -245,76 +436,129 @@ private fun BrowserTabRow(
     modifier: Modifier = Modifier,
 ) {
     val borderColor = if (isActive) GyroColors.Primary else GyroColors.PanelBorder
-    val containerColor = if (isActive) GyroColors.Primary.copy(alpha = 0.10f) else GyroColors.PanelCard
+    val containerColor = if (isActive) {
+        GyroColors.Primary.copy(alpha = 0.10f)
+    } else {
+        GyroColors.PanelCard
+    }
+    val domain = formatDisplayDomain(tab.url)
     val displayTitle = tab.title.ifBlank {
-        extractHost(tab.url).ifBlank { stringResource(R.string.browser_new_tab) }
+        domain.ifBlank { stringResource(R.string.browser_new_tab) }
     }
 
     Surface(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .height(126.dp)
+            .clip(GyroShapes.Card)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = GyroShapes.Card,
         color = containerColor,
         border = BorderStroke(
-            width = if (isActive) 1.dp else GyroDimens.HairlineBorder,
+            width = if (isActive) 1.5.dp else GyroDimens.HairlineBorder,
             color = borderColor,
         ),
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = GyroIcons.Globe,
-                contentDescription = null,
-                tint = if (isActive) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BrowserHostMonogram(
+                        host = domain,
+                        size = 28.dp,
+                    )
+                    if (tab.isDesktopMode) {
+                        Box(
+                            modifier = Modifier
+                                .clip(GyroShapes.Badge)
+                                .background(GyroColors.PanelTrack)
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "PC",
+                                style = GyroTypography.Badge,
+                                color = GyroColors.TextSecondary,
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.Close,
+                        contentDescription = stringResource(R.string.browser_close_tab),
+                        tint = GyroColors.TextSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 Text(
                     text = displayTitle,
                     style = GyroTypography.RowTitle,
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                     color = GyroColors.TextPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (tab.url.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
-                        text = formatStreamSubtitle(tab.url),
+                        text = domain.ifBlank { stringResource(R.string.browser_title) },
                         style = GyroTypography.Caption,
                         color = GyroColors.TextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (tab.sniffedCount > 0) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(GyroColors.Primary)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = GyroIcons.Movie,
+                                contentDescription = null,
+                                tint = GyroColors.OnPrimary,
+                                modifier = Modifier.size(10.dp),
+                            )
+                            Text(
+                                text = if (tab.sniffedCount > 99) "99+" else tab.sniffedCount.toString(),
+                                style = GyroTypography.Badge,
+                                color = GyroColors.OnPrimary,
+                            )
+                        }
+                    }
                 }
-            }
-            if (tab.sniffedCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(GyroColors.Primary)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = tab.sniffedCount.toString(),
-                        style = GyroTypography.Badge,
-                        color = GyroColors.OnPrimary,
-                    )
-                }
-            }
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = GyroIcons.Close,
-                    contentDescription = stringResource(R.string.browser_close_tab),
-                    tint = GyroColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
             }
         }
     }
