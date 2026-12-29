@@ -298,9 +298,27 @@ fun GyroNavDisplay(
                     onOpenSearch = {
                         appState.backStack.add(Screen.Search(scope = SearchScope.LOCAL))
                     },
-                    onOpenLocalM3u = { folderId, title ->
-                        appState.openHomeDetail(Screen.CollectionDetail(folderId, title), isTwoPane)
+                    onOpenLocalPlaylists = {
+                        appState.openHomeDetail(Screen.LocalPlaylists, isTwoPane)
                     },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            entry<Screen.LocalPlaylists>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
+                dev.gyro.feature.library.LocalPlaylistsRoute(
+                    viewModel = hiltViewModel<LocalLibraryViewModel>(
+                        viewModelStoreOwner = activityViewModelStoreOwner,
+                    ),
+                    onBack = { appState.popBack() },
+                    onOpenLocalM3u = { folderId, title ->
+                        appState.backStack.add(Screen.CollectionDetail(folderId, title))
+                    },
+                    onPlayPlaylistWithHeaders = { item, currentList, headers ->
+                        launchVideo(item, currentList, httpHeaders = headers)
+                    },
+                    onOpenSingleUri = { uri -> launchUri(uri) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

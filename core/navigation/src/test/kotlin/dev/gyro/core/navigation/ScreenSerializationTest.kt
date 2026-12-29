@@ -68,6 +68,7 @@ class ScreenSerializationTest {
             Screen.BackupRestore,
             Screen.About,
             Screen.DebugMenu,
+            Screen.LocalPlaylists,
             Screen.MpvConfigEditor,
             Screen.GestureSettings,
             Screen.VideoRenderingSettings,

@@ -130,6 +130,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Downloads : Screen
 
+    /** 本地播单虚拟目录页（汇总设备上自动扫描到的 M3U/M3U8/PLS 播单）。 */
+    @Serializable
+    data object LocalPlaylists : Screen
+
     /** 本地文件夹详情页（浏览指定 [FolderId] 下的全部视频；为 null 表示全部视频）。 */
     @Serializable
     data class FolderDetail(

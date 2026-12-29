@@ -711,6 +711,13 @@
     <string name="playlist_local_m3u_delete_confirm_fmt">\"%1$s\" will be deleted from device storage. This cannot be undone.</string>
     <string name="playlist_local_m3u_deleted_fmt">Deleted \"%1$s\"</string>
     <string name="playlist_local_m3u_delete_failed">Failed to delete file</string>
+    <string name="local_playlists_title">Playlists</string>
+    <plurals name="local_playlist_count">
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
+    </plurals>
+    <string name="local_playlists_empty_title">No local playlists</string>
+    <string name="local_playlists_empty_subtitle">M3U, M3U8, and PLS playlists on your device will appear here</string>
     <string name="home_history_title">History</string>
     <string name="history_clear_all">Clear history</string>
     <string name="history_clear_confirm_title">Clear all playback history?</string>
