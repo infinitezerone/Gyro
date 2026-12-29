@@ -25,6 +25,7 @@ import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.VideoFileTypes
+import dev.gyro.core.model.extractLocalM3uUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel

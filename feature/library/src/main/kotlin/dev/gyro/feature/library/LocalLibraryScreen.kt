@@ -75,11 +75,14 @@ import dev.gyro.core.designsystem.component.chrome.GyroSortPill
 import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.media.MediaActionItem
 import dev.gyro.core.designsystem.component.media.MediaFolderRow
+import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.LocalM3uFile
+import dev.gyro.core.model.localM3uFolderId
 import dev.gyro.core.ui.FolderGridCard
 import dev.gyro.core.ui.FolderViewMode
 import dev.gyro.core.ui.LocalFolderGridItem
@@ -100,6 +103,11 @@ fun LocalLibraryScreen(
     onRequestPermission: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    localM3uFiles: List<LocalM3uFile> = emptyList(),
+    onOpenLocalM3u: (folderId: String, title: String) -> Unit = { _, _ -> },
+    onPlayLocalM3u: (LocalM3uFile) -> Unit = {},
+    onImportLocalM3u: (LocalM3uFile) -> Unit = {},
+    onDeleteLocalM3u: (LocalM3uFile) -> Unit = {},
     onAddCustomFolder: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onSelectPartialVideos: () -> Unit = onRequestPermission,
@@ -117,6 +125,8 @@ fun LocalLibraryScreen(
     val folderViewMode = uiState.localFolderViewMode
     val folderSortOrder = uiState.localFolderSortOrder
     var folderActionTarget by remember { mutableStateOf<FolderActionTarget?>(null) }
+    var m3uActionTarget by remember { mutableStateOf<LocalM3uFile?>(null) }
+    var m3uDeleteTarget by remember { mutableStateOf<LocalM3uFile?>(null) }
 
     folderActionTarget?.let { target ->
         MediaActionBottomSheet(
@@ -133,6 +143,55 @@ fun LocalLibraryScreen(
                 ),
             ),
             onDismiss = { folderActionTarget = null },
+        )
+    }
+
+    m3uActionTarget?.let { file ->
+        MediaActionBottomSheet(
+            title = file.title,
+            subtitle = "${file.folderName} · ${file.displayName}",
+            actions = listOf(
+                MediaActionItem(
+                    label = stringResource(R.string.action_play),
+                    icon = GyroIcons.Play,
+                    onClick = {
+                        m3uActionTarget = null
+                        onPlayLocalM3u(file)
+                    },
+                ),
+                MediaActionItem(
+                    label = stringResource(R.string.playlist_save_to_collection),
+                    icon = GyroIcons.Add,
+                    onClick = {
+                        m3uActionTarget = null
+                        onImportLocalM3u(file)
+                    },
+                ),
+                MediaActionItem(
+                    label = stringResource(R.string.playlist_local_m3u_delete_action),
+                    icon = GyroIcons.Delete,
+                    onClick = {
+                        m3uActionTarget = null
+                        m3uDeleteTarget = file
+                    },
+                    isDestructive = true,
+                ),
+            ),
+            onDismiss = { m3uActionTarget = null },
+        )
+    }
+
+    m3uDeleteTarget?.let { file ->
+        GyroConfirmDialog(
+            title = stringResource(R.string.playlist_local_m3u_delete_title),
+            message = stringResource(R.string.playlist_local_m3u_delete_confirm_fmt, file.displayName),
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                m3uDeleteTarget = null
+                onDeleteLocalM3u(file)
+            },
+            onDismiss = { m3uDeleteTarget = null },
+            isDestructive = true,
         )
     }
 
@@ -203,6 +262,9 @@ fun LocalLibraryScreen(
         }
     }
     val hasMediaVideos = readyFeed != null && readyFeed.totalCount > 0
+    val localM3uById = remember(localM3uFiles) {
+        localM3uFiles.associateBy { localM3uFolderId(it.uriString) }
+    }
     val folderEntries = remember(
         readyFeed,
         hasMediaVideos,
@@ -214,6 +276,7 @@ fun LocalLibraryScreen(
         offlineTitle,
         offlineSubtitle,
         offlinePreviewUri,
+        localM3uFiles,
         resources,
     ) {
         buildList {
@@ -262,6 +325,21 @@ fun LocalLibraryScreen(
                         )
                     )
                 }
+            }
+            localM3uFiles.forEach { file ->
+                val itemCountText = resources.getString(R.string.playlist_item_count_fmt, file.itemCount)
+                val folderKey = localM3uFolderId(file.uriString)
+                add(
+                    LocalFolderGridItem(
+                        id = folderKey,
+                        name = file.title,
+                        subtitle = "$itemCountText · M3U",
+                        previewUriString = null,
+                        countBadge = file.itemCount,
+                        folderId = null,
+                        onClick = { onOpenLocalM3u(folderKey, file.title) },
+                    )
+                )
             }
         }
     }
@@ -320,9 +398,7 @@ fun LocalLibraryScreen(
                 transitionSpec = { viewModeSharedContentTransform() },
                 label = "home_local_view_mode",
             ) { targetMode ->
-                val targetIsGrid = hasLocalAccess &&
-                    readyFeed != null &&
-                    readyFeed.totalCount > 0 &&
+                val targetIsGrid = folderEntries.isNotEmpty() &&
                     targetMode == FolderViewMode.GRID
                 val targetPadding = if (targetIsGrid) {
                     PaddingValues(
@@ -411,7 +487,7 @@ fun LocalLibraryScreen(
                             key = "local_toolbar",
                             span = { GridItemSpan(maxLineSpan) },
                         ) {
-                            val toolbarFolderCount = folderSummaries.size.takeIf { it > 0 }
+                            val toolbarFolderCount = (folderSummaries.size + localM3uFiles.size).takeIf { it > 0 }
                                 ?: if (offlineSummary.hasAny) 1 else 0
                             LocalToolbar(
                                 folderCount = toolbarFolderCount,
@@ -442,8 +518,16 @@ fun LocalLibraryScreen(
                                     alignment = Alignment.Center,
                                 ),
                             )
-                            val onLongClick = item.folderId?.let { folderId ->
-                                { folderActionTarget = FolderActionTarget(folderId, item.name, item.subtitle) }
+                            val localM3uFile = localM3uById[item.id]
+                            val folderId = item.folderId
+                            val onLongClick: (() -> Unit)? = when {
+                                localM3uFile != null -> {
+                                    { m3uActionTarget = localM3uFile }
+                                }
+                                folderId != null -> {
+                                    { folderActionTarget = FolderActionTarget(folderId, item.name, item.subtitle) }
+                                }
+                                else -> null
                             }
                             if (targetIsGrid) {
                                 FolderGridCard(

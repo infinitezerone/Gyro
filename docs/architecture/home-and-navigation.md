@@ -97,7 +97,7 @@ flowchart TB
 <!-- GENERATED:NAV_ROUTES:START -->
 | Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |
 |---|---|---|---|
-| `Screen.Local` | — | Home list | `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `Search`, `Settings` |
+| `Screen.Local` | — | Home list | `CollectionDetail`, `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `Search`, `Settings` |
 | `Screen.Network` | — | Home list | `Downloads`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Settings` |
 | `Screen.Playlist` | — | Home list | `CollectionDetail`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `Search`, `Settings` |
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |

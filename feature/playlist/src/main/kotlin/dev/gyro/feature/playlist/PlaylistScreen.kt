@@ -60,7 +60,6 @@ import dev.gyro.core.designsystem.component.media.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FavoriteNode
-import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FavoriteItemRow
 import dev.gyro.core.ui.isDirectoryShortcut
@@ -121,12 +120,6 @@ fun PlaylistScreen(
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    localM3uFiles: List<LocalM3uFile> = emptyList(),
-    hasLocalM3uPermission: Boolean = true,
-    onRequestLocalM3uPermission: () -> Unit = {},
-    onPlayLocalM3u: (LocalM3uFile) -> Unit = {},
-    onImportLocalM3u: (LocalM3uFile) -> Unit = {},
-    onDeleteLocalM3u: (LocalM3uFile) -> Unit = {},
     onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
     showCreatePlaylistDialog: Boolean = false,
@@ -141,8 +134,6 @@ fun PlaylistScreen(
     var createThenMoveIds by remember { mutableStateOf<List<String>?>(null) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
-    var actionTargetM3u by remember { mutableStateOf<LocalM3uFile?>(null) }
-    var deleteTargetM3u by remember { mutableStateOf<LocalM3uFile?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetIds by remember { mutableStateOf<List<String>?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
@@ -172,44 +163,20 @@ fun PlaylistScreen(
         }
     }
 
-    val localM3uById = remember(localM3uFiles) {
-        localM3uFiles.associateBy { localM3uFolderId(it.uriString) }
-    }
-    val combinedNodes = remember(favoritesState.children, localM3uFiles) {
-        val m3uNodes = localM3uFiles.map { file ->
-            FavoriteNode(
-                id = localM3uFolderId(file.uriString),
-                parentId = null,
-                isFolder = true,
-                title = file.title,
-                targetUri = file.uriString,
-                createdAtEpochMs = file.dateModified * 1000L,
-            )
-        }
-        favoritesState.children + m3uNodes
-    }
-    val combinedChildCounts = remember(favoritesState.childCounts, localM3uFiles) {
-        buildMap {
-            putAll(favoritesState.childCounts)
-            localM3uFiles.forEach { file ->
-                put(localM3uFolderId(file.uriString), file.itemCount)
-            }
-        }
-    }
     val displayedNodes = remember(
-        combinedNodes,
-        combinedChildCounts,
+        favoritesState.children,
+        favoritesState.childCounts,
         sortOrder,
     ) {
-        sortFavoriteNodes(combinedNodes, combinedChildCounts, sortOrder)
+        sortFavoriteNodes(favoritesState.children, favoritesState.childCounts, sortOrder)
     }
     val selectedNodes = remember(favoritesState.children, selectedIds) {
         favoritesState.children.filter { it.id in selectedIds }
     }
     val showSelectionBar = isSelectionMode && selectedNodes.isNotEmpty()
 
-    LaunchedEffect(favoritesState.children) {
-        selectionState.syncVisibleIds(favoritesState.children.map { it.id })
+    LaunchedEffect(displayedNodes) {
+        selectionState.syncVisibleIds(displayedNodes.map { it.id })
     }
     BackHandler(enabled = isSelectionMode) {
         selectionState.clear()
@@ -265,7 +232,7 @@ fun PlaylistScreen(
                         GyroLoadingState()
                     }
                 }
-                favoritesState.children.isEmpty() && localM3uFiles.isEmpty() -> {
+                favoritesState.children.isEmpty() -> {
                     item(key = "playlist_empty", span = { GridItemSpan(maxLineSpan) }) {
                         GyroEmptyState(
                             icon = GyroIcons.PlaylistPlay,
@@ -277,14 +244,6 @@ fun PlaylistScreen(
                                     onClick = onOpenCreatePlaylistDialog,
                                     icon = GyroIcons.Add,
                                 )
-                                if (!hasLocalM3uPermission) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    GyroButton(
-                                        text = stringResource(R.string.playlist_scan_local_m3u),
-                                        onClick = onRequestLocalM3uPermission,
-                                        icon = GyroIcons.FolderOpen,
-                                    )
-                                }
                             },
                         )
                     }
@@ -312,16 +271,9 @@ fun PlaylistScreen(
                         items = displayedNodes,
                         key = { node -> "playlist:${node.id}" },
                     ) { node ->
-                        val localM3uFile = localM3uById[node.id]
                         if (targetIsGrid) {
                             if (node.isFolder) {
-                                val childCount = combinedChildCounts[node.id] ?: 0
-                                val baseSubtitle = stringResource(R.string.playlist_item_count_fmt, childCount)
-                                val subtitle = if (localM3uFile != null) {
-                                    "$baseSubtitle · ${stringResource(R.string.playlist_local_m3u_section)}"
-                                } else {
-                                    baseSubtitle
-                                }
+                                val childCount = favoritesState.childCounts[node.id] ?: 0
                                 val sharedIconModifier = Modifier.sharedBounds(
                                     sharedContentState = rememberSharedContentState(
                                         key = "playlist_folder:${node.id}",
@@ -336,22 +288,19 @@ fun PlaylistScreen(
                                 FavoriteFolderGridCard(
                                     node = node,
                                     childCount = childCount,
-                                    subtitleOverride = subtitle,
                                     iconModifier = sharedIconModifier,
-                                    selected = localM3uFile == null && node.id in selectedIds,
-                                    selectionMode = isSelectionMode && localM3uFile == null,
+                                    selected = node.id in selectedIds,
+                                    selectionMode = isSelectionMode,
                                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
                                     onClick = {
                                         if (isSelectionMode) {
-                                            if (localM3uFile == null) selectionState.toggle(node.id)
+                                            selectionState.toggle(node.id)
                                         } else {
                                             onOpenCollection(node.id, node.title)
                                         }
                                     },
                                     onLongClick = {
-                                        if (localM3uFile != null) {
-                                            if (!isSelectionMode) actionTargetM3u = localM3uFile
-                                        } else if (!isSelectionMode) {
+                                        if (!isSelectionMode) {
                                             selectionState.enter(node.id)
                                         } else {
                                             selectionState.toggle(node.id)
@@ -397,14 +346,8 @@ fun PlaylistScreen(
                                 )
                             }
                         } else if (node.isFolder) {
-                            val childCount = combinedChildCounts[node.id] ?: 0
-                            val baseSubtitle = stringResource(R.string.playlist_item_count_fmt, childCount)
-                            val subtitle = if (localM3uFile != null) {
-                                "$baseSubtitle · ${stringResource(R.string.playlist_local_m3u_section)}"
-                            } else {
-                                baseSubtitle
-                            }
-                            val isSelected = localM3uFile == null && node.id in selectedIds
+                            val childCount = favoritesState.childCounts[node.id] ?: 0
+                            val isSelected = node.id in selectedIds
                             val sharedIconModifier = Modifier.sharedBounds(
                                 sharedContentState = rememberSharedContentState(
                                     key = "playlist_folder:${node.id}",
@@ -418,18 +361,16 @@ fun PlaylistScreen(
                             )
                             MediaFolderRow(
                                 name = node.title,
-                                subtitle = subtitle,
+                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
                                 onClick = {
                                     if (isSelectionMode) {
-                                        if (localM3uFile == null) selectionState.toggle(node.id)
+                                        selectionState.toggle(node.id)
                                     } else {
                                         onOpenCollection(node.id, node.title)
                                     }
                                 },
                                 onLongClick = {
-                                    if (localM3uFile != null) {
-                                        if (!isSelectionMode) actionTargetM3u = localM3uFile
-                                    } else if (!isSelectionMode) {
+                                    if (!isSelectionMode) {
                                         selectionState.enter(node.id)
                                     } else {
                                         selectionState.toggle(node.id)
@@ -446,7 +387,7 @@ fun PlaylistScreen(
                                         modifier = Modifier.size(30.dp),
                                     )
                                 },
-                                trailing = if (isSelectionMode && localM3uFile == null) {
+                                trailing = if (isSelectionMode) {
                                     {
                                         GyroSelectionCheckBadge(
                                             selected = isSelected,
@@ -493,26 +434,6 @@ fun PlaylistScreen(
                                 },
                                 onMoreClick = { actionTargetNode = node },
                                 showDivider = false,
-                            )
-                        }
-                    }
-
-                    if (!hasLocalM3uPermission && localM3uFiles.isEmpty() && !isSelectionMode) {
-                        item(key = "local_m3u_permission_prompt", span = { GridItemSpan(maxLineSpan) }) {
-                            MediaFolderRow(
-                                name = stringResource(R.string.playlist_scan_local_m3u),
-                                subtitle = stringResource(R.string.playlist_scan_local_m3u_desc),
-                                onClick = onRequestLocalM3uPermission,
-                                showDivider = false,
-                                showChevron = true,
-                                leading = {
-                                    Icon(
-                                        imageVector = GyroIcons.FolderOpen,
-                                        contentDescription = null,
-                                        tint = GyroColors.Primary,
-                                        modifier = Modifier.size(28.dp),
-                                    )
-                                },
                             )
                         }
                     }
@@ -798,55 +719,6 @@ fun PlaylistScreen(
             node = node,
             childCount = favoritesState.childCounts[node.id] ?: 0,
             onDismiss = { detailTargetNode = null },
-        )
-    }
-
-    actionTargetM3u?.let { file ->
-        MediaActionBottomSheet(
-            title = file.title,
-            subtitle = "${file.folderName} · ${file.displayName}",
-            actions = listOf(
-                MediaActionItem(
-                    label = stringResource(R.string.action_play),
-                    icon = GyroIcons.Play,
-                    onClick = {
-                        actionTargetM3u = null
-                        onPlayLocalM3u(file)
-                    },
-                ),
-                MediaActionItem(
-                    label = stringResource(R.string.playlist_save_to_collection),
-                    icon = GyroIcons.Add,
-                    onClick = {
-                        actionTargetM3u = null
-                        onImportLocalM3u(file)
-                    },
-                ),
-                MediaActionItem(
-                    label = stringResource(R.string.playlist_local_m3u_delete_action),
-                    icon = GyroIcons.Delete,
-                    onClick = {
-                        actionTargetM3u = null
-                        deleteTargetM3u = file
-                    },
-                    isDestructive = true,
-                ),
-            ),
-            onDismiss = { actionTargetM3u = null },
-        )
-    }
-
-    deleteTargetM3u?.let { file ->
-        GyroConfirmDialog(
-            title = stringResource(R.string.playlist_local_m3u_delete_title),
-            message = stringResource(R.string.playlist_local_m3u_delete_confirm_fmt, file.displayName),
-            confirmText = stringResource(R.string.action_confirm),
-            onConfirm = {
-                deleteTargetM3u = null
-                onDeleteLocalM3u(file)
-            },
-            onDismiss = { deleteTargetM3u = null },
-            isDestructive = true,
         )
     }
 }

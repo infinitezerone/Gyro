@@ -104,12 +104,11 @@ internal fun FavoriteFolderGridCard(
     iconModifier: Modifier = Modifier,
     selected: Boolean = false,
     selectionMode: Boolean = false,
-    subtitleOverride: String? = null,
 ) {
     Box(modifier = modifier) {
         MediaFolderGridCard(
             name = node.title,
-            subtitle = subtitleOverride ?: stringResource(R.string.playlist_item_count_fmt, childCount),
+            subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
             onClick = onClick,
             onLongClick = onLongClick,
             iconModifier = iconModifier,

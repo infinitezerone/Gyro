@@ -1,13 +1,16 @@
 package dev.gyro.feature.library
 
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.PermissionRequestAttempt
 import dev.gyro.core.common.permission.PermissionRequestOutcome
+import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -19,19 +22,23 @@ import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.toPlaylistMediaItem
 import dev.gyro.core.ui.FolderViewMode
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class OfflineDownloadsSummary(
@@ -73,7 +80,15 @@ class LocalLibraryViewModel @Inject constructor(
     playbackHistoryRepository: PlaybackHistoryRepository,
     private val m3uImportRepository: M3uImportRepository,
     downloadRepository: DownloadRepository,
+    private val favoritesRepository: FavoritesRepository? = null,
 ) : ViewModel() {
+
+    private val _localM3uFiles = MutableStateFlow<List<LocalM3uFile>>(emptyList())
+    val localM3uFiles: StateFlow<List<LocalM3uFile>> = _localM3uFiles.asStateFlow()
+
+    init {
+        refreshLocalM3uFiles()
+    }
 
     private val queryState = MediaFeedQueryState(
         scope = viewModelScope,
@@ -176,6 +191,70 @@ class LocalLibraryViewModel @Inject constructor(
 
     fun refreshVideos() {
         queryState.refresh()
+        refreshLocalM3uFiles()
+    }
+
+    fun refreshLocalM3uFiles() {
+        viewModelScope.launch {
+            _localM3uFiles.value = runCatching { m3uImportRepository.scanLocalM3uFiles() }.getOrDefault(emptyList())
+        }
+    }
+
+    fun openLocalM3u(
+        file: LocalM3uFile,
+        onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
+        onPlaySingle: (Uri) -> Unit,
+        onError: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            val doc = runCatching { m3uImportRepository.loadFromUri(file.uriString.toUri()) }.getOrNull()
+            val parsed = doc?.parsed
+            if (parsed == null) {
+                onError()
+                return@launch
+            }
+            if (parsed.isHlsMediaPlaylist) {
+                onPlaySingle(file.uriString.toUri())
+                return@launch
+            }
+            if (parsed.entries.isEmpty()) {
+                onError()
+                return@launch
+            }
+            val items = parsed.entries.map { it.toPlaylistMediaItem() }
+            onPlayPlaylist(items.first(), items, parsed.entries.first().httpHeaders)
+        }
+    }
+
+    fun importLocalM3uToCollection(
+        file: LocalM3uFile,
+        onResult: (title: String, count: Int) -> Unit,
+        onError: () -> Unit,
+    ) {
+        val favRepo = favoritesRepository ?: return onError()
+        viewModelScope.launch {
+            val doc = runCatching { m3uImportRepository.loadFromUri(file.uriString.toUri()) }.getOrNull()
+            val parsed = doc?.parsed
+            if (parsed == null || parsed.isHlsMediaPlaylist || parsed.entries.isEmpty()) {
+                onError()
+                return@launch
+            }
+            val folder = favRepo.createFolder(null, doc.suggestedTitle)
+            val added = favRepo.addItems(
+                parentId = folder.id,
+                items = parsed.entries.map { it.url to it.title },
+            )
+            onResult(folder.title, added)
+        }
+    }
+
+    suspend fun deleteLocalM3uFile(file: LocalM3uFile): MediaDeleteResult {
+        val result = m3uImportRepository.deleteLocalM3uFile(file.uriString.toUri())
+        if (result is MediaDeleteResult.Deleted) {
+            _localM3uFiles.update { list -> list.filterNot { it.uriString == file.uriString } }
+            refreshLocalM3uFiles()
+        }
+        return result
     }
 
     fun setLocalFolderViewMode(mode: FolderViewMode) {

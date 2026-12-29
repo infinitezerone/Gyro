@@ -298,6 +298,9 @@ fun GyroNavDisplay(
                     onOpenSearch = {
                         appState.backStack.add(Screen.Search(scope = SearchScope.LOCAL))
                     },
+                    onOpenLocalM3u = { folderId, title ->
+                        appState.openHomeDetail(Screen.CollectionDetail(folderId, title), isTwoPane)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

@@ -1,24 +1,16 @@
 package dev.gyro.feature.playlist
 
-import android.net.Uri
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.FavoritesRepository
-import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.FavoriteNode
-import dev.gyro.core.model.LocalM3uFile
-import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.model.toPlaylistMediaItem
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -47,84 +39,11 @@ data class FavoritesUiState(
 class FavoritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     private val settingsRepository: SettingsRepository,
-    private val m3uImportRepository: M3uImportRepository? = null,
 ) : ViewModel() {
 
     data class StackNode(val id: String, val title: String)
 
     private val stack = MutableStateFlow<List<StackNode>>(emptyList())
-    private val _localM3uFiles = MutableStateFlow<List<LocalM3uFile>>(emptyList())
-    val localM3uFiles: StateFlow<List<LocalM3uFile>> = _localM3uFiles.asStateFlow()
-
-    init {
-        refreshLocalM3uFiles()
-    }
-
-    fun refreshLocalM3uFiles() {
-        val repo = m3uImportRepository ?: return
-        viewModelScope.launch {
-            _localM3uFiles.value = runCatching { repo.scanLocalM3uFiles() }.getOrDefault(emptyList())
-        }
-    }
-
-    fun openLocalM3u(
-        file: LocalM3uFile,
-        onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
-        onPlaySingle: (Uri) -> Unit,
-        onError: () -> Unit,
-    ) {
-        val repo = m3uImportRepository ?: return onError()
-        viewModelScope.launch {
-            val doc = runCatching { repo.loadFromUri(file.uriString.toUri()) }.getOrNull()
-            val parsed = doc?.parsed
-            if (parsed == null) {
-                onError()
-                return@launch
-            }
-            if (parsed.isHlsMediaPlaylist) {
-                onPlaySingle(file.uriString.toUri())
-                return@launch
-            }
-            if (parsed.entries.isEmpty()) {
-                onError()
-                return@launch
-            }
-            val items = parsed.entries.map { it.toPlaylistMediaItem() }
-            onPlayPlaylist(items.first(), items, parsed.entries.first().httpHeaders)
-        }
-    }
-
-    fun importLocalM3uToCollection(
-        file: LocalM3uFile,
-        onResult: (title: String, count: Int) -> Unit,
-        onError: () -> Unit,
-    ) {
-        val repo = m3uImportRepository ?: return onError()
-        viewModelScope.launch {
-            val doc = runCatching { repo.loadFromUri(file.uriString.toUri()) }.getOrNull()
-            val parsed = doc?.parsed
-            if (parsed == null || parsed.isHlsMediaPlaylist || parsed.entries.isEmpty()) {
-                onError()
-                return@launch
-            }
-            val folder = favoritesRepository.createFolder(null, doc.suggestedTitle)
-            val added = favoritesRepository.addItems(
-                parentId = folder.id,
-                items = parsed.entries.map { it.url to it.title },
-            )
-            onResult(folder.title, added)
-        }
-    }
-
-    suspend fun deleteLocalM3uFile(file: LocalM3uFile): MediaDeleteResult {
-        val repo = m3uImportRepository ?: return MediaDeleteResult.Failed("Unavailable")
-        val result = repo.deleteLocalM3uFile(file.uriString.toUri())
-        if (result is MediaDeleteResult.Deleted) {
-            _localM3uFiles.update { list -> list.filterNot { it.uriString == file.uriString } }
-            refreshLocalM3uFiles()
-        }
-        return result
-    }
 
     val state: StateFlow<FavoritesUiState> = combine(
         stack.flatMapLatest { nodes -> favoritesRepository.observeChildren(nodes.lastOrNull()?.id) },
