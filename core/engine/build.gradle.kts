@@ -57,12 +57,13 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
         commandLine(rustupBin, "target", "list", "--installed")
     }.standardOutput.asText.map { output -> output.lines().map(String::trim) }
     inputs.property("installedRustTargets", installedTargets)
+    val configuredAbis = nativeAbis
     doFirst {
         val expected = mapOf(
             "arm64-v8a" to "aarch64-linux-android",
             "x86_64" to "x86_64-linux-android",
         )
-        val missing = nativeAbis.mapNotNull { expected[it] }.filterNot { it in installedTargets.get() }
+        val missing = configuredAbis.mapNotNull { expected[it] }.filterNot { it in installedTargets.get() }
         check(missing.isEmpty()) {
             "Missing rustup targets for :core:engine: ${missing.joinToString()}. " +
                 "Run: rustup target add ${missing.joinToString(" ")}"

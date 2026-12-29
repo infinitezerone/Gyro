@@ -16,6 +16,7 @@ import org.gradle.kotlin.dsl.register
 class ModuleBoundaryPlugin : Plugin<Project> {
 
     override fun apply(target: Project) = with(target) {
+        val rootProjectDir = target.projectDir
         val verify = tasks.register("verifyModuleBoundaries") {
             group = "verification"
             description = "Checks that no module imports or references a symbol from a forbidden layer."
@@ -34,7 +35,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                         .filter { it.isFile && it.extension == "kt" }
                         .sortedBy { it.absolutePath }
                         .forEach { file ->
-                            val relative = file.relativeTo(target.projectDir).path
+                            val relative = file.relativeTo(rootProjectDir).path
                             val isDiSource = relative.replace('\\', '/').contains("/di/")
                             val stripped = stripCommentsAndStringsPreservingLines(file.readText())
                             stripped.lines().forEachIndexed { index, rawLine ->
@@ -97,7 +98,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                         .filter { it.isFile && it.extension == "kt" && !it.name.endsWith("Preview.kt") }
                         .sortedBy { it.absolutePath }
                         .forEach { file ->
-                            val relative = file.relativeTo(target.projectDir).path
+                            val relative = file.relativeTo(rootProjectDir).path
                             // Matched against the whole stripped file so a declaration split across
                             // lines (`val Foo =` then `Color(...)`) is still caught, while comments
                             // and string literals cannot produce false positives.
@@ -130,7 +131,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 target.file("crates/gyro-engine/src/events.rs"),
             )
             doLast {
-                JniContractCheck.verify(target.projectDir)
+                JniContractCheck.verify(rootProjectDir)
             }
         }
 
@@ -159,7 +160,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                         .filter { it.isFile && it.extension == "kt" }
                         .sortedBy { it.absolutePath }
                         .forEach { file ->
-                            val relative = file.relativeTo(target.projectDir).path
+                            val relative = file.relativeTo(rootProjectDir).path
                             val stripped = stripCommentsAndStringsPreservingLines(file.readText())
                             stripped.lines().forEachIndexed { index, line ->
                                 forbiddenPatterns.forEach { (regex, message) ->
