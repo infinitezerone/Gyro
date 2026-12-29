@@ -42,12 +42,121 @@ SKIP_GATES_ENV = "GYRO_SKIP_PRE_PUSH_GATES"
 ZERO_SHA = re.compile(r"^0+$")
 
 
-def run_streaming(cmd: list[str], label: str) -> None:
+def run_streaming(cmd: list[str], label: str, env: dict[str, str] | None = None) -> None:
     """Runs a build/test command with inherited stdio, exiting on failure."""
     print(f"==> {label}: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, cwd=REPO_ROOT)
+    proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env)
     if proc.returncode != 0:
         raise SystemExit(proc.returncode)
+
+
+def _read_sdk_dir_from_local_properties() -> Path | None:
+    local_props = REPO_ROOT / "local.properties"
+    if not local_props.is_file():
+        return None
+    for raw in local_props.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or not line.startswith("sdk.dir"):
+            continue
+        _, _, value = line.partition("=")
+        unescaped = value.strip().replace("\\:", ":").replace("\\\\", "\\")
+        if unescaped:
+            return Path(unescaped)
+    return None
+
+
+def _ndk_host_tags() -> tuple[str, ...]:
+    if os.name == "nt":
+        return ("windows-x86_64",)
+    if sys.platform == "darwin":
+        return ("darwin-arm64", "darwin-x86_64")
+    return ("linux-x86_64",)
+
+
+def _ndk_version_sort_key(path: Path) -> tuple[int, ...]:
+    parts: list[int] = []
+    for token in re.split(r"[^0-9]+", path.name):
+        if token:
+            parts.append(int(token))
+    return tuple(parts)
+
+
+def detect_android_ndk_env() -> dict[str, str]:
+    """Returns an env dict with Android NDK clang/ar configured if available."""
+    env = os.environ.copy()
+    existing_cc = env.get("CC_aarch64_linux_android", "").strip()
+    if existing_cc and Path(existing_cc).is_file():
+        return env
+
+    sdk_candidates = [
+        env.get("ANDROID_HOME", "").strip(),
+        env.get("ANDROID_SDK_ROOT", "").strip(),
+    ]
+    sdk_dir = next((Path(p) for p in sdk_candidates if p and Path(p).is_dir()), None)
+    if sdk_dir is None:
+        sdk_dir = _read_sdk_dir_from_local_properties()
+    if sdk_dir is None or not sdk_dir.is_dir():
+        return env
+
+    ndk_root = sdk_dir / "ndk"
+    if not ndk_root.is_dir():
+        return env
+
+    candidates = [
+        d for d in ndk_root.iterdir()
+        if d.is_dir() and not d.name.startswith(".") and not d.name.endswith(".incomplete")
+    ]
+    candidates.sort(key=_ndk_version_sort_key, reverse=True)
+
+    clang_suffix = ".cmd" if os.name == "nt" else ""
+    ar_name = "llvm-ar.exe" if os.name == "nt" else "llvm-ar"
+    for ndk_dir in candidates:
+        prebuilt = ndk_dir / "toolchains" / "llvm" / "prebuilt"
+        for host_tag in _ndk_host_tags():
+            bin_dir = prebuilt / host_tag / "bin"
+            if not bin_dir.is_dir():
+                continue
+            preferred_clang = bin_dir / f"aarch64-linux-android24-clang{clang_suffix}"
+            if preferred_clang.is_file():
+                cc_path = preferred_clang
+            else:
+                matches = sorted(bin_dir.glob(f"aarch64-linux-android*-clang{clang_suffix}"))
+                if not matches:
+                    continue
+                cc_path = matches[0]
+            ar_path = bin_dir / ar_name
+            if not ar_path.is_file():
+                continue
+            env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+            env["CC_aarch64_linux_android"] = str(cc_path)
+            env["AR_aarch64_linux_android"] = str(ar_path)
+            return env
+    return env
+
+
+def affected_gradle_modules(paths: list[str]) -> list[str]:
+    """Returns sorted unique Gradle module paths whose Kotlin sources were touched."""
+    modules: set[str] = set()
+    for path in paths:
+        if not path.endswith(".kt"):
+            continue
+        parts = path.split("/")
+        if parts[0] == "app" and (REPO_ROOT / "app" / "build.gradle.kts").is_file():
+            modules.add(":app")
+        elif len(parts) >= 2 and parts[0] in ("core", "feature"):
+            if (REPO_ROOT / parts[0] / parts[1] / "build.gradle.kts").is_file():
+                modules.add(f":{parts[0]}:{parts[1]}")
+    return sorted(modules)
+
+
+def run_incremental_detekt(modules: list[str]) -> None:
+    """Runs Detekt only on the specified Gradle modules."""
+    if not modules:
+        return
+    run_streaming(
+        [gradlew_path(), *[f"{m}:detekt" for m in modules]],
+        f"Android Detekt ({', '.join(modules)})",
+    )
 
 
 def git_output(*args: str, check: bool = True) -> str:
@@ -109,6 +218,7 @@ def run_rust_lint_and_tests() -> None:
     run_streaming(
         ["cargo", "clippy", "--workspace", "--target", "aarch64-linux-android", "--", "-D", "warnings"],
         "Rust clippy (Android)",
+        env=detect_android_ndk_env(),
     )
     run_streaming(["cargo", "check", "--workspace", "--all-targets"], "Rust check")
     run_streaming(["cargo", "test", "--workspace"], "Rust test")

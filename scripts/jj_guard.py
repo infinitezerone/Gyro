@@ -262,6 +262,14 @@ def cmd_commit(args: argparse.Namespace) -> int:
         return 1
     warn_parent_overlap(changed)
 
+    if not args.skip_quick_checks and not args.dry_run:
+        if touches_rust_sources(changed) and not (args.rust or args.full):
+            run_rust_fmt()
+        if not args.full:
+            modules = pre_push_checks.affected_gradle_modules(changed)
+            if modules:
+                pre_push_checks.run_incremental_detekt(modules)
+
     if args.rust or args.full:
         run_rust_checks()
     if args.full:
@@ -356,6 +364,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_commit.add_argument("--allow-empty", action="store_true", help="Allow committing empty @.")
     p_commit.add_argument("--allow-bundled", action="store_true", help="Bypass subject ',' / ' and ' check.")
     p_commit.add_argument("--skip-diagrams", action="store_true", help="Skip architecture diagram sync check.")
+    p_commit.add_argument("--skip-quick-checks", action="store_true", help="Skip incremental rustfmt/Detekt checks on commit.")
     p_commit.add_argument("--rust", action="store_true", help="Run Rust fmt/clippy/test checks.")
     p_commit.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks.")
     p_commit.add_argument("--dry-run", action="store_true", help="Validate without committing.")
