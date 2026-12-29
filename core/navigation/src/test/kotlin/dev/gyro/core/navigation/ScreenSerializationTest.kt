@@ -90,6 +90,8 @@ class ScreenSerializationTest {
                 initialType = RemoteSourceType.WEBDAV,
                 browseAfterSave = false,
             ),
+            Screen.Browser(),
+            Screen.Browser(initialUrl = "https://example.com/watch"),
         )
 
         for (route in routes) {

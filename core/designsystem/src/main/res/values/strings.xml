@@ -1242,4 +1242,29 @@
     <string name="player_scope_session">仅当前视频</string>
     <string name="player_scope_global">全局默认</string>
 
+    <!-- Built-in browser & media sniffer -->
+    <string name="browser_title">浏览器</string>
+    <string name="browser_open_action">浏览网页并嗅探媒体资源</string>
+    <string name="browser_url_hint">输入网址或搜索内容</string>
+    <string name="browser_back">后退</string>
+    <string name="browser_forward">前进</string>
+    <string name="browser_refresh">刷新</string>
+    <string name="browser_desktop_mode">桌面版</string>
+    <string name="browser_new_tab">新建标签页</string>
+    <string name="browser_tabs">标签页</string>
+    <string name="browser_close_tab">关闭标签页</string>
+    <string name="browser_sniffer_title">嗅探到的媒体</string>
+    <string name="browser_sniffer_empty">暂未嗅探到音视频资源</string>
+    <string name="browser_sniffer_play">播放</string>
+    <string name="browser_sniffer_download">下载</string>
+    <string name="browser_sniffer_segments_fmt">%1$d 个分段</string>
+    <string name="browser_sniffer_queued_download">已加入下载队列</string>
+    <string name="history_tab_playback">播放历史</string>
+    <string name="history_tab_browser">浏览历史</string>
+    <string name="browser_history_empty_title">暂无浏览历史</string>
+    <string name="browser_history_empty_desc">在内置浏览器中访问的网页会显示在这里</string>
+    <string name="browser_history_clear_title">清空全部浏览历史？</string>
+    <string name="browser_history_clear_message">清空内置浏览器的访问记录，不影响播放历史。</string>
+    <string name="browser_history_search_hint">搜索浏览历史</string>
+
 </resources>

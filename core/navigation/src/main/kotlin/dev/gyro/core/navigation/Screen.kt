@@ -130,6 +130,12 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Downloads : Screen
 
+    /** Built-in web browser and media sniffer screen. */
+    @Serializable
+    data class Browser(
+        val initialUrl: String? = null,
+    ) : Screen
+
     /** 本地播单虚拟目录页（汇总设备上自动扫描到的 M3U/M3U8/PLS 播单）。 */
     @Serializable
     data object LocalPlaylists : Screen

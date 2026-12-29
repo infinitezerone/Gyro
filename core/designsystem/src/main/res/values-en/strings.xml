@@ -1234,4 +1234,29 @@
     <string name="player_scope_session">This video</string>
     <string name="player_scope_global">Global</string>
 
+    <!-- Built-in browser & media sniffer -->
+    <string name="browser_title">Browser</string>
+    <string name="browser_open_action">Browse web pages &amp; sniff media</string>
+    <string name="browser_url_hint">Enter URL or search</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_refresh">Refresh</string>
+    <string name="browser_desktop_mode">Desktop site</string>
+    <string name="browser_new_tab">New tab</string>
+    <string name="browser_tabs">Tabs</string>
+    <string name="browser_close_tab">Close tab</string>
+    <string name="browser_sniffer_title">Detected media</string>
+    <string name="browser_sniffer_empty">No media detected yet</string>
+    <string name="browser_sniffer_play">Play</string>
+    <string name="browser_sniffer_download">Download</string>
+    <string name="browser_sniffer_segments_fmt">%1$d segments</string>
+    <string name="browser_sniffer_queued_download">Added to download queue</string>
+    <string name="history_tab_playback">Playback</string>
+    <string name="history_tab_browser">Browser</string>
+    <string name="browser_history_empty_title">No browser history</string>
+    <string name="browser_history_empty_desc">Pages visited in the built-in browser will appear here</string>
+    <string name="browser_history_clear_title">Clear all browser history?</string>
+    <string name="browser_history_clear_message">Clears built-in browser visits without affecting playback history.</string>
+    <string name="browser_history_search_hint">Search browser history</string>
+
 </resources>

@@ -377,6 +377,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             "dev.gyro.feature.player",
             "dev.gyro.feature.settings",
             "dev.gyro.feature.downloads",
+            "dev.gyro.feature.browser",
         ).filterNot { it == selfPackage }
         return Boundary(
             forbidden = listOf(
@@ -506,6 +507,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             forbidden = leafFeatureBoundary("dev.gyro.feature.search").forbidden + "dev.gyro.core.navigation",
         ),
         ":feature:downloads" to leafFeatureBoundary("dev.gyro.feature.downloads"),
+        ":feature:browser" to leafFeatureBoundary("dev.gyro.feature.browser"),
         ":feature:settings" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",

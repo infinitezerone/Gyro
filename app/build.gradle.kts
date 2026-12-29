@@ -167,10 +167,11 @@ if (providers.environmentVariable("GYRO_KEYSTORE_PATH").orNull == null) {
  * libmpv is loaded with dlopen, and its .so files are not committed (see .gitignore). Without this
  * check a fresh clone fails deep in the linker; the message below says what to actually run.
  */
+val mpvLibFile = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libmpv.so").asFile
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    val libFile = mpvLibFile
     doFirst {
-        val mpv = file("src/main/jniLibs/arm64-v8a/libmpv.so")
-        if (!mpv.exists()) {
+        if (!libFile.exists()) {
             throw GradleException(
                 "mpv native libraries are missing from src/main/jniLibs. " +
                     "Run scripts/fetch_mpv_libs.sh once before building."
