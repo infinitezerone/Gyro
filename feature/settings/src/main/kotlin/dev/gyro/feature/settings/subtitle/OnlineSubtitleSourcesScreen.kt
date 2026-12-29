@@ -82,10 +82,10 @@ fun OnlineSubtitleSourcesContent(
     settings: UserSettings,
     onBack: () -> Unit,
     onUpdateBuiltInSource: (OnlineSubtitleSourceId, OnlineSubtitleSourceConfig) -> Unit,
-    onTestBuiltInSource: suspend (OnlineSubtitleSourceId, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     onUpsertCustomSource: (CustomOnlineSubtitleSource) -> Unit,
     onRemoveCustomSource: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onTestBuiltInSource: suspend (OnlineSubtitleSourceId, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
 ) {
     var editingBuiltIn by remember { mutableStateOf<OnlineSubtitleSourceId?>(null) }
     var editingCustom by remember { mutableStateOf<CustomOnlineSubtitleSource?>(null) }
