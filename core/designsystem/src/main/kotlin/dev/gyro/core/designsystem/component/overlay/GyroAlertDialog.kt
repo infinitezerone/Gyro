@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.designsystem.component.control.GyroButton
@@ -40,6 +41,13 @@ fun GyroAlertDialog(
     shape: Shape = GyroShapes.Dialog,
     containerColor: Color = GyroColors.PanelCardElevated,
 ) {
+    // Translucent landscape player sheets override PanelCardElevated to 13% white alpha;
+    // dialogs must always sit on an opaque surface so inputs and text stay legible over video.
+    val resolvedContainerColor = if (containerColor.alpha < 0.99f) {
+        GyroPlayer.Tokens.sheetBackground
+    } else {
+        containerColor
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -65,7 +73,7 @@ fun GyroAlertDialog(
         title = title?.let { { ProvideTextStyle(GyroTypography.DialogTitle, it) } },
         text = text?.let { { ProvideTextStyle(GyroTypography.Body, it) } },
         shape = shape,
-        containerColor = containerColor,
+        containerColor = resolvedContainerColor,
         iconContentColor = GyroColors.PrimaryLight,
         titleContentColor = GyroColors.TextPrimary,
         textContentColor = GyroColors.TextSecondary,

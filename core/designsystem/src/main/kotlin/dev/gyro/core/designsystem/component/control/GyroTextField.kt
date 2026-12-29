@@ -157,7 +157,13 @@ fun GyroTextField(
         isFocused -> GyroColors.Surface
         else -> GyroColors.Background
     }
-    val containerColor = baseContainerColor.copy(alpha = if (enabled) 1f else 0.55f)
+    // Preserve baseContainerColor's alpha (e.g. translucent sheet tokens like White @ 13%)
+    // instead of forcing alpha = 1f, which would turn dark-sheet inputs into solid white.
+    val containerColor = if (enabled) {
+        baseContainerColor
+    } else {
+        baseContainerColor.copy(alpha = baseContainerColor.alpha * 0.55f)
+    }
     val effectiveTextColor = if (enabled) GyroColors.TextPrimary else GyroColors.TextMuted
 
     val lineLimits = remember(singleLine, minLines, maxLines) {
