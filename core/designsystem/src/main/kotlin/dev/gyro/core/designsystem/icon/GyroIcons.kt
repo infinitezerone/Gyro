@@ -218,7 +218,7 @@ object GyroIcons {
         /** Material Symbols `closed_caption` · fill=0 · wght=500（开关关闭态） */
         @DrawableRes val SubtitlesOutline: Int = R.drawable.ic_subtitles_outline
 
-        /** Material Symbols `comment` · fill=1 · wght=500 */
+        /** 自定义：Material Symbols `closed_caption` 同款圆角框 + Noto Sans SC Bold (OFL)「弹」字转曲 · fill=1 */
         @DrawableRes val Danmaku: Int = R.drawable.ic_danmaku
 
         /** Material Symbols `playlist_play` · fill=1 · wght=500 · autoMirrored */
