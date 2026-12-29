@@ -210,7 +210,7 @@ class BrowserViewModel @Inject constructor(
         val currentRuntime = runtimeByTab[tabId]
         val changedPage = currentRuntime != null &&
             currentRuntime.lastCommittedUrl.isNotEmpty() &&
-            currentRuntime.lastCommittedUrl != url
+            normalizePageKey(currentRuntime.lastCommittedUrl) != normalizePageKey(url)
         if (changedPage) {
             synchronized(snifferLock) {
                 snifferAccumulators[tabId]?.clear()
@@ -431,12 +431,13 @@ class BrowserViewModel @Inject constructor(
 
     private fun recordRealPageTitle(tabId: String, pageUrl: String, rawTitle: String): List<SniffedMediaItem>? {
         val cleanUrl = pageUrl.trim()
+        val pageKey = normalizePageKey(cleanUrl)
         val cleanTitle = rawTitle.trim()
-        if (!isRealPageTitle(cleanUrl, cleanTitle)) return null
+        if (pageKey.isEmpty() || !isRealPageTitle(cleanUrl, cleanTitle)) return null
         return synchronized(snifferLock) {
             val titles = pageTitlesByTab.getOrPut(tabId) { LinkedHashMap() }
-            if (titles[cleanUrl] == cleanTitle) return null
-            titles[cleanUrl] = cleanTitle
+            if (titles[pageKey] == cleanTitle) return null
+            titles[pageKey] = cleanTitle
             val items = snifferAccumulators[tabId]?.snapshot().orEmpty()
             if (items.isEmpty()) return null
             applyBackfilledTitlesLocked(tabId, items)
@@ -450,7 +451,7 @@ class BrowserViewModel @Inject constructor(
         val titles = pageTitlesByTab[tabId] ?: return items
         if (items.isEmpty() || titles.isEmpty()) return items
         return items.map { item ->
-            val candidateTitle = titles[item.sourcePageUrl]
+            val candidateTitle = titles[normalizePageKey(item.sourcePageUrl)]
             if (candidateTitle != null && isFallbackTitle(item)) {
                 item.copy(title = candidateTitle)
             } else {
@@ -461,18 +462,23 @@ class BrowserViewModel @Inject constructor(
 
     private fun isRealPageTitle(pageUrl: String, title: String): Boolean {
         if (pageUrl.isEmpty() || title.isEmpty() || isHttpUrl(title)) return false
-        val host = extractHost(pageUrl)
-        return host.isEmpty() || !title.equals(host, ignoreCase = true)
+        return !isHostLikeTitle(pageUrl, title)
     }
 
     private fun isFallbackTitle(item: SniffedMediaItem): Boolean {
         val title = item.title.trim()
         if (title.isEmpty()) return true
-        val urlHost = extractHost(item.url)
-        val pageHost = extractHost(item.sourcePageUrl)
-        return title.equals(urlHost, ignoreCase = true) ||
-            title.equals(pageHost, ignoreCase = true) ||
+        return isHostLikeTitle(item.url, title) ||
+            isHostLikeTitle(item.sourcePageUrl, title) ||
             title.equals(StreamUrlParser.inferTitleFromUrl(item.url), ignoreCase = true)
+    }
+
+    private fun isHostLikeTitle(url: String, title: String): Boolean {
+        val cleanTitle = title.trim().trimEnd('/')
+        val host = extractHost(url)
+        val hostPort = extractHostPort(url)
+        return (host.isNotEmpty() && cleanTitle.equals(host, ignoreCase = true)) ||
+            (hostPort.isNotEmpty() && cleanTitle.equals(hostPort, ignoreCase = true))
     }
 
     private fun updateRuntime(tabId: String, transform: (TabRuntimeState) -> TabRuntimeState) {

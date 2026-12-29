@@ -15,7 +15,7 @@
 | `:feature:history` | Feature | 5 | 1,085 | 2 | `HistoryScreen.kt (361)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
-| `:feature:browser` | Feature | 6 | 2,303 | 1 | `BrowserScreen.kt (593)` |
+| `:feature:browser` | Feature | 6 | 2,335 | 1 | `BrowserScreen.kt (593)` |
 | `:feature:player` | Feature | 102 | 27,698 | 59 | `PlayerViewModel.kt (1416)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,308 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
@@ -35,7 +35,7 @@
 | `:core:model` | Foundation | 57 | 6,089 | 32 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,264 | - | `jni.rs (1604)` |
-| **合计** | - | **649** | **146,871** | **283** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **649** | **146,903** | **283** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

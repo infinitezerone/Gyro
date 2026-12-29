@@ -57,6 +57,32 @@ internal fun extractHost(url: String): String =
         ""
     }
 
+internal fun extractHostPort(url: String): String =
+    try {
+        val uri = URI(url)
+        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+        if (host.isEmpty()) "" else if (uri.port > 0) "$host:${uri.port}" else host
+    } catch (_: Exception) {
+        ""
+    }
+
+internal fun normalizePageKey(url: String): String {
+    val clean = url.trim().substringBefore('#')
+    if (clean.isEmpty()) return ""
+    return runCatching {
+        val uri = URI(clean)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+        if (scheme.isEmpty() || host.isEmpty()) return@runCatching clean
+        val port = uri.port
+        val isDefaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+        val portPart = if (port > 0 && !isDefaultPort) ":$port" else ""
+        val path = uri.rawPath.orEmpty().ifEmpty { "/" }
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        "$scheme://$host$portPart$path$query"
+    }.getOrDefault(clean)
+}
+
 internal fun formatSniffedSize(bytes: Long): String? = when {
     bytes <= 0L -> null
     bytes >= BYTES_PER_GB.toLong() -> String.format(Locale.US, "%.1f GB", bytes / BYTES_PER_GB)

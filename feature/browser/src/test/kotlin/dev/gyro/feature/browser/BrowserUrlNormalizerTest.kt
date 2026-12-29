@@ -227,4 +227,52 @@ class BrowserUrlNormalizerTest {
             downloadRepo.enqueueUrl(any(), any(), any(), any())
         }
     }
+
+    @Test
+    fun normalizePageKey_collapsesTrailingSlashCaseDefaultPortAndFragment() {
+        assertEquals(
+            "http://127.0.0.1:18080/",
+            normalizePageKey("http://127.0.0.1:18080"),
+        )
+        assertEquals(
+            "http://127.0.0.1:18080/",
+            normalizePageKey("HTTP://127.0.0.1:18080/#player"),
+        )
+        assertEquals(
+            "https://example.com/watch?v=1",
+            normalizePageKey("HTTPS://Example.COM:443/watch?v=1#t=10"),
+        )
+        assertEquals(
+            "http://example.com/",
+            normalizePageKey("http://example.com:80"),
+        )
+    }
+
+    @Test
+    fun viewModel_backfillsHlsTitleAcrossSlashPortAndFragmentDifferences() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val tabId = vm.createTab("http://127.0.0.1:18080") ?: error("tab not created")
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "http://127.0.0.1:18080/stream/index.m3u8",
+                pageUrl = "http://127.0.0.1:18080",
+                pageTitle = null,
+                source = SniffedSource.INTERCEPT_REQUEST,
+                detectedAtMs = 1L,
+            ),
+        )
+        assertEquals("127.0.0.1", vm.uiState.value.sniffedItems.first().title)
+
+        // WebView reports normalized URL with trailing slash and fragment, plus temporary host:port title first.
+        vm.onPageStarted(tabId, "http://127.0.0.1:18080/")
+        vm.onTitleChanged(tabId, "127.0.0.1:18080")
+        assertEquals("127.0.0.1", vm.uiState.value.sniffedItems.first().title)
+
+        vm.onPageCommitted(tabId, "http://127.0.0.1:18080/#top", "Gyro Sniffer Test Page")
+        assertEquals("Gyro Sniffer Test Page", vm.uiState.value.sniffedItems.first().title)
+    }
 }
