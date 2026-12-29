@@ -3,6 +3,8 @@ package dev.gyro.core.data.thumbnail
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri as AndroidUri
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.Uri as CoilUri
 import coil3.disk.DiskCache
@@ -94,7 +96,7 @@ object VideoThumbnailLoader {
             return null
         }
         return try {
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(width, height)
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(packed, PACKED_FRAME_HEADER_BYTES, pixelBytes.toInt()))
             // Video frames from FFmpeg are opaque RGBA; clearing hasAlpha avoids PNG disk fallback
             // and lets RenderThread skip alpha blending when drawing thumbnails.
@@ -173,7 +175,7 @@ object VideoThumbnailLoader {
         private fun isLocalThumbnailData(data: Any?): Boolean = when (data) {
             is CoilUri -> isLocalThumbnailScheme(data.scheme)
             is AndroidUri -> isLocalThumbnailUri(data)
-            is String -> isLocalThumbnailUri(runCatching { AndroidUri.parse(data) }.getOrNull())
+            is String -> isLocalThumbnailUri(runCatching { data.toUri() }.getOrNull())
             is java.net.URL -> false
             else -> false
         }

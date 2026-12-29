@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.core.graphics.scale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -135,7 +136,7 @@ private fun extractAmbientPalette(src: Bitmap): PortraitAmbientPalette? {
         }
         val softwareSrc = tempCopy ?: src
         val scaled = try {
-            Bitmap.createScaledBitmap(softwareSrc, AMBIENT_GRID_SIZE, AMBIENT_GRID_SIZE, true)
+            softwareSrc.scale(AMBIENT_GRID_SIZE, AMBIENT_GRID_SIZE)
         } finally {
             tempCopy?.recycle()
         }

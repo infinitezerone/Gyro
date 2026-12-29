@@ -5,8 +5,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.util.LruCache
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -269,7 +269,7 @@ private fun setRetrieverSource(
 ) {
     when {
         uriString.startsWith("content://", ignoreCase = true) ->
-            retriever.setDataSource(context, Uri.parse(uriString))
+            retriever.setDataSource(context, uriString.toUri())
         uriString.startsWith("file://", ignoreCase = true) -> {
             val path = URI(uriString).path ?: throw IllegalArgumentException("Missing file path")
             retriever.setDataSource(path)
@@ -314,7 +314,7 @@ private fun mergeRetrieverMetadata(
 private fun setExtractorSource(extractor: MediaExtractor, context: Context, uriString: String) {
     when {
         uriString.startsWith("content://", ignoreCase = true) ->
-            extractor.setDataSource(context, Uri.parse(uriString), null)
+            extractor.setDataSource(context, uriString.toUri(), null)
         uriString.startsWith("file://", ignoreCase = true) -> {
             val path = URI(uriString).path ?: throw IllegalArgumentException("Missing file path")
             extractor.setDataSource(path)
