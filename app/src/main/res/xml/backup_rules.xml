@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="offline_downloads/" />
+    <exclude domain="file" path="ai_subtitle_models/" />
+    <exclude domain="file" path="diagnostics/" />
+    <exclude domain="sharedpref" path="gyro_media_permission_prefs.xml" />
+</full-backup-content>
