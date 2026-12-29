@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.Display
 import android.view.Surface
 import androidx.core.graphics.createBitmap
+import dev.gyro.core.model.EmbeddedSubtitleTrack
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -235,6 +236,28 @@ class GyroPlayerEngine(
                 android.util.Log.w("Gyro/Engine", "subtitle track extraction failed for $uri", t)
             }
             0
+        }
+
+    override fun listTextSubtitleTracks(uri: Uri): List<EmbeddedSubtitleTrack> =
+        try {
+            GyroNative.preload()
+            val raw = when (uri.scheme?.lowercase()) {
+                "content" -> {
+                    val ctx = context ?: return emptyList()
+                    ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        GyroNative.listTextSubtitleTracks("/proc/self/fd/${pfd.fd}")
+                    }
+                }
+                "file" -> GyroNative.listTextSubtitleTracks(uri.path ?: uri.toString())
+                null -> GyroNative.listTextSubtitleTracks(uri.toString())
+                else -> null
+            }
+            if (raw.isNullOrBlank()) emptyList() else parseTextSubtitleTrackList(raw)
+        } catch (t: Throwable) {
+            runCatching {
+                android.util.Log.w("Gyro/Engine", "subtitle track listing failed for $uri", t)
+            }
+            emptyList()
         }
 
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
@@ -882,3 +905,23 @@ class GyroPlayerEngine(
         bridge.destroy()
     }
 }
+
+internal fun parseTextSubtitleTrackList(raw: String): List<EmbeddedSubtitleTrack> =
+    raw.lineSequence()
+        .mapNotNull { line ->
+            val trimmed = line.trimEnd('\r')
+            if (trimmed.isBlank()) return@mapNotNull null
+            val parts = trimmed.split('\t')
+            if (parts.size < 2) return@mapNotNull null
+            val ordinal = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val codec = parts[1].trim().ifBlank { "text" }
+            val language = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+            val title = parts.getOrNull(3)?.trim()?.takeIf { it.isNotEmpty() }
+            EmbeddedSubtitleTrack(
+                ordinal = ordinal,
+                codec = codec,
+                language = language,
+                title = title,
+            )
+        }
+        .toList()

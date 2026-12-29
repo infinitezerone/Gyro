@@ -51,6 +51,14 @@ extern "C" {
         err_buf: *mut c_char,
         err_cap: usize,
     ) -> i32;
+
+    fn gyro_ff_list_text_subtitles(
+        input: *const c_char,
+        out_buf: *mut c_char,
+        out_cap: usize,
+        err_buf: *mut c_char,
+        err_cap: usize,
+    ) -> i32;
 }
 
 #[cfg(gyro_ffmpeg_stream)]
@@ -307,6 +315,39 @@ pub fn extract_subtitle_track_to_srt(
     _out_path: &str,
 ) -> Result<i32, String> {
     Err("native FFmpeg subtitle extraction unavailable".to_string())
+}
+
+#[cfg(gyro_ffmpeg_stream)]
+pub fn list_text_subtitles(input: &str) -> Result<String, String> {
+    let normalized = normalize_local_path(input)
+        .ok_or_else(|| "subtitle probing requires a local path".to_string())?;
+    let input_c = CString::new(normalized).map_err(|_| "invalid input path".to_string())?;
+    let mut out_buf = vec![0u8; 8192];
+    let mut err_buf = [0 as c_char; 256];
+    let count = unsafe {
+        gyro_ff_list_text_subtitles(
+            input_c.as_ptr(),
+            out_buf.as_mut_ptr() as *mut c_char,
+            out_buf.len(),
+            err_buf.as_mut_ptr(),
+            err_buf.len(),
+        )
+    };
+    if count < 0 {
+        let err = read_c_error(&err_buf);
+        crate::nlog(&format!("subtitle track listing failed: {err}"));
+        return Err(err);
+    }
+    let nul_pos = out_buf
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(out_buf.len());
+    Ok(String::from_utf8_lossy(&out_buf[..nul_pos]).into_owned())
+}
+
+#[cfg(not(gyro_ffmpeg_stream))]
+pub fn list_text_subtitles(_input: &str) -> Result<String, String> {
+    Err("native FFmpeg subtitle listing unavailable".to_string())
 }
 
 #[cfg(not(gyro_ffmpeg_stream))]

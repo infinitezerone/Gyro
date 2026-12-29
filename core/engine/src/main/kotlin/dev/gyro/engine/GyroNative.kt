@@ -138,6 +138,9 @@ internal object GyroNative {
     /** Extracts the [subtitleOrdinal]-th text subtitle stream (0-based, -1 = first) to an SRT file. */
     external fun extractSubtitleTrackToSrt(inputPath: String, subtitleOrdinal: Int, outSrtPath: String): Int
 
+    /** Lists embedded text subtitle streams as TSV lines (`ordinal\tcodec\tlang\ttitle`), or null on error. */
+    external fun listTextSubtitleTracks(inputPath: String): String?
+
     // ---------- Diagnostic Log Ring Buffer ----------
     external fun getNativeLogs(): String
     external fun clearNativeLogs()

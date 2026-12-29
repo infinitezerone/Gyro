@@ -132,6 +132,7 @@ fun VideoItemActionOverlays(
     onDismissActionSheet: () -> Unit,
     onDismissDetails: () -> Unit,
     onDismissConfirm: () -> Unit,
+    onExportSubtitles: (() -> Unit)? = null,
     cachedCleanTitle: String? = null,
     cachedFormatBadge: String? = null,
 ) {
@@ -174,6 +175,18 @@ fun VideoItemActionOverlays(
                         onClick = {
                             onDismissActionSheet()
                             onAddFavorite(item.uriString, cleanTitle)
+                        },
+                    ),
+                )
+            }
+            if (onExportSubtitles != null) {
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.action_export_subtitle),
+                        icon = GyroIcons.Subtitles,
+                        onClick = {
+                            onDismissActionSheet()
+                            onExportSubtitles()
                         },
                     ),
                 )

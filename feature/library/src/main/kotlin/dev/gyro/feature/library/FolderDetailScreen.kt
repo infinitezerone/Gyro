@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
 import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,10 +59,14 @@ import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.chrome.GyroLoadingState
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
+import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.settings.GyroOptionItem
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.model.EmbeddedSubtitleTrack
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.model.buildEmbeddedSubtitleExportFilename
 import dev.gyro.core.ui.FolderViewMode
 import dev.gyro.core.ui.VideoCard
 import dev.gyro.core.ui.VideoItemActionOverlays
@@ -102,6 +107,57 @@ fun FolderDetailScreen(
     var actionTargetItem by remember { mutableStateOf<VideoMediaItem?>(null) }
     var detailsTargetItem by remember { mutableStateOf<VideoMediaItem?>(null) }
     var deleteTargetItem by remember { mutableStateOf<VideoMediaItem?>(null) }
+    var exportTrackPickerTarget by remember { mutableStateOf<Pair<VideoMediaItem, List<EmbeddedSubtitleTrack>>?>(null) }
+    var exportFormatTarget by remember { mutableStateOf<Pair<VideoMediaItem, EmbeddedSubtitleTrack>?>(null) }
+    var pendingSafExport by remember { mutableStateOf<Triple<VideoMediaItem, EmbeddedSubtitleTrack, Boolean>?>(null) }
+    var probedActionSubtitles by remember { mutableStateOf<Pair<String, List<EmbeddedSubtitleTrack>>?>(null) }
+
+    LaunchedEffect(actionTargetItem?.uriString) {
+        val target = actionTargetItem ?: return@LaunchedEffect
+        if (probedActionSubtitles?.first == target.uriString) return@LaunchedEffect
+        probedActionSubtitles = null
+        val tracks = viewModel.listEmbeddedTextSubtitles(target.uriString.toUri())
+        probedActionSubtitles = target.uriString to tracks
+    }
+
+    val subtitleExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { targetUri: Uri? ->
+        val pending = pendingSafExport
+        pendingSafExport = null
+        if (targetUri != null && pending != null) {
+            val (mediaItem, track, preferAss) = pending
+            coroutineScope.launch {
+                snackbarHostState.showTransient(resources.getString(R.string.sub_export_in_progress))
+                val count = viewModel.exportEmbeddedSubtitle(
+                    mediaUri = mediaItem.uriString.toUri(),
+                    track = track,
+                    preferAss = preferAss,
+                    targetUri = targetUri,
+                )
+                snackbarHostState.showTransient(
+                    if (count > 0) {
+                        resources.getString(R.string.sub_export_success_fmt, count)
+                    } else {
+                        resources.getString(R.string.sub_export_failed)
+                    },
+                )
+            }
+        }
+    }
+
+    fun launchSafSubtitleExport(item: VideoMediaItem, track: EmbeddedSubtitleTrack, preferAss: Boolean) {
+        val ext = if (preferAss && track.isStyledAss) "ass" else "srt"
+        pendingSafExport = Triple(item, track, preferAss)
+        subtitleExportLauncher.launch(
+            buildEmbeddedSubtitleExportFilename(
+                mediaTitle = item.displayName,
+                trackLang = track.language,
+                trackTitle = track.title,
+                extension = ext,
+            ),
+        )
+    }
 
     val deleteConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -211,6 +267,10 @@ fun FolderDetailScreen(
 
     val overlayItem = actionTargetItem ?: detailsTargetItem ?: deleteTargetItem
     if (overlayItem != null) {
+        val availableSubtitles = probedActionSubtitles
+            ?.takeIf { it.first == overlayItem.uriString }
+            ?.second
+            .orEmpty()
         VideoItemActionOverlays(
             item = overlayItem,
             playbackProgress = readyFeed?.playbackMap?.get(overlayItem.uriString),
@@ -231,6 +291,75 @@ fun FolderDetailScreen(
             onDismissActionSheet = { actionTargetItem = null },
             onDismissDetails = { detailsTargetItem = null },
             onDismissConfirm = { deleteTargetItem = null },
+            onExportSubtitles = if (availableSubtitles.isNotEmpty()) {
+                {
+                    if (availableSubtitles.size == 1) {
+                        val single = availableSubtitles.first()
+                        if (single.isStyledAss) {
+                            exportFormatTarget = overlayItem to single
+                        } else {
+                            launchSafSubtitleExport(overlayItem, single, preferAss = false)
+                        }
+                    } else {
+                        exportTrackPickerTarget = overlayItem to availableSubtitles
+                    }
+                }
+            } else {
+                null
+            },
+        )
+    }
+
+    exportTrackPickerTarget?.let { (mediaItem, tracks) ->
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.sub_export_pick_track_title),
+            options = tracks.map { track ->
+                val title = track.title?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.track_builtin_subtitle_fmt, track.ordinal + 1)
+                val subtitle = listOfNotNull(
+                    track.codec.uppercase(),
+                    track.language?.uppercase(),
+                ).joinToString(" · ")
+                GyroOptionItem(
+                    title = title,
+                    subtitle = subtitle,
+                    selected = false,
+                )
+            },
+            onSelect = { index ->
+                exportTrackPickerTarget = null
+                tracks.getOrNull(index)?.let { chosen ->
+                    if (chosen.isStyledAss) {
+                        exportFormatTarget = mediaItem to chosen
+                    } else {
+                        launchSafSubtitleExport(mediaItem, chosen, preferAss = false)
+                    }
+                }
+            },
+            onDismiss = { exportTrackPickerTarget = null },
+        )
+    }
+
+    exportFormatTarget?.let { (mediaItem, track) ->
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.sub_export_format_title),
+            options = listOf(
+                GyroOptionItem(
+                    title = stringResource(R.string.sub_export_format_ass),
+                    subtitle = stringResource(R.string.sub_export_format_ass_desc),
+                    selected = true,
+                ),
+                GyroOptionItem(
+                    title = stringResource(R.string.sub_export_format_srt),
+                    subtitle = stringResource(R.string.sub_export_format_srt_desc),
+                    selected = false,
+                ),
+            ),
+            onSelect = { index ->
+                exportFormatTarget = null
+                launchSafSubtitleExport(mediaItem, track, preferAss = (index == 0))
+            },
+            onDismiss = { exportFormatTarget = null },
         )
     }
 

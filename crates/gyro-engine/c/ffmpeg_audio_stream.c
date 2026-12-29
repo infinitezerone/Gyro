@@ -78,6 +78,7 @@ typedef struct {
     void (*av_frame_unref)(AVFrame *frame);
 
     int (*av_dict_set)(AVDictionary **pm, const char *key, const char *value, int flags);
+    AVDictionaryEntry *(*av_dict_get)(const AVDictionary *m, const char *key, const AVDictionaryEntry *prev, int flags);
     void (*av_dict_free)(AVDictionary **m);
 
     void *(*av_malloc)(size_t size);
@@ -199,6 +200,7 @@ static void init_ffmpeg_api(void) {
     LOAD_SYM(avutil, av_frame_free);
     LOAD_SYM(avutil, av_frame_unref);
     LOAD_SYM(avutil, av_dict_set);
+    LOAD_SYM(avutil, av_dict_get);
     LOAD_SYM(avutil, av_dict_free);
     LOAD_SYM(avutil, av_malloc);
     LOAD_SYM(avutil, av_free);
@@ -1424,4 +1426,95 @@ int gyro_ff_extract_subtitle_to_srt(
         return 0;
     }
     return index;
+}
+
+static const char *text_subtitle_codec_name(enum AVCodecID id) {
+    switch (id) {
+        case AV_CODEC_ID_ASS: return "ass";
+        case AV_CODEC_ID_SSA: return "ssa";
+        case AV_CODEC_ID_SUBRIP:
+        case AV_CODEC_ID_SRT: return "srt";
+        case AV_CODEC_ID_WEBVTT: return "vtt";
+        case AV_CODEC_ID_MOV_TEXT: return "mov_text";
+        default: return "text";
+    }
+}
+
+static void sanitize_tsv_field(const char *src, char *dst, size_t cap) {
+    if (!dst || cap == 0) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t j = 0;
+    for (size_t i = 0; src[i] != '\0' && j + 1 < cap; i++) {
+        char ch = src[i];
+        dst[j++] = (ch == '\t' || ch == '\r' || ch == '\n') ? ' ' : ch;
+    }
+    dst[j] = '\0';
+}
+
+int gyro_ff_list_text_subtitles(
+    const char *input,
+    char *out_buf,
+    size_t out_cap,
+    char *err_buf,
+    size_t err_cap
+) {
+    if (!input || !out_buf || out_cap == 0) {
+        set_err(err_buf, err_cap, "null subtitle list arguments");
+        return -1;
+    }
+    out_buf[0] = '\0';
+    init_ffmpeg_api();
+    if (!g_ff.loaded) {
+        set_err(err_buf, err_cap, g_ff.init_err);
+        return -1;
+    }
+    AVFormatContext *fmt = NULL;
+    int rc = g_ff.avformat_open_input(&fmt, input, NULL, NULL);
+    if (rc < 0 || !fmt) {
+        set_av_err(err_buf, err_cap, "open input failed", rc);
+        return -1;
+    }
+    rc = g_ff.avformat_find_stream_info(fmt, NULL);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "find stream info failed", rc);
+        g_ff.avformat_close_input(&fmt);
+        return -1;
+    }
+
+    int text_count = 0;
+    size_t offset = 0;
+    for (unsigned i = 0; i < fmt->nb_streams; i++) {
+        AVStream *st = fmt->streams[i];
+        if (!st || !st->codecpar) continue;
+        if (st->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE) continue;
+        if (!is_text_subtitle_codec(st->codecpar->codec_id)) continue;
+        if (!g_ff.avcodec_find_decoder(st->codecpar->codec_id)) continue;
+
+        const char *codec = text_subtitle_codec_name(st->codecpar->codec_id);
+        AVDictionaryEntry *lang_entry = g_ff.av_dict_get(st->metadata, "language", NULL, 0);
+        AVDictionaryEntry *title_entry = g_ff.av_dict_get(st->metadata, "title", NULL, 0);
+        char lang[64];
+        char title[256];
+        sanitize_tsv_field(lang_entry ? lang_entry->value : NULL, lang, sizeof(lang));
+        sanitize_tsv_field(title_entry ? title_entry->value : NULL, title, sizeof(title));
+
+        int written = snprintf(
+            out_buf + offset,
+            out_cap - offset,
+            "%d\t%s\t%s\t%s\n",
+            text_count,
+            codec,
+            lang,
+            title
+        );
+        if (written > 0 && (size_t)written < out_cap - offset) {
+            offset += (size_t)written;
+        }
+        text_count++;
+    }
+    g_ff.avformat_close_input(&fmt);
+    return text_count;
 }

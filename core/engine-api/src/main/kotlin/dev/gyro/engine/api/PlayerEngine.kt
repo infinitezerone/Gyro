@@ -3,6 +3,7 @@ package dev.gyro.engine.api
 import android.graphics.Bitmap
 import android.net.Uri
 import dev.gyro.core.model.AudioPassthroughStatus
+import dev.gyro.core.model.EmbeddedSubtitleTrack
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -129,6 +130,11 @@ interface PlayerEngine {
      * Returns the number of extracted cues, or a value <= 0 on failure.
      */
     fun extractSubtitleTrackToSrt(uri: Uri, subtitleOrdinal: Int, outSrtPath: String): Int = 0
+
+    /**
+     * Probes embedded text subtitle streams from the container behind [uri].
+     */
+    fun listTextSubtitleTracks(uri: Uri): List<EmbeddedSubtitleTrack> = emptyList()
 
     fun play()
     fun pause()

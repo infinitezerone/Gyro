@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.repository.EmbeddedSubtitleExporter
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineLogProvider
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
@@ -31,6 +32,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -158,5 +161,49 @@ object PlayerModule {
             snapshot.hwdecCurrent.takeIf { it.isNotBlank() }?.let { add("hwdec=$it") }
         }
         return parts.joinToString(", ")
+    }
+
+    @Provides
+    @Singleton
+    fun provideEmbeddedSubtitleExporter(
+        engine: PlayerEngine,
+        @ApplicationContext context: Context,
+        @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
+    ): EmbeddedSubtitleExporter = object : EmbeddedSubtitleExporter {
+        override suspend fun listTextSubtitleTracks(
+            mediaUri: android.net.Uri,
+        ): List<dev.gyro.core.model.EmbeddedSubtitleTrack> = withContext(ioDispatcher) {
+            engine.listTextSubtitleTracks(mediaUri)
+        }
+
+        override suspend fun exportTrackToUri(
+            mediaUri: android.net.Uri,
+            track: dev.gyro.core.model.EmbeddedSubtitleTrack,
+            preferAss: Boolean,
+            targetUri: android.net.Uri,
+        ): Int = withContext(ioDispatcher) {
+            val ext = if (preferAss && track.isStyledAss) "ass" else "srt"
+            val exportDir = File(context.cacheDir, "sub_export").apply { mkdirs() }
+            val tempFile = File(exportDir, "lib_export_${System.currentTimeMillis()}.$ext")
+            try {
+                val cueCount = engine.extractSubtitleTrackToSrt(
+                    mediaUri,
+                    track.ordinal,
+                    tempFile.absolutePath,
+                )
+                if (cueCount <= 0 || !tempFile.isFile || tempFile.length() == 0L) {
+                    return@withContext 0
+                }
+                val copied = context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
+                    tempFile.inputStream().use { input -> input.copyTo(out) }
+                    true
+                } ?: false
+                if (copied) cueCount else 0
+            } catch (_: Throwable) {
+                0
+            } finally {
+                runCatching { tempFile.delete() }
+            }
+        }
     }
 }

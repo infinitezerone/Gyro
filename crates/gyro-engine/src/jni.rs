@@ -380,6 +380,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_extract_subtitle_track_to_srt as *mut c_void,
         },
         jni::NativeMethod {
+            name: "listTextSubtitleTracks".into(),
+            sig: "(Ljava/lang/String;)Ljava/lang/String;".into(),
+            fn_ptr: native_list_text_subtitles as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "extractVideoFrameRgba".into(),
             sig: "(Ljava/lang/String;II)[B".into(),
             fn_ptr: native_extract_video_frame_rgba as *mut c_void,
@@ -1406,6 +1411,30 @@ jni_fn! {
             Err(err) => {
                 nlog(&format!("subtitle track extraction failed: {err}"));
                 -1
+            }
+        }
+    }
+}
+
+jni_fn! {
+    fn native_list_text_subtitles(
+        env: JNIEnv,
+        _class: JClass,
+        input_path: JString
+    ) -> jni::sys::jstring, default = std::ptr::null_mut(); {
+        let mut env = env;
+        let input = match jstr_to_cstring(&mut env, &input_path) {
+            Ok(c) => c.to_string_lossy().into_owned(),
+            Err(_) => return std::ptr::null_mut(),
+        };
+        match crate::frame_extract::list_text_subtitles(&input) {
+            Ok(tsv) => env
+                .new_string(&tsv)
+                .map(|s| s.into_raw())
+                .unwrap_or_else(|_| std::ptr::null_mut()),
+            Err(err) => {
+                nlog(&format!("subtitle track listing failed: {err}"));
+                std::ptr::null_mut()
             }
         }
     }

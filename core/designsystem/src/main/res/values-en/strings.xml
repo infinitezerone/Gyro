@@ -1076,6 +1076,9 @@
     <string name="sub_export_in_progress">Exporting subtitle…</string>
     <string name="sub_export_success_fmt">Subtitle exported (%1$d cues)</string>
     <string name="sub_export_failed">Failed to export subtitle</string>
+    <string name="action_export_subtitle">Export Subtitles</string>
+    <string name="sub_export_pick_track_title">Select Subtitle to Export</string>
+    <string name="sub_export_none_available">No exportable embedded text subtitles found</string>
     <string name="ai_subtitle_translate_track_title">AI translate current track → %1$s</string>
     <string name="ai_subtitle_translate_track_bilingual">Translate whole track as bilingual external subtitle</string>
     <string name="ai_subtitle_translate_track_monolingual">Translate whole track as translated external subtitle</string>

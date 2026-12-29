@@ -37,13 +37,13 @@ flowchart LR
 ## Kotlin ↔ Rust JNI Contract
 
 <!-- GENERATED:JNI_CONTRACT:START -->
-> Verified 1:1 JNI parity: **44** downcalls (`GyroNative` -> `jni.rs`) and **8** upcalls (`events.rs` -> `GyroNative`).
+> Verified 1:1 JNI parity: **45** downcalls (`GyroNative` -> `jni.rs`) and **8** upcalls (`events.rs` -> `GyroNative`).
 
 ```mermaid
 flowchart LR
   KT["GyroNative (Kotlin)"]
   RS["libgyro_engine.so (Rust JNI)"]
-  jni_g0["MPV Commands, Properties & Epoch (27)\nnativeNextEpoch\nnativeCurrentEpoch\nsetAmbientMode\ncommand\nsetOptionString\ngetPropertyLong\ngetPropertyDouble\ngetPropertyBoolean\ngetPropertyString\nsetPropertyLong\nsetPropertyDouble\nsetPropertyBoolean\nsetPropertyString\nobserveProperty\nunobserveProperty\nisMpvAudioTapAvailable\nopenMpvAudioTap\nreadMpvAudioTap\ncancelMpvAudioTap\ncloseMpvAudioTap\nextractVideoFrameRgba\nextractVideoFrameAtRgba\nreleaseVideoFrameExtractor\nextractSubtitleTrackToSrt\ngetNativeLogs\nclearNativeLogs\nsetNativeLogLevel"]
+  jni_g0["MPV Commands, Properties & Epoch (28)\nnativeNextEpoch\nnativeCurrentEpoch\nsetAmbientMode\ncommand\nsetOptionString\ngetPropertyLong\ngetPropertyDouble\ngetPropertyBoolean\ngetPropertyString\nsetPropertyLong\nsetPropertyDouble\nsetPropertyBoolean\nsetPropertyString\nobserveProperty\nunobserveProperty\nisMpvAudioTapAvailable\nopenMpvAudioTap\nreadMpvAudioTap\ncancelMpvAudioTap\ncloseMpvAudioTap\nextractVideoFrameRgba\nextractVideoFrameAtRgba\nreleaseVideoFrameExtractor\nextractSubtitleTrackToSrt\nlistTextSubtitleTracks\ngetNativeLogs\nclearNativeLogs\nsetNativeLogLevel"]
   KT --> jni_g0 --> RS
   jni_g1["Lifecycle & Surface (7)\ncreate\ninit\ndestroy\nattachSurface\ndetachSurface\nredraw\nrebuildSurface"]
   KT --> jni_g1 --> RS

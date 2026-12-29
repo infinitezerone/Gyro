@@ -1085,6 +1085,9 @@
     <string name="sub_export_in_progress">正在导出字幕…</string>
     <string name="sub_export_success_fmt">已导出字幕（%1$d 条）</string>
     <string name="sub_export_failed">导出字幕失败</string>
+    <string name="action_export_subtitle">导出字幕</string>
+    <string name="sub_export_pick_track_title">选择要导出的字幕</string>
+    <string name="sub_export_none_available">该视频没有可导出的内嵌文本字幕</string>
     <string name="ai_subtitle_translate_track_title">AI 翻译当前字幕 → %1$s</string>
     <string name="ai_subtitle_translate_track_bilingual">全片翻译并挂载为双语外挂字幕</string>
     <string name="ai_subtitle_translate_track_monolingual">全片翻译并挂载为译文外挂字幕</string>

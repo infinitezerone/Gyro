@@ -9,6 +9,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.EmbeddedSubtitleExporter
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -21,6 +22,7 @@ import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.EmbeddedSubtitleTrack
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.VideoMediaItem
@@ -60,6 +62,7 @@ class FolderDetailViewModel @AssistedInject constructor(
     private val subtitleRepository: SubtitleRepository,
     private val favoritesRepository: FavoritesRepository,
     private val settingsRepository: SettingsRepository,
+    private val embeddedSubtitleExporter: EmbeddedSubtitleExporter? = null,
     @Assisted val folderId: FolderId?,
 ) : ViewModel() {
 
@@ -236,6 +239,16 @@ class FolderDetailViewModel @AssistedInject constructor(
             _events.send(FolderDetailEvent.ActionFeedback(outcome))
         }
     }
+
+    suspend fun listEmbeddedTextSubtitles(uri: Uri): List<EmbeddedSubtitleTrack> =
+        embeddedSubtitleExporter?.listTextSubtitleTracks(uri).orEmpty()
+
+    suspend fun exportEmbeddedSubtitle(
+        mediaUri: Uri,
+        track: EmbeddedSubtitleTrack,
+        preferAss: Boolean,
+        targetUri: Uri,
+    ): Int = embeddedSubtitleExporter?.exportTrackToUri(mediaUri, track, preferAss, targetUri) ?: 0
 }
 
 private fun parseVideoSortOrder(raw: String): VideoSortOrder =
