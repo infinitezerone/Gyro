@@ -2,7 +2,6 @@ package dev.gyro.core.data.repository
 
 import android.content.ContentValues
 import android.content.Context
-import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
@@ -458,38 +457,28 @@ class DefaultDownloadRepository @Inject constructor(
                 throw IOException("Multi-file HLS downloads cannot be exported as a single file")
             }
             val exportName = sourceFile.name
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val resolver = context.contentResolver
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, exportName)
-                    put(MediaStore.Downloads.MIME_TYPE, guessVideoMimeType(exportName))
-                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Gyro")
-                    put(MediaStore.Downloads.IS_PENDING, 1)
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, exportName)
+                put(MediaStore.Downloads.MIME_TYPE, guessVideoMimeType(exportName))
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Gyro")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Failed to create MediaStore download entry")
+            try {
+                val out = resolver.openOutputStream(itemUri)
+                    ?: throw IOException("Failed to open destination stream")
+                out.use { output ->
+                    sourceFile.inputStream().use { input -> input.copyTo(output) }
                 }
-                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IOException("Failed to create MediaStore download entry")
-                try {
-                    val out = resolver.openOutputStream(itemUri)
-                        ?: throw IOException("Failed to open destination stream")
-                    out.use { output ->
-                        sourceFile.inputStream().use { input -> input.copyTo(output) }
-                    }
-                    val done = ContentValues().apply {
-                        put(MediaStore.Downloads.IS_PENDING, 0)
-                    }
-                    resolver.update(itemUri, done, null, null)
-                } catch (t: Throwable) {
-                    runCatching { resolver.delete(itemUri, null, null) }
-                    throw t
+                val done = ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
                 }
-            } else {
-                @Suppress("DEPRECATION")
-                val targetDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "Gyro",
-                ).apply { mkdirs() }
-                val targetFile = File(targetDir, exportName)
-                sourceFile.copyTo(targetFile, overwrite = true)
+                resolver.update(itemUri, done, null, null)
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(itemUri, null, null) }
+                throw t
             }
             exportName
         }

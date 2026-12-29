@@ -24,7 +24,7 @@
 | `:core:engine-api` | Domain & Engine | 24 | 1,255 | 2 | `PlayerEngine.kt (221)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 733 | 1 | `SherpaOnnxSpeechRuntime.kt (572)` |
 | `:core:navigation` | Domain & Engine | 1 | 163 | 1 | `Screen.kt (163)` |
-| `:core:data` | Data | 84 | 15,218 | 40 | `AiSubtitleModelManager.kt (1129)` ⚠ |
+| `:core:data` | Data | 84 | 15,203 | 40 | `AiSubtitleModelManager.kt (1129)` ⚠ |
 | `:core:network` | Data | 38 | 7,186 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 20 | 1,197 | 1 | `MediaItemDao.kt (215)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
@@ -34,7 +34,7 @@
 | `:core:model` | Foundation | 55 | 5,753 | 31 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,264 | - | `jni.rs (1604)` |
-| **合计** | - | **636** | **143,644** | **280** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **636** | **143,629** | **280** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

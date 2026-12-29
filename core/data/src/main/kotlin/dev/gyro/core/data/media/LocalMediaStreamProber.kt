@@ -6,7 +6,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.util.LruCache
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
@@ -219,14 +218,11 @@ private fun readVideoTrack(format: MediaFormat, mime: String): ExtractedVideoTra
     )
 }
 
-private fun videoColorTransfer(format: MediaFormat): Int? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
-    return format.safeIntOrNull(MediaFormat.KEY_COLOR_TRANSFER)
-}
+private fun videoColorTransfer(format: MediaFormat): Int? =
+    format.safeIntOrNull(MediaFormat.KEY_COLOR_TRANSFER)
 
 private fun videoHasHdr10Plus(format: MediaFormat): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-        format.containsKey(MediaFormat.KEY_HDR10_PLUS_INFO)
+    format.containsKey(MediaFormat.KEY_HDR10_PLUS_INFO)
 
 private fun readAudioTrack(format: MediaFormat, mime: String): AudioTrackSummary =
     AudioTrackSummary(
