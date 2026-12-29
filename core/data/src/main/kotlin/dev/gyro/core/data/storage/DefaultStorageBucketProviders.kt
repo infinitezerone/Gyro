@@ -98,7 +98,8 @@ class SubtitleCacheBucketProvider @Inject constructor(
     override val id: StorageBucketId = StorageBucketId.SUBTITLE_CACHE
     override val group: StorageBucketGroup = StorageBucketGroup.CACHE
     override val clearable: Boolean = true
-    override val claimedCacheSubdirs: Set<String> = setOf("online_subtitles", "remote-subtitles")
+    override val claimedCacheSubdirs: Set<String> =
+        setOf("online_subtitles", "remote-subtitles", "sub_export", "ai_subtitles")
 
     override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
         var bytes = 0L
