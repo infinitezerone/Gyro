@@ -56,8 +56,8 @@ jobs:
       - name: Check architecture diagrams and symbol anchors
         run: python3 scripts/sync_architecture_diagrams.py --check
 
-      - name: Test R8/JNI verifier
-        run: python3 -m unittest scripts/test_verify_r8_jni.py
+      - name: Run Python script unit tests
+        run: python3 -m unittest scripts/test_verify_r8_jni.py scripts/test_pre_push_checks.py scripts/test_sync_architecture_diagrams.py scripts/test_add_material_icon.py
 
       - name: Check for forbidden binaries or build artifacts
         run: |
@@ -161,6 +161,6 @@ jobs:
           path: |
             **/build/test-results/testDebugUnitTest/*.xml
             **/build/reports/detekt/detekt.*
-            app/build/reports/lint-results-debug.*
+            app/build/reports/lint-results-*Debug.*
           retention-days: 3
           if-no-files-found: ignore
