@@ -183,11 +183,15 @@ class LocalLibraryViewModel @Inject constructor(
         attempt: PermissionRequestAttempt,
         rationaleAfter: Boolean,
         nowElapsedMs: Long,
-    ): PermissionRequestOutcome =
-        mediaRepository.resolveMediaPermissionRequest(attempt, rationaleAfter, nowElapsedMs)
+    ): PermissionRequestOutcome {
+        val outcome = mediaRepository.resolveMediaPermissionRequest(attempt, rationaleAfter, nowElapsedMs)
+        refreshLocalM3uFiles()
+        return outcome
+    }
 
     fun onReturnedFromMediaSettings() {
         mediaRepository.refreshMediaPermission(forceRescanIfGranted = true)
+        refreshLocalM3uFiles()
     }
 
     fun refreshVideos() {

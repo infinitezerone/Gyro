@@ -165,14 +165,16 @@ fun primaryMediaPermission(): String =
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-/** 请求本地媒体权限所需的完整权限组（Android 14+ 附带部分授权常量）。 */
+/** 请求本地媒体权限所需的完整权限组（Android 14+ 附带部分授权与音频播单读取常量）。 */
 fun requiredMediaPermissions(): Array<String> = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        Manifest.permission.READ_MEDIA_AUDIO,
     )
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
         Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
     )
     else -> arrayOf(
         Manifest.permission.READ_EXTERNAL_STORAGE,

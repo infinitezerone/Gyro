@@ -208,6 +208,7 @@ fun LocalLibraryScreen(
     }
     val hasMediaVideos = readyFeed != null && readyFeed.totalCount > 0
     val localPlaylistsTitle = stringResource(R.string.local_playlists_title)
+    val localPlaylistsIcon = GyroIcons.PlaylistPlay
     val localPlaylistsSubtitle = if (localM3uFiles.isNotEmpty()) {
         pluralStringResource(R.plurals.local_playlist_count, localM3uFiles.size, localM3uFiles.size)
     } else {
@@ -226,6 +227,7 @@ fun LocalLibraryScreen(
         offlinePreviewUri,
         localM3uFiles.size,
         localPlaylistsTitle,
+        localPlaylistsIcon,
         localPlaylistsSubtitle,
         resources,
     ) {
@@ -266,6 +268,7 @@ fun LocalLibraryScreen(
                         countBadge = localM3uFiles.size,
                         onClick = onOpenLocalPlaylists,
                         folderId = null,
+                        placeholderIcon = localPlaylistsIcon,
                     )
                 )
             }
@@ -479,6 +482,7 @@ fun LocalLibraryScreen(
                                     onClick = item.onClick,
                                     onLongClick = onLongClick,
                                     previewUriString = item.previewUriString,
+                                    placeholderIcon = item.placeholderIcon ?: GyroIcons.Movie,
                                     countBadge = item.countBadge,
                                     iconModifier = sharedIconModifier,
                                     modifier = Modifier

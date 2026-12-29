@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -152,6 +153,7 @@ private fun folderMaterialPalette(isDark: Boolean): FolderMaterialPalette =
 @Composable
 fun GyroFolderIcon(
     modifier: Modifier = Modifier,
+    placeholderIcon: ImageVector = GyroIcons.Movie,
     previewContent: (@Composable () -> Unit)? = null,
 ) {
     val folderGraphicWidth = 100.dp
@@ -225,7 +227,7 @@ fun GyroFolderIcon(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = GyroIcons.Movie,
+                        imageVector = placeholderIcon,
                         contentDescription = null,
                         tint = GyroColors.TextMuted.copy(alpha = 0.45f),
                         modifier = Modifier.size(20.dp),

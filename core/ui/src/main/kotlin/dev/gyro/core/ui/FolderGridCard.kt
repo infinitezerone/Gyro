@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.component.media.GyroFolderIcon
 import dev.gyro.core.designsystem.component.control.expressivePress
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
@@ -64,6 +66,7 @@ data class LocalFolderGridItem(
     val onClick: () -> Unit,
     /** 文件夹身份，用于长按隐藏；显示名在 [name] 里。 */
     val folderId: FolderId? = null,
+    val placeholderIcon: ImageVector? = null,
 )
 
 /**
@@ -85,6 +88,7 @@ fun FolderGridCard(
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
     previewUriString: String? = null,
+    placeholderIcon: ImageVector = GyroIcons.Movie,
     countBadge: Int = 0,
     interactive: Boolean = true,
     onLongClick: (() -> Unit)? = null,
@@ -129,6 +133,7 @@ fun FolderGridCard(
         ) {
             FolderCardIcon(
                 previewUriString = previewUriString,
+                placeholderIcon = placeholderIcon,
             )
         }
 
@@ -177,12 +182,14 @@ fun FolderGridCard(
 fun FolderCardIcon(
     modifier: Modifier = Modifier,
     previewUriString: String? = null,
+    placeholderIcon: ImageVector = GyroIcons.Movie,
 ) {
     val thumbnailUri: Uri? = remember(previewUriString) {
         previewUriString?.takeIf { it.isNotBlank() }?.toUri()
     }
     GyroFolderIcon(
         modifier = modifier,
+        placeholderIcon = placeholderIcon,
         previewContent = thumbnailUri?.let { uri ->
             {
                 // Share the default 320x180 size key with VideoCard so folder covers and video
