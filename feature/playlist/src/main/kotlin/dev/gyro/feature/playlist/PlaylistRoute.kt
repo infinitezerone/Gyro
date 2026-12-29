@@ -1,7 +1,9 @@
 package dev.gyro.feature.playlist
 
+import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -20,11 +22,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.common.permission.hasLocalPlaylistPermission
 import dev.gyro.core.common.permission.localPlaylistPermission
+import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.HomeScaffold
 import dev.gyro.core.ui.HomeTab
@@ -93,6 +97,24 @@ fun PlaylistRoute(
     }
 
     val openFailedMessage = stringResource(R.string.playlist_local_m3u_open_failed)
+    val deleteFailedMessage = stringResource(R.string.playlist_local_m3u_delete_failed)
+    var pendingDeleteM3u by remember { mutableStateOf<LocalM3uFile?>(null) }
+    val deleteIntentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val deletedFile = pendingDeleteM3u
+        pendingDeleteM3u = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.refreshLocalM3uFiles()
+            if (deletedFile != null) {
+                coroutineScope.launch {
+                    snackbarHostState.showTransient(
+                        context.getString(R.string.playlist_local_m3u_deleted_fmt, deletedFile.title)
+                    )
+                }
+            }
+        }
+    }
 
     HomeScaffold(
         currentTab = HomeTab.PLAYLIST,
@@ -145,6 +167,26 @@ fun PlaylistRoute(
                         coroutineScope.launch { snackbarHostState.showTransient(openFailedMessage) }
                     },
                 )
+            },
+            onDeleteLocalM3u = { file ->
+                coroutineScope.launch {
+                    when (val res = viewModel.deleteLocalM3uFile(file)) {
+                        MediaDeleteResult.Deleted -> {
+                            snackbarHostState.showTransient(
+                                context.getString(R.string.playlist_local_m3u_deleted_fmt, file.title)
+                            )
+                        }
+                        is MediaDeleteResult.RequiresIntentSender -> {
+                            pendingDeleteM3u = file
+                            deleteIntentLauncher.launch(
+                                IntentSenderRequest.Builder(res.intentSender).build()
+                            )
+                        }
+                        is MediaDeleteResult.Failed -> {
+                            snackbarHostState.showTransient(deleteFailedMessage)
+                        }
+                    }
+                }
             },
             onPlayVideo = onPlayVideo,
             onOpenUri = onOpenUri,

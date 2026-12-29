@@ -715,6 +715,11 @@
     <string name="playlist_save_to_collection">保存到合集</string>
     <string name="playlist_local_m3u_saved_fmt">已保存到合集「%1$s」（%2$d 项）</string>
     <string name="playlist_local_m3u_open_failed">无法解析该播单文件</string>
+    <string name="playlist_local_m3u_delete_action">删除文件</string>
+    <string name="playlist_local_m3u_delete_title">删除本地播单？</string>
+    <string name="playlist_local_m3u_delete_confirm_fmt">将从设备存储中删除「%1$s」，此操作不可撤销。</string>
+    <string name="playlist_local_m3u_deleted_fmt">已删除「%1$s」</string>
+    <string name="playlist_local_m3u_delete_failed">删除失败</string>
     <string name="home_history_title">播放历史</string>
     <string name="history_clear_all">清空历史</string>
     <string name="history_clear_confirm_title">清空全部播放历史？</string>

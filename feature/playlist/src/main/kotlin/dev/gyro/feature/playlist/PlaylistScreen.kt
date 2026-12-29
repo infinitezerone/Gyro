@@ -126,6 +126,7 @@ fun PlaylistScreen(
     onRequestLocalM3uPermission: () -> Unit = {},
     onPlayLocalM3u: (LocalM3uFile) -> Unit = {},
     onImportLocalM3u: (LocalM3uFile) -> Unit = {},
+    onDeleteLocalM3u: (LocalM3uFile) -> Unit = {},
     onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
     showCreatePlaylistDialog: Boolean = false,
@@ -141,6 +142,7 @@ fun PlaylistScreen(
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetM3u by remember { mutableStateOf<LocalM3uFile?>(null) }
+    var deleteTargetM3u by remember { mutableStateOf<LocalM3uFile?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetIds by remember { mutableStateOf<List<String>?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
@@ -314,6 +316,12 @@ fun PlaylistScreen(
                         if (targetIsGrid) {
                             if (node.isFolder) {
                                 val childCount = combinedChildCounts[node.id] ?: 0
+                                val baseSubtitle = stringResource(R.string.playlist_item_count_fmt, childCount)
+                                val subtitle = if (localM3uFile != null) {
+                                    "$baseSubtitle · ${stringResource(R.string.playlist_local_m3u_section)}"
+                                } else {
+                                    baseSubtitle
+                                }
                                 val sharedIconModifier = Modifier.sharedBounds(
                                     sharedContentState = rememberSharedContentState(
                                         key = "playlist_folder:${node.id}",
@@ -328,6 +336,7 @@ fun PlaylistScreen(
                                 FavoriteFolderGridCard(
                                     node = node,
                                     childCount = childCount,
+                                    subtitleOverride = subtitle,
                                     iconModifier = sharedIconModifier,
                                     selected = localM3uFile == null && node.id in selectedIds,
                                     selectionMode = isSelectionMode && localM3uFile == null,
@@ -389,6 +398,12 @@ fun PlaylistScreen(
                             }
                         } else if (node.isFolder) {
                             val childCount = combinedChildCounts[node.id] ?: 0
+                            val baseSubtitle = stringResource(R.string.playlist_item_count_fmt, childCount)
+                            val subtitle = if (localM3uFile != null) {
+                                "$baseSubtitle · ${stringResource(R.string.playlist_local_m3u_section)}"
+                            } else {
+                                baseSubtitle
+                            }
                             val isSelected = localM3uFile == null && node.id in selectedIds
                             val sharedIconModifier = Modifier.sharedBounds(
                                 sharedContentState = rememberSharedContentState(
@@ -403,7 +418,7 @@ fun PlaylistScreen(
                             )
                             MediaFolderRow(
                                 name = node.title,
-                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                                subtitle = subtitle,
                                 onClick = {
                                     if (isSelectionMode) {
                                         if (localM3uFile == null) selectionState.toggle(node.id)
@@ -807,8 +822,31 @@ fun PlaylistScreen(
                         onImportLocalM3u(file)
                     },
                 ),
+                MediaActionItem(
+                    label = stringResource(R.string.playlist_local_m3u_delete_action),
+                    icon = GyroIcons.Delete,
+                    onClick = {
+                        actionTargetM3u = null
+                        deleteTargetM3u = file
+                    },
+                    isDestructive = true,
+                ),
             ),
             onDismiss = { actionTargetM3u = null },
+        )
+    }
+
+    deleteTargetM3u?.let { file ->
+        GyroConfirmDialog(
+            title = stringResource(R.string.playlist_local_m3u_delete_title),
+            message = stringResource(R.string.playlist_local_m3u_delete_confirm_fmt, file.displayName),
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                deleteTargetM3u = null
+                onDeleteLocalM3u(file)
+            },
+            onDismiss = { deleteTargetM3u = null },
+            isDestructive = true,
         )
     }
 }

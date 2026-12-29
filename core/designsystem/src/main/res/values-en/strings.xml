@@ -706,6 +706,11 @@
     <string name="playlist_save_to_collection">Save to Collections</string>
     <string name="playlist_local_m3u_saved_fmt">Saved \"%1$s\" (%2$d items)</string>
     <string name="playlist_local_m3u_open_failed">Unable to open playlist</string>
+    <string name="playlist_local_m3u_delete_action">Delete file</string>
+    <string name="playlist_local_m3u_delete_title">Delete local playlist?</string>
+    <string name="playlist_local_m3u_delete_confirm_fmt">\"%1$s\" will be deleted from device storage. This cannot be undone.</string>
+    <string name="playlist_local_m3u_deleted_fmt">Deleted \"%1$s\"</string>
+    <string name="playlist_local_m3u_delete_failed">Failed to delete file</string>
     <string name="home_history_title">History</string>
     <string name="history_clear_all">Clear history</string>
     <string name="history_clear_confirm_title">Clear all playback history?</string>

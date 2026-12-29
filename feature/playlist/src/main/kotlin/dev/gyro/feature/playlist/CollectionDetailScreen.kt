@@ -107,6 +107,9 @@ fun CollectionDetailScreen(
     modifier: Modifier = Modifier,
     onOpenDownloads: () -> Unit = {},
     onPlayOnline: (uri: Uri, title: String) -> Unit = { uri, _ -> onOpenUri(uri) },
+    onPlayPlaylistWithHeaders: (item: VideoMediaItem, currentList: List<VideoMediaItem>, headers: Map<String, String>) -> Unit = { item, list, _ ->
+        onPlayVideo(item, list)
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
@@ -157,6 +160,23 @@ fun CollectionDetailScreen(
 
     fun toggleSelection(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    fun playNode(node: FavoriteNode, siblings: List<FavoriteNode>) {
+        playFavoriteItem(
+            node = node,
+            onPlayVideo = { target, list ->
+                val headers = state.entryHeadersByUri[target.uriString].orEmpty()
+                if (headers.isNotEmpty()) {
+                    onPlayPlaylistWithHeaders(target, list, headers)
+                } else {
+                    onPlayVideo(target, list)
+                }
+            },
+            onOpenUri = onOpenUri,
+            onOpenRemoteBrowser = onOpenRemoteBrowser,
+            siblings = siblings,
+        )
     }
 
     BackHandler(enabled = isSelectionMode || isSearching) {
@@ -427,13 +447,7 @@ fun CollectionDetailScreen(
                                                         if (isSelectionMode) {
                                                             toggleSelection(node.id)
                                                         } else {
-                                                            playFavoriteItem(
-                                                                node = node,
-                                                                onPlayVideo = onPlayVideo,
-                                                                onOpenUri = onOpenUri,
-                                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                                                siblings = sortedChildren,
-                                                            )
+                                                            playNode(node = node, siblings = sortedChildren)
                                                         }
                                                     },
                                                     onLongClick = {
@@ -527,13 +541,7 @@ fun CollectionDetailScreen(
                                                     if (isSelectionMode) {
                                                         toggleSelection(node.id)
                                                     } else {
-                                                        playFavoriteItem(
-                                                            node = node,
-                                                            onPlayVideo = onPlayVideo,
-                                                            onOpenUri = onOpenUri,
-                                                            onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                                            siblings = sortedChildren,
-                                                        )
+                                                        playNode(node = node, siblings = sortedChildren)
                                                     }
                                                 },
                                                 onLongClick = {
@@ -706,13 +714,7 @@ fun CollectionDetailScreen(
                             icon = if (isDirectoryShortcut(node)) GyroIcons.FolderOpen else GyroIcons.Play,
                             onClick = {
                                 actionTargetNode = null
-                                playFavoriteItem(
-                                    node = node,
-                                    onPlayVideo = onPlayVideo,
-                                    onOpenUri = onOpenUri,
-                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                    siblings = state.children,
-                                )
+                                playNode(node = node, siblings = state.children)
                             },
                         ),
                     )

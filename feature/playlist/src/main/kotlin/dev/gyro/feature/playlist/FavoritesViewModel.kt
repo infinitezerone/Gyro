@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -113,6 +114,16 @@ class FavoritesViewModel @Inject constructor(
             )
             onResult(folder.title, added)
         }
+    }
+
+    suspend fun deleteLocalM3uFile(file: LocalM3uFile): MediaDeleteResult {
+        val repo = m3uImportRepository ?: return MediaDeleteResult.Failed("Unavailable")
+        val result = repo.deleteLocalM3uFile(file.uriString.toUri())
+        if (result is MediaDeleteResult.Deleted) {
+            _localM3uFiles.update { list -> list.filterNot { it.uriString == file.uriString } }
+            refreshLocalM3uFiles()
+        }
+        return result
     }
 
     val state: StateFlow<FavoritesUiState> = combine(

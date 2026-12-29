@@ -2,6 +2,7 @@ package dev.gyro.feature.playlist
 
 import android.net.TestUri
 import android.net.Uri
+import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uDocument
 import dev.gyro.core.data.repository.M3uImportRepository
@@ -199,6 +200,39 @@ class FavoritesViewModelLocalM3uTest {
             )
         }
         assertTrue(resultPair != null)
+    }
+
+    @Test
+    fun deleteLocalM3uFileRemovesFromState() = kotlinx.coroutines.test.runTest {
+        val sampleFile = LocalM3uFile(
+            uriString = "content://media/external/file/7234",
+            displayName = "gyro_test.m3u",
+            folderName = "Download",
+            sizeBytes = 588L,
+            dateModified = 1700000000L,
+        )
+        var currentFiles = listOf(sampleFile)
+        val m3uRepo = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) =
+                M3uDocument("gyro_test", M3uPlaylistParser.parse(""))
+
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
+                loadFromUri(TestUri(url))
+
+            override suspend fun scanLocalM3uFiles() = currentFiles
+
+            override suspend fun deleteLocalM3uFile(uri: Uri): MediaDeleteResult {
+                currentFiles = currentFiles.filterNot { it.uriString == uri.toString() }
+                return MediaDeleteResult.Deleted
+            }
+        }
+
+        val vm = FavoritesViewModel(makeFavoritesRepo(), makeSettingsRepo(), m3uRepo)
+        assertEquals(1, vm.localM3uFiles.value.size)
+
+        val result = vm.deleteLocalM3uFile(sampleFile)
+        assertEquals(MediaDeleteResult.Deleted, result)
+        assertTrue(vm.localM3uFiles.value.isEmpty())
     }
 
     @Test

@@ -83,12 +83,14 @@ data class CollectionDetailUiState(
     val hlsPicker: HlsQualityPickerState? = null,
     val isLoading: Boolean = false,
     val isLocalM3u: Boolean = false,
+    val entryHeadersByUri: Map<String, Map<String, String>> = emptyMap(),
 )
 
 private data class LocalM3uDetailState(
     val isLoading: Boolean = true,
     val title: String? = null,
     val entries: List<FavoriteNode> = emptyList(),
+    val entryHeadersByUri: Map<String, Map<String, String>> = emptyMap(),
 )
 
 @HiltViewModel(assistedFactory = CollectionDetailViewModel.Factory::class)
@@ -140,10 +142,18 @@ class CollectionDetailViewModel @AssistedInject constructor(
                         )
                     }
                 }
+                val headersByUri = if (parsed != null && !parsed.isHlsMediaPlaylist) {
+                    parsed.entries
+                        .filter { it.httpHeaders.isNotEmpty() }
+                        .associate { it.url to it.httpHeaders }
+                } else {
+                    emptyMap()
+                }
                 localM3uState.value = LocalM3uDetailState(
                     isLoading = false,
                     title = doc?.suggestedTitle,
                     entries = nodes,
+                    entryHeadersByUri = headersByUri,
                 )
             }
         }
@@ -211,6 +221,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
             hlsPicker = hlsPicker,
             isLoading = isLocalM3u && localM3u.isLoading,
             isLocalM3u = isLocalM3u,
+            entryHeadersByUri = if (isLocalM3u) localM3u.entryHeadersByUri else emptyMap(),
         )
     }.stateIn(
         scope = viewModelScope,

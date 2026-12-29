@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import android.net.Uri
+import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.ParsedM3u
 
@@ -14,4 +15,5 @@ interface M3uImportRepository {
     suspend fun loadFromUri(uri: Uri): M3uDocument
     suspend fun loadFromUrl(url: String, headers: Map<String, String> = emptyMap()): M3uDocument
     suspend fun scanLocalM3uFiles(): List<LocalM3uFile> = emptyList()
+    suspend fun deleteLocalM3uFile(uri: Uri): MediaDeleteResult = MediaDeleteResult.Failed("Unsupported")
 }
