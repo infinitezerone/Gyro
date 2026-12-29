@@ -8,22 +8,34 @@ Follows docs/ui_design_standards.md:
 - Registers entries in GyroIcons.kt and updates icon count assertions in GyroIconsTest.kt.
 
 Examples:
-    python3 scripts/add_material_icon.py comment --name Danmaku --drawable ic_danmaku
-    python3 scripts/add_material_icon.py bookmark --fill 0
-    python3 scripts/add_material_icon.py arrow_back --auto-mirrored --dry-run
+    python scripts/add_material_icon.py --search "subtitle"
+    python scripts/add_material_icon.py --search "picture in picture" --limit 5
+    python scripts/add_material_icon.py comment --name Danmaku --drawable ic_danmaku
+    python scripts/add_material_icon.py bookmark --fill 0
+    python scripts/add_material_icon.py arrow_back --auto-mirrored --dry-run
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Any
 
 sys.dont_write_bytecode = True
+
+METADATA_URL = (
+    "https://fonts.google.com/metadata/icons?key=material_symbols&incomplete=true"
+)
+METADATA_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
+ROUNDED_FAMILY = "Material Symbols Rounded"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DRAWABLE_DIR = REPO_ROOT / "core/designsystem/src/main/res/drawable"
@@ -307,11 +319,332 @@ def fetch_svg(url: str) -> str:
         raise RuntimeError(f"Network error fetching {url}: {err.reason}") from err
 
 
+def fetch_metadata_raw(url: str = METADATA_URL) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Gyro-Icon-Tool/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            return resp.read().decode("utf-8")
+    except urllib.error.HTTPError as err:
+        raise RuntimeError(f"HTTP {err.code} fetching metadata {url}") from err
+    except urllib.error.URLError as err:
+        raise RuntimeError(f"Network error fetching metadata {url}: {err.reason}") from err
+
+
+def parse_metadata_payload(raw_text: str) -> list[dict[str, Any]]:
+    """Parses Google Fonts icons metadata (stripping XSSI prefix) for Rounded symbols."""
+    text = raw_text.lstrip()
+    if text.startswith(")]}'"):
+        text = text[4:].lstrip()
+    data = json.loads(text)
+    raw_icons = data.get("icons", [])
+    result: list[dict[str, Any]] = []
+    for entry in raw_icons:
+        if ROUNDED_FAMILY in entry.get("unsupported_families", []):
+            continue
+        name = str(entry.get("name", "")).strip()
+        if not name:
+            continue
+        result.append(
+            {
+                "name": name,
+                "popularity": int(entry.get("popularity", 0) or 0),
+                "categories": [str(c) for c in entry.get("categories", [])],
+                "tags": [str(t) for t in entry.get("tags", [])],
+            }
+        )
+    return result
+
+
+def get_metadata_cache_path() -> Path:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data) / "gyro-icon-tool" / "material_symbols_rounded.json"
+    xdg_cache = os.environ.get("XDG_CACHE_HOME")
+    if xdg_cache:
+        return Path(xdg_cache) / "gyro-icon-tool" / "material_symbols_rounded.json"
+    return Path.home() / ".cache" / "gyro-icon-tool" / "material_symbols_rounded.json"
+
+
+def load_material_symbols_metadata(
+    refresh: bool = False,
+    cache_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Loads Rounded Material Symbols metadata from user cache or fetches from Google Fonts."""
+    path = cache_path or get_metadata_cache_path()
+    if not refresh and path.exists():
+        age = time.time() - path.stat().st_mtime
+        if age < METADATA_CACHE_TTL_SECONDS:
+            try:
+                cached = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(cached, list) and cached:
+                    return cached
+            except (OSError, json.JSONDecodeError):
+                pass
+
+    symbols = parse_metadata_payload(fetch_metadata_raw())
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(symbols, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+            newline="\n",
+        )
+    except OSError:
+        # Cache write failure should not block search.
+        pass
+    return symbols
+
+
+def parse_existing_gyro_icons(icons_source: str) -> list[dict[str, str]]:
+    """Extracts registered icons from GyroIcons.Res including optional Material Symbols metadata."""
+    res_match = re.search(r"object Res\s*\{(.*?)\n    \}", icons_source, re.S)
+    block = res_match.group(1) if res_match else icons_source
+    pattern = re.compile(
+        r"(?:/\*\*\s*(.*?)\s*\*/\s*)?"
+        r"@DrawableRes\s+val\s+(\w+)\s*:\s*Int\s*=\s*R\.drawable\.(\w+)",
+        re.S,
+    )
+    entries: list[dict[str, str]] = []
+    for doc, kotlin_name, drawable_name in pattern.findall(block):
+        doc_clean = " ".join((doc or "").split())
+        sym_match = re.search(r"Material Symbols `([^`]+)`", doc_clean)
+        fill_match = re.search(r"fill=([01])", doc_clean)
+        wght_match = re.search(r"wght=(\d+)", doc_clean)
+        entries.append(
+            {
+                "kotlin_name": kotlin_name,
+                "drawable_name": drawable_name,
+                "symbol": sym_match.group(1) if sym_match else "",
+                "fill": fill_match.group(1) if fill_match else "",
+                "wght": wght_match.group(1) if wght_match else "",
+                "doc": doc_clean,
+            }
+        )
+    return entries
+
+
+SEARCH_STOPWORDS = frozenset({"a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to"})
+
+
+def _tokenize_query(query: str) -> list[str]:
+    tokens = [t for t in re.split(r"[\s_\-]+", query.strip().lower()) if t]
+    filtered = [t for t in tokens if t not in SEARCH_STOPWORDS]
+    return filtered or tokens
+
+
+def _split_identifier_tokens(name: str) -> set[str]:
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    return {t for t in re.split(r"[\s_\-]+", spaced.lower()) if t}
+
+
+def _snake_to_words(name: str) -> str:
+    return name.lower().replace("_", " ").replace("-", " ")
+
+
+def search_existing_gyro_icons(
+    existing: list[dict[str, str]],
+    query: str,
+    limit: int = 10,
+) -> list[dict[str, str]]:
+    """Finds existing GyroIcons entries matching query across Kotlin name, drawable, symbol, or doc."""
+    norm = query.strip().lower()
+    tokens = _tokenize_query(query)
+    if not tokens:
+        return []
+    scored: list[tuple[int, dict[str, str]]] = []
+    for entry in existing:
+        k_lower = entry["kotlin_name"].lower()
+        d_lower = entry["drawable_name"].lower()
+        d_base = d_lower.removeprefix("ic_")
+        s_lower = entry["symbol"].lower()
+        d_words = _snake_to_words(d_base)
+        s_words = _snake_to_words(s_lower)
+        doc_lower = entry["doc"].lower()
+        word_tokens = (
+            _split_identifier_tokens(entry["kotlin_name"])
+            | _split_identifier_tokens(d_base)
+            | _split_identifier_tokens(s_lower)
+        )
+        doc_tokens = set(re.findall(r"[a-z0-9]+", doc_lower))
+
+        score = 0
+        if norm in (k_lower, d_lower, s_lower, d_words, s_words):
+            score += 100
+        elif norm.replace(" ", "_") in (s_lower, d_base):
+            score += 95
+
+        matched_tokens = 0
+        for tok in tokens:
+            if tok in word_tokens:
+                score += 30
+                matched_tokens += 1
+            elif len(tok) >= 3 and (tok in k_lower or tok in s_lower or tok in d_base):
+                score += 18
+                matched_tokens += 1
+            elif tok in doc_tokens:
+                score += 10
+                matched_tokens += 1
+
+        if matched_tokens == len(tokens):
+            score += 20
+        if score > 0 and matched_tokens > 0:
+            scored.append((score, entry))
+
+    scored.sort(key=lambda item: (-item[0], item[1]["kotlin_name"].lower()))
+    return [entry for _, entry in scored[:limit]]
+
+
+def score_symbol_match(entry: dict[str, Any], query: str) -> int:
+    """Scores a Material Symbols metadata entry against a search query."""
+    norm = query.strip().lower()
+    norm_snake = re.sub(r"[\s\-]+", "_", norm)
+    tokens = _tokenize_query(query)
+    if not tokens:
+        return 0
+
+    name = str(entry.get("name", "")).lower()
+    name_parts = set(name.split("_"))
+    tags = [str(t).lower() for t in entry.get("tags", [])]
+    categories = [str(c).lower() for c in entry.get("categories", [])]
+
+    score = 0
+    if name == norm_snake or name == norm:
+        score += 1000
+    elif name.startswith(norm_snake):
+        score += 240
+    elif norm_snake in name:
+        score += 140
+
+    if norm in tags:
+        score += 180
+
+    matched_tokens = 0
+    for tok in tokens:
+        tok_score = 0
+        if tok in name_parts:
+            tok_score = max(tok_score, 80)
+        elif any(part.startswith(tok) for part in name_parts):
+            tok_score = max(tok_score, 55)
+        elif tok in name:
+            tok_score = max(tok_score, 35)
+
+        if tok in tags:
+            tok_score = max(tok_score, 45)
+        elif any(tok in t for t in tags):
+            tok_score = max(tok_score, 20)
+
+        if any(tok in c for c in categories):
+            tok_score = max(tok_score, 12)
+
+        if tok_score > 0:
+            score += tok_score
+            matched_tokens += 1
+
+    if matched_tokens == len(tokens) and len(tokens) > 1:
+        score += 60
+    elif matched_tokens < len(tokens):
+        score = int(score * 0.5)
+
+    return score
+
+
+def search_material_symbols(
+    symbols: list[dict[str, Any]],
+    query: str,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """Returns top matching Rounded Material Symbols ordered by score then popularity."""
+    scored: list[tuple[int, int, str, dict[str, Any]]] = []
+    for entry in symbols:
+        s = score_symbol_match(entry, query)
+        if s > 0:
+            scored.append((s, int(entry.get("popularity", 0) or 0), entry["name"], entry))
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    return [entry for _, _, _, entry in scored[:limit]]
+
+
+def format_search_report(
+    query: str,
+    existing_matches: list[dict[str, str]],
+    symbol_matches: list[dict[str, Any]],
+    symbol_to_existing: dict[str, list[dict[str, str]]],
+) -> str:
+    """Formats existing GyroIcons matches and Material Symbols Rounded candidates."""
+    lines: list[str] = [f"Search: {query!r}"]
+    lines.append("")
+    lines.append(f"Existing in GyroIcons ({len(existing_matches)}):")
+    if existing_matches:
+        for e in existing_matches:
+            sym_info = f"symbol={e['symbol']}" if e["symbol"] else "symbol=custom/unannotated"
+            variant = ""
+            if e["fill"]:
+                variant += f" fill={e['fill']}"
+            if e["wght"]:
+                variant += f" wght={e['wght']}"
+            lines.append(
+                f"  - GyroIcons.{e['kotlin_name']} ({e['drawable_name']}.xml) | {sym_info}{variant}"
+            )
+    else:
+        lines.append("  (none)")
+
+    lines.append("")
+    lines.append(f"Material Symbols Rounded ({len(symbol_matches)}):")
+    if symbol_matches:
+        for m in symbol_matches:
+            name = m["name"]
+            cats = ", ".join(m.get("categories", [])) or "-"
+            tags = ", ".join(m.get("tags", [])[:6])
+            already = symbol_to_existing.get(name, [])
+            added_tag = (
+                " [ADDED: " + ", ".join(f"GyroIcons.{a['kotlin_name']}" for a in already) + "]"
+                if already
+                else ""
+            )
+            lines.append(
+                f"  - {name} (pop={m.get('popularity', 0)} | {cats}){added_tag}"
+            )
+            if tags:
+                lines.append(f"      tags: {tags}")
+    else:
+        lines.append("  (none)")
+    return "\n".join(lines)
+
+
+def build_symbol_to_existing_map(
+    existing: list[dict[str, str]],
+) -> dict[str, list[dict[str, str]]]:
+    mapping: dict[str, list[dict[str, str]]] = {}
+    for entry in existing:
+        if entry["symbol"]:
+            mapping.setdefault(entry["symbol"], []).append(entry)
+    return mapping
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Download a Material Symbols Rounded SVG and register it in GyroIcons.",
+        description="Search or download a Material Symbols Rounded SVG and register it in GyroIcons.",
     )
-    parser.add_argument("symbol", help="Material Symbols name, e.g. comment, bookmark, chat_bubble.")
+    parser.add_argument(
+        "symbol",
+        nargs="?",
+        help="Material Symbols name, e.g. comment, bookmark, chat_bubble.",
+    )
+    parser.add_argument(
+        "--search",
+        metavar="QUERY",
+        help="Search existing GyroIcons and official Material Symbols Rounded metadata.",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="Max number of search results per section (default: 10).",
+    )
+    parser.add_argument(
+        "--refresh-cache",
+        action="store_true",
+        help="Force refreshing the local Material Symbols metadata cache.",
+    )
     parser.add_argument("--name", help="Kotlin property name in GyroIcons (default: PascalCase of symbol).")
     parser.add_argument("--drawable", help="Drawable resource name (default: ic_<symbol>).")
     parser.add_argument("--fill", type=int, choices=[0, 1], default=1, help="Material Symbols fill axis (default: 1).")
@@ -323,13 +656,65 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    icons_src = GYRO_ICONS_KT.read_text(encoding="utf-8")
+    existing = parse_existing_gyro_icons(icons_src)
+    symbol_to_existing = build_symbol_to_existing_map(existing)
+
+    if args.search is not None:
+        query = args.search.strip()
+        if not query:
+            print("FAIL: --search query must not be blank.", file=sys.stderr)
+            return 2
+        limit = max(1, args.limit)
+        existing_matches = search_existing_gyro_icons(existing, query, limit=limit)
+        symbols = load_material_symbols_metadata(refresh=args.refresh_cache)
+        symbol_matches = search_material_symbols(symbols, query, limit=limit)
+        print(
+            format_search_report(
+                query=query,
+                existing_matches=existing_matches,
+                symbol_matches=symbol_matches,
+                symbol_to_existing=symbol_to_existing,
+            )
+        )
+        return 0
+
+    if not args.symbol:
+        print(
+            "FAIL: provide a Material Symbols <symbol> name, or use --search <query>.",
+            file=sys.stderr,
+        )
+        return 2
+
     symbol = args.symbol.strip().lower().replace("-", "_")
     kotlin_name = args.name or to_pascal_case(symbol)
     raw_drawable = (args.drawable or f"ic_{symbol}").strip().lower()
     drawable_name = raw_drawable if raw_drawable.startswith("ic_") else f"ic_{raw_drawable}"
 
+    if symbol in symbol_to_existing:
+        existing_desc = ", ".join(
+            f"GyroIcons.{e['kotlin_name']} ({e['drawable_name']}.xml, fill={e['fill'] or '?'})"
+            for e in symbol_to_existing[symbol]
+        )
+        print(f"NOTE: Material Symbols `{symbol}` is already used by: {existing_desc}")
+
     url = build_material_symbol_url(symbol, wght=args.wght, fill=args.fill)
-    svg_text = fetch_svg(url)
+    try:
+        svg_text = fetch_svg(url)
+    except RuntimeError as err:
+        print(f"FAIL: {err}", file=sys.stderr)
+        if "HTTP 404" in str(err):
+            try:
+                symbols = load_material_symbols_metadata(refresh=args.refresh_cache)
+                suggestions = search_material_symbols(symbols, symbol, limit=5)
+                if suggestions:
+                    print("Did you mean one of these Material Symbols Rounded?", file=sys.stderr)
+                    for s in suggestions:
+                        print(f"  - {s['name']} (pop={s.get('popularity', 0)})", file=sys.stderr)
+            except RuntimeError:
+                pass
+        return 1
+
     vector_xml = svg_to_vector_drawable(svg_text, auto_mirrored=args.auto_mirrored)
 
     target_xml = DRAWABLE_DIR / f"{drawable_name}.xml"
@@ -337,7 +722,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAIL: {target_xml.relative_to(REPO_ROOT)} already exists.", file=sys.stderr)
         return 1
 
-    icons_src = GYRO_ICONS_KT.read_text(encoding="utf-8")
     updated_icons = register_in_gyro_icons(
         icons_source=icons_src,
         symbol=symbol,

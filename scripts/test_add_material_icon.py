@@ -110,6 +110,90 @@ class AddMaterialIconTest(unittest.TestCase):
         self.assertEqual(3, updated_test.count("assertEquals(2, "))
         self.assertIn('"ic_danmaku",', updated_test)
 
+    def test_parse_metadata_payload_strips_prefix_and_filters_rounded(self) -> None:
+        raw = """ )]}'
+        {
+          "icons": [
+            {
+              "name": "comment",
+              "popularity": 7472,
+              "unsupported_families": ["Material Icons"],
+              "categories": ["Communicate"],
+              "tags": ["chat", "danmaku"]
+            },
+            {
+              "name": "legacy_only",
+              "popularity": 9999,
+              "unsupported_families": ["Material Symbols Rounded"],
+              "categories": ["Legacy"],
+              "tags": ["old"]
+            }
+          ]
+        }
+        """
+        parsed = gen.parse_metadata_payload(raw)
+        self.assertEqual(1, len(parsed))
+        self.assertEqual("comment", parsed[0]["name"])
+        self.assertEqual(["chat", "danmaku"], parsed[0]["tags"])
+
+    def test_search_material_symbols_ranks_exact_and_tags(self) -> None:
+        symbols = [
+            {
+                "name": "subtitles",
+                "popularity": 500,
+                "categories": ["Audio&Video"],
+                "tags": ["caption", "cc"],
+            },
+            {
+                "name": "closed_caption",
+                "popularity": 400,
+                "categories": ["Audio&Video"],
+                "tags": ["subtitles", "cc"],
+            },
+            {
+                "name": "comment",
+                "popularity": 7000,
+                "categories": ["Communicate"],
+                "tags": ["bubble", "chat"],
+            },
+        ]
+        results = gen.search_material_symbols(symbols, "subtitles", limit=5)
+        self.assertEqual(["subtitles", "closed_caption"], [r["name"] for r in results])
+
+    def test_parse_and_search_existing_gyro_icons(self) -> None:
+        sample = """object GyroIcons {
+    object Res {
+        /** Material Symbols `comment` · fill=1 · wght=500 */
+        @DrawableRes val Danmaku: Int = R.drawable.ic_danmaku
+
+        /** Material Symbols `play_arrow` · fill=1 · wght=500 */
+        @DrawableRes val Play: Int = R.drawable.ic_play
+        // endregion
+    }
+}
+"""
+        existing = gen.parse_existing_gyro_icons(sample)
+        self.assertEqual(2, len(existing))
+        self.assertEqual("comment", existing[0]["symbol"])
+        self.assertEqual("1", existing[0]["fill"])
+        self.assertEqual("500", existing[0]["wght"])
+
+        matches = gen.search_existing_gyro_icons(existing, "comment")
+        self.assertEqual(["Danmaku"], [m["kotlin_name"] for m in matches])
+
+        # Stopwords like "in" should not produce noisy substring hits in unrelated icons.
+        noisy = """object GyroIcons {
+    object Res {
+        /** Material Symbols `fast_rewind` · fill=1 · wght=500 */
+        @DrawableRes val FastRewind: Int = R.drawable.ic_fast_rewind
+        /** Material Symbols `info` · fill=1 · wght=500 */
+        @DrawableRes val Info: Int = R.drawable.ic_info
+        // endregion
+    }
+}
+"""
+        self.assertEqual([], gen.search_existing_gyro_icons(gen.parse_existing_gyro_icons(noisy), "picture in picture"))
+
 
 if __name__ == "__main__":
     unittest.main()
