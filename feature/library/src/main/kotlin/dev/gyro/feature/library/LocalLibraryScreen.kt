@@ -181,7 +181,7 @@ fun LocalLibraryScreen(
 
     val resources = LocalResources.current
     val offlineSummary = uiState.offlineDownloads
-    val offlineTitle = stringResource(R.string.downloads_title)
+    val offlineTitle = stringResource(R.string.home_offline_downloads_title)
     val offlineSubtitle = remember(offlineSummary, resources) {
         when {
             offlineSummary.activeCount > 0 && offlineSummary.completedCount > 0 ->

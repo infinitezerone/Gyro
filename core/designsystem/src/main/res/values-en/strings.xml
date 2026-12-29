@@ -986,6 +986,7 @@
     <string name="download_error_encrypted">Unsupported encrypted video</string>
 
     <string name="downloads_title">Downloads</string>
+    <string name="home_offline_downloads_title">Offline Downloads</string>
     <string name="downloads_queue_title">Download queue</string>
     <string name="downloads_queue_downloading_fmt">Downloading %1$d items</string>
     <string name="downloads_queue_waiting_wifi_fmt">Waiting for Wi-Fi · %1$d</string>
