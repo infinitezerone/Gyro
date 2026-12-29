@@ -16,6 +16,7 @@ import io.mockk.unmockkAll
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -100,6 +101,55 @@ class MediaRepositoryCacheTest {
     }
 
     @Test
+    fun readTimeDedup_hidesSafDuplicateWhenPermittedAndRevealsWhenRevoked() = runTest(dispatcher) {
+        val dao = FakeMediaItemDao()
+        dao.seed(
+            listOf(
+                dev.gyro.core.database.entity.MediaItemEntity(
+                    uri = "content://media/external/video/media/1",
+                    source = MediaSource.MEDIASTORE,
+                    mediaId = 1L,
+                    displayName = "4k.mp4",
+                    durationMs = 10_000L,
+                    sizeBytes = 1024L,
+                    width = 1920,
+                    height = 1080,
+                    dateModified = 100L,
+                    folderName = "HeavyTest",
+                    folderKey = "ms:Movies/HeavyTest",
+                    mimeType = "video/mp4",
+                    isVisible = true,
+                    metadataUpdatedAt = 100L,
+                ),
+                dev.gyro.core.database.entity.MediaItemEntity(
+                    uri = "content://com.android.externalstorage.documents/tree/primary%3AMovies%2FHeavyTest/document/4k.mp4",
+                    source = MediaSource.SAF,
+                    mediaId = 2L,
+                    displayName = "4k.mp4",
+                    durationMs = 0L,
+                    sizeBytes = 1024L,
+                    width = 0,
+                    height = 0,
+                    dateModified = 100L,
+                    folderName = "HeavyTest",
+                    folderKey = "saf:HeavyTest",
+                    mimeType = "video/mp4",
+                    isVisible = true,
+                    metadataUpdatedAt = 100L,
+                ),
+            )
+        )
+
+        val withMediaStore = dao.observeFolderAggregates(includeMediaStore = true).first()
+        assertEquals(1, withMediaStore.size)
+        assertEquals("ms:Movies/HeavyTest", withMediaStore.first().folderId)
+
+        val withoutMediaStore = dao.observeFolderAggregates(includeMediaStore = false).first()
+        assertEquals(1, withoutMediaStore.size)
+        assertEquals("saf:HeavyTest", withoutMediaStore.first().folderId)
+    }
+
+    @Test
     fun ensureLoaded_rescansOnlyWhenGenerationChanged() = runTest(dispatcher) {
         val fixture = Fixture(generation = 10L, scope = this, dispatcher = dispatcher)
         val repo = fixture.repository()
@@ -135,6 +185,7 @@ class MediaRepositoryCacheTest {
         var generation: Long,
         private val scope: TestScope,
         private val dispatcher: CoroutineDispatcher,
+        private val permissionGranted: Boolean = true,
     ) {
         var scanCount = 0
             private set
@@ -174,6 +225,9 @@ class MediaRepositoryCacheTest {
             }
             val context = mockk<Context>(relaxed = true) {
                 every { contentResolver } returns resolver
+                if (!permissionGranted) {
+                    every { checkSelfPermission(any()) } returns android.content.pm.PackageManager.PERMISSION_DENIED
+                }
             }
             val customFolderRepo = mockk<CustomFolderRepository> {
                 every { savedFolderUris } returns grantedFolders

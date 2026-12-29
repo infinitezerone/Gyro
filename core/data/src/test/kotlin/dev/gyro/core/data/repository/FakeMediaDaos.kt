@@ -32,9 +32,20 @@ internal class FakeMediaItemDao : MediaItemDao {
 
     override fun observeVisible(): StateFlow<List<MediaItemEntity>> = visible
 
+    private fun effectiveVisible(list: List<MediaItemEntity>, includeMediaStore: Boolean): List<MediaItemEntity> {
+        if (!includeMediaStore) return list.filter { it.source != "mediastore" }
+        val mediaStoreRows = list.filter { it.source == "mediastore" }
+        val msUris = mediaStoreRows.mapTo(HashSet()) { it.uri }
+        val msNameSizes = mediaStoreRows.mapTo(HashSet()) { it.displayName to it.sizeBytes }
+        return list.filter { row ->
+            row.source == "mediastore" ||
+                (row.uri !in msUris && (row.displayName to row.sizeBytes) !in msNameSizes)
+        }
+    }
+
     override fun observeFolderIds(includeMediaStore: Boolean): Flow<List<String>> =
         visible.map { list ->
-            list.filter { includeMediaStore || it.source != "mediastore" }
+            effectiveVisible(list, includeMediaStore)
                 .map { it.folderKey ?: "legacy:${it.folderName}" }
                 .distinct()
                 .sorted()
@@ -42,7 +53,7 @@ internal class FakeMediaItemDao : MediaItemDao {
 
     override fun observeFolderAggregates(includeMediaStore: Boolean): Flow<List<MediaFolderAggregateRow>> =
         visible.map { list ->
-            list.filter { includeMediaStore || it.source != "mediastore" }
+            effectiveVisible(list, includeMediaStore)
                 .groupBy { it.folderKey ?: "legacy:${it.folderName}" }
                 .map { (folderId, items) ->
                     MediaFolderAggregateRow(
@@ -67,7 +78,7 @@ internal class FakeMediaItemDao : MediaItemDao {
         hasExcludedFolders: Boolean,
     ): Flow<List<MediaItemEntity>> =
         visible.map { list ->
-            var seq = list.asSequence().filter { includeMediaStore || it.source != "mediastore" }
+            var seq = effectiveVisible(list, includeMediaStore).asSequence()
             if (folder != null) {
                 seq = seq.filter { (it.folderKey ?: "legacy:${it.folderName}") == folder }
             } else if (hasExcludedFolders) {
@@ -86,7 +97,7 @@ internal class FakeMediaItemDao : MediaItemDao {
         hasExcludedFolders: Boolean,
     ): Flow<Int> =
         visible.map { list ->
-            var seq = list.asSequence().filter { includeMediaStore || it.source != "mediastore" }
+            var seq = effectiveVisible(list, includeMediaStore).asSequence()
             if (folder != null) {
                 seq = seq.filter { (it.folderKey ?: "legacy:${it.folderName}") == folder }
             } else if (hasExcludedFolders) {

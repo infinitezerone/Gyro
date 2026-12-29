@@ -409,12 +409,6 @@ class DefaultMediaRepository @Inject constructor(
                     null
                 }
 
-                // When only MediaStore refreshed, hide any visible SAF rows that are now covered by
-                // MediaStore without recursively re-walking SAF folders.
-                if (syncMediaStore && !syncSaf && fromStore != null) {
-                    hideSafDuplicatesOfMediaStore(fromStore, now)
-                }
-
                 if (!syncSaf) return
 
                 // 未授媒体权限且未添加任何 SAF 目录时，不要写入 SAF 空同步时间戳，
@@ -427,16 +421,9 @@ class DefaultMediaRepository @Inject constructor(
                     return
                 }
 
-                // 仅在系统媒体权限开启时以活跃的 MediaStore 记录作为去重基线；
-                // 若未授予媒体权限，SAF 不应被历史上软删除或旧缓存的 MediaStore 记录过滤掉。
-                val storeBaseline = when {
-                    fromStore != null -> fromStore
-                    readMediaPermission(context).granted -> mediaItemDao.getBySource(MediaSource.MEDIASTORE)
-                        .filter { it.isVisible }
-                        .map { it.toModel() }
-                    else -> emptyList()
-                }
-                val custom = scanCustomFoldersDeduped(storeBaseline)
+                // MediaStore 与 SAF 各自独立落库，跨源去重由 MediaItemDao 在查询侧按权限实时完成，
+                // 这样权限在授予/部分/撤回之间切换时无需重扫 SAF，也不会丢失已授权目录。
+                val custom = scanCustomFoldersDeduped(emptyList())
                 applySource(
                     source = MediaSource.SAF,
                     scanned = custom,
@@ -446,23 +433,6 @@ class DefaultMediaRepository @Inject constructor(
             } finally {
                 _isSyncing.value = false
             }
-        }
-    }
-
-    private suspend fun hideSafDuplicatesOfMediaStore(
-        storeItems: List<VideoMediaItem>,
-        now: Long,
-    ) {
-        if (storeItems.isEmpty()) return
-        val visibleSaf = mediaItemDao.getBySource(MediaSource.SAF).filter { it.isVisible }
-        if (visibleSaf.isEmpty()) return
-        val seenUris = storeItems.mapTo(HashSet(storeItems.size * 2)) { it.uriString }
-        val seenNameSizes = storeItems.mapTo(HashSet(storeItems.size * 2)) { it.displayName to it.sizeBytes }
-        val duplicatedUris = visibleSaf
-            .filter { row -> row.uri in seenUris || (row.displayName to row.sizeBytes) in seenNameSizes }
-            .map { it.uri }
-        duplicatedUris.chunked(IN_CLAUSE_CHUNK).forEach { chunk ->
-            mediaItemDao.markInvisible(chunk, now)
         }
     }
 

@@ -202,8 +202,10 @@ fun LocalLibraryScreen(
             android.net.Uri.fromFile(java.io.File(path)).toString()
         }
     }
-    val gridItems = remember(
+    val hasMediaVideos = readyFeed != null && readyFeed.totalCount > 0
+    val folderEntries = remember(
         readyFeed,
+        hasMediaVideos,
         folderSummaries,
         allVideosTitle,
         allVideosSubtitle,
@@ -214,10 +216,8 @@ fun LocalLibraryScreen(
         offlinePreviewUri,
         resources,
     ) {
-        if (readyFeed == null || readyFeed.rawVideos.isEmpty()) {
-            emptyList()
-        } else {
-            buildList {
+        buildList {
+            if (hasMediaVideos) {
                 add(
                     LocalFolderGridItem(
                         id = "all_videos",
@@ -229,19 +229,21 @@ fun LocalLibraryScreen(
                         folderId = null,
                     )
                 )
-                if (offlineSummary.hasAny) {
-                    add(
-                        LocalFolderGridItem(
-                            id = "offline_downloads",
-                            name = offlineTitle,
-                            subtitle = offlineSubtitle,
-                            previewUriString = offlinePreviewUri,
-                            countBadge = offlineSummary.completedCount + offlineSummary.activeCount,
-                            onClick = onOpenDownloads,
-                            folderId = null,
-                        )
+            }
+            if (offlineSummary.hasAny) {
+                add(
+                    LocalFolderGridItem(
+                        id = "offline_downloads",
+                        name = offlineTitle,
+                        subtitle = offlineSubtitle,
+                        previewUriString = offlinePreviewUri,
+                        countBadge = offlineSummary.completedCount + offlineSummary.activeCount,
+                        onClick = onOpenDownloads,
+                        folderId = null,
                     )
-                }
+                )
+            }
+            if (hasMediaVideos) {
                 folderSummaries.forEach { folder ->
                     val videoCountText = resources.getQuantityString(
                         R.plurals.home_video_count,
@@ -360,13 +362,59 @@ fun LocalLibraryScreen(
                             ),
                         )
                     }
-                    item(
-                        key = "local_toolbar",
-                        span = { GridItemSpan(maxLineSpan) },
-                    ) {
-                        if (hasLocalAccess && folderSummaries.isNotEmpty()) {
+                    val isFeedLoading = (!hasLocalAccess && !uiState.isLocalAccessResolved) ||
+                        (hasLocalAccess && (uiState.mediaFeed is MediaFeedState.Loading || (!hasMediaVideos && uiState.isRefreshing)))
+                    val showNoPermBanner = folderEntries.isNotEmpty() &&
+                        !uiState.hasPermission &&
+                        !hasMediaVideos
+                    val showPartialBanner = folderEntries.isNotEmpty() &&
+                        uiState.isPartialPermission
+
+                    if (showNoPermBanner) {
+                        item(
+                            key = "local_access_banner",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            LocalAccessBanner(
+                                icon = GyroIcons.FolderOpen,
+                                text = stringResource(R.string.home_no_perm_banner_title),
+                                primaryActionText = stringResource(
+                                    if (isPermissionPermanentlyDenied) {
+                                        R.string.action_open_app_settings
+                                    } else {
+                                        R.string.action_grant_permission
+                                    }
+                                ),
+                                onPrimaryAction = onRequestPermission,
+                                secondaryActionText = stringResource(R.string.cd_manage_authorized_folders),
+                                onSecondaryAction = onOpenFolderManagement,
+                                modifier = headerInsetModifier.padding(top = 2.dp, bottom = 8.dp),
+                            )
+                        }
+                    } else if (showPartialBanner) {
+                        item(
+                            key = "local_access_banner",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            LocalAccessBanner(
+                                icon = GyroIcons.VideoLibrary,
+                                text = stringResource(R.string.home_partial_banner_title),
+                                primaryActionText = stringResource(R.string.home_partial_banner_action),
+                                onPrimaryAction = onSelectPartialVideos,
+                                modifier = headerInsetModifier.padding(top = 2.dp, bottom = 8.dp),
+                            )
+                        }
+                    }
+
+                    if (folderEntries.isNotEmpty()) {
+                        item(
+                            key = "local_toolbar",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            val toolbarFolderCount = folderSummaries.size.takeIf { it > 0 }
+                                ?: if (offlineSummary.hasAny) 1 else 0
                             LocalToolbar(
-                                folderCount = folderSummaries.size,
+                                folderCount = toolbarFolderCount,
                                 viewMode = folderViewMode,
                                 sortOrder = folderSortOrder,
                                 onSelectViewMode = onSelectViewMode,
@@ -378,223 +426,86 @@ fun LocalLibraryScreen(
                                 ),
                             )
                         }
-                    }
-
-                    when {
-                        !hasLocalAccess && !uiState.isLocalAccessResolved -> {
-                            item(
-                                key = "local_loading",
-                                span = { GridItemSpan(maxLineSpan) },
-                            ) {
-                                GyroLoadingState(
-                                    message = stringResource(R.string.home_local_rescanning),
+                        items(
+                            items = folderEntries,
+                            key = { it.id },
+                            span = if (targetIsGrid) null else { _ -> GridItemSpan(maxLineSpan) },
+                        ) { item ->
+                            val sharedIconModifier = Modifier.sharedBounds(
+                                sharedContentState = rememberSharedContentState(
+                                    key = "local_folder_icon:${item.id}",
+                                ),
+                                animatedVisibilityScope = this@AnimatedContent,
+                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
+                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                                    contentScale = ContentScale.Fit,
+                                    alignment = Alignment.Center,
+                                ),
+                            )
+                            val onLongClick = item.folderId?.let { folderId ->
+                                { folderActionTarget = FolderActionTarget(folderId, item.name, item.subtitle) }
+                            }
+                            if (targetIsGrid) {
+                                FolderGridCard(
+                                    name = item.name,
+                                    subtitle = item.subtitle,
+                                    onClick = item.onClick,
+                                    onLongClick = onLongClick,
+                                    previewUriString = item.previewUriString,
+                                    countBadge = item.countBadge,
+                                    iconModifier = sharedIconModifier,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp, bottom = 10.dp),
+                                )
+                            } else {
+                                MediaFolderRow(
+                                    name = item.name,
+                                    subtitle = item.subtitle,
+                                    onClick = item.onClick,
+                                    onLongClick = onLongClick,
+                                    showDivider = false,
+                                    showChevron = false,
+                                    iconModifier = sharedIconModifier,
                                 )
                             }
                         }
-                        !hasLocalAccess -> {
-                            if (offlineSummary.hasAny) {
-                                item(
-                                    key = "offline_downloads_entry_no_perm",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    MediaFolderRow(
-                                        name = offlineTitle,
-                                        subtitle = offlineSubtitle,
-                                        onClick = onOpenDownloads,
-                                        showDivider = false,
-                                    )
-                                }
-                            }
-                            item(
-                                key = "local_permission",
-                                span = { GridItemSpan(maxLineSpan) },
-                            ) {
-                                PermissionRequiredView(
-                                    onRequestPermission = onRequestPermission,
-                                    isPermanentlyDenied = isPermissionPermanentlyDenied,
-                                )
-                            }
+                    } else if (isFeedLoading) {
+                        item(
+                            key = "local_loading",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            GyroLoadingState(
+                                message = stringResource(R.string.home_local_rescanning),
+                            )
                         }
-                        else -> when (val feed = uiState.mediaFeed) {
-                            MediaFeedState.Loading -> {
-                                item(
-                                    key = "local_loading",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    GyroLoadingState(
-                                        message = stringResource(R.string.home_local_rescanning),
-                                    )
-                                }
-                            }
-                            is MediaFeedState.Ready -> {
-                                when {
-                                    feed.totalCount == 0 && uiState.isRefreshing -> {
-                                        item(
-                                            key = "local_loading",
-                                            span = { GridItemSpan(maxLineSpan) },
-                                        ) {
-                                            GyroLoadingState(
-                                                message = stringResource(R.string.home_local_rescanning),
-                                            )
-                                        }
-                                    }
-                                    feed.totalCount == 0 -> {
-                                        if (offlineSummary.hasAny) {
-                                            item(
-                                                key = "offline_downloads_entry_empty",
-                                                span = { GridItemSpan(maxLineSpan) },
-                                            ) {
-                                                MediaFolderRow(
-                                                    name = offlineTitle,
-                                                    subtitle = offlineSubtitle,
-                                                    onClick = onOpenDownloads,
-                                                    showDivider = false,
-                                                )
-                                            }
-                                        }
-                                        item(
-                                            key = "local_empty",
-                                            span = { GridItemSpan(maxLineSpan) },
-                                        ) {
-                                            EmptyVideosView(
-                                                isRefreshing = uiState.isRefreshing,
-                                                hasPermission = uiState.hasPermission,
-                                                isPartialPermission = uiState.isPartialPermission,
-                                                isPermanentlyDenied = isPermissionPermanentlyDenied,
-                                                onRefresh = onRefresh,
-                                                onRequestPermission = onRequestPermission,
-                                                onSelectPartialVideos = onSelectPartialVideos,
-                                                onOpenAppSettings = onOpenAppSettings,
-                                                onOpenFolderManagement = onOpenFolderManagement,
-                                            )
-                                        }
-                                    }
-                                    targetIsGrid -> {
-                                        items(
-                                            items = gridItems,
-                                            key = { it.id },
-                                        ) { item ->
-                                            val sharedIconModifier = Modifier.sharedBounds(
-                                                sharedContentState = rememberSharedContentState(
-                                                    key = "local_folder_icon:${item.id}",
-                                                ),
-                                                animatedVisibilityScope = this@AnimatedContent,
-                                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
-                                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                                                    contentScale = ContentScale.Fit,
-                                                    alignment = Alignment.Center,
-                                                ),
-                                            )
-                                            FolderGridCard(
-                                                name = item.name,
-                                                subtitle = item.subtitle,
-                                                onClick = item.onClick,
-                                                onLongClick = item.folderId?.let { folderId ->
-                                                    { folderActionTarget = FolderActionTarget(folderId, item.name, item.subtitle) }
-                                                },
-                                                previewUriString = item.previewUriString,
-                                                countBadge = item.countBadge,
-                                                iconModifier = sharedIconModifier,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 4.dp, bottom = 10.dp),
-                                            )
-                                        }
-                                    }
-                                    else -> {
-                                        item(
-                                            key = "all_videos",
-                                            span = { GridItemSpan(maxLineSpan) },
-                                        ) {
-                                            val allVideosTitle = stringResource(R.string.home_all_videos)
-                                            val allVideosSubtitle = pluralStringResource(
-                                                R.plurals.home_video_count,
-                                                feed.totalCount,
-                                                feed.totalCount,
-                                            )
-                                            val sharedIconModifier = Modifier.sharedBounds(
-                                                sharedContentState = rememberSharedContentState(
-                                                    key = "local_folder_icon:all_videos",
-                                                ),
-                                                animatedVisibilityScope = this@AnimatedContent,
-                                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
-                                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                                                    contentScale = ContentScale.Fit,
-                                                    alignment = Alignment.Center,
-                                                ),
-                                            )
-                                            MediaFolderRow(
-                                                name = allVideosTitle,
-                                                subtitle = allVideosSubtitle,
-                                                onClick = onOpenAllVideos,
-                                                showDivider = false,
-                                                showChevron = false,
-                                                iconModifier = sharedIconModifier,
-                                            )
-                                        }
-                                        if (offlineSummary.hasAny) {
-                                            item(
-                                                key = "offline_downloads",
-                                                span = { GridItemSpan(maxLineSpan) },
-                                            ) {
-                                                val sharedIconModifier = Modifier.sharedBounds(
-                                                    sharedContentState = rememberSharedContentState(
-                                                        key = "local_folder_icon:offline_downloads",
-                                                    ),
-                                                    animatedVisibilityScope = this@AnimatedContent,
-                                                    boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
-                                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                                                        contentScale = ContentScale.Fit,
-                                                        alignment = Alignment.Center,
-                                                    ),
-                                                )
-                                                MediaFolderRow(
-                                                    name = offlineTitle,
-                                                    subtitle = offlineSubtitle,
-                                                    onClick = onOpenDownloads,
-                                                    showDivider = false,
-                                                    iconModifier = sharedIconModifier,
-                                                )
-                                            }
-                                        }
-                                        itemsIndexed(
-                                            items = folderSummaries,
-                                            // 同名文件夹必须有各自的 key，否则列表复用会串行甚至崩溃。
-                                            key = { _, folder -> "folder:${folder.folderId.value}" },
-                                            span = { _, _ -> GridItemSpan(maxLineSpan) },
-                                        ) { _, folder ->
-                                            val folderTitle = folder.cardTitle(stringResource(R.string.home_folder_unknown))
-                                            val videoCountText = pluralStringResource(
-                                                R.plurals.home_video_count,
-                                                folder.videoCount,
-                                                folder.videoCount,
-                                            )
-                                            val sharedIconModifier = Modifier.sharedBounds(
-                                                sharedContentState = rememberSharedContentState(
-                                                    key = "local_folder_icon:folder:${folder.folderId.value}",
-                                                ),
-                                                animatedVisibilityScope = this@AnimatedContent,
-                                                boundsTransform = { _, _ -> viewModeMotion.boundsSpec },
-                                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                                                    contentScale = ContentScale.Fit,
-                                                    alignment = Alignment.Center,
-                                                ),
-                                            )
-                                            MediaFolderRow(
-                                                name = folderTitle,
-                                                subtitle = videoCountText,
-                                                onClick = { onOpenFolder(folder.folderId) },
-                                                onLongClick = {
-                                                    folderActionTarget = FolderActionTarget(folder.folderId, folderTitle, videoCountText)
-                                                },
-                                                showDivider = false,
-                                                showChevron = false,
-                                                iconModifier = sharedIconModifier,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                    } else if (!hasLocalAccess) {
+                        item(
+                            key = "local_permission",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            PermissionRequiredView(
+                                onRequestPermission = onRequestPermission,
+                                onOpenFolderManagement = onOpenFolderManagement,
+                                isPermanentlyDenied = isPermissionPermanentlyDenied,
+                            )
+                        }
+                    } else {
+                        item(
+                            key = "local_empty",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            EmptyVideosView(
+                                isRefreshing = uiState.isRefreshing,
+                                hasPermission = uiState.hasPermission,
+                                isPartialPermission = uiState.isPartialPermission,
+                                isPermanentlyDenied = isPermissionPermanentlyDenied,
+                                onRefresh = onRefresh,
+                                onRequestPermission = onRequestPermission,
+                                onSelectPartialVideos = onSelectPartialVideos,
+                                onOpenAppSettings = onOpenAppSettings,
+                                onOpenFolderManagement = onOpenFolderManagement,
+                            )
                         }
                     }
                 }
@@ -673,8 +584,70 @@ private fun LocalToolbar(
 }
 
 @Composable
+private fun LocalAccessBanner(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    primaryActionText: String,
+    onPrimaryAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    secondaryActionText: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = GyroColors.PanelCard,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = GyroColors.PrimaryLight,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = text,
+                style = GyroTypography.Subtitle,
+                color = GyroColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (secondaryActionText != null && onSecondaryAction != null) {
+                TextButton(
+                    onClick = onSecondaryAction,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = secondaryActionText,
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.TextSecondary,
+                    )
+                }
+            }
+            TextButton(
+                onClick = onPrimaryAction,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = primaryActionText,
+                    style = GyroTypography.Subtitle,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.PrimaryLight,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PermissionRequiredView(
     onRequestPermission: () -> Unit,
+    onOpenFolderManagement: () -> Unit,
     modifier: Modifier = Modifier,
     isPermanentlyDenied: Boolean = false,
 ) {
@@ -704,6 +677,22 @@ private fun PermissionRequiredView(
                 icon = GyroIcons.VideoLibrary,
                 height = 48.dp,
             )
+        },
+        secondaryContent = {
+            TextButton(onClick = onOpenFolderManagement) {
+                Icon(
+                    imageVector = GyroIcons.FolderOpen,
+                    contentDescription = null,
+                    tint = GyroColors.PrimaryLight,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.cd_manage_authorized_folders),
+                    style = GyroTypography.Subtitle,
+                    color = GyroColors.PrimaryLight,
+                )
+            }
         },
     )
 }

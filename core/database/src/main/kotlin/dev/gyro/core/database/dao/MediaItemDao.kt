@@ -18,7 +18,25 @@ interface MediaItemDao {
         """
         SELECT DISTINCT COALESCE(folderKey, 'legacy:' || folderName) AS folderId
         FROM media_item
-        WHERE isVisible = 1 AND (:includeMediaStore = 1 OR source != 'mediastore')
+        WHERE isVisible = 1
+          AND (
+            (:includeMediaStore = 0 AND source != 'mediastore')
+            OR (
+              :includeMediaStore = 1
+              AND (
+                source = 'mediastore'
+                OR NOT EXISTS (
+                  SELECT 1 FROM media_item AS ms
+                  WHERE ms.source = 'mediastore'
+                    AND ms.isVisible = 1
+                    AND (
+                      ms.uri = media_item.uri
+                      OR (ms.displayName = media_item.displayName AND ms.sizeBytes = media_item.sizeBytes)
+                    )
+                )
+              )
+            )
+          )
         ORDER BY folderId
         """
     )
@@ -37,13 +55,47 @@ interface MediaItemDao {
                MAX(dateModified) AS latestModified,
                (SELECT m2.uri FROM media_item AS m2
                 WHERE m2.isVisible = 1
-                  AND (:includeMediaStore = 1 OR m2.source != 'mediastore')
+                  AND (
+                    (:includeMediaStore = 0 AND m2.source != 'mediastore')
+                    OR (
+                      :includeMediaStore = 1
+                      AND (
+                        m2.source = 'mediastore'
+                        OR NOT EXISTS (
+                          SELECT 1 FROM media_item AS ms2
+                          WHERE ms2.source = 'mediastore'
+                            AND ms2.isVisible = 1
+                            AND (
+                              ms2.uri = m2.uri
+                              OR (ms2.displayName = m2.displayName AND ms2.sizeBytes = m2.sizeBytes)
+                            )
+                        )
+                      )
+                    )
+                  )
                   AND COALESCE(m2.folderKey, 'legacy:' || m2.folderName)
                       = COALESCE(media_item.folderKey, 'legacy:' || media_item.folderName)
                 ORDER BY m2.dateModified DESC LIMIT 1) AS previewUriString
         FROM media_item
         WHERE isVisible = 1
-          AND (:includeMediaStore = 1 OR source != 'mediastore')
+          AND (
+            (:includeMediaStore = 0 AND source != 'mediastore')
+            OR (
+              :includeMediaStore = 1
+              AND (
+                source = 'mediastore'
+                OR NOT EXISTS (
+                  SELECT 1 FROM media_item AS ms
+                  WHERE ms.source = 'mediastore'
+                    AND ms.isVisible = 1
+                    AND (
+                      ms.uri = media_item.uri
+                      OR (ms.displayName = media_item.displayName AND ms.sizeBytes = media_item.sizeBytes)
+                    )
+                )
+              )
+            )
+          )
         GROUP BY COALESCE(folderKey, 'legacy:' || folderName)
         ORDER BY MIN(folderName) COLLATE NOCASE
         """
@@ -61,7 +113,24 @@ interface MediaItemDao {
         """
         SELECT * FROM media_item
         WHERE isVisible = 1
-          AND (:includeMediaStore = 1 OR source != 'mediastore')
+          AND (
+            (:includeMediaStore = 0 AND source != 'mediastore')
+            OR (
+              :includeMediaStore = 1
+              AND (
+                source = 'mediastore'
+                OR NOT EXISTS (
+                  SELECT 1 FROM media_item AS ms
+                  WHERE ms.source = 'mediastore'
+                    AND ms.isVisible = 1
+                    AND (
+                      ms.uri = media_item.uri
+                      OR (ms.displayName = media_item.displayName AND ms.sizeBytes = media_item.sizeBytes)
+                    )
+                )
+              )
+            )
+          )
           AND (:folder IS NULL OR COALESCE(folderKey, 'legacy:' || folderName) = :folder)
           AND (:folder IS NOT NULL OR :hasExcludedFolders = 0 OR COALESCE(folderKey, 'legacy:' || folderName) NOT IN (:excludedFolders))
           AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
@@ -93,7 +162,24 @@ interface MediaItemDao {
         """
         SELECT COUNT(*) FROM media_item
         WHERE isVisible = 1
-          AND (:includeMediaStore = 1 OR source != 'mediastore')
+          AND (
+            (:includeMediaStore = 0 AND source != 'mediastore')
+            OR (
+              :includeMediaStore = 1
+              AND (
+                source = 'mediastore'
+                OR NOT EXISTS (
+                  SELECT 1 FROM media_item AS ms
+                  WHERE ms.source = 'mediastore'
+                    AND ms.isVisible = 1
+                    AND (
+                      ms.uri = media_item.uri
+                      OR (ms.displayName = media_item.displayName AND ms.sizeBytes = media_item.sizeBytes)
+                    )
+                )
+              )
+            )
+          )
           AND (:folder IS NULL OR COALESCE(folderKey, 'legacy:' || folderName) = :folder)
           AND (:folder IS NOT NULL OR :hasExcludedFolders = 0 OR COALESCE(folderKey, 'legacy:' || folderName) NOT IN (:excludedFolders))
           AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')

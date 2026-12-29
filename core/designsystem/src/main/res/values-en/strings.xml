@@ -63,6 +63,9 @@
     <string name="home_partial_empty_title">No Videos Selected</string>
     <string name="home_partial_empty_desc">Limited access: pick videos or allow all in Settings</string>
     <string name="home_partial_select_action">Select Videos</string>
+    <string name="home_partial_banner_title">Limited video access</string>
+    <string name="home_partial_banner_action">Select more</string>
+    <string name="home_no_perm_banner_title">Local video access off</string>
     <string name="permission_partial_manage_title">Manage Media Access</string>
     <string name="permission_partial_select_more">Select or Change Videos</string>
     <string name="permission_partial_open_settings">Change Permission in Settings</string>

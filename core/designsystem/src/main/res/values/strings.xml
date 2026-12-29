@@ -63,6 +63,9 @@
     <string name="home_partial_empty_title">尚未选择视频</string>
     <string name="home_partial_empty_desc">仅授予部分权限，请选视频或开启全部</string>
     <string name="home_partial_select_action">选择视频</string>
+    <string name="home_partial_banner_title">仅可访问已选视频</string>
+    <string name="home_partial_banner_action">选择更多</string>
+    <string name="home_no_perm_banner_title">未授权本地视频</string>
     <string name="permission_partial_manage_title">管理媒体授权</string>
     <string name="permission_partial_select_more">选择或更改视频</string>
     <string name="permission_partial_open_settings">前往系统设置更改权限</string>
