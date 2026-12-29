@@ -1282,6 +1282,7 @@
     <string name="browser_sniffer_download">下载</string>
     <string name="browser_sniffer_dash_unsupported">暂不支持 DASH 离线下载</string>
     <string name="browser_sniffer_segments_fmt">%1$d 个分段</string>
+    <string name="browser_sniffer_qualities_fmt">%1$d 个清晰度</string>
     <string name="browser_sniffer_queued_download">已加入下载队列</string>
     <string name="history_tab_playback">播放历史</string>
     <string name="history_tab_browser">浏览历史</string>

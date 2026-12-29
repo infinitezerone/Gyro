@@ -168,6 +168,7 @@ private fun BrowserSnifferSheetDarkPreview() {
         ) {
             SniffedMediaSheetContent(
                 items = previewSniffedItems,
+                hlsVariantCounts = mapOf("https://cdn.example.com/hls/master.m3u8" to 4),
                 onPlay = {},
                 onDownload = {},
                 onCopyUrl = {},

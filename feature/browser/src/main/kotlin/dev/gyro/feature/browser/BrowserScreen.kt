@@ -82,6 +82,8 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.RawNetworkResource
+import dev.gyro.core.ui.component.media.HlsQualityPickerSheet
+import dev.gyro.core.ui.component.media.HlsQualityProbingSheet
 import kotlinx.coroutines.launch
 
 private enum class BrowserActiveSheet {
@@ -238,6 +240,7 @@ fun BrowserRoute(
 
     BackHandler {
         when {
+            uiState.hlsPicker != null -> viewModel.dismissHlsPicker()
             activeSheet != null -> activeSheet = null
             addressFocused -> {
                 focusManager.clearFocus()
@@ -317,6 +320,7 @@ fun BrowserRoute(
     when (activeSheet) {
         BrowserActiveSheet.SNIFFER -> SniffedMediaSheet(
             items = uiState.sniffedItems,
+            hlsVariantCounts = uiState.hlsVariantCounts,
             onPlay = { item ->
                 activeSheet = null
                 onPlayMedia(item.url, item.title.ifBlank { item.url }, item.headers)
@@ -400,6 +404,23 @@ fun BrowserRoute(
                 onBack()
             },
             onDismiss = { activeSheet = null },
+        )
+        null -> Unit
+    }
+
+    when (val picker = uiState.hlsPicker) {
+        is BrowserHlsPickerState.Probing -> HlsQualityProbingSheet(
+            subtitle = picker.item.title.ifBlank { picker.item.url },
+            onDismiss = viewModel::dismissHlsPicker,
+        )
+        is BrowserHlsPickerState.Ready -> HlsQualityPickerSheet(
+            variants = picker.variants,
+            selectionKey = picker.item.url,
+            onSelectVariant = { resolved ->
+                activeSheet = null
+                viewModel.selectHlsVariant(resolved)
+            },
+            onDismiss = viewModel::dismissHlsPicker,
         )
         null -> Unit
     }

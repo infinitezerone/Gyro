@@ -26,11 +26,21 @@ sealed interface StreamProbeResult {
     data class NetworkError(val message: String?) : StreamProbeResult
 }
 
+data class StreamMetadataProbe(
+    val contentType: String? = null,
+    val contentLengthBytes: Long = -1L,
+)
+
 interface StreamUrlProber {
     suspend fun probe(
         url: String,
         headers: Map<String, String> = emptyMap(),
     ): StreamProbeResult
+
+    suspend fun probeMetadata(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): StreamMetadataProbe? = null
 }
 
 @Singleton
@@ -52,16 +62,7 @@ class DefaultStreamUrlProber @Inject constructor(
         headers: Map<String, String>,
     ): StreamProbeResult = withContext(ioDispatcher) {
         try {
-            val headRequest = buildRequest(url, headers, useGetRangeFallback = false)
-            val headResponse = probeClient.newCall(headRequest).awaitResponse()
-            val finalResponse = if (headResponse.code == HTTP_METHOD_NOT_ALLOWED || headResponse.code == HTTP_NOT_IMPLEMENTED) {
-                headResponse.close()
-                val getRequest = buildRequest(url, headers, useGetRangeFallback = true)
-                probeClient.newCall(getRequest).awaitResponse()
-            } else {
-                headResponse
-            }
-            finalResponse.use(::classifyResponse)
+            executeHeadWithRangeFallback(url, headers).use(::classifyResponse)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: IOException) {
@@ -69,6 +70,62 @@ class DefaultStreamUrlProber @Inject constructor(
         } catch (e: IllegalArgumentException) {
             StreamProbeResult.NetworkError(e.message)
         }
+    }
+
+    override suspend fun probeMetadata(
+        url: String,
+        headers: Map<String, String>,
+    ): StreamMetadataProbe? = withContext(ioDispatcher) {
+        try {
+            executeHeadWithRangeFallback(url, headers).use(::extractMetadata)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private suspend fun executeHeadWithRangeFallback(
+        url: String,
+        headers: Map<String, String>,
+    ): Response {
+        val headRequest = buildRequest(url, headers, useGetRangeFallback = false)
+        val headResponse = probeClient.newCall(headRequest).awaitResponse()
+        return if (headResponse.code == HTTP_METHOD_NOT_ALLOWED || headResponse.code == HTTP_NOT_IMPLEMENTED) {
+            headResponse.close()
+            val getRequest = buildRequest(url, headers, useGetRangeFallback = true)
+            probeClient.newCall(getRequest).awaitResponse()
+        } else {
+            headResponse
+        }
+    }
+
+    private fun extractMetadata(response: Response): StreamMetadataProbe? {
+        if (!response.isSuccessful) return null
+        val contentType = response.header("Content-Type")
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() }
+        if (contentType == "text/html" || contentType == "application/xhtml+xml") {
+            return null
+        }
+        val totalBytes = parseContentRangeTotal(response.header("Content-Range"))
+            ?: response.header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+            ?: -1L
+        if (contentType == null && totalBytes <= 0L) return null
+        return StreamMetadataProbe(
+            contentType = contentType,
+            contentLengthBytes = totalBytes,
+        )
+    }
+
+    private fun parseContentRangeTotal(header: String?): Long? {
+        val totalPart = header?.substringAfter('/', missingDelimiterValue = "")?.trim() ?: return null
+        if (totalPart.isEmpty() || totalPart == "*") return null
+        return totalPart.toLongOrNull()?.takeIf { it > 0L }
     }
 
     private fun buildRequest(

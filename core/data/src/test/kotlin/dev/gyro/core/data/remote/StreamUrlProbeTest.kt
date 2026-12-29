@@ -84,4 +84,34 @@ class StreamUrlProbeTest {
 
         assertTrue(result is StreamProbeResult.NetworkError)
     }
+
+    @Test
+    fun probeMetadata_headAndRangeFallback_extractsMimeAndTotalBytes() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "video/mp4; charset=binary")
+                .setHeader("Content-Length", "10485760"),
+        )
+        val headMeta = prober.probeMetadata(server.url("/clip.mp4").toString())
+        assertEquals(StreamMetadataProbe("video/mp4", 10_485_760L), headMeta)
+
+        server.enqueue(MockResponse().setResponseCode(405))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Type", "video/webm")
+                .setHeader("Content-Range", "bytes 0-0/20971520")
+                .setBody("x"),
+        )
+        val rangeMeta = prober.probeMetadata(server.url("/clip.webm").toString())
+        assertEquals(StreamMetadataProbe("video/webm", 20_971_520L), rangeMeta)
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/html"),
+        )
+        assertEquals(null, prober.probeMetadata(server.url("/page").toString()))
+    }
 }

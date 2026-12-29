@@ -57,6 +57,7 @@ internal fun SniffedMediaSheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hlsVariantCounts: Map<String, Int> = emptyMap(),
 ) {
     GyroBottomSheet(
         title = stringResource(R.string.browser_sniffer_title),
@@ -65,6 +66,7 @@ internal fun SniffedMediaSheet(
     ) {
         SniffedMediaSheetContent(
             items = items,
+            hlsVariantCounts = hlsVariantCounts,
             onPlay = onPlay,
             onDownload = onDownload,
             onCopyUrl = onCopyUrl,
@@ -81,6 +83,7 @@ internal fun SniffedMediaSheetContent(
     onCopyUrl: (SniffedMediaItem) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    hlsVariantCounts: Map<String, Int> = emptyMap(),
 ) {
     if (items.isEmpty()) {
         GyroEmptyState(
@@ -148,6 +151,7 @@ internal fun SniffedMediaSheetContent(
             ) { item ->
                 SniffedMediaCard(
                     item = item,
+                    variantCount = hlsVariantCounts[item.url] ?: 0,
                     onPlay = { onPlay(item) },
                     onDownload = { onDownload(item) },
                     onCopyUrl = { onCopyUrl(item) },
@@ -165,6 +169,7 @@ private fun SniffedMediaCard(
     onDownload: () -> Unit,
     onCopyUrl: () -> Unit,
     modifier: Modifier = Modifier,
+    variantCount: Int = 0,
 ) {
     val (kindLabel, badgeBg, badgeFg) = when (item.kind) {
         SniffedMediaKind.HLS_PLAYLIST -> Triple(
@@ -189,6 +194,9 @@ private fun SniffedMediaCard(
         )
     }
     val metaParts = buildList {
+        if (variantCount > 1) {
+            add(stringResource(R.string.browser_sniffer_qualities_fmt, variantCount))
+        }
         item.resolutionLabel?.takeIf { it.isNotBlank() }?.let(::add)
         formatSniffedSize(item.contentLengthBytes)?.let(::add)
         formatSniffedDuration(item.durationMs)?.let(::add)

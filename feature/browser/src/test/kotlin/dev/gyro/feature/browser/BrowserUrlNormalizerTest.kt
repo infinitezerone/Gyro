@@ -1,10 +1,14 @@
 package dev.gyro.feature.browser
 
+import dev.gyro.core.data.remote.StreamMetadataProbe
+import dev.gyro.core.data.remote.StreamUrlProber
 import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.HlsProbeResult
+import dev.gyro.core.model.HlsResolvedVariant
+import dev.gyro.core.model.HlsVariant
 import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.model.SniffedMediaKind
 import dev.gyro.core.model.SniffedSource
@@ -123,7 +127,7 @@ class BrowserUrlNormalizerTest {
             )
         } returns dummyTask
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
         val tabId = vm.createTab("https://site.example/watch")
         assertNotNull(tabId)
         val safeTabId = tabId ?: return@runTest
@@ -192,7 +196,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_preservesFocusedAddressBarBackfillsTitleAndRejectsDashDownload() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
         val tabId = vm.createTab("http://127.0.0.1:18080/") ?: error("tab not created")
 
         vm.setAddressBarFocused(true)
@@ -257,7 +261,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_backfillsHlsTitleAcrossSlashPortAndFragmentDifferences() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
         val tabId = vm.createTab("http://127.0.0.1:18080") ?: error("tab not created")
 
         vm.onRawMediaCandidate(
@@ -294,7 +298,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_clearSniffedItemsAndCloseAllTabs() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
         val tab1 = vm.createTab("https://site1.example/watch") ?: error("tab1")
         val tab2 = vm.createTab("https://site2.example/watch") ?: error("tab2")
 
@@ -324,7 +328,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_tracksPageErrorAcrossPageFinishedAndClearsOnStartOrHome() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
         val tabId = vm.createTab("https://offline.example/") ?: error("tabId")
 
         vm.onPageError(tabId, "https://offline.example/", "net::ERR_NAME_NOT_RESOLVED")
@@ -360,7 +364,7 @@ class BrowserUrlNormalizerTest {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         every { historyRepo.observeHistory() } returns flowOf(entries)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
 
         val job = launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.recentVisits.collect {}
@@ -370,5 +374,116 @@ class BrowserUrlNormalizerTest {
         assertEquals("https://site1.example/", vm.recentVisits.value.first().url)
         assertEquals("https://site8.example/", vm.recentVisits.value.last().url)
         job.cancel()
+    }
+
+    @Test
+    fun viewModel_proactivelyProbesHlsMasterCachesVariantsAndEnqueuesSelectedQuality() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val dummyTask = mockk<DownloadTask>(relaxed = true)
+        val headers = mapOf("Referer" to "https://site.example/watch", "Cookie" to "k=v")
+        val v1080 = HlsResolvedVariant(
+            variant = HlsVariant(
+                url = "https://cdn.example/1080p.m3u8",
+                bandwidth = 5_000_000L,
+                width = 1920,
+                height = 1080,
+                codecs = "avc1.640028",
+            ),
+            durationSec = 120.0,
+            estimatedBytes = 75_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        val v720 = HlsResolvedVariant(
+            variant = HlsVariant(
+                url = "https://cdn.example/720p.m3u8",
+                bandwidth = 2_500_000L,
+                width = 1280,
+                height = 720,
+                codecs = "avc1.4d001f",
+            ),
+            durationSec = 120.0,
+            estimatedBytes = 37_500_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        coEvery {
+            downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8", headers)
+        } returns HlsProbeResult.ReadyMaster("https://cdn.example/master.m3u8", listOf(v1080, v720))
+        coEvery {
+            downloadRepo.enqueueHlsUrl(any(), any(), any(), any(), any(), any())
+        } returns dummyTask
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/master.m3u8",
+                pageUrl = "https://site.example/watch",
+                pageTitle = "Concert",
+                source = SniffedSource.JS_FETCH,
+                headers = headers,
+                detectedAtMs = 1L,
+            ),
+        )
+        advanceUntilIdle()
+
+        val enriched = vm.uiState.value.sniffedItems.first()
+        assertEquals("1920x1080", enriched.resolutionLabel)
+        assertEquals(120_000L, enriched.durationMs)
+        assertEquals(75_000_000L, enriched.contentLengthBytes)
+        assertEquals(2, vm.uiState.value.hlsVariantCounts["https://cdn.example/master.m3u8"])
+
+        // Clicking download opens quality picker instantly from cache (no second probe call).
+        vm.downloadSniffedItem(enriched)
+        advanceUntilIdle()
+        val picker = vm.uiState.value.hlsPicker
+        assertTrue(picker is BrowserHlsPickerState.Ready)
+        assertEquals(2, (picker as BrowserHlsPickerState.Ready).variants.size)
+        coVerify(exactly = 1) { downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8", headers) }
+
+        vm.selectHlsVariant(v720)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.hlsPicker)
+        coVerify(exactly = 1) {
+            downloadRepo.enqueueHlsUrl(
+                url = "https://cdn.example/master.m3u8",
+                variantUrl = "https://cdn.example/720p.m3u8",
+                displayName = "Concert",
+                estimatedBytes = 37_500_000L,
+                headers = headers,
+                replaceExisting = false,
+            )
+        }
+    }
+
+    @Test
+    fun viewModel_proactivelyEnrichesDirectVideoMetadata() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        coEvery {
+            prober.probeMetadata("https://cdn.example/clip.mp4", any())
+        } returns StreamMetadataProbe(contentType = "video/mp4", contentLengthBytes = 12_345_678L)
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/clip.mp4",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.INTERCEPT_REQUEST,
+                detectedAtMs = 1L,
+            ),
+        )
+        advanceUntilIdle()
+
+        val item = vm.uiState.value.sniffedItems.first()
+        assertEquals("video/mp4", item.mimeType)
+        assertEquals(12_345_678L, item.contentLengthBytes)
     }
 }

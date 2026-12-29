@@ -1274,6 +1274,7 @@
     <string name="browser_sniffer_download">Download</string>
     <string name="browser_sniffer_dash_unsupported">DASH offline download isn\'t supported yet</string>
     <string name="browser_sniffer_segments_fmt">%1$d segments</string>
+    <string name="browser_sniffer_qualities_fmt">%1$d qualities</string>
     <string name="browser_sniffer_queued_download">Added to download queue</string>
     <string name="history_tab_playback">Playback</string>
     <string name="history_tab_browser">Browser</string>

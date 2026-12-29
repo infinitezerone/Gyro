@@ -1,7 +1,6 @@
 package dev.gyro.feature.playlist
 
 import android.net.Uri
-import android.text.format.Formatter
 import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,7 +33,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -78,6 +76,8 @@ import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBarActionButto
 import dev.gyro.core.designsystem.component.chrome.GyroLoadingState
 import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.settings.GyroOptionItem
+import dev.gyro.core.ui.component.media.HlsQualityPickerSheet
+import dev.gyro.core.ui.component.media.HlsQualityProbingSheet
 import dev.gyro.core.designsystem.component.selection.GyroSelectionActionItem
 import dev.gyro.core.designsystem.component.selection.GyroSelectionCheckBadge
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
@@ -87,7 +87,6 @@ import dev.gyro.core.designsystem.component.media.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
-import dev.gyro.core.model.HlsResolvedVariant
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.FavoriteNode
@@ -959,92 +958,18 @@ fun CollectionDetailScreen(
         )
     }
 
-    val context = LocalContext.current
     when (val picker = state.hlsPicker) {
-        is HlsQualityPickerState.Probing -> {
-            GyroBottomSheet(
-                title = stringResource(R.string.download_hls_quality_title),
-                subtitle = picker.node.title,
-                onDismissRequest = viewModel::dismissHlsPicker,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator(
-                        color = GyroColors.Primary,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.download_hls_probing),
-                        style = GyroTypography.Subtitle,
-                        color = GyroColors.TextSecondary,
-                    )
-                }
-            }
-        }
-        is HlsQualityPickerState.Ready -> {
-            val collapsed = remember(picker.variants) { collapseHlsDownloadVariants(picker.variants) }
-            val hasExtra = collapsed.size < picker.variants.size
-            var showAll by remember(picker.node.targetUri) { mutableStateOf(false) }
-            val visibleVariants = if (showAll || !hasExtra) picker.variants else collapsed
-            val options = buildList {
-                visibleVariants.forEach { resolved ->
-                    add(
-                        GyroOptionItem(
-                            title = formatHlsVariantTitle(resolved, resources),
-                            subtitle = formatHlsVariantSubtitle(resolved, context, resources),
-                        ),
-                    )
-                }
-                if (hasExtra) {
-                    add(
-                        GyroOptionItem(
-                            title = if (showAll) {
-                                resources.getString(R.string.download_hls_hide_extra_bitrates)
-                            } else {
-                                resources.getString(R.string.download_hls_show_all_bitrates_fmt, picker.variants.size)
-                            },
-                        ),
-                    )
-                }
-            }
-            GyroOptionBottomSheet(
-                title = stringResource(R.string.download_hls_quality_title),
-                options = options,
-                dismissOnSelect = false,
-                onSelect = { index ->
-                    if (hasExtra && index == visibleVariants.size) {
-                        showAll = !showAll
-                    } else {
-                        visibleVariants.getOrNull(index)?.let(viewModel::selectHlsVariant)
-                    }
-                },
-                onDismiss = viewModel::dismissHlsPicker,
-            )
-        }
+        is HlsQualityPickerState.Probing -> HlsQualityProbingSheet(
+            subtitle = picker.node.title,
+            onDismiss = viewModel::dismissHlsPicker,
+        )
+        is HlsQualityPickerState.Ready -> HlsQualityPickerSheet(
+            variants = picker.variants,
+            selectionKey = picker.node.targetUri,
+            onSelectVariant = viewModel::selectHlsVariant,
+            onDismiss = viewModel::dismissHlsPicker,
+        )
         null -> Unit
-    }
-}
-
-private fun collapseHlsDownloadVariants(variants: List<HlsResolvedVariant>): List<HlsResolvedVariant> {
-    val seen = mutableSetOf<Triple<String, Int?, String?>>()
-    return buildList {
-        for (item in variants) {
-            val res = item.variant.resolutionLabel
-            if (res == null) {
-                add(item)
-                continue
-            }
-            val fps = item.variant.frameRate?.takeIf { it > 0.0 }?.let { kotlin.math.round(it).toInt() }
-            if (seen.add(Triple(res, fps, item.variant.videoCodecLabel))) {
-                add(item)
-            }
-        }
     }
 }
 
@@ -1119,44 +1044,4 @@ private fun CollectionDetailTopBar(
             )
         },
     )
-}
-
-private fun formatHlsVariantTitle(
-    resolved: HlsResolvedVariant,
-    resources: android.content.res.Resources,
-): String {
-    resolved.variant.resolutionLabel?.let { return it }
-    return formatHlsBitrate(resolved.variant.effectiveBandwidth, resources) ?: "HLS"
-}
-
-private fun formatHlsVariantSubtitle(
-    resolved: HlsResolvedVariant,
-    context: android.content.Context,
-    resources: android.content.res.Resources,
-): String? {
-    val parts = buildList {
-        resolved.estimatedBytes?.takeIf { it > 0L }?.let { bytes ->
-            add(resources.getString(R.string.download_hls_approx_size_fmt, Formatter.formatShortFileSize(context, bytes)))
-        }
-        formatHlsBitrate(resolved.variant.effectiveBandwidth, resources)?.let(::add)
-        resolved.variant.videoCodecLabel?.let(::add)
-        resolved.variant.frameRate?.takeIf { it > 0.0 }?.let { fps ->
-            val label = if (fps % 1.0 == 0.0) fps.toInt().toString() else String.format(java.util.Locale.US, "%.1f", fps)
-            add(resources.getString(R.string.download_hls_fps_fmt, label))
-        }
-        resolved.audioLabel?.takeIf { it.isNotBlank() }?.let(::add)
-    }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-}
-
-private fun formatHlsBitrate(
-    bitsPerSec: Long,
-    resources: android.content.res.Resources,
-): String? {
-    if (bitsPerSec <= 0L) return null
-    return if (bitsPerSec >= 1_000_000L) {
-        resources.getString(R.string.download_hls_bitrate_mbps_fmt, bitsPerSec / 1_000_000.0)
-    } else {
-        resources.getString(R.string.download_hls_bitrate_kbps_fmt, (bitsPerSec / 1_000L).toInt())
-    }
 }
