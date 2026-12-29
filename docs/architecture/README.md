@@ -41,13 +41,16 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 | `:feature:history` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:search` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:downloads` |  | ✓ | ✓ |  |  | ✓ |  | ✓ |
+| `:feature:browser` |  | ✓ | ✓ | ⚠ |  | ✓ |  | ✓ |
 | `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `:feature:settings` | ✓ | ✓ | ✓ |  |  | ✓ |  | ✓ |
-| **dependents** | 2 | 8 | 8 | 5 | 1 | 8 | 1 | 8 |
+| **dependents** | 2 | 9 | 9 | 6 | 1 | 9 | 1 | 9 |
 
 `✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
 
-No declared-but-unused feature dependencies.
+**Declared-but-unused candidates** — swept in by the convention plugin:
+
+- `:core:domain` — unused in 1 feature: `browser`
 <!-- GENERATED:MODULE_MATRIX:END -->
 
 ## Enforced Architectural Guardrails

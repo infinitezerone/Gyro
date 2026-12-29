@@ -142,6 +142,7 @@ fun NetworkSourcesScreen(
     onAddFavoriteToNewFolder: (String, String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onOpenBrowser: () -> Unit = {},
     remoteConnectionStatuses: Map<String, RemoteConnectionStatus> = emptyMap(),
     isRefreshingRemoteSources: Boolean = false,
     isLanAvailable: Boolean = true,
@@ -329,6 +330,13 @@ fun NetworkSourcesScreen(
             )
         }
 
+        item(key = "network_browser_entry") {
+            NetworkBrowserEntryCard(
+                onClick = onOpenBrowser,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+
         if (remoteSources.isEmpty()) {
             item(key = "network_empty") {
                 GyroEmptyState(
@@ -415,6 +423,71 @@ fun NetworkSourcesScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun NetworkBrowserEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
+    val borderColor = GyroColors.TextSecondary.copy(alpha = 0.14f)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(GyroColors.Primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Globe,
+                    contentDescription = null,
+                    tint = GyroColors.PrimaryLight,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.browser_title),
+                    style = GyroTypography.RowTitle,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.browser_open_action),
+                    style = GyroTypography.Subtitle,
+                    color = GyroColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = GyroIcons.ChevronRight,
+                contentDescription = null,
+                tint = GyroColors.TextSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

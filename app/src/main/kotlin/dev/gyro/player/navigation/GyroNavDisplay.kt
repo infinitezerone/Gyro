@@ -341,6 +341,9 @@ fun GyroNavDisplay(
                     onEditRemoteSource = { sourceId ->
                         appState.openHomeDetail(Screen.RemoteSourceEditor(sourceId), isTwoPane)
                     },
+                    onOpenBrowser = {
+                        appState.openHomeDetail(Screen.Browser(), isTwoPane)
+                    },
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History, isTwoPane)
                     },
@@ -525,8 +528,28 @@ fun GyroNavDisplay(
                     onOpenRemoteBrowser = { sourceId, initialPath ->
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
+                    onOpenBrowserUrl = { url ->
+                        appState.backStack.add(Screen.Browser(initialUrl = url))
+                    },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
+                )
+            }
+            entry<Screen.Browser>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) { key ->
+                dev.gyro.feature.browser.BrowserRoute(
+                    initialUrl = key.initialUrl,
+                    onBack = { appState.popBack() },
+                    onPlayMedia = { url, title, headers ->
+                        launchUri(
+                            uri = url.toUri(),
+                            httpHeaders = headers,
+                            httpHeadersExplicit = headers.isNotEmpty(),
+                            displayTitle = title.takeIf { it.isNotBlank() },
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             entry<Screen.CollectionDetail>(

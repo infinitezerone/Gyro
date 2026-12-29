@@ -10,6 +10,7 @@ flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
     mod_core_playback[":core:playback"]
+    mod_feature_browser[":feature:browser"]
     mod_feature_history[":feature:history"]
     mod_feature_library[":feature:library"]
     mod_feature_player[":feature:player"]
@@ -27,6 +28,7 @@ flowchart LR
   mod_core_domain --> mod_core_common
   mod_core_domain --> mod_core_data
   mod_core_playback --> mod_core_domain
+  mod_feature_browser --> mod_core_domain
   mod_feature_history --> mod_core_domain
   mod_feature_library --> mod_core_domain
   mod_feature_player --> mod_core_domain

@@ -98,10 +98,11 @@ flowchart TB
 | Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |
 |---|---|---|---|
 | `Screen.Local` | — | Home list | `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `LocalPlaylists`, `Player`, `Search`, `Settings` |
-| `Screen.Network` | — | Home list | `Downloads`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Settings` |
+| `Screen.Network` | — | Home list | `Browser`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Settings` |
 | `Screen.Playlist` | — | Home list | `CollectionDetail`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `Search`, `Settings` |
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |
-| `Screen.History` | — | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
+| `Screen.History` | — | Home detail | `Browser`, `FolderDetail`, `Player`, `RemoteBrowser` |
+| `Screen.Browser` | `val initialUrl: String? = null` | Home detail | `Player` |
 | `Screen.LocalPlaylists` | — | Home detail | `CollectionDetail`, `Player` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Downloads`, `Player`, `RemoteBrowser` |

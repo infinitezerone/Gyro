@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
@@ -12,20 +13,25 @@ import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.domain.media.filterAccessibleHistory
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
+import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -42,6 +48,7 @@ sealed interface HistoryUiEvent {
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val playbackHistoryRepository: PlaybackHistoryRepository,
+    private val browserHistoryRepository: BrowserHistoryRepository,
     mediaRepository: MediaRepository,
     customFolderRepository: CustomFolderRepository,
     favoritesRepository: FavoritesRepository,
@@ -51,6 +58,26 @@ class HistoryViewModel @Inject constructor(
 
     private val _events = Channel<HistoryUiEvent>(Channel.BUFFERED)
     val events: Flow<HistoryUiEvent> = _events.receiveAsFlow()
+
+    private val _browserSearchQuery = MutableStateFlow("")
+    val browserSearchQuery: StateFlow<String> = _browserSearchQuery.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val browserHistory: StateFlow<List<BrowserHistoryEntry>> =
+        _browserSearchQuery
+            .flatMapLatest { query ->
+                val trimmed = query.trim()
+                if (trimmed.isEmpty()) {
+                    browserHistoryRepository.observeHistory()
+                } else {
+                    browserHistoryRepository.searchHistory(trimmed)
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
 
     val offlineUris: StateFlow<Set<String>> =
         downloadRepository.observeTasks()
@@ -124,6 +151,18 @@ class HistoryViewModel @Inject constructor(
 
     fun clearPlaybackHistory() {
         viewModelScope.launch { playbackHistoryRepository.clearAll() }
+    }
+
+    fun setBrowserSearchQuery(query: String) {
+        _browserSearchQuery.value = query
+    }
+
+    fun deleteBrowserHistoryItem(url: String) {
+        viewModelScope.launch { browserHistoryRepository.deleteByUrl(url) }
+    }
+
+    fun clearBrowserHistory() {
+        viewModelScope.launch { browserHistoryRepository.clearAll() }
     }
 
     fun addFavorite(uri: String, title: String, parentId: String) {

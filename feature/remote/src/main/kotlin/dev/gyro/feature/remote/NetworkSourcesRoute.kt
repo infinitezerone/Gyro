@@ -45,6 +45,7 @@ fun NetworkSourcesRoute(
     onOpenStreamWithHeaders: (Uri, Map<String, String>) -> Unit,
     onPlayPlaylistWithHeaders: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenBrowser: () -> Unit = {},
     selectedRemoteSourceId: String? = null,
 ) {
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
@@ -119,6 +120,7 @@ fun NetworkSourcesRoute(
                 )
             },
             onEditRemoteSource = onEditRemoteSource,
+            onOpenBrowser = onOpenBrowser,
             onDeleteRemoteSource = viewModel::deleteRemoteSource,
             onRefreshRemoteSources = viewModel::refreshRemoteSources,
             onTestRemoteSource = viewModel::testRemoteSource,

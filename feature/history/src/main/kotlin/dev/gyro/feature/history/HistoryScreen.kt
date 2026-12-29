@@ -1,22 +1,32 @@
 package dev.gyro.feature.history
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.ui.component.media.FavoriteFolderOption
 import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
@@ -61,17 +71,23 @@ fun HistoryScreen(
     onOpenUriFromStart: (PlaybackProgress) -> Unit = onOpenUri,
     onOpenFolder: (FolderId) -> Unit = {},
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
+    onOpenBrowserUrl: (String) -> Unit = {},
     viewModel: HistoryViewModel,
 ) {
     val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
+    val browserHistory by viewModel.browserHistory.collectAsStateWithLifecycle()
+    val browserSearchQuery by viewModel.browserSearchQuery.collectAsStateWithLifecycle()
     val libraryVideos by viewModel.libraryVideos.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val offlineUris by viewModel.offlineUris.collectAsStateWithLifecycle()
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showClearBrowserConfirm by remember { mutableStateOf(false) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var detailTargetRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
     val snackbarHostState = LocalSnackbarHostState.current
     val resources = LocalResources.current
+    val layoutDirection = LocalLayoutDirection.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -108,6 +124,20 @@ fun HistoryScreen(
         )
     }
 
+    if (showClearBrowserConfirm) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.browser_history_clear_title),
+            message = stringResource(R.string.browser_history_clear_message),
+            confirmText = stringResource(R.string.action_clear),
+            onConfirm = {
+                showClearBrowserConfirm = false
+                viewModel.clearBrowserHistory()
+            },
+            onDismiss = { showClearBrowserConfirm = false },
+            isDestructive = true,
+        )
+    }
+
     favoriteRequest?.let { (uri, title) ->
         FavoriteTargetPickerSheet(
             folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
@@ -129,12 +159,21 @@ fun HistoryScreen(
         contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
         topBar = {
             GyroFloatingTopBar(
-                title = stringResource(R.string.home_history_title),
+                title = stringResource(
+                    if (selectedTab == 0) R.string.home_history_title else R.string.history_tab_browser,
+                ),
                 onBack = onBack,
                 actions = {
-                    if (history.isNotEmpty()) {
+                    val canClear = if (selectedTab == 0) history.isNotEmpty() else browserHistory.isNotEmpty()
+                    if (canClear) {
                         GyroFloatingTopBarActionButton(
-                            onClick = { showClearConfirm = true },
+                            onClick = {
+                                if (selectedTab == 0) {
+                                    showClearConfirm = true
+                                } else {
+                                    showClearBrowserConfirm = true
+                                }
+                            },
                             icon = GyroIcons.Delete,
                             contentDescription = stringResource(R.string.history_clear_all),
                         )
@@ -169,47 +208,85 @@ fun HistoryScreen(
                 }
             }
 
-            RecentTab(
-                history = history,
-                offlineUris = offlineUris,
-                onPlayItem = { record -> launchRecord(record, fromStart = false) },
-                onPlayFromStart = { record -> launchRecord(record, fromStart = true) },
-                onDeleteItem = { record ->
-                    viewModel.deletePlaybackRecord(record.uriString.toUri())
-                },
-                onAddFavorite = { record ->
-                    favoriteRequest = record.uriString to record.title.ifBlank { record.uriString }
-                },
-                canOpenFolder = { record ->
-                    when {
-                        RemoteUri.isRemoteUri(record.uriString) ->
-                            RemoteUri.sourceId(record.uriString) != null
-                        !record.isRemotePlayback -> {
-                            val localMatch = libraryVideos
-                                .firstOrNull { it.uriString == record.uriString }
-                            !localMatch?.folderId.isNullOrBlank()
-                        }
-                        else -> false
-                    }
-                },
-                onOpenFolder = { record ->
-                    if (RemoteUri.isRemoteUri(record.uriString)) {
-                        val sourceId = RemoteUri.sourceId(record.uriString)
-                        if (sourceId != null) {
-                            onOpenRemoteBrowser(sourceId, RemoteUri.parentPath(record.uriString))
-                        }
-                    } else {
-                        val folderId = libraryVideos
-                            .firstOrNull { it.uriString == record.uriString }
-                            ?.typedFolderId
-                        if (folderId != null) {
-                            onOpenFolder(folderId)
-                        }
-                    }
-                },
-                onViewDetails = { record -> detailTargetRecord = record },
-                contentPadding = contentPadding,
+            val tabBarPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                top = contentPadding.calculateTopPadding() + 4.dp,
+                bottom = 8.dp,
             )
+            val tabContentPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection),
+                end = contentPadding.calculateEndPadding(layoutDirection),
+                top = 0.dp,
+                bottom = contentPadding.calculateBottomPadding(),
+            )
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                GyroSegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.history_tab_playback),
+                        stringResource(R.string.history_tab_browser),
+                    ),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    modifier = Modifier.padding(tabBarPadding),
+                )
+
+                if (selectedTab == 0) {
+                    RecentTab(
+                        history = history,
+                        offlineUris = offlineUris,
+                        onPlayItem = { record -> launchRecord(record, fromStart = false) },
+                        onPlayFromStart = { record -> launchRecord(record, fromStart = true) },
+                        onDeleteItem = { record ->
+                            viewModel.deletePlaybackRecord(record.uriString.toUri())
+                        },
+                        onAddFavorite = { record ->
+                            favoriteRequest = record.uriString to record.title.ifBlank { record.uriString }
+                        },
+                        canOpenFolder = { record ->
+                            when {
+                                RemoteUri.isRemoteUri(record.uriString) ->
+                                    RemoteUri.sourceId(record.uriString) != null
+                                !record.isRemotePlayback -> {
+                                    val localMatch = libraryVideos
+                                        .firstOrNull { it.uriString == record.uriString }
+                                    !localMatch?.folderId.isNullOrBlank()
+                                }
+                                else -> false
+                            }
+                        },
+                        onOpenFolder = { record ->
+                            if (RemoteUri.isRemoteUri(record.uriString)) {
+                                val sourceId = RemoteUri.sourceId(record.uriString)
+                                if (sourceId != null) {
+                                    onOpenRemoteBrowser(sourceId, RemoteUri.parentPath(record.uriString))
+                                }
+                            } else {
+                                val folderId = libraryVideos
+                                    .firstOrNull { it.uriString == record.uriString }
+                                    ?.typedFolderId
+                                if (folderId != null) {
+                                    onOpenFolder(folderId)
+                                }
+                            }
+                        },
+                        onViewDetails = { record -> detailTargetRecord = record },
+                        contentPadding = tabContentPadding,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    BrowserHistoryTab(
+                        entries = browserHistory,
+                        searchQuery = browserSearchQuery,
+                        onSearchQueryChange = viewModel::setBrowserSearchQuery,
+                        onOpenUrl = onOpenBrowserUrl,
+                        onDeleteItem = viewModel::deleteBrowserHistoryItem,
+                        contentPadding = tabContentPadding,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     )
 
