@@ -166,13 +166,16 @@ fun primaryMediaPermission(): String =
     }
 
 /** 请求本地媒体权限所需的完整权限组（Android 14+ 附带部分授权与音频播单读取常量）。 */
-fun requiredMediaPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+fun requiredMediaPermissions(): Array<String> =
+    requiredMediaPermissionsForApi(Build.VERSION.SDK_INT)
+
+internal fun requiredMediaPermissionsForApi(apiLevel: Int): Array<String> = when {
+    apiLevel >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
         Manifest.permission.READ_MEDIA_AUDIO,
     )
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+    apiLevel >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_AUDIO,
     )
@@ -194,9 +197,12 @@ fun readMediaPermission(context: Context): MediaPermissionSnapshot {
     return MediaPermissionSnapshot(granted = hasPartial, isPartial = hasPartial)
 }
 
-/** 本地播单（.m3u/.m3u8）读取权限（Android 13+ 为 READ_MEDIA_AUDIO，更低版本为 READ_EXTERNAL_STORAGE）。 */
+/** 本地播单（.m3u/.m3u8/.pls）读取权限（Android 13+ 为 READ_MEDIA_AUDIO，更低版本为 READ_EXTERNAL_STORAGE）。 */
 fun localPlaylistPermission(): String =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    localPlaylistPermissionForApi(Build.VERSION.SDK_INT)
+
+internal fun localPlaylistPermissionForApi(apiLevel: Int): String =
+    if (apiLevel >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE

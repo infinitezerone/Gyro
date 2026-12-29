@@ -1,5 +1,6 @@
 package dev.gyro.core.common.permission
 
+import android.os.Build
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,5 +127,22 @@ class MediaPermissionTrackerTest {
 
         assertTrue(state.isPermanentlyDenied)
         assertTrue(storage.isPermanentlyDenied)
+    }
+
+    @Test
+    fun `required media permissions always include local playlist permission`() {
+        val apis = listOf(
+            Build.VERSION_CODES.S_V2,
+            Build.VERSION_CODES.TIRAMISU,
+            Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+        )
+        for (api in apis) {
+            val required = requiredMediaPermissionsForApi(api).toSet()
+            val playlistPerm = localPlaylistPermissionForApi(api)
+            assertTrue(
+                "API $api requiredMediaPermissions must include $playlistPerm",
+                playlistPerm in required,
+            )
+        }
     }
 }
