@@ -1,0 +1,230 @@
+package dev.gyro.feature.browser
+
+import dev.gyro.core.data.repository.BrowserHistoryRepository
+import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.HlsProbeResult
+import dev.gyro.core.model.RawNetworkResource
+import dev.gyro.core.model.SniffedMediaKind
+import dev.gyro.core.model.SniffedSource
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BrowserUrlNormalizerTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun normalizeBrowserInput_handlesUrlsDomainsAndSearch() {
+        assertEquals("", normalizeBrowserInput("   "))
+        assertEquals("https://example.com/v", normalizeBrowserInput("https://example.com/v"))
+        assertEquals("http://example.com", normalizeBrowserInput("http://example.com"))
+        assertEquals("https://example.com/watch", normalizeBrowserInput("example.com/watch"))
+        assertEquals("http://192.168.1.10:8080/live", normalizeBrowserInput("192.168.1.10:8080/live"))
+        assertEquals("http://localhost:3000", normalizeBrowserInput("localhost:3000"))
+        assertEquals(
+            "https://www.bing.com/search?q=gyro+player",
+            normalizeBrowserInput("gyro player"),
+        )
+        assertEquals(
+            "https://www.bing.com/search?q=javascript%3Aalert%281%29",
+            normalizeBrowserInput("javascript:alert(1)"),
+        )
+    }
+
+    @Test
+    fun formatHelpers_formatSizeAndDuration() {
+        assertNull(formatSniffedSize(-1L))
+        assertEquals("512 B", formatSniffedSize(512L))
+        assertEquals("2 KB", formatSniffedSize(2048L))
+        assertEquals("1.5 MB", formatSniffedSize((1.5 * 1024 * 1024).toLong()))
+        assertNull(formatSniffedDuration(0L))
+        assertEquals("1:05", formatSniffedDuration(65_000L))
+        assertEquals("1:01:05", formatSniffedDuration(3_665_000L))
+    }
+
+    @Test
+    fun parseJsPayload_parsesValidAndRejectsMalformed() {
+        val valid = BrowserSnifferBridge.parseJsPayload(
+            """{"source":"JS_FETCH","url":"https://cdn.example.com/index.m3u8","mimeType":"application/vnd.apple.mpegurl","contentLengthBytes":1024,"durationSec":12.5,"width":1920,"height":1080,"extra":true}""",
+        )
+        assertNotNull(valid)
+        assertEquals(SniffedSource.JS_FETCH, valid?.source)
+        assertEquals("https://cdn.example.com/index.m3u8", valid?.url)
+        assertEquals(1024L, valid?.contentLengthBytes)
+        assertEquals(12_500L, valid?.durationMs)
+        assertEquals("1920x1080", valid?.resolutionLabel)
+
+        assertNull(BrowserSnifferBridge.parseJsPayload("{broken"))
+        assertNull(BrowserSnifferBridge.parseJsPayload("""{"url":"javascript:void(0)"}"""))
+        assertNull(BrowserSnifferBridge.parseJsPayload("""{"mimeType":"video/mp4"}"""))
+    }
+
+    @Test
+    fun viewModel_recordsHistoryAndForwardsAntiHotlinkHeadersOnDownload() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val dummyTask = mockk<DownloadTask>(relaxed = true)
+        val headers = mapOf(
+            "Cookie" to "sid=abc",
+            "Referer" to "https://site.example/watch",
+            "User-Agent" to BrowserSnifferBridge.DESKTOP_USER_AGENT,
+        )
+
+        coEvery {
+            downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8", headers)
+        } returns HlsProbeResult.ReadySingle(
+            playlistUrl = "https://cdn.example/master.m3u8",
+            targetUrl = "https://cdn.example/index.m3u8",
+            durationSec = 120.0,
+            estimatedBytes = 5_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        coEvery {
+            downloadRepo.enqueueHlsUrl(
+                url = any(),
+                variantUrl = any(),
+                displayName = any(),
+                estimatedBytes = any(),
+                headers = any(),
+                replaceExisting = any(),
+            )
+        } returns dummyTask
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val tabId = vm.createTab("https://site.example/watch")
+        assertNotNull(tabId)
+        val safeTabId = tabId ?: return@runTest
+
+        vm.onPageCommitted(safeTabId, "https://site.example/watch", "Sample Page")
+        vm.onPageCommitted(safeTabId, "https://site.example/watch", "Sample Page")
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            historyRepo.recordVisit("https://site.example/watch", "Sample Page")
+        }
+
+        vm.onRawMediaCandidate(
+            safeTabId,
+            RawNetworkResource(
+                url = "https://cdn.example/master.m3u8",
+                pageUrl = "https://site.example/watch",
+                pageTitle = "Sample Video",
+                source = SniffedSource.JS_FETCH,
+                headers = headers,
+                detectedAtMs = 1L,
+            ),
+        )
+        val sniffed = vm.uiState.value.sniffedItems
+        assertEquals(1, sniffed.size)
+        assertEquals(SniffedMediaKind.HLS_PLAYLIST, sniffed.first().kind)
+        assertTrue(vm.uiState.value.tabs.first().sniffedCount == 1)
+
+        vm.downloadSniffedItem(sniffed.first())
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            downloadRepo.enqueueHlsUrl(
+                url = "https://cdn.example/master.m3u8",
+                variantUrl = "https://cdn.example/index.m3u8",
+                displayName = "Sample Video",
+                estimatedBytes = 5_000_000L,
+                headers = headers,
+                replaceExisting = false,
+            )
+        }
+    }
+
+    @Test
+    fun mergeRequestHeadersCaseInsensitive_deduplicatesAndPrefersOverrides() {
+        val merged = mergeRequestHeadersCaseInsensitive(
+            existing = mapOf(
+                "referer" to "https://old.example/",
+                "user-agent" to "OldUA",
+                "Accept" to "*/*",
+            ),
+            overrides = mapOf(
+                "Referer" to "https://new.example/",
+                "User-Agent" to "NewUA",
+                "Cookie" to "sid=1",
+            ),
+        )
+        assertEquals(4, merged.size)
+        assertEquals("https://new.example/", merged["Referer"])
+        assertEquals("NewUA", merged["User-Agent"])
+        assertEquals("sid=1", merged["Cookie"])
+        assertEquals("*/*", merged["Accept"])
+        assertNull(merged["referer"])
+        assertNull(merged["user-agent"])
+    }
+
+    @Test
+    fun viewModel_preservesFocusedAddressBarBackfillsTitleAndRejectsDashDownload() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = BrowserViewModel(historyRepo, downloadRepo)
+        val tabId = vm.createTab("http://127.0.0.1:18080/") ?: error("tab not created")
+
+        vm.setAddressBarFocused(true)
+        vm.updateAddressBarText("typing.example")
+        vm.onPageStarted(tabId, "http://127.0.0.1:18080/")
+        vm.onPageFinished(tabId, "http://127.0.0.1:18080/", "", canGoBack = false, canGoForward = false)
+        assertEquals("typing.example", vm.uiState.value.addressBarText)
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "http://127.0.0.1:18080/index.m3u8",
+                pageUrl = "http://127.0.0.1:18080/",
+                pageTitle = null,
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 1L,
+            ),
+        )
+        assertEquals("127.0.0.1", vm.uiState.value.sniffedItems.first().title)
+
+        vm.onTitleChanged(tabId, "Gyro Sniffer Test Page")
+        assertEquals("Gyro Sniffer Test Page", vm.uiState.value.sniffedItems.first().title)
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "http://127.0.0.1:18080/manifest.mpd",
+                pageUrl = "http://127.0.0.1:18080/",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 2L,
+            ),
+        )
+        val dashItem = vm.uiState.value.sniffedItems.first { it.kind == SniffedMediaKind.DASH_MANIFEST }
+        vm.downloadSniffedItem(dashItem)
+        advanceUntilIdle()
+        coVerify(exactly = 0) {
+            downloadRepo.enqueueUrl(any(), any(), any(), any())
+        }
+    }
+}
