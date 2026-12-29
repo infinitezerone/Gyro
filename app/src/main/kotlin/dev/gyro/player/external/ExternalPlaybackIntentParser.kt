@@ -16,6 +16,7 @@ data class ExternalPlaybackRequest(
     val subtitles: List<ExternalSubtitle> = emptyList(),
     val playlist: List<VideoMediaItem> = emptyList(),
     val targetItemIndex: Int = 0,
+    val mimeType: String? = null,
 )
 
 object ExternalPlaybackIntentParser {
@@ -79,6 +80,7 @@ object ExternalPlaybackIntentParser {
             action = intent.action,
             dataUri = intent.data,
             flags = intent.flags,
+            mimeType = intent.type,
             streamUris = streamUris,
             clipUris = clipUris,
             title = resolvedTitle,
@@ -96,6 +98,7 @@ object ExternalPlaybackIntentParser {
         action: String?,
         dataUri: Uri?,
         flags: Int = 0,
+        mimeType: String? = null,
         streamUris: List<Uri> = emptyList(),
         clipUris: List<Uri> = emptyList(),
         title: String? = null,
@@ -141,7 +144,31 @@ object ExternalPlaybackIntentParser {
             subtitles = subtitles,
             playlist = playlist,
             targetItemIndex = targetIndex,
+            mimeType = mimeType?.trim()?.takeIf { it.isNotEmpty() },
         )
+    }
+
+    private val m3uMimeTypes = setOf(
+        "audio/x-mpegurl",
+        "audio/mpegurl",
+        "application/mpegurl",
+        "application/x-mpegurl",
+        "application/vnd.apple.mpegurl",
+    )
+
+    fun isExternalM3uRequest(request: ExternalPlaybackRequest): Boolean {
+        if (request.playlist.size > 1) return false
+        val mime = request.mimeType?.substringBefore(';')?.trim()?.lowercase()
+        if (mime != null && mime in m3uMimeTypes) return true
+        val candidates = listOfNotNull(
+            request.title,
+            request.primaryUri.lastPathSegment,
+            request.primaryUri.toString().substringBefore('?').substringBefore('#'),
+        )
+        return candidates.any { raw ->
+            val lower = raw.trim().lowercase()
+            lower.endsWith(".m3u") || lower.endsWith(".m3u8")
+        }
     }
 
 

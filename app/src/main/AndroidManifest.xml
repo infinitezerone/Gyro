@@ -88,6 +88,12 @@
                         android:mimeType="application/x-mpegURL"
                         tools:ignore="AppLinkUrlError" />
                     <data android:mimeType="application/vnd.apple.mpegurl" />
+                    <data android:mimeType="audio/x-mpegurl" />
+                    <data
+                        android:mimeType="audio/x-mpegURL"
+                        tools:ignore="AppLinkUrlError" />
+                    <data android:mimeType="audio/mpegurl" />
+                    <data android:mimeType="application/mpegurl" />
                 </intent-filter>
 
                 <!-- A URL handed over without a type (browser "open with", a forwarded link, adb) never

@@ -140,4 +140,27 @@ class ExternalPlaybackIntentParserTest {
             )
         )
     }
+
+    @Test
+    fun isExternalM3uRequestDetectsMimeAndExtension() {
+        val byMime = ExternalPlaybackIntentParser.parseRaw(
+            action = Intent.ACTION_VIEW,
+            dataUri = TestUri("content://com.android.providers.downloads/document/42"),
+            mimeType = "audio/x-mpegurl",
+        )!!
+        assertTrue(ExternalPlaybackIntentParser.isExternalM3uRequest(byMime))
+
+        val byExt = ExternalPlaybackIntentParser.parseRaw(
+            action = Intent.ACTION_VIEW,
+            dataUri = TestUri("https://example.com/tv/channels.m3u?token=abc"),
+        )!!
+        assertTrue(ExternalPlaybackIntentParser.isExternalM3uRequest(byExt))
+
+        val regularVideo = ExternalPlaybackIntentParser.parseRaw(
+            action = Intent.ACTION_VIEW,
+            dataUri = TestUri("file:///sdcard/movie.mkv"),
+            mimeType = "video/x-matroska",
+        )!!
+        assertFalse(ExternalPlaybackIntentParser.isExternalM3uRequest(regularVideo))
+    }
 }

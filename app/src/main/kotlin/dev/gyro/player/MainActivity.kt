@@ -173,8 +173,10 @@ class MainActivity : AppCompatActivity() {
         LaunchedEffect(externalRequest) {
             val request = externalRequest ?: return@LaunchedEffect
             externalRequest = null
-            viewModel.onExternalRequest(request)
             appState.navigateToPlayer(request.primaryUri)
+            viewModel.onExternalRequest(request) { resolvedUri ->
+                appState.navigateToPlayer(resolvedUri)
+            }
         }
 
         LaunchedEffect(openDownloadsRequested, uiState is MainActivityUiState.Success) {

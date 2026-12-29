@@ -104,6 +104,7 @@ fun GyroNavDisplay(
     onPlayerExited: () -> Unit = {},
 ) {
     val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
+    val isResolvingExternal by viewModel.isResolvingExternalRequest.collectAsStateWithLifecycle()
     val activityViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val windowMetrics = rememberGyroWindowMetrics()
     val isTwoPane = windowMetrics.widthClass == GyroWindowWidthClass.Expanded
@@ -608,8 +609,10 @@ fun GyroNavDisplay(
                 } else {
                     playerScreen.uri
                 }
-                LaunchedEffect(playerScreen) {
-                    playerViewModel.initialize(targetInitUri)
+                LaunchedEffect(playerScreen, isResolvingExternal) {
+                    if (!isResolvingExternal && !sessionInfo.isActive) {
+                        playerViewModel.initialize(targetInitUri)
+                    }
                 }
                 PlayerScreen(
                     viewModel = playerViewModel,
