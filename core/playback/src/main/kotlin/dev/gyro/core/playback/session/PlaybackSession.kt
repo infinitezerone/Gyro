@@ -98,10 +98,12 @@ interface PlaybackSession {
 
     fun selectTrack(type: TrackType, id: Int)
     fun selectSecondarySubtitle(id: Int)
+    fun extractSubtitleTrackToSrt(uri: Uri, subtitleOrdinal: Int, outSrtPath: String): Int = 0
     fun selectEdition(id: Int) {}
+    val activeHttpHeaderFields: String? get() = null
     fun clearMissingSubtitleFonts() {}
     fun refreshSubtitleFonts() {}
-    suspend fun addExternalSubtitle(uri: Uri): Boolean
+    suspend fun addExternalSubtitle(uri: Uri, displayTitle: String? = null): Boolean
     suspend fun addExternalAudioTrack(uri: Uri): Boolean
 
     fun setShaders(paths: List<String>)

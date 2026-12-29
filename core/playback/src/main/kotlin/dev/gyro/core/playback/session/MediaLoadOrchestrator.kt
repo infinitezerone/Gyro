@@ -1,5 +1,6 @@
 package dev.gyro.core.playback.session
 
+import android.content.ContentResolver
 import android.net.Uri
 import androidx.core.net.toUri
 import dev.gyro.core.data.repository.DownloadRepository
@@ -16,6 +17,7 @@ import dev.gyro.core.playback.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.playback.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.SubtitleFileTypes
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
@@ -356,7 +358,7 @@ internal class MediaLoadOrchestrator(
         }
     }
 
-    private suspend fun loadSubtitlesForSession(
+    internal suspend fun loadSubtitlesForSession(
         targetUri: Uri,
         resolvedTitle: String?,
         subAutoLoad: Boolean,
@@ -368,15 +370,35 @@ internal class MediaLoadOrchestrator(
         val needsSubtitles = subAutoLoad || externalSubtitles.isNotEmpty() || savedExternalSubs.isNotEmpty()
         if (!needsSubtitles || !isCurrentLoad() || !awaitLoadSettled(targetUri, isCurrentLoad)) return
 
+        val mountedPaths = mutableSetOf<String>()
         if (subAutoLoad) {
-            for (subUri in subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)) {
-                if (!isCurrentLoad()) break
-                mountSubtitle(targetUri, subUri, select = true, title = null, isCurrentLoad = isCurrentLoad)
+            val companions = resolveCompanionCandidates(targetUri, resolvedTitle, isCurrentLoad)
+            companions.forEachIndexed { index, candidate ->
+                if (!isCurrentLoad()) return@forEachIndexed
+                val select = index == 0 && savedSubTrackId != 0
+                if (candidate.localPath != null) {
+                    if (mountedPaths.add(candidate.localPath)) {
+                        engine.trackManager.addSubtitle(
+                            path = candidate.localPath,
+                            select = select,
+                            title = candidate.title,
+                        )
+                    }
+                } else {
+                    mountSubtitle(
+                        targetUri = targetUri,
+                        subUri = candidate.sourceUri,
+                        select = select,
+                        title = candidate.title,
+                        isCurrentLoad = isCurrentLoad,
+                    )
+                }
             }
         }
         for (sub in savedExternalSubs) {
             if (!isCurrentLoad()) break
             val file = externalSubtitleStore.resolveFile(sub) ?: continue
+            if (!mountedPaths.add(file.absolutePath)) continue
             engine.trackManager.addSubtitle(
                 path = file.absolutePath,
                 select = savedSubTrackId != 0,
@@ -388,6 +410,47 @@ internal class MediaLoadOrchestrator(
             if (!isCurrentLoad()) break
             mountSubtitle(targetUri, sub.uri, select = sub.select, title = sub.title, isCurrentLoad = isCurrentLoad)
         }
+    }
+
+    private data class ResolvedCompanionSubtitle(
+        val sourceUri: Uri,
+        val localPath: String?,
+        val title: String?,
+    )
+
+    private suspend fun resolveCompanionCandidates(
+        targetUri: Uri,
+        resolvedTitle: String?,
+        isCurrentLoad: () -> Boolean,
+    ): List<ResolvedCompanionSubtitle> {
+        val uris = subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)
+        if (uris.isEmpty()) return emptyList()
+        val resolved = uris.mapNotNull { subUri ->
+            if (!isCurrentLoad()) return@mapNotNull null
+            if (subUri.scheme == ContentResolver.SCHEME_CONTENT) {
+                if (externalSubtitleStore !== NoOpExternalSubtitleStore) {
+                    val persisted = externalSubtitleStore.importFromUri(subUri)
+                    val file = persisted?.let(externalSubtitleStore::resolveFile)
+                    if (persisted != null && file != null) {
+                        ResolvedCompanionSubtitle(subUri, file.absolutePath, persisted.title)
+                    } else {
+                        ResolvedCompanionSubtitle(subUri, null, subUri.lastPathSegment)
+                    }
+                } else {
+                    ResolvedCompanionSubtitle(subUri, null, subUri.lastPathSegment)
+                }
+            } else {
+                val localPath = subUri.path?.takeIf { it.isNotBlank() }
+                val title = localPath?.let { File(it).name } ?: subUri.lastPathSegment
+                ResolvedCompanionSubtitle(subUri, localPath, title)
+            }
+        }
+        val videoName = resolvedTitle?.takeIf { it.isNotBlank() }
+            ?: targetUri.lastPathSegment.orEmpty()
+        val comparator = SubtitleFileTypes.companionPriorityComparator(
+            SubtitleFileTypes.videoBaseName(videoName),
+        )
+        return resolved.sortedWith { a, b -> comparator.compare(a.title.orEmpty(), b.title.orEmpty()) }
     }
 
     private suspend fun mountSubtitle(

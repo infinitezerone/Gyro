@@ -619,7 +619,7 @@ class GyroPlayerEngineTest {
 
         assertEquals("no", fakeBridge.properties["hwdec"])
         assertEquals("no", fakeBridge.options["hwdec"])
-        assertEquals("no", fakeBridge.properties["sub-auto"])
+        assertEquals("no", fakeBridge.options["sub-auto"])
         assertEquals("3", fakeBridge.properties["deband-iterations"])
         assertEquals("libmpv", fakeBridge.options["vo"])
     }

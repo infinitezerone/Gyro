@@ -88,7 +88,10 @@ class MpvOptionConfigurator(
         STATIC_DEFAULTS.forEach { (option, value) -> put(option, value) }
 
         put(MpvOption.HWDEC, hwdecDecision.value)
-        put(MpvOption.SUB_AUTO, settings.subAuto)
+        // Companion subtitle auto-loading is owned by Gyro's MediaLoadOrchestrator (covering
+        // file://, SAF, MediaStore, and WebDAV/SMB with Chinese-first priority); keep mpv's
+        // built-in sub-auto off so file:// URIs never double-mount the same external track.
+        put(MpvOption.SUB_AUTO, "no")
         put(MpvOption.SCALE, if (hq) "spline36" else "bilinear")
         put(MpvOption.CSCALE, if (hq) "spline36" else "bilinear")
         put(MpvOption.DSCALE, if (hq) "mitchell" else "bilinear")

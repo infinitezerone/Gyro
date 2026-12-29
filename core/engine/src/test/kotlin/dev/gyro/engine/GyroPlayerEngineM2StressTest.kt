@@ -432,7 +432,7 @@ class GyroPlayerEngineM2StressTest {
 
         assertEquals("all", bridgeA.options["sub-auto"])
 
-        // Test case B: mpv.conf does not specify sub-auto, GUI says true -> falls back to "fuzzy"
+        // Test case B: mpv.conf does not specify sub-auto -> stays "no" because Gyro owns companion loading
         val dirB = tempFolder.newFolder("dirB")
         File(dirB, "mpv.conf").writeText("# default sub-auto\n")
         val ctxB = object : ContextWrapper(null) { override fun getFilesDir() = dirB }
@@ -448,7 +448,7 @@ class GyroPlayerEngineM2StressTest {
             warmUp()
         }
 
-        assertEquals("fuzzy", bridgeB.options["sub-auto"])
+        assertEquals("no", bridgeB.options["sub-auto"])
     }
 
     @Test

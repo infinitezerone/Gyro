@@ -342,6 +342,23 @@ class DefaultSubtitleRepositoryTest {
         assertEquals(true, covered.isCovered)
     }
 
+    @Test
+    fun findCompanionSubtitles_localFile_scansImmediateSubsSubdirectoryOnly() = runTest(testDispatcher) {
+        mockkStatic(Uri::class)
+        every { Uri.fromFile(any()) } answers { TestUri("file://${firstArg<File>().absolutePath}") }
+
+        val dir = tempFolder.newFolder("movies")
+        val video = File(dir, "ep01.mkv").apply { writeText("video") }
+        val subsDir = File(dir, "Subs").apply { mkdirs() }
+        val matched = File(subsDir, "ep01.chs.ass").apply { writeText("[Script Info]\n") }
+        val nestedDir = File(subsDir, "nested").apply { mkdirs() }
+        File(nestedDir, "ep01.eng.srt").apply { writeText("1\n00:00:01,000 --> 00:00:02,000\nhi\n") }
+
+        val found = repository.findCompanionSubtitles(TestUri("file://${video.absolutePath}"), videoDisplayName = null)
+
+        assertEquals(listOf(TestUri("file://${matched.absolutePath}")), found)
+    }
+
     private fun fakeCursor(
         columns: Array<String>,
         rows: List<Array<Any?>>,

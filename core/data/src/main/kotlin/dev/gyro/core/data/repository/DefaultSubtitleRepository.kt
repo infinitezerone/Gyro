@@ -146,13 +146,16 @@ class DefaultSubtitleRepository @Inject constructor(
         treeRootUri: Uri,
         childrenUri: Uri,
         videoBase: String,
+        allowSubdir: Boolean = true,
         onMatch: (docUri: Uri, displayName: String) -> Unit,
     ) {
+        val subDirs = if (allowSubdir) mutableListOf<String>() else null
         context.contentResolver.query(
             childrenUri,
             arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
             ),
             null,
             null,
@@ -160,14 +163,33 @@ class DefaultSubtitleRepository @Inject constructor(
         )?.use { cursor ->
             val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
             while (cursor.moveToNext()) {
                 currentCoroutineContext().ensureActive()
                 val name = if (nameCol >= 0) cursor.getString(nameCol) else null
                 val id = if (idCol >= 0) cursor.getString(idCol) else null
-                if (name != null && id != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
+                if (name == null || id == null) continue
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                if (subDirs != null &&
+                    mime == DocumentsContract.Document.MIME_TYPE_DIR &&
+                    SubtitleFileTypes.isSubtitleSubdirectory(name)
+                ) {
+                    subDirs.add(id)
+                } else if (SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
                     onMatch(DocumentsContract.buildDocumentUriUsingTree(treeRootUri, id), name)
                 }
             }
+        }
+        subDirs?.forEach { subDirId ->
+            currentCoroutineContext().ensureActive()
+            val subChildrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeRootUri, subDirId)
+            queryDocumentTreeSubtitles(
+                treeRootUri = treeRootUri,
+                childrenUri = subChildrenUri,
+                videoBase = videoBase,
+                allowSubdir = false,
+                onMatch = onMatch,
+            )
         }
     }
 
@@ -175,14 +197,21 @@ class DefaultSubtitleRepository @Inject constructor(
         parent: File?,
         videoBase: String,
         results: MutableList<Uri>,
+        allowSubdir: Boolean = true,
     ) {
         if (videoBase.isEmpty() || parent == null || !parent.exists() || !parent.isDirectory) return
-        parent.listFiles()?.forEach { file ->
+        val subDirs = if (allowSubdir) mutableListOf<File>() else null
+        parent.listFiles()?.forEach { entry ->
             currentCoroutineContext().ensureActive()
-            if (file.isFile && SubtitleFileTypes.isMatchingSubtitle(file.name, videoBase)) {
-                results.add(Uri.fromFile(file))
-                Log.i(TAG, "Found local companion subtitle: ${file.absolutePath}")
+            if (entry.isFile && SubtitleFileTypes.isMatchingSubtitle(entry.name, videoBase)) {
+                results.add(Uri.fromFile(entry))
+                Log.i(TAG, "Found local companion subtitle: ${entry.absolutePath}")
+            } else if (subDirs != null && entry.isDirectory && SubtitleFileTypes.isSubtitleSubdirectory(entry.name)) {
+                subDirs.add(entry)
             }
+        }
+        subDirs?.forEach { subDir ->
+            scanLocalDirectory(subDir, videoBase, results, allowSubdir = false)
         }
     }
 

@@ -147,7 +147,7 @@ class SettingsConfigurationContractTest {
         assertEquals("spline36", bridge.properties["cscale"])
         assertEquals("mitchell", bridge.properties["dscale"])
         assertEquals("ja,jpn", bridge.properties["alang"])
-        assertEquals("no", bridge.properties["sub-auto"])
+        assertEquals("no", bridge.options["sub-auto"])
         assertEquals("zh,chi", bridge.properties["slang"])
         assertEquals("1.5", bridge.properties["sub-scale"])
         assertEquals("90", bridge.properties["sub-pos"])

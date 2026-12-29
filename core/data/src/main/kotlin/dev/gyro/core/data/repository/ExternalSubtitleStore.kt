@@ -83,6 +83,9 @@ class DefaultExternalSubtitleStore private constructor(
         displayTitle: String?,
     ): PersistedExternalSubtitle? = withContext(ioDispatcher) {
         val rawTitle = displayTitle?.trim()?.takeIf { it.isNotEmpty() } ?: resolveSourceName(uri)
+        if (displayTitle == null && hasUnsupportedExtension(rawTitle, uri)) {
+            return@withContext null
+        }
         val input = openSourceStream(uri) ?: return@withContext null
 
         writeMutex.withLock {
@@ -221,6 +224,21 @@ class DefaultExternalSubtitleStore private constructor(
         }
         val pathName = uri.path?.let { File(it).name }?.takeIf { it.isNotBlank() }
         return pathName ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
+    }
+
+    private fun hasUnsupportedExtension(rawTitle: String?, uri: Uri): Boolean {
+        val candidates = listOfNotNull(rawTitle, uri.path, uri.lastPathSegment)
+        for (candidate in candidates) {
+            val fileName = candidate.substringAfterLast('/')
+            val dotIndex = fileName.lastIndexOf('.')
+            if (dotIndex > 0 && dotIndex < fileName.lastIndex) {
+                val ext = fileName.substring(dotIndex + 1).lowercase(Locale.ROOT)
+                if (ext.isNotEmpty()) {
+                    return ext !in ALLOWED_SUBTITLE_EXTENSIONS
+                }
+            }
+        }
+        return false
     }
 
     private fun resolveExtension(rawTitle: String?, uri: Uri): String {

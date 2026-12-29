@@ -60,6 +60,16 @@ class DefaultExternalSubtitleStoreTest {
     }
 
     @Test
+    fun importFromUri_rejectsNonSubtitleExtensions() = runTest(testDispatcher) {
+        val storeDir = tempFolder.newFolder("external_subtitles")
+        val pdf = File(tempFolder.root, "document.pdf").apply { writeText("%PDF-1.4\n") }
+        val store = DefaultExternalSubtitleStore(storeDir, testDispatcher)
+
+        assertNull(store.importFromUri(TestUri("file://${pdf.absolutePath}")))
+        assertEquals(0L to 0, store.measureUsage())
+    }
+
+    @Test
     fun pruneUnreferenced_andClearAll_removeFiles() = runTest(testDispatcher) {
         val storeDir = tempFolder.newFolder("external_subtitles")
         val sub1 = File(tempFolder.root, "sub1.srt").apply { writeText("1\n00:00:01,000 --> 00:00:02,000\nHi\n") }

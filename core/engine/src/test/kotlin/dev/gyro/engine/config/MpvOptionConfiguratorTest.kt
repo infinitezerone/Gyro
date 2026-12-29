@@ -183,7 +183,6 @@ class MpvOptionConfiguratorTest {
             mapOf("panscan" to "1.0")
         )
         assertEquals("no", bridge.properties["hwdec"])
-        assertEquals("no", bridge.properties["sub-auto"])
         assertEquals("1.0", bridge.properties["panscan"])
         assertFalse(configurator.currentState.isDefaultsOnly)
     }

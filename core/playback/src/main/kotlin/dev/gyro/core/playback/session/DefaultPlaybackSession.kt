@@ -426,24 +426,37 @@ class DefaultPlaybackSession internal constructor(
         engine.trackManager.selectTrack(type, id)
     }
     override fun selectSecondarySubtitle(id: Int) = engine.trackManager.selectSecondarySubtitle(id)
+    override fun extractSubtitleTrackToSrt(uri: Uri, subtitleOrdinal: Int, outSrtPath: String): Int =
+        engine.extractSubtitleTrackToSrt(uri, subtitleOrdinal, outSrtPath)
     override fun selectEdition(id: Int) = engine.trackManager.selectEdition(id)
+    override val activeHttpHeaderFields: String? get() = engine.activeHttpHeaderFields
     override fun clearMissingSubtitleFonts() = engine.trackManager.clearMissingSubtitleFonts()
     override fun refreshSubtitleFonts() = engine.refreshSubtitleFonts()
 
-    override suspend fun addExternalSubtitle(uri: Uri): Boolean {
+    override suspend fun addExternalSubtitle(uri: Uri, displayTitle: String?): Boolean {
         val expectedMedia = currentUri.value
-        val persisted = externalSubtitleStore.importFromUri(uri)
+        val persisted = externalSubtitleStore.importFromUri(uri, displayTitle = displayTitle)
         val persistedFile = persisted?.let(externalSubtitleStore::resolveFile)
         if (persisted != null && persistedFile != null && expectedMedia != null) {
             if (currentUri.value != expectedMedia) return false
-            engine.trackManager.addSubtitle(
-                path = persistedFile.absolutePath,
-                select = true,
-                title = persisted.title,
-            )
+            val existing = state.value.tracks.firstOrNull { track ->
+                track.type == dev.gyro.engine.model.TrackType.SUBTITLE &&
+                    track.isExternal &&
+                    track.externalFilename == persistedFile.absolutePath
+            }
+            if (existing != null) {
+                engine.trackManager.selectTrack(dev.gyro.engine.model.TrackType.SUBTITLE, existing.id)
+            } else {
+                engine.trackManager.addSubtitle(
+                    path = persistedFile.absolutePath,
+                    select = true,
+                    title = persisted.title,
+                )
+            }
             externalSubtitleHolder.addForUri(expectedMedia, persisted)
             return true
         }
+        if (externalSubtitleStore !== NoOpExternalSubtitleStore) return false
         return subtitleRepository.openSubtitle(uri) { target ->
             if (currentUri.value != expectedMedia) {
                 false
