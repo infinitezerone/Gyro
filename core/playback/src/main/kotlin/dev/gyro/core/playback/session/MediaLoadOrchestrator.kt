@@ -372,28 +372,7 @@ internal class MediaLoadOrchestrator(
 
         val mountedPaths = mutableSetOf<String>()
         if (subAutoLoad) {
-            val companions = resolveCompanionCandidates(targetUri, resolvedTitle, isCurrentLoad)
-            companions.forEachIndexed { index, candidate ->
-                if (!isCurrentLoad()) return@forEachIndexed
-                val select = index == 0 && savedSubTrackId != 0
-                if (candidate.localPath != null) {
-                    if (mountedPaths.add(candidate.localPath)) {
-                        engine.trackManager.addSubtitle(
-                            path = candidate.localPath,
-                            select = select,
-                            title = candidate.title,
-                        )
-                    }
-                } else {
-                    mountSubtitle(
-                        targetUri = targetUri,
-                        subUri = candidate.sourceUri,
-                        select = select,
-                        title = candidate.title,
-                        isCurrentLoad = isCurrentLoad,
-                    )
-                }
-            }
+            mountCompanionSubtitles(targetUri, resolvedTitle, savedSubTrackId, mountedPaths, isCurrentLoad)
         }
         for (sub in savedExternalSubs) {
             if (!isCurrentLoad()) break
@@ -409,6 +388,37 @@ internal class MediaLoadOrchestrator(
         for (sub in orderedSubs) {
             if (!isCurrentLoad()) break
             mountSubtitle(targetUri, sub.uri, select = sub.select, title = sub.title, isCurrentLoad = isCurrentLoad)
+        }
+    }
+
+    private suspend fun mountCompanionSubtitles(
+        targetUri: Uri,
+        resolvedTitle: String?,
+        savedSubTrackId: Int?,
+        mountedPaths: MutableSet<String>,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        val companions = resolveCompanionCandidates(targetUri, resolvedTitle, isCurrentLoad)
+        companions.forEachIndexed { index, candidate ->
+            if (!isCurrentLoad()) return@forEachIndexed
+            val select = index == 0 && savedSubTrackId != 0
+            if (candidate.localPath != null) {
+                if (mountedPaths.add(candidate.localPath)) {
+                    engine.trackManager.addSubtitle(
+                        path = candidate.localPath,
+                        select = select,
+                        title = candidate.title,
+                    )
+                }
+            } else {
+                mountSubtitle(
+                    targetUri = targetUri,
+                    subUri = candidate.sourceUri,
+                    select = select,
+                    title = candidate.title,
+                    isCurrentLoad = isCurrentLoad,
+                )
+            }
         }
     }
 

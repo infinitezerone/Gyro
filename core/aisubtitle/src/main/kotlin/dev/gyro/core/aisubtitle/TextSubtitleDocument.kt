@@ -194,31 +194,11 @@ class TextSubtitleDocument private constructor(
             val items = mutableListOf<TranslatableCue>()
             val blocks = normalized.trim().split(Regex("""\n\s*\n+"""))
             for (block in blocks) {
-                val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                if (lines.isEmpty()) continue
-                val first = lines.first()
-                if (first.startsWith("WEBVTT", ignoreCase = true) ||
-                    first.startsWith("NOTE", ignoreCase = true) ||
-                    first.startsWith("STYLE", ignoreCase = true) ||
-                    first.startsWith("REGION", ignoreCase = true)
-                ) {
-                    continue
-                }
-                val timeIdx = lines.indexOfFirst { vttRangeRegex.matches(it) }
-                if (timeIdx < 0) continue
-                val match = vttRangeRegex.matchEntire(lines[timeIdx]) ?: continue
-                val startMs = parseVttTime(match.groupValues[1]) ?: continue
-                val endMs = parseVttTime(match.groupValues[2]) ?: continue
-                if (endMs <= startMs) continue
-
-                val rawText = lines.drop(timeIdx + 1).joinToString(" ").trim()
-                val plainText = cleanPlainSubtitleText(rawText)
-                if (plainText.isEmpty()) continue
-
+                val cue = parseVttBlock(block) ?: continue
                 val id = cues.size
-                cues += LiveSubtitleCue(startMs = startMs, endMs = endMs, originalText = plainText)
-                if (SubtitleTextPreprocessor.isTranslatable(plainText)) {
-                    items += TranslatableCue(id = id, startMs = startMs, plainText = plainText)
+                cues += cue
+                if (SubtitleTextPreprocessor.isTranslatable(cue.originalText)) {
+                    items += TranslatableCue(id = id, startMs = cue.startMs, plainText = cue.originalText)
                 }
             }
             return TextSubtitleDocument(
@@ -229,6 +209,28 @@ class TextSubtitleDocument private constructor(
                 assLines = emptyList(),
                 assSlots = emptyList(),
             )
+        }
+
+        private fun isVttHeaderBlock(firstLine: String): Boolean =
+            firstLine.startsWith("WEBVTT", ignoreCase = true) ||
+                firstLine.startsWith("NOTE", ignoreCase = true) ||
+                firstLine.startsWith("STYLE", ignoreCase = true) ||
+                firstLine.startsWith("REGION", ignoreCase = true)
+
+        private fun parseVttBlock(block: String): LiveSubtitleCue? {
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isEmpty() || isVttHeaderBlock(lines.first())) return null
+            val timeIdx = lines.indexOfFirst { vttRangeRegex.matches(it) }
+            if (timeIdx < 0) return null
+            val match = vttRangeRegex.matchEntire(lines[timeIdx]) ?: return null
+            val startMs = parseVttTime(match.groupValues[1]) ?: return null
+            val endMs = parseVttTime(match.groupValues[2]) ?: return null
+            if (endMs <= startMs) return null
+
+            val rawText = lines.drop(timeIdx + 1).joinToString(" ").trim()
+            val plainText = cleanPlainSubtitleText(rawText)
+            if (plainText.isEmpty()) return null
+            return LiveSubtitleCue(startMs = startMs, endMs = endMs, originalText = plainText)
         }
 
         private fun parseAss(normalized: String, hash: String): TextSubtitleDocument {

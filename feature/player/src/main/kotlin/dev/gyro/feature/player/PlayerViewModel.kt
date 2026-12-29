@@ -578,25 +578,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun translateSelectedSubtitleTrack() {
-        if (!appEdition.aiSubtitlesEnabled) return
-        val controller = aiSubtitleController ?: return
+        val controller = aiSubtitleController?.takeIf { appEdition.aiSubtitlesEnabled } ?: return
         val startUri = session.currentUri.value ?: return
         val tracks = session.state.value.tracks
-        val primaryTrack = tracks.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected } ?: return
-        if (primaryTrack.subtitleKind == SubtitleTrackKind.BITMAP) return
+        val primaryTrack = tracks.firstOrNull {
+            it.type == TrackType.SUBTITLE && it.isSelected && it.subtitleKind != SubtitleTrackKind.BITMAP
+        } ?: return
 
-        val externalFile = if (primaryTrack.isExternal && !primaryTrack.externalFilename.isNullOrBlank()) {
-            File(primaryTrack.externalFilename!!).takeIf { it.isFile && it.canRead() }
-        } else {
-            null
-        }
-        val embeddedOrdinal = if (externalFile == null) {
-            tracks.filter {
-                it.type == TrackType.SUBTITLE && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
-            }.indexOfFirst { it.id == primaryTrack.id }
-        } else {
-            -1
-        }
+        val externalFile = resolveReadableExternalSubtitleFile(primaryTrack)
+        val embeddedOrdinal = if (externalFile == null) findEmbeddedTextSubtitleOrdinal(tracks, primaryTrack.id) else -1
         if (externalFile == null && embeddedOrdinal < 0) return
 
         val trackTitle = primaryTrack.title?.takeIf { it.isNotBlank() }
@@ -625,6 +615,19 @@ class PlayerViewModel @Inject constructor(
             },
         )
     }
+
+    private fun resolveReadableExternalSubtitleFile(track: dev.gyro.engine.model.TrackInfo): File? =
+        track.externalFilename
+            ?.takeIf { track.isExternal && it.isNotBlank() }
+            ?.let(::File)
+            ?.takeIf { it.isFile && it.canRead() }
+
+    private fun findEmbeddedTextSubtitleOrdinal(
+        tracks: List<dev.gyro.engine.model.TrackInfo>,
+        trackId: Int,
+    ): Int = tracks.filter {
+        it.type == TrackType.SUBTITLE && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
+    }.indexOfFirst { it.id == trackId }
 
     fun cancelTextSubtitleTranslation() {
         aiSubtitleController?.cancelTextSubtitleTranslation()
@@ -726,48 +729,44 @@ class PlayerViewModel @Inject constructor(
             it.type == TrackType.SUBTITLE && it.isSelected && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
         } ?: return EmbeddedSubtitleExportResult.Failed
 
-        val embeddedOrdinal = tracks.filter {
-            it.type == TrackType.SUBTITLE && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
-        }.indexOfFirst { it.id == primaryTrack.id }
+        val embeddedOrdinal = findEmbeddedTextSubtitleOrdinal(tracks, primaryTrack.id)
         if (embeddedOrdinal < 0) return EmbeddedSubtitleExportResult.Failed
 
-        val ext = if (preferAss && primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED) {
-            "ass"
-        } else {
-            "srt"
-        }
+        val ext = if (preferAss && primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED) "ass" else "srt"
         val block: suspend () -> EmbeddedSubtitleExportResult = {
-            val exportDir = File(context.cacheDir, "sub_export").apply { mkdirs() }
-            val tempFile = File(exportDir, "export_${System.currentTimeMillis()}.$ext")
-            try {
-                val cueCount = session.extractSubtitleTrackToSrt(
-                    startUri,
-                    embeddedOrdinal,
-                    tempFile.absolutePath,
-                )
-                if (cueCount <= 0 || !tempFile.isFile || tempFile.length() == 0L) {
-                    EmbeddedSubtitleExportResult.Failed
-                } else {
-                    val copied = context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
-                        tempFile.inputStream().use { input -> input.copyTo(out) }
-                        true
-                    } ?: false
-                    if (copied) {
-                        EmbeddedSubtitleExportResult.Success(cueCount)
-                    } else {
-                        EmbeddedSubtitleExportResult.Failed
-                    }
-                }
-            } catch (_: Throwable) {
-                EmbeddedSubtitleExportResult.Failed
-            } finally {
-                runCatching { tempFile.delete() }
-            }
+            writeExtractedSubtitleToUri(context, startUri, embeddedOrdinal, ext, targetUri)
         }
         return if (ioDispatcher != null) {
             kotlinx.coroutines.withContext(ioDispatcher) { block() }
         } else {
             block()
+        }
+    }
+
+    private suspend fun writeExtractedSubtitleToUri(
+        context: android.content.Context,
+        startUri: Uri,
+        embeddedOrdinal: Int,
+        ext: String,
+        targetUri: Uri,
+    ): EmbeddedSubtitleExportResult {
+        val exportDir = File(context.cacheDir, "sub_export").apply { mkdirs() }
+        val tempFile = File(exportDir, "export_${System.currentTimeMillis()}.$ext")
+        return try {
+            val cueCount = session.extractSubtitleTrackToSrt(startUri, embeddedOrdinal, tempFile.absolutePath)
+            if (cueCount <= 0 || !tempFile.isFile || tempFile.length() == 0L) {
+                EmbeddedSubtitleExportResult.Failed
+            } else {
+                val copied = context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
+                    tempFile.inputStream().use { input -> input.copyTo(out) }
+                    true
+                } ?: false
+                if (copied) EmbeddedSubtitleExportResult.Success(cueCount) else EmbeddedSubtitleExportResult.Failed
+            }
+        } catch (_: Throwable) {
+            EmbeddedSubtitleExportResult.Failed
+        } finally {
+            runCatching { tempFile.delete() }
         }
     }
 

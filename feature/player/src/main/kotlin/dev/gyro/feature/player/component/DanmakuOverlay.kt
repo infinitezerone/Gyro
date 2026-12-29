@@ -70,7 +70,8 @@ internal fun computeDanmakuLayout(
     displayAreaRatio: Float = DanmakuDisplaySettings.DEFAULT_DISPLAY_AREA_RATIO,
     fixedDurationMs: Long = FIXED_DURATION_MS,
 ): List<PositionedDanmaku> {
-    if (danmakus.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f || trackHeightPx <= 0f || speedPxPerSec <= 0f) {
+    val hasInvalidDimensions = canvasWidth <= 0f || canvasHeight <= 0f || trackHeightPx <= 0f || speedPxPerSec <= 0f
+    if (danmakus.isEmpty() || hasInvalidDimensions) {
         return emptyList()
     }
 

@@ -15,26 +15,26 @@
 | `:feature:history` | Feature | 4 | 789 | 2 | `RecentTab.kt (295)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
-| `:feature:player` | Feature | 102 | 27,732 | 59 | `PlayerViewModel.kt (1418)` ⚠ |
+| `:feature:player` | Feature | 102 | 27,699 | 59 | `PlayerViewModel.kt (1417)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,308 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
-| `:core:playback` | Domain & Engine | 29 | 4,053 | 11 | `MediaLoadOrchestrator.kt (635)` |
-| `:core:aisubtitle` | Domain & Engine | 16 | 4,478 | 15 | `LiveSubtitleOrchestrator.kt (698)` |
+| `:core:playback` | Domain & Engine | 29 | 4,063 | 11 | `MediaLoadOrchestrator.kt (645)` |
+| `:core:aisubtitle` | Domain & Engine | 16 | 4,519 | 15 | `LiveSubtitleOrchestrator.kt (698)` |
 | `:core:engine` | Domain & Engine | 40 | 9,187 | 41 | `GyroPlayerEngine.kt (927)` ⚠ |
 | `:core:engine-api` | Domain & Engine | 24 | 1,255 | 2 | `PlayerEngine.kt (221)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 733 | 1 | `SherpaOnnxSpeechRuntime.kt (572)` |
 | `:core:navigation` | Domain & Engine | 1 | 163 | 1 | `Screen.kt (163)` |
 | `:core:data` | Data | 84 | 15,218 | 40 | `AiSubtitleModelManager.kt (1129)` ⚠ |
-| `:core:network` | Data | 38 | 7,180 | 22 | `CastMediaServer.kt (619)` |
+| `:core:network` | Data | 38 | 7,186 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 20 | 1,197 | 1 | `MediaItemDao.kt (215)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
 | `:core:designsystem` | Foundation | 46 | 10,900 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
 | `:core:ui` | Foundation | 20 | 3,646 | 4 | `VideoThumbnail.kt (384)` |
 | `:core:common` | Foundation | 10 | 635 | 3 | `MediaPermissions.kt (207)` |
-| `:core:model` | Foundation | 55 | 5,755 | 31 | `AiSubtitleModels.kt (664)` |
+| `:core:model` | Foundation | 55 | 5,753 | 31 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,264 | - | `jni.rs (1604)` |
-| **合计** | - | **636** | **143,542** | **280** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **636** | **143,564** | **280** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

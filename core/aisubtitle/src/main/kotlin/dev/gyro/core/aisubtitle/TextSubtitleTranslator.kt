@@ -100,77 +100,18 @@ object TextSubtitleTranslator {
 
         val remaining = uniqueEntries.filter { !translationsByText.containsKey(it.representative.plainText) }
         if (remaining.isNotEmpty()) {
-            translator.resetSession()
-            val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-                if (cause is CancellationException) {
-                    runCatching { translator.cancel() }
-                }
-            }
-            try {
-                val isCloud = translator.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-                val glossary = if (isCloud && uniqueEntries.size >= GLOSSARY_MIN_UNIQUE_LINES) {
-                    val samples = sampleEvenly(uniqueEntries, GLOSSARY_SAMPLE_COUNT)
-                    runCatching {
-                        translator.extractGlossary(samples, cleanTarget, mediaTitle)
-                    }.getOrDefault(emptyMap())
-                } else {
-                    emptyMap()
-                }
-
-                val batches = if (isCloud) {
-                    buildCharBudgetBatches(remaining, CLOUD_MAX_BATCH_CHARS, CLOUD_MAX_BATCH_CUES)
-                } else {
-                    remaining.map { listOf(it) }
-                }
-                val indexByText = uniqueEntries.withIndex().associate { (i, e) -> e.representative.plainText to i }
-                val concurrency = if (isCloud) CLOUD_CONCURRENCY else LOCAL_CONCURRENCY
-                val semaphore = Semaphore(concurrency)
-                val partialMutex = Mutex()
-
-                coroutineScope {
-                    batches.map { batchEntries ->
-                        async {
-                            semaphore.withPermit {
-                                val firstGlobalIdx = indexByText[batchEntries.first().representative.plainText] ?: 0
-                                val historyStart = (firstGlobalIdx - CONTEXT_HISTORY_LINES).coerceAtLeast(0)
-                                val contextHistory = (historyStart until firstGlobalIdx).map { idx ->
-                                    val item = uniqueEntries[idx].representative
-                                    LiveSubtitleCue(
-                                        startMs = item.startMs,
-                                        endMs = item.startMs + 1_000L,
-                                        originalText = item.plainText,
-                                        translatedText = translationsByText[item.plainText],
-                                    )
-                                }
-                                val batchResults = translateBatchWithRetryAndSplit(
-                                    translator = translator,
-                                    batch = batchEntries.map { it.representative },
-                                    contextHistory = contextHistory,
-                                    targetLanguage = cleanTarget,
-                                    mediaTitle = mediaTitle,
-                                    glossary = glossary,
-                                )
-                                val newlyTranslated = mutableListOf<Pair<String, String>>()
-                                for (entry in batchEntries) {
-                                    val text = batchResults[entry.representative.id] ?: continue
-                                    translationsByText[entry.representative.plainText] = text
-                                    newlyTranslated += entry.representative.plainText to text
-                                }
-                                if (newlyTranslated.isNotEmpty()) {
-                                    partialMutex.withLock {
-                                        appendPartialCheckpoints(partialFile, newlyTranslated)
-                                    }
-                                }
-                                val batchItemCount = batchEntries.sumOf { it.ids.size }
-                                val done = completed.addAndGet(batchItemCount).coerceAtMost(totalItems)
-                                onProgress(done, totalItems)
-                            }
-                        }
-                    }.awaitAll()
-                }
-            } finally {
-                cancelHandle?.dispose()
-            }
+            translateRemainingEntries(
+                remaining = remaining,
+                uniqueEntries = uniqueEntries,
+                translationsByText = translationsByText,
+                translator = translator,
+                targetLanguage = cleanTarget,
+                mediaTitle = mediaTitle,
+                partialFile = partialFile,
+                completed = completed,
+                totalItems = totalItems,
+                onProgress = onProgress,
+            )
         }
 
         val translationsById = HashMap<Int, String>(totalItems)
@@ -201,6 +142,104 @@ object TextSubtitleTranslator {
             if (tempFile.exists()) runCatching { tempFile.delete() }
         }
         return cachedFile
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun translateRemainingEntries(
+        remaining: List<UniqueEntry>,
+        uniqueEntries: List<UniqueEntry>,
+        translationsByText: ConcurrentHashMap<String, String>,
+        translator: SubtitleTranslationEngine,
+        targetLanguage: String,
+        mediaTitle: String?,
+        partialFile: File,
+        completed: AtomicInteger,
+        totalItems: Int,
+        onProgress: (completed: Int, total: Int) -> Unit,
+    ) {
+        translator.resetSession()
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                runCatching { translator.cancel() }
+            }
+        }
+        try {
+            val isCloud = translator.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            val glossary = if (isCloud && uniqueEntries.size >= GLOSSARY_MIN_UNIQUE_LINES) {
+                val samples = sampleEvenly(uniqueEntries, GLOSSARY_SAMPLE_COUNT)
+                runCatching {
+                    translator.extractGlossary(samples, targetLanguage, mediaTitle)
+                }.getOrDefault(emptyMap())
+            } else {
+                emptyMap()
+            }
+
+            val batches = if (isCloud) {
+                buildCharBudgetBatches(remaining, CLOUD_MAX_BATCH_CHARS, CLOUD_MAX_BATCH_CUES)
+            } else {
+                remaining.map { listOf(it) }
+            }
+            val indexByText = uniqueEntries.withIndex().associate { (i, e) -> e.representative.plainText to i }
+            val concurrency = if (isCloud) CLOUD_CONCURRENCY else LOCAL_CONCURRENCY
+            val semaphore = Semaphore(concurrency)
+            val partialMutex = Mutex()
+
+            coroutineScope {
+                batches.map { batchEntries ->
+                    async {
+                        semaphore.withPermit {
+                            val firstGlobalIdx = indexByText[batchEntries.first().representative.plainText] ?: 0
+                            val contextHistory = buildContextHistory(
+                                uniqueEntries = uniqueEntries,
+                                translationsByText = translationsByText,
+                                firstGlobalIdx = firstGlobalIdx,
+                            )
+                            val batchResults = translateBatchWithRetryAndSplit(
+                                translator = translator,
+                                batch = batchEntries.map { it.representative },
+                                contextHistory = contextHistory,
+                                targetLanguage = targetLanguage,
+                                mediaTitle = mediaTitle,
+                                glossary = glossary,
+                            )
+                            val newlyTranslated = mutableListOf<Pair<String, String>>()
+                            for (entry in batchEntries) {
+                                val text = batchResults[entry.representative.id] ?: continue
+                                translationsByText[entry.representative.plainText] = text
+                                newlyTranslated += entry.representative.plainText to text
+                            }
+                            if (newlyTranslated.isNotEmpty()) {
+                                partialMutex.withLock {
+                                    appendPartialCheckpoints(partialFile, newlyTranslated)
+                                }
+                            }
+                            val batchItemCount = batchEntries.sumOf { it.ids.size }
+                            val done = completed.addAndGet(batchItemCount).coerceAtMost(totalItems)
+                            onProgress(done, totalItems)
+                        }
+                    }
+                }.awaitAll()
+            }
+        } finally {
+            cancelHandle?.dispose()
+        }
+    }
+
+    private fun buildContextHistory(
+        uniqueEntries: List<UniqueEntry>,
+        translationsByText: ConcurrentHashMap<String, String>,
+        firstGlobalIdx: Int,
+    ): List<LiveSubtitleCue> {
+        val historyStart = (firstGlobalIdx - CONTEXT_HISTORY_LINES).coerceAtLeast(0)
+        return (historyStart until firstGlobalIdx).map { idx ->
+            val item = uniqueEntries[idx].representative
+            LiveSubtitleCue(
+                startMs = item.startMs,
+                endMs = item.startMs + 1_000L,
+                originalText = item.plainText,
+                translatedText = translationsByText[item.plainText],
+            )
+        }
     }
 
     private fun deduplicateEntries(items: List<TextSubtitleDocument.TranslatableCue>): List<UniqueEntry> {

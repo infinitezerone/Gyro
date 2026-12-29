@@ -313,18 +313,10 @@ internal fun createPlayerSheetCallbacks(
         onSetSubPos = viewModel::setSubtitlePosition,
         onPreviewSubPos = viewModel::previewSubtitlePosition,
         onSetHwdec = { mode -> viewModel.setHwdec(mode) },
-        onSelectEdition = { id ->
-            val target = viewModel.playbackUiState.value.snapshot.editions.firstOrNull { it.id == id }
-            if (target?.isSelected != true) {
-                viewModel.selectEdition(id)
-                if (target != null) {
-                    onQualitySwitching(formatEditionDisplay(target).primaryLabel)
-                }
-            }
-        },
+        onSelectEdition = { id -> selectEditionWithFeedback(viewModel, id, onQualitySwitching) },
         onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
-        onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
-        onToggleScreenshotIncludeSubtitles = { enabled -> viewModel.setScreenshotIncludeSubtitles(enabled) },
+        onToggleBackgroundAudio = viewModel::setBackgroundAudio,
+        onToggleScreenshotIncludeSubtitles = viewModel::setScreenshotIncludeSubtitles,
         onAddExternalSubtitle = onAddExternalSubtitle,
         onExportEmbeddedSubtitle = onExportEmbeddedSubtitle,
         onImportSubtitleFonts = onImportSubtitleFonts,
@@ -340,7 +332,7 @@ internal fun createPlayerSheetCallbacks(
         onEnterBackgroundPlayback = closeAndRun(onEnterBackgroundPlayback),
         onCast = closeAndRun(onCast),
         onAddToCollection = onAddToCollection,
-        onSelectSecondarySubtitle = { id -> viewModel.selectSecondarySubtitle(id) },
+        onSelectSecondarySubtitle = viewModel::selectSecondarySubtitle,
         onSetSecondarySubDelay = viewModel::setSecondarySubDelay,
         onPreviewSecondarySubPos = viewModel::previewSecondarySubPosition,
         onSetSecondarySubPos = viewModel::setSecondarySubPosition,
@@ -380,9 +372,25 @@ internal fun createPlayerSheetCallbacks(
         onResetDanmakuTimeOffset = viewModel::resetDanmakuTimeOffset,
         onClearDanmakuBinding = viewModel::clearDanmakuBinding,
         onToggleAiSubtitle = onToggleAiSubtitle,
-        onSetAiSubtitleOverlayVisible = onSetAiSubtitleOverlayVisible, onSetAiSubtitleShowBilingual = onSetAiSubtitleShowBilingual,
-        onUpdateAiSubtitleOverlay = onUpdateAiSubtitleOverlay, onExportAiSubtitles = onExportAiSubtitles,
+        onSetAiSubtitleOverlayVisible = onSetAiSubtitleOverlayVisible,
+        onSetAiSubtitleShowBilingual = onSetAiSubtitleShowBilingual,
+        onUpdateAiSubtitleOverlay = onUpdateAiSubtitleOverlay,
+        onExportAiSubtitles = onExportAiSubtitles,
         onTranslateCurrentSubtitleTrack = viewModel::translateSelectedSubtitleTrack,
         onCancelTextSubtitleTranslation = viewModel::cancelTextSubtitleTranslation,
     )
+}
+
+private fun selectEditionWithFeedback(
+    viewModel: PlayerViewModel,
+    id: Int,
+    onQualitySwitching: (String) -> Unit,
+) {
+    val target = viewModel.playbackUiState.value.snapshot.editions.firstOrNull { it.id == id }
+    if (target?.isSelected != true) {
+        viewModel.selectEdition(id)
+        if (target != null) {
+            onQualitySwitching(formatEditionDisplay(target).primaryLabel)
+        }
+    }
 }

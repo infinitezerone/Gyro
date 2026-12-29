@@ -127,52 +127,58 @@ class ThunderSubtitleProvider internal constructor(
 
         return data.mapIndexedNotNull { index, element ->
             val obj = element as? JsonObject ?: return@mapIndexedNotNull null
-            val url = obj["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                return@mapIndexedNotNull null
-            }
-
-            val gcid = obj["gcid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            val cid = obj["cid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            val itemId = gcid.ifBlank { cid }.ifBlank { "thunder_$index" }
-
-            val rawName = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val cleanFileName = cleanThunderName(rawName = rawName, fallbackUrl = url)
-            val simpleName = obj["simple_name"]?.jsonPrimitive?.contentOrNull?.trim()
-                ?.takeIf { it.isNotEmpty() && '\uFFFD' !in it }
-            val title = simpleName ?: cleanFileName
-
-            val extField = obj["ext"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase()
-                ?.takeIf { it.isNotBlank() && it.length <= 5 }
-            val fileExt = cleanFileName.substringAfterLast('.', "").lowercase()
-                .takeIf { it.isNotBlank() && it.length <= 5 }
-            val ext = extField ?: fileExt ?: "srt"
-
-            val jsonLangs = obj["languages"]?.jsonArray
-                ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { l -> l.isNotEmpty() && '\uFFFD' !in l } }
-                .orEmpty()
-            val detectedLang = detectLanguageFromName(cleanFileName, title)
-            val languages = (jsonLangs + listOfNotNull(detectedLang)).distinct()
-
-            val durationMs = obj["duration"]?.jsonPrimitive?.longOrNull?.coerceAtLeast(0L) ?: 0L
-            val score = obj["score"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            val fpScore = obj["fingerprintf_score"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            val isHashMatch = fpScore > 0.0 ||
-                (!requestedCid.isNullOrBlank() && cid.equals(requestedCid, ignoreCase = true))
-
-            OnlineSubtitleItem(
-                id = itemId,
-                title = title,
-                fileName = cleanFileName,
-                extension = ext,
-                languages = languages,
-                downloadUrl = url,
-                sourceName = id.displayName,
-                durationMs = durationMs,
-                score = score,
-                isHashMatch = isHashMatch,
-            )
+            parseSubtitleCandidate(obj, index, requestedCid)
         }
+    }
+
+    private fun parseSubtitleCandidate(
+        obj: JsonObject,
+        index: Int,
+        requestedCid: String?,
+    ): OnlineSubtitleItem? {
+        val url = obj["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+
+        val gcid = obj["gcid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val cid = obj["cid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val itemId = gcid.ifBlank { cid }.ifBlank { "thunder_$index" }
+
+        val rawName = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val cleanFileName = cleanThunderName(rawName = rawName, fallbackUrl = url)
+        val simpleName = obj["simple_name"]?.jsonPrimitive?.contentOrNull?.trim()
+            ?.takeIf { it.isNotEmpty() && '\uFFFD' !in it }
+        val title = simpleName ?: cleanFileName
+
+        val extField = obj["ext"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase()
+            ?.takeIf { it.isNotBlank() && it.length <= 5 }
+        val fileExt = cleanFileName.substringAfterLast('.', "").lowercase()
+            .takeIf { it.isNotBlank() && it.length <= 5 }
+        val ext = extField ?: fileExt ?: "srt"
+
+        val jsonLangs = obj["languages"]?.jsonArray
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { l -> l.isNotEmpty() && '\uFFFD' !in l } }
+            .orEmpty()
+        val detectedLang = detectLanguageFromName(cleanFileName, title)
+        val languages = (jsonLangs + listOfNotNull(detectedLang)).distinct()
+
+        val durationMs = obj["duration"]?.jsonPrimitive?.longOrNull?.coerceAtLeast(0L) ?: 0L
+        val score = obj["score"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+        val fpScore = obj["fingerprintf_score"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+        val isHashMatch = fpScore > 0.0 ||
+            (!requestedCid.isNullOrBlank() && cid.equals(requestedCid, ignoreCase = true))
+
+        return OnlineSubtitleItem(
+            id = itemId,
+            title = title,
+            fileName = cleanFileName,
+            extension = ext,
+            languages = languages,
+            downloadUrl = url,
+            sourceName = id.displayName,
+            durationMs = durationMs,
+            score = score,
+            isHashMatch = isHashMatch,
+        )
     }
 
     private fun cleanThunderName(rawName: String, fallbackUrl: String): String {

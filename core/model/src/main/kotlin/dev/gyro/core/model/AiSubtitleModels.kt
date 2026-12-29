@@ -64,30 +64,32 @@ data class AiSubtitleConfig(
     val contextWindowLines: Int = 2,
 )
 
+private val LANGUAGE_ROOT_ALIASES = mapOf(
+    "auto" to "auto",
+    "zh" to "zh", "zho" to "zh", "chi" to "zh", "chs" to "zh", "cht" to "zh", "cmn" to "zh", "yue" to "zh",
+    "en" to "en", "eng" to "en",
+    "ja" to "ja", "jpn" to "ja",
+    "ko" to "ko", "kor" to "ko",
+    "es" to "es", "spa" to "es",
+    "fr" to "fr", "fra" to "fr", "fre" to "fr",
+    "de" to "de", "deu" to "de", "ger" to "de",
+    "ru" to "ru", "rus" to "ru",
+)
+
+private val LANGUAGE_ROOT_KEYWORDS = listOf(
+    "简" to "zh", "繁" to "zh", "中" to "zh",
+    "英" to "en",
+    "日" to "ja",
+    "韩" to "ko",
+)
+
 private fun canonicalLanguageRoot(code: String): String {
     val normalized = code.trim().lowercase().replace('_', '-')
-    return when {
-        normalized == "auto" -> "auto"
-        normalized.startsWith("zh") ||
-            normalized in setOf("zho", "chi", "chs", "cht", "cmn", "yue") ||
-            normalized.contains("简") ||
-            normalized.contains("繁") ||
-            normalized.contains("中") -> "zh"
-        normalized in setOf("en", "eng") ||
-            normalized.startsWith("en-") ||
-            normalized.contains("英") -> "en"
-        normalized in setOf("ja", "jpn") ||
-            normalized.startsWith("ja-") ||
-            normalized.contains("日") -> "ja"
-        normalized in setOf("ko", "kor") ||
-            normalized.startsWith("ko-") ||
-            normalized.contains("韩") -> "ko"
-        normalized in setOf("es", "spa") || normalized.startsWith("es-") -> "es"
-        normalized in setOf("fr", "fra", "fre") || normalized.startsWith("fr-") -> "fr"
-        normalized in setOf("de", "deu", "ger") || normalized.startsWith("de-") -> "de"
-        normalized in setOf("ru", "rus") || normalized.startsWith("ru-") -> "ru"
-        else -> normalized.substringBefore('-')
-    }
+    val prefix = normalized.substringBefore('-')
+    LANGUAGE_ROOT_ALIASES[normalized]?.let { return it }
+    LANGUAGE_ROOT_ALIASES[prefix]?.let { return it }
+    LANGUAGE_ROOT_KEYWORDS.firstOrNull { (kw, _) -> normalized.contains(kw) }?.let { return it.second }
+    return prefix
 }
 
 fun isSameLanguageFamily(trackLang: String?, targetLang: String): Boolean {

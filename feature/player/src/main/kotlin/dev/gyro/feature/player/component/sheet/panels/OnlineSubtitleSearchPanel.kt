@@ -533,6 +533,27 @@ private fun StatusBanner(
 private val IGNORED_LANG_TOKENS = setOf("未知", "unknown", "und", "n/a", "none")
 private val ISO_LANG_TAG_REGEX = Regex("^[a-z]{2,3}(-[a-z0-9]{2,4})?$")
 private val LANG_SPLIT_REGEX = Regex("[/&、,+;|]+")
+private val BILINGUAL_MARKERS = listOf("双语", "中英", "简英", "繁英", "英中", "bilingual")
+private val SUBTITLE_LANG_ALIASES = mapOf(
+    "zh" to "zh", "zho" to "zh", "chi" to "zh", "chs" to "zh", "cht" to "zh",
+    "en" to "en", "eng" to "en",
+    "ja" to "ja", "jp" to "ja", "jpn" to "ja",
+    "ko" to "ko", "kr" to "ko", "kor" to "ko",
+    "fr" to "fr", "fre" to "fr", "fra" to "fr",
+    "de" to "de", "ger" to "de", "deu" to "de",
+    "es" to "es", "spa" to "es",
+    "ru" to "ru", "rus" to "ru",
+    "pt" to "pt", "por" to "pt",
+    "it" to "it", "ita" to "it",
+)
+private val SUBTITLE_LANG_KEYWORDS = listOf(
+    "简" to "zh", "繁" to "zh", "中" to "zh",
+    "英" to "en", "日" to "ja",
+    "韩" to "ko", "韓" to "ko",
+    "法" to "fr", "德" to "de",
+    "西" to "es", "俄" to "ru",
+    "葡" to "pt", "意" to "it",
+)
 
 internal fun normalizeSubtitleLanguages(
     languages: List<String>,
@@ -541,13 +562,10 @@ internal fun normalizeSubtitleLanguages(
     val result = linkedSetOf<String>()
     for (rawEntry in languages) {
         val trimmed = rawEntry.trim()
-        if (trimmed.isEmpty() || trimmed.lowercase(Locale.ROOT) in IGNORED_LANG_TOKENS) continue
-
         val lowerFull = trimmed.lowercase(Locale.ROOT)
-        if (lowerFull.contains("双语") || lowerFull.contains("中英") ||
-            lowerFull.contains("简英") || lowerFull.contains("繁英") ||
-            lowerFull.contains("英中") || lowerFull.contains("bilingual")
-        ) {
+        if (trimmed.isEmpty() || lowerFull in IGNORED_LANG_TOKENS) continue
+
+        if (BILINGUAL_MARKERS.any { lowerFull.contains(it) }) {
             result += localizedLanguageName("zh", displayLocale)
             result += localizedLanguageName("en", displayLocale)
             continue
@@ -557,36 +575,23 @@ internal fun normalizeSubtitleLanguages(
         for (part in parts) {
             val lower = part.lowercase(Locale.ROOT)
             if (lower in IGNORED_LANG_TOKENS) continue
-            val isoCode = when {
-                lower == "zh" || lower == "zho" || lower == "chi" || lower == "chs" || lower == "cht" ||
-                    lower.startsWith("zh-") || lower.contains("简") || lower.contains("繁") ||
-                    lower.contains("中") -> "zh"
-                lower == "en" || lower == "eng" || lower.startsWith("en-") || lower.contains("英") -> "en"
-                lower == "ja" || lower == "jp" || lower == "jpn" || lower.startsWith("ja-") ||
-                    lower.contains("日") -> "ja"
-                lower == "ko" || lower == "kr" || lower == "kor" || lower.startsWith("ko-") ||
-                    lower.contains("韩") || lower.contains("韓") -> "ko"
-                lower == "fr" || lower == "fre" || lower == "fra" || lower.startsWith("fr-") ||
-                    lower.contains("法") -> "fr"
-                lower == "de" || lower == "ger" || lower == "deu" || lower.startsWith("de-") ||
-                    lower.contains("德") -> "de"
-                lower == "es" || lower == "spa" || lower.startsWith("es-") || lower.contains("西") -> "es"
-                lower == "ru" || lower == "rus" || lower.startsWith("ru-") || lower.contains("俄") -> "ru"
-                lower == "pt" || lower == "por" || lower.startsWith("pt-") || lower.contains("葡") -> "pt"
-                lower == "it" || lower == "ita" || lower.startsWith("it-") || lower.contains("意") -> "it"
-                ISO_LANG_TAG_REGEX.matches(lower) -> {
-                    Locale.forLanguageTag(lower).language.takeIf { it.isNotBlank() && it != "und" }
-                }
-                else -> null
-            }
-            if (isoCode != null) {
-                result += localizedLanguageName(isoCode, displayLocale)
-            } else {
-                result += part
-            }
+            val isoCode = resolveIsoLanguageCode(lower)
+            result += if (isoCode != null) localizedLanguageName(isoCode, displayLocale) else part
         }
     }
     return result
+}
+
+private fun resolveIsoLanguageCode(lower: String): String? {
+    val prefix = lower.substringBefore('-')
+    SUBTITLE_LANG_ALIASES[lower]?.let { return it }
+    SUBTITLE_LANG_ALIASES[prefix]?.let { return it }
+    SUBTITLE_LANG_KEYWORDS.firstOrNull { (kw, _) -> lower.contains(kw) }?.let { return it.second }
+    return if (ISO_LANG_TAG_REGEX.matches(lower)) {
+        Locale.forLanguageTag(lower).language.takeIf { it.isNotBlank() && it != "und" }
+    } else {
+        null
+    }
 }
 
 private fun localizedLanguageName(isoCode: String, displayLocale: Locale): String {

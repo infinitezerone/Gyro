@@ -102,19 +102,8 @@ object M3uPlaylistParser {
         val titles = linkedMapOf<Int, String>()
         for (line in lines) {
             if (line.isEmpty() || line.startsWith(";") || line.startsWith("#")) continue
-            val fileMatch = PLS_FILE_REGEX.matchEntire(line)
-            if (fileMatch != null) {
-                val index = fileMatch.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: continue
-                val rawUrl = fileMatch.groupValues[2].trim()
-                if (rawUrl.isNotEmpty()) files[index] = rawUrl
-                continue
-            }
-            val titleMatch = PLS_TITLE_REGEX.matchEntire(line)
-            if (titleMatch != null) {
-                val index = titleMatch.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: continue
-                val rawTitle = titleMatch.groupValues[2].trim()
-                if (rawTitle.isNotEmpty()) titles[index] = rawTitle
-            }
+            matchIndexedValue(PLS_FILE_REGEX, line)?.let { (idx, value) -> files[idx] = value; continue }
+            matchIndexedValue(PLS_TITLE_REGEX, line)?.let { (idx, value) -> titles[idx] = value }
         }
         if (files.isEmpty()) return emptyList()
 
@@ -128,6 +117,13 @@ object M3uPlaylistParser {
             )
         }
         return entries
+    }
+
+    private fun matchIndexedValue(regex: Regex, line: String): Pair<Int, String>? {
+        val match = regex.matchEntire(line) ?: return null
+        val index = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val value = match.groupValues[2].trim().takeIf { it.isNotEmpty() } ?: return null
+        return index to value
     }
 
     private fun containsHlsTag(lines: List<String>): Boolean = lines.any { line ->

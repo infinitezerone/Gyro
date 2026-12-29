@@ -111,14 +111,8 @@ fun createPlayerOverlayActions(
     onResetControlsTimeout: () -> Unit = { playerState.resetControlsTimeout() },
 ): PlayerOverlayActions {
     return PlayerOverlayActions(
-        onTogglePlayPause = {
-            onResetControlsTimeout()
-            viewModel.togglePlayPause()
-        },
-        onPlayNext = {
-            onResetControlsTimeout()
-            viewModel.playNext()
-        },
+        onTogglePlayPause = { onResetControlsTimeout(); viewModel.togglePlayPause() },
+        onPlayNext = { onResetControlsTimeout(); viewModel.playNext() },
         onToggleLock = {
             onResetControlsTimeout()
             playerState.isLocked = !playerState.isLocked
@@ -126,15 +120,10 @@ fun createPlayerOverlayActions(
         },
         onSeekToFraction = { fraction ->
             onResetControlsTimeout()
-            val target = (fraction * durationMsProvider()).toLong()
-            viewModel.seekTo(target)
+            viewModel.seekTo((fraction * durationMsProvider()).toLong())
         },
-        onEnterPiP = {
-            onEnterPiP()
-        },
-        onCast = {
-            onResetControlsTimeout(); playerState.hideControls(); onCast()
-        },
+        onEnterPiP = onEnterPiP,
+        onCast = { onResetControlsTimeout(); playerState.hideControls(); onCast() },
         onOpenSheetTab = { tab: PlayerSheetRoute ->
             onResetControlsTimeout()
             playerState.hideControls()
@@ -144,37 +133,16 @@ fun createPlayerOverlayActions(
             onResetControlsTimeout()
             toggleScreenOrientation(viewModel, activity, configuration, activeUri, orientationPolicy)
         },
-        onBack = {
-            onResetControlsTimeout()
-            // The session is torn down when the player destination is disposed, i.e. after its exit
-            // transition. Ending it here would remove the video surface while the screen is still
-            // sliding out, which shows up as a black frame.
-            onBack()
-        },
+        onBack = { onResetControlsTimeout(); onBack() },
         onToggleSubtitle = {
             onResetControlsTimeout()
             toggleSubtitleTrack(viewModel, playerState, subtitleEnabled, lastSubTrackId, hasSubtitleTracks)
         },
-        onToggleDanmaku = {
-            onResetControlsTimeout()
-            viewModel.setDanmakuEnabled(!danmakuEnabled)
-        },
-        onSetAbLoopA = { positionMs ->
-            onResetControlsTimeout()
-            viewModel.setAbLoopA(positionMs / 1000.0)
-        },
-        onSetAbLoopB = { positionMs ->
-            onResetControlsTimeout()
-            viewModel.setAbLoopB(positionMs / 1000.0)
-        },
-        onClearAbLoop = {
-            onResetControlsTimeout()
-            viewModel.clearAbLoop()
-        },
-        onSaveSkipCalibration = { intro, outro ->
-            onResetControlsTimeout()
-            viewModel.saveSkipCalibration(intro, outro)
-        },
+        onToggleDanmaku = { onResetControlsTimeout(); viewModel.setDanmakuEnabled(!danmakuEnabled) },
+        onSetAbLoopA = { positionMs -> onResetControlsTimeout(); viewModel.setAbLoopA(positionMs / 1000.0) },
+        onSetAbLoopB = { positionMs -> onResetControlsTimeout(); viewModel.setAbLoopB(positionMs / 1000.0) },
+        onClearAbLoop = { onResetControlsTimeout(); viewModel.clearAbLoop() },
+        onSaveSkipCalibration = { intro, outro -> onResetControlsTimeout(); viewModel.saveSkipCalibration(intro, outro) },
         onScreenshot = {
             onResetControlsTimeout()
             screenshotController.capture(
@@ -183,14 +151,8 @@ fun createPlayerOverlayActions(
                 positionMs = timePosMsProvider(),
             )
         },
-        onPausePlayback = {
-            onResetControlsTimeout()
-            viewModel.pause()
-        },
-        onResumePlayback = {
-            onResetControlsTimeout()
-            viewModel.play()
-        },
+        onPausePlayback = { onResetControlsTimeout(); viewModel.pause() },
+        onResumePlayback = { onResetControlsTimeout(); viewModel.play() },
         onPreciseSeek = { targetMs, isScrubbing ->
             onResetControlsTimeout()
             playerState.scrubState.dispatchPreciseSeek(
@@ -199,19 +161,11 @@ fun createPlayerOverlayActions(
                 fallbackSeek = viewModel::seekTo,
             )
         },
-        onFrameStep = { forward ->
-            onResetControlsTimeout()
-            viewModel.frameStep(forward)
-        },
-        onSelectHwdec = { mode ->
-            onResetControlsTimeout()
-            viewModel.setHwdec(mode)
-        },
+        onFrameStep = { forward -> onResetControlsTimeout(); viewModel.frameStep(forward) },
+        onSelectHwdec = { mode -> onResetControlsTimeout(); viewModel.setHwdec(mode) },
         onTopBarMenuExpandedChange = { expanded ->
             playerState.isTopBarMenuOpen = expanded
-            if (!expanded) {
-                onResetControlsTimeout()
-            }
+            if (!expanded) onResetControlsTimeout()
         },
     )
 }
