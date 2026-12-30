@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,7 @@ import dev.gyro.core.model.HttpUrlNormalizer
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.ui.component.media.StreamThumbnailImage
 import dev.gyro.feature.remote.protocol.RemoteProtocolSpec
 
 @Composable
@@ -338,31 +340,53 @@ private fun RecentNetworkStreamPosterCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                GyroColors.Primary.copy(alpha = if (GyroColors.IsDark) 0.24f else 0.14f),
-                                GyroColors.PanelCardElevated,
-                            ),
-                        ),
-                    ),
+                    .aspectRatio(16f / 9f),
             ) {
+                StreamThumbnailImage(
+                    uriString = item.uriString,
+                    modifier = Modifier.fillMaxSize(),
+                    fallback = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            GyroColors.Primary.copy(alpha = if (GyroColors.IsDark) 0.24f else 0.14f),
+                                            GyroColors.PanelCardElevated,
+                                        ),
+                                    ),
+                                ),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .align(Alignment.Center)
+                                    .clip(CircleShape)
+                                    .background(GyroColors.PanelCard.copy(alpha = 0.82f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = GyroIcons.Play,
+                                    contentDescription = null,
+                                    tint = GyroColors.PrimaryLight,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    },
+                )
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .align(Alignment.Center)
-                        .clip(CircleShape)
-                        .background(GyroColors.PanelCard.copy(alpha = 0.82f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.Play,
-                        contentDescription = null,
-                        tint = GyroColors.PrimaryLight,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f)),
+                            ),
+                        ),
+                )
                 if (badge != null) {
                     Text(
                         text = badge,

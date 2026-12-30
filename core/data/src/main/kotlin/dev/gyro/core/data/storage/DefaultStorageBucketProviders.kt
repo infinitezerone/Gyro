@@ -42,6 +42,8 @@ class ThumbnailCacheBucketProvider @Inject constructor(
             "coil3_disk_cache",
             "coil3_remote_image_cache",
             "image_cache",
+            // Matches StreamThumbnailCache.CACHE_DIR_NAME in :core:ui
+            "stream_thumbnails",
             ThumbnailDiskCache.FILMSTRIP_DISK_CACHE_DIR_NAME,
         )
 
