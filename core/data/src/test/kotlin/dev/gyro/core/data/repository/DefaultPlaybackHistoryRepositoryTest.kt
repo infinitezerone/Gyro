@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -186,6 +187,11 @@ class DefaultPlaybackHistoryRepositoryTest {
             )
             advanceUntilIdle()
             assertEquals(headers, repo.getProgress(uri)?.httpHeaders)
+
+            // 列表流不解密也不暴露密文请求头，仅在 getProgress(uri) 单条查询时解密
+            assertEquals(emptyMap<String, String>(), repo.recentHistory.first().first().httpHeaders)
+            assertEquals(emptyMap<String, String>(), repo.observeRecentNetworkHistory(4).first().first().httpHeaders)
+            assertEquals("", repo.recentHistory.first().first().httpHeadersRaw)
 
             // 播放期间按进度存档（未传新 httpHeaders = null），不能抹掉之前存的自定义请求头
             repo.saveProgress(

@@ -170,12 +170,10 @@ fun GyroNavDisplay(
         appState.navigateToPlayer(uri)
     }
 
-    /** 回放历史记录：标题与保存过的自定义请求头必须一起带给播放器，否则带鉴权的流会失败。 */
+    /** 回放历史记录：不传 httpHeadersExplicit，由 MediaLoadOrchestrator 通过 getProgress(uri) 单条按需解密已保存请求头。 */
     fun launchPlaybackRecord(record: PlaybackProgress, fromStart: Boolean = false) {
         launchUri(
             uri = record.uriString.toUri(),
-            httpHeaders = record.httpHeaders,
-            httpHeadersExplicit = record.httpHeaders.isNotEmpty(),
             displayTitle = record.title.takeIf { it.isNotBlank() },
             startPositionOverrideMs = if (fromStart) 0L else null,
         )

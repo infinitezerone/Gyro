@@ -106,7 +106,7 @@ class DefaultPlaybackHistoryRepository private constructor(
             .map { entities ->
                 buildMap {
                     for (entity in entities) {
-                        val progress = entity.toDecryptedModel()
+                        val progress = entity.toSummaryModel()
                         // Last playback URI keeps existing UI lookups working; the identity alias
                         // lets the same progress be found after switching to a downloaded copy.
                         put(entity.uriString, progress)
@@ -119,13 +119,13 @@ class DefaultPlaybackHistoryRepository private constructor(
 
     override val recentHistory: Flow<List<PlaybackProgress>> =
         dao.observeRecentHistory(MAX_ENTRIES)
-            .map { entities -> entities.map { it.toDecryptedModel() } }
+            .map { entities -> entities.map { it.toSummaryModel() } }
             .distinctUntilChanged()
             .let { if (ioDispatcher != null) it.flowOn(ioDispatcher) else it }
 
     override fun observeRecentNetworkHistory(limit: Int): Flow<List<PlaybackProgress>> =
         dao.observeRecentNetworkHistory(limit.coerceAtLeast(0))
-            .map { entities -> entities.map { it.toDecryptedModel() } }
+            .map { entities -> entities.map { it.toSummaryModel() } }
             .distinctUntilChanged()
             .let { if (ioDispatcher != null) it.flowOn(ioDispatcher) else it }
 
@@ -140,6 +140,12 @@ class DefaultPlaybackHistoryRepository private constructor(
 
     private suspend fun resolveIdentityOrLegacy(uriString: String): String =
         identityResolver?.resolve(uriString) ?: uriString
+
+    /** 列表流用摘要模型：跳过 Keystore 解密，且不把密文暴露到 UI 内存模型；播放时由 [getProgress] 单条解密。 */
+    private fun PlaybackHistoryEntity.toSummaryModel(): PlaybackProgress {
+        val model = toModel()
+        return if (model.httpHeadersRaw.isEmpty()) model else model.copy(httpHeadersRaw = "")
+    }
 
     private fun PlaybackHistoryEntity.toDecryptedModel(): PlaybackProgress {
         val model = toModel()

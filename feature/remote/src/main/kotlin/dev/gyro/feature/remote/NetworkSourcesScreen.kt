@@ -358,13 +358,8 @@ fun NetworkSourcesScreen(
                 RecentNetworkStreamsCard(
                     items = recentNetworkStreams,
                     onPlayItem = { entry ->
-                        val uri = entry.uriString.toUri()
-                        val headers = entry.httpHeaders
-                        if (headers.isNotEmpty()) {
-                            onPlayNetworkStreamWithHeaders(uri, headers)
-                        } else {
-                            onPlayNetworkStream(uri)
-                        }
+                        // 请求头由播放器起播时通过 getProgress(uri) 单条按需解密。
+                        onPlayNetworkStream(entry.uriString.toUri())
                     },
                 )
             }
