@@ -241,6 +241,7 @@ class DefaultPlaybackSession internal constructor(
     override val audio: AudioController get() = engine.audio
     override val tuning: TuningController get() = engine.tuning
     override val failureReason: StateFlow<PlaybackFailureReason?> get() = sessionStateHolder.failureReason
+    override val isRetrying: StateFlow<Boolean> get() = sessionStateHolder.isRetrying
     override val events: SharedFlow<PlaybackSessionEvent> get() = sessionStateHolder.events
     override val sleepTimerSecondsRemaining: StateFlow<Long> get() = sessionStateHolder.sleepTimerSecondsRemaining
     override val sleepTimerMode: StateFlow<SleepTimerMode> get() = sessionStateHolder.sleepTimerMode

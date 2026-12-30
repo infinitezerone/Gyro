@@ -44,6 +44,9 @@ internal class PlaybackSessionStateHolder {
     private val _failureReason = MutableStateFlow<PlaybackFailureReason?>(null)
     val failureReason: StateFlow<PlaybackFailureReason?> = _failureReason.asStateFlow()
 
+    private val _isRetrying = MutableStateFlow(false)
+    val isRetrying: StateFlow<Boolean> = _isRetrying.asStateFlow()
+
     private val _sleepTimerSecondsRemaining = MutableStateFlow(0L)
     val sleepTimerSecondsRemaining: StateFlow<Long> = _sleepTimerSecondsRemaining.asStateFlow()
 
@@ -121,6 +124,7 @@ internal class PlaybackSessionStateHolder {
         if (preserveHwdecOverride) return
         synchronized(lock) {
             _failureReason.value = null
+            _isRetrying.value = false
             recoveryBudget.onSourceChanged(null)
         }
     }
@@ -239,6 +243,9 @@ internal class PlaybackSessionStateHolder {
             if (snapshot.playbackState != PlaybackState.ERROR || snapshot.error == null) {
                 _failureReason.value = null
             }
+            if (snapshot.playbackState != PlaybackState.ERROR && networkRetryJob?.isActive != true) {
+                _isRetrying.value = false
+            }
             recoveryBudget.onSourceChanged(currentKey)
         }
     }
@@ -310,20 +317,27 @@ internal class PlaybackSessionStateHolder {
     ) {
         when (action) {
             is PlaybackRecoveryPolicy.Action.Fail -> {
-                synchronized(lock) { _failureReason.value = action.reason }
+                synchronized(lock) {
+                    _isRetrying.value = false
+                    _failureReason.value = action.reason
+                }
                 _events.tryEmit(PlaybackSessionEvent.ErrorOccurred(action.reason))
             }
 
             is PlaybackRecoveryPolicy.Action.RetryAfterDelay -> {
                 val resumePosMs = currentTimePosMs.coerceAtLeast(0L)
                 if (scope == null) {
-                    synchronized(lock) { _failureReason.value = null }
+                    synchronized(lock) {
+                        _failureReason.value = null
+                        _isRetrying.value = true
+                    }
                     dispatchReload(snapshot, resumePosMs, failedTarget, reloadUri, reloadRawTarget)
                     return
                 }
                 val previousRetry: Job?
                 synchronized(lock) {
                     _failureReason.value = null
+                    _isRetrying.value = true
                     previousRetry = networkRetryJob
                     val expectedGen = loadGeneration
                     networkRetryJob = scope.launch {
@@ -371,6 +385,8 @@ internal class PlaybackSessionStateHolder {
                     initialHeight = snapshot.videoDimensions.height,
                 )
             )
+        } else {
+            synchronized(lock) { _isRetrying.value = false }
         }
     }
 
@@ -479,5 +495,6 @@ internal class PlaybackSessionStateHolder {
         userHwdecOverride = null
         recoveryBudget.onSourceChanged(null)
         _failureReason.value = null
+        _isRetrying.value = false
     }
 }

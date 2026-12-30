@@ -41,6 +41,7 @@ data class PlayerPlaylistUiState(
 data class PlayerPlaybackUiState(
     val snapshot: PlaybackSnapshot = PlaybackSnapshot(),
     val failureReason: PlaybackFailureReason? = null,
+    val isRetrying: Boolean = false,
     val renderBackendNotice: RenderBackendNotice = RenderBackendNotice.None,
     val skipProfile: SkipProfile? = null,
     val suppressedAutoSkipKinds: Set<SkipSegmentKind> = emptySet(),
@@ -78,6 +79,7 @@ data class PlayerSleepTimerUiState(
  */
 internal data class PlayerPlaybackExtras(
     val failureReason: PlaybackFailureReason? = null,
+    val isRetrying: Boolean = false,
     val skipProfile: SkipProfile? = null,
     val suppressedAutoSkipKinds: Set<SkipSegmentKind> = emptySet(),
     val mpvConfOverriddenKeys: Set<String> = emptySet(),
@@ -98,6 +100,7 @@ internal fun PlaybackSnapshot.toPlayerPlaybackUiState(
 ): PlayerPlaybackUiState = PlayerPlaybackUiState(
     snapshot = this,
     failureReason = extras.failureReason,
+    isRetrying = extras.isRetrying,
     renderBackendNotice = renderBackendNoticeOf(extras.renderBackendState),
     skipProfile = extras.skipProfile,
     suppressedAutoSkipKinds = extras.suppressedAutoSkipKinds,

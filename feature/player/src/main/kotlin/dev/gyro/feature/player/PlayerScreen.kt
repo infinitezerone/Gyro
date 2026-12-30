@@ -751,13 +751,17 @@ fun PlayerScreen(
             isCasting = isCasting,
         )
 
-        // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡
+        // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡；自动重试期间不闪错误卡
         PlayerErrorOverlayHost(
             state = PlayerErrorUiState(
                 backendNotice = renderBackendNotice,
                 playbackError =
-                    if (uiState.snapshot.playbackState == PlaybackState.ERROR) uiState.snapshot.error else null,
-                failureReason = failureReason,
+                    if (uiState.snapshot.playbackState == PlaybackState.ERROR && !uiState.isRetrying) {
+                        uiState.snapshot.error
+                    } else {
+                        null
+                    },
+                failureReason = if (uiState.isRetrying) null else failureReason,
                 isPipLayout = isPipLayout,
             ),
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
@@ -783,8 +787,8 @@ fun PlayerScreen(
             modifier = Modifier.padding(24.dp),
         )
 
-        // 1c. 缓冲圈
-        if (playbackState == PlaybackState.BUFFERING && !isPipLayout && !isCasting) {
+        // 1c. 缓冲圈（自动重试等待与重载期间也保持连接中指示）
+        if ((playbackState == PlaybackState.BUFFERING || uiState.isRetrying) && !isPipLayout && !isCasting) {
             val scheme = activeUri?.scheme?.lowercase()
             val isNetwork = scheme != null && scheme != "content" && scheme != "file"
             PlayerBufferingSpinner(

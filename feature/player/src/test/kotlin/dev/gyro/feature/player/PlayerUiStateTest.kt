@@ -47,6 +47,7 @@ class PlayerUiStateTest {
         )
         val extras = PlayerPlaybackExtras(
             failureReason = PlaybackFailureReason.Unknown,
+            isRetrying = true,
             suppressedAutoSkipKinds = setOf(SkipSegmentKind.INTRO),
             mpvConfOverriddenKeys = setOf("speed"),
             castSessionState = CastSessionState.Disconnected,
@@ -69,6 +70,7 @@ class PlayerUiStateTest {
         assertEquals(5.0, ui.snapshot.abLoopBSeconds, 0.0)
         assertEquals(listOf("Font A"), ui.snapshot.missingSubtitleFonts)
         assertEquals(PlaybackFailureReason.Unknown, ui.failureReason)
+        assertTrue(ui.isRetrying)
         assertEquals(setOf(SkipSegmentKind.INTRO), ui.suppressedAutoSkipKinds)
         assertEquals(setOf("speed"), ui.mpvConfOverriddenKeys)
         assertEquals(RenderBackendNotice.None, ui.renderBackendNotice)

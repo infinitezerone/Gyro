@@ -22,9 +22,13 @@ import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+
+private val DefaultNotRetryingFlow: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /**
  * Authoritative application-scoped playback session contract.
@@ -66,6 +70,8 @@ interface PlaybackSession {
     val tuning: TuningController
     val sessionInfo: StateFlow<PlaybackSessionInfo>
     val failureReason: StateFlow<PlaybackFailureReason?>
+    /** True while an automatic playback retry is waiting or handing off to a reload. */
+    val isRetrying: StateFlow<Boolean> get() = DefaultNotRetryingFlow
     val events: SharedFlow<PlaybackSessionEvent>
     val sleepTimerSecondsRemaining: StateFlow<Long>
     val sleepTimerMode: StateFlow<SleepTimerMode>

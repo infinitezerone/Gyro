@@ -293,6 +293,13 @@ class FakeMpvNativeBridge(
     }
 
     /**
+     * Simulates a fatal stream error event (`MpvEvent.StreamError`).
+     */
+    fun emitStreamError(detail: String, epoch: Long = currentEpoch()) {
+        mutableEvents.tryEmit(MpvEvent.StreamError(detail, epoch))
+    }
+
+    /**
      * Simulates SHUTDOWN event.
      */
     fun emitShutdown(epoch: Long = currentEpoch()) {

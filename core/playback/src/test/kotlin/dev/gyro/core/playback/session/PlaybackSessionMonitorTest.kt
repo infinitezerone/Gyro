@@ -480,4 +480,52 @@ class PlaybackSessionMonitorTest {
             replayOptions.contains("start=+"),
         )
     }
+
+    @Test
+    fun testTransientSslError_marksIsRetryingDuringBackoffAndClearsOnReloadOrExhaustion() = runMonitorTest {
+        val url = "https://cdn.example.com/retry-ui.mp4"
+        val uri = TestUri(url)
+        engine.attachSurface()
+        session.load(PlaybackSource.Single(uri))
+        runCurrent()
+        assertEquals(1, fakeBridge.findCommands("loadfile").size)
+        assertFalse(session.isRetrying.value)
+
+        // Attempt 1 fails with transient pre-open SSL error -> enters RetryAfterDelay (1.5s)
+        fakeBridge.emitStreamError("error: SSL connect error")
+        fakeBridge.emitEndFile(reason = 4, error = -13)
+        runCurrent()
+
+        assertTrue("isRetrying must be true during backoff", session.isRetrying.value)
+        assertNull("failureReason must stay null during auto-retry", session.failureReason.value)
+
+        // Even before the 1.5s timer elapses, snapshot is ERROR and isRetrying suppresses the card
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertTrue(session.isRetrying.value)
+        assertEquals(1, fakeBridge.findCommands("loadfile").size)
+
+        // At 1.5s, reload dispatches -> engine transitions out of ERROR -> isRetrying clears
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(2, fakeBridge.findCommands("loadfile").size)
+        assertFalse("isRetrying must clear once reload moves out of ERROR", session.isRetrying.value)
+
+        // Attempt 2 fails with SSL -> second retry
+        fakeBridge.emitStreamError("error: SSL connect error")
+        fakeBridge.emitEndFile(reason = 4, error = -13)
+        runCurrent()
+        assertTrue(session.isRetrying.value)
+        advanceTimeBy(1_600L)
+        runCurrent()
+        assertEquals(3, fakeBridge.findCommands("loadfile").size)
+        assertFalse(session.isRetrying.value)
+
+        // Attempt 3 fails with SSL -> budget exhausted (maxNetworkRetries = 2) -> Action.Fail
+        fakeBridge.emitStreamError("error: SSL connect error")
+        fakeBridge.emitEndFile(reason = 4, error = -13)
+        runCurrent()
+        assertFalse("isRetrying must be false after retry exhaustion", session.isRetrying.value)
+        assertNotNull("failureReason must be populated after exhaustion", session.failureReason.value)
+    }
 }

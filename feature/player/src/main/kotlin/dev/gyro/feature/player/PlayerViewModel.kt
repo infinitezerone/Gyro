@@ -137,6 +137,7 @@ internal fun renderBackendNoticeOf(state: RenderBackendState): RenderBackendNoti
 
 private data class PlaybackSessionExtras(
     val failureReason: PlaybackFailureReason?,
+    val isRetrying: Boolean,
     val skipProfile: SkipProfile?,
     val suppressedAutoSkipKinds: Set<SkipSegmentKind>,
 )
@@ -238,11 +239,13 @@ class PlayerViewModel @Inject constructor(
     private val playbackExtras: Flow<PlayerPlaybackExtras> = combine(
         combine(
             session.failureReason,
+            session.isRetrying,
             session.skip.currentProfile,
             session.skip.suppressedAutoSkipKinds,
-        ) { failureReason, skipProfile, suppressedAutoSkipKinds ->
+        ) { failureReason, isRetrying, skipProfile, suppressedAutoSkipKinds ->
             PlaybackSessionExtras(
                 failureReason = failureReason,
+                isRetrying = isRetrying,
                 skipProfile = skipProfile,
                 suppressedAutoSkipKinds = suppressedAutoSkipKinds,
             )
@@ -276,6 +279,7 @@ class PlayerViewModel @Inject constructor(
     ) { sessionExtras, environment, queue ->
         PlayerPlaybackExtras(
             failureReason = sessionExtras.failureReason,
+            isRetrying = sessionExtras.isRetrying,
             skipProfile = sessionExtras.skipProfile,
             suppressedAutoSkipKinds = sessionExtras.suppressedAutoSkipKinds,
             mpvConfOverriddenKeys = environment.mpvConfOverriddenKeys,
