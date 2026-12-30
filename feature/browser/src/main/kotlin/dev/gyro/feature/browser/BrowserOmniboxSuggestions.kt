@@ -223,7 +223,7 @@ private fun DirectQueryRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val looksDirectUrl = isHttpUrl(query) || (!query.any { it.isWhitespace() } && query.contains('.'))
+    val looksDirectUrl = extractClipboardUrl(query) != null
     Surface(
         modifier = modifier
             .fillMaxWidth()

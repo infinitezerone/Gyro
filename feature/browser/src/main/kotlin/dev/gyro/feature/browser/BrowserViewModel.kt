@@ -211,18 +211,24 @@ class BrowserViewModel @Inject constructor(
                 val settings = runCatching { settingsRepository.settings.first() }.getOrNull()
                     ?: settingsRepository.currentSettings
                     ?: UserSettings()
+                val searchEngine = BrowserSearchEngine.fromKey(settings.browserSearchEngine)
                 if (settings.browserRestoreSession) {
                     val saved = runCatching { browserSessionStore.loadSession() }.getOrNull()
                     val savedTabs = saved?.tabs.orEmpty().take(BrowserTabManager.MAX_TABS)
                     if (savedTabs.isNotEmpty()) {
-                        shouldPersistAfterRestore = restoreSessionTabs(savedTabs, saved?.activeTabId, initialUrl)
+                        shouldPersistAfterRestore = restoreSessionTabs(
+                            savedTabs = savedTabs,
+                            savedActiveId = saved?.activeTabId,
+                            initialUrl = initialUrl,
+                            searchEngine = searchEngine,
+                        )
                     } else {
-                        val normalized = initialUrl?.let { normalizeBrowserInput(it, preferences.value.searchEngine) }.orEmpty()
+                        val normalized = initialUrl?.let { normalizeBrowserInput(it, searchEngine) }.orEmpty()
                         createTabInternal(normalized.takeIf { it.isNotEmpty() }, persist = false)
                     }
                 } else {
                     runCatching { browserSessionStore.clearSession() }
-                    val normalized = initialUrl?.let { normalizeBrowserInput(it, preferences.value.searchEngine) }.orEmpty()
+                    val normalized = initialUrl?.let { normalizeBrowserInput(it, searchEngine) }.orEmpty()
                     createTabInternal(normalized.takeIf { it.isNotEmpty() }, persist = false)
                 }
             } finally {
@@ -272,6 +278,7 @@ class BrowserViewModel @Inject constructor(
         savedTabs: List<BrowserTabSnapshot>,
         savedActiveId: String?,
         initialUrl: String?,
+        searchEngine: BrowserSearchEngine,
     ): Boolean {
         val summaries = savedTabs.map { snap ->
             val preset = BrowserUserAgentPreset.entries.firstOrNull { it.name == snap.userAgentPreset }
@@ -295,8 +302,26 @@ class BrowserViewModel @Inject constructor(
                 forceAddressSync = true,
             )
         }
-        val normalizedInitial = initialUrl?.let(::normalizeBrowserInput).orEmpty()
+        val normalizedInitial = initialUrl?.let { normalizeBrowserInput(it, searchEngine) }.orEmpty()
         if (normalizedInitial.isNotEmpty()) {
+            val targetKey = normalizePageKey(normalizedInitial)
+            val existingMatch = summaries.firstOrNull {
+                it.url.isNotBlank() && normalizePageKey(it.url) == targetKey
+            }
+            if (existingMatch != null) {
+                if (existingMatch.id != activeId) {
+                    _uiState.update { state ->
+                        projectTabState(
+                            base = state.copy(hlsPicker = null),
+                            tabs = state.tabs,
+                            activeTabId = existingMatch.id,
+                            forceAddressSync = true,
+                        )
+                    }
+                    return true
+                }
+                return false
+            }
             val active = summaries.first { it.id == activeId }
             when {
                 active.url.isBlank() -> onUrlSubmittedInternal(activeId, normalizedInitial, persist = false)
@@ -398,7 +423,9 @@ class BrowserViewModel @Inject constructor(
         }
         snifferState.resetTab(tabId, clearTitles = true)
         runtimeByTab[tabId] = TabRuntimeState()
-        updateTabAndProject(tabId) { it.copy(url = "", title = "", sniffedCount = 0) }
+        updateTabAndProject(tabId) {
+            it.copy(url = "", title = "", sniffedCount = 0, canGoBack = false, canGoForward = false)
+        }
         persistSession()
     }
 

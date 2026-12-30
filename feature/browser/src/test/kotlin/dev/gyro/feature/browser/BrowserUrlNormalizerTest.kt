@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.setMain
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1444,5 +1445,51 @@ class BrowserUrlNormalizerTest {
         assertNull(formatResolutionLabel(null))
         assertNull(formatResolutionLabel("  "))
         assertNull(formatResolutionLabel("auto"))
+    }
+
+    @Test
+    fun viewModel_navigateHomeClearsBackForwardFlags() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        vm.ensureInitialTab("https://site.example/watch/ep1")
+        advanceUntilIdle()
+        val tabId = vm.uiState.value.activeTabId!!
+
+        vm.onPageFinished(tabId, "https://site.example/watch/ep1", "Ep1", canGoBack = true, canGoForward = true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canGoBack)
+        assertTrue(vm.uiState.value.canGoForward)
+
+        vm.navigateHome(tabId)
+        advanceUntilIdle()
+        assertEquals("", vm.uiState.value.currentUrl)
+        assertFalse(vm.uiState.value.canGoBack)
+        assertFalse(vm.uiState.value.canGoForward)
+    }
+
+    @Test
+    fun viewModel_restoreSessionReusesMatchingTabAndUsesSavedSearchEngine() = runTest(testDispatcher) {
+        val savedSession = BrowserSessionSnapshot(
+            tabs = listOf(
+                BrowserTabSnapshot(id = "t1", url = "https://a.example/page", title = "A"),
+                BrowserTabSnapshot(id = "t2", url = "https://b.example/watch", title = "B"),
+            ),
+            activeTabId = "t1",
+        )
+        val sessionStore = mockk<BrowserSessionStore>(relaxed = true).apply {
+            coEvery { loadSession() } returns savedSession
+        }
+        val settingsRepo = defaultMockSettingsRepository(
+            UserSettings(browserRestoreSession = true, browserSearchEngine = "yandex"),
+        )
+        val vm = createViewModel(sessionStore = sessionStore, settingsRepository = settingsRepo)
+        vm.ensureInitialTab("https://B.EXAMPLE:443/watch#player")
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.tabs.size)
+        assertEquals("t2", vm.uiState.value.activeTabId)
+
+        val vmSearch = createViewModel(sessionStore = sessionStore, settingsRepository = settingsRepo)
+        vmSearch.ensureInitialTab("gyro video")
+        advanceUntilIdle()
+        assertEquals("https://yandex.com/search/?text=gyro+video", vmSearch.uiState.value.currentUrl)
     }
 }

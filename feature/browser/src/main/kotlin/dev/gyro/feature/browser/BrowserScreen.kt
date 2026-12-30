@@ -112,7 +112,11 @@ fun BrowserRoute(
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
 
     val tabManager = remember(viewModel) {
-        viewModel.retainedTabManager ?: BrowserTabManager(context.applicationContext).also {
+        viewModel.retainedTabManager ?: BrowserTabManager(
+            context = context.applicationContext,
+            initialAdBlockEnabled = preferences.adBlockEnabled,
+            initialBlockThirdPartyCookies = preferences.blockThirdPartyCookies,
+        ).also {
             viewModel.retainedTabManager = it
         }
     }
@@ -234,12 +238,10 @@ fun BrowserRoute(
         tabManager,
         preferences.adBlockEnabled,
         preferences.blockThirdPartyCookies,
-        preferences.snifferBlockedHosts,
     ) {
         tabManager.updatePrivacySettings(
             adBlockEnabled = preferences.adBlockEnabled,
             blockThirdPartyCookies = preferences.blockThirdPartyCookies,
-            blockedSnifferHosts = preferences.snifferBlockedHosts,
         )
     }
 
@@ -281,6 +283,10 @@ fun BrowserRoute(
             null
         } else {
             val summary = uiState.tabs.firstOrNull { it.id == activeTabId }
+            tabManager.updatePrivacySettings(
+                adBlockEnabled = preferences.adBlockEnabled,
+                blockThirdPartyCookies = preferences.blockThirdPartyCookies,
+            )
             val created = tabManager.ensureTab(
                 tabId = activeTabId,
                 initialUrl = summary?.url,

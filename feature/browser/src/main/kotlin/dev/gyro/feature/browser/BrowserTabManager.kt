@@ -78,6 +78,8 @@ internal class ManagedBrowserTab(
  */
 internal class BrowserTabManager(
     context: Context,
+    initialAdBlockEnabled: Boolean = true,
+    initialBlockThirdPartyCookies: Boolean = true,
 ) {
     private val appContext: Context = context.applicationContext
     private val contextWrapper = MutableContextWrapper(appContext)
@@ -88,13 +90,10 @@ internal class BrowserTabManager(
     private var disposed = false
 
     @Volatile
-    private var adBlockEnabled: Boolean = true
+    private var adBlockEnabled: Boolean = initialAdBlockEnabled
 
     @Volatile
-    private var blockThirdPartyCookies: Boolean = true
-
-    @Volatile
-    private var blockedSnifferHosts: Set<String> = emptySet()
+    private var blockThirdPartyCookies: Boolean = initialBlockThirdPartyCookies
 
     init {
         acquireServiceWorkerInterceptor(this)
@@ -109,12 +108,10 @@ internal class BrowserTabManager(
     fun updatePrivacySettings(
         adBlockEnabled: Boolean,
         blockThirdPartyCookies: Boolean,
-        blockedSnifferHosts: Set<String>,
     ) {
         this.adBlockEnabled = adBlockEnabled
         val cookieChanged = this.blockThirdPartyCookies != blockThirdPartyCookies
         this.blockThirdPartyCookies = blockThirdPartyCookies
-        this.blockedSnifferHosts = blockedSnifferHosts
         if (cookieChanged) {
             runCatching {
                 val cookieManager = CookieManager.getInstance()
@@ -624,23 +621,26 @@ internal class BrowserTabManager(
         if (!adBlockEnabled || request?.isForMainFrame != false) return false
         val reqUrl = request.url?.toString().orEmpty()
         if (!isHttpUrl(reqUrl)) return false
-        return MediaSnifferAccumulator.isKnownAdHost(reqUrl) ||
-            MediaSnifferAccumulator.matchesBlockedHost(reqUrl, blockedSnifferHosts)
+        return MediaSnifferAccumulator.isKnownAdHost(reqUrl)
     }
 
-    private fun interceptActiveMediaRequest(request: WebResourceRequest?) {
+    private fun interceptActiveMediaRequest(request: WebResourceRequest?): WebResourceResponse? {
+        if (shouldBlockRequest(request)) {
+            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+        }
         val referer = request?.requestHeaders?.entries
             ?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }
             ?.value
             .orEmpty()
         val refererOrigin = extractUrlOrigin(referer)
-        if (refererOrigin.isEmpty()) return
+        if (refererOrigin.isEmpty()) return null
         // Only route ServiceWorker requests to a tab whose page origin matches Referer,
         // avoiding foreign-tab attribution or leaking another tab's Referer/pageUrl.
         val target = tabs.values.firstOrNull { managed ->
             extractUrlOrigin(managed.currentPageUrl.get()) == refererOrigin
-        } ?: return
+        } ?: return null
         interceptMediaRequest(target, request)
+        return null
     }
 
     private fun extractUrlOrigin(rawUrl: String): String {
@@ -761,8 +761,7 @@ internal class BrowserTabManager(
                                         request: WebResourceRequest?,
                                     ): WebResourceResponse? {
                                         val current = synchronized(swLock) { activeSwManager?.get() }
-                                        current?.interceptActiveMediaRequest(request)
-                                        return null
+                                        return current?.interceptActiveMediaRequest(request)
                                     }
                                 },
                             )
