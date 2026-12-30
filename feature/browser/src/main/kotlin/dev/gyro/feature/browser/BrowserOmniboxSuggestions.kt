@@ -51,6 +51,7 @@ internal fun BrowserOmniboxSuggestionsPanel(
     onOpenUrl: (String) -> Unit,
     onOpenHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpenClipboardUrl: (String) -> Unit = onOpenUrl,
 ) {
     val cleanQuery = query.trim()
     val cleanClipboard = clipboardText?.trim()?.takeIf { it.isNotEmpty() }
@@ -82,7 +83,7 @@ internal fun BrowserOmniboxSuggestionsPanel(
             item(key = "paste-and-go") {
                 ClipboardSuggestionCard(
                     text = cleanClipboard,
-                    onClick = { onOpenUrl(cleanClipboard) },
+                    onClick = { onOpenClipboardUrl(cleanClipboard) },
                 )
             }
         }
@@ -193,7 +194,7 @@ private fun ClipboardSuggestionCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.network_stream_action_paste),
+                    text = stringResource(R.string.browser_paste_and_go),
                     style = GyroTypography.RowTitle,
                     color = GyroColors.TextPrimary,
                     maxLines = 1,

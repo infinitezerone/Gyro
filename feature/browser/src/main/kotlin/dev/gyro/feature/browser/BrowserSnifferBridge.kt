@@ -15,6 +15,16 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.net.URLDecoder
+import java.util.Locale
+
+enum class BrowserUserAgentPreset {
+    DEFAULT,
+    DESKTOP_CHROME,
+    DESKTOP_SAFARI,
+    IPAD,
+    CUSTOM,
+}
 
 internal data class SnifferJsPayload(
     val url: String,
@@ -23,6 +33,9 @@ internal data class SnifferJsPayload(
     val durationMs: Long = -1L,
     val resolutionLabel: String? = null,
     val source: SniffedSource = SniffedSource.DOM_VIDEO,
+    val suggestedFileName: String? = null,
+    val isBlobHint: Boolean = false,
+    val isRouteChanged: Boolean = false,
 )
 
 /**
@@ -36,6 +49,14 @@ internal object BrowserSnifferBridge {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+    const val DESKTOP_SAFARI_USER_AGENT =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 " +
+            "(KHTML, like Gecko) Version/18.1 Safari/605.1.15"
+
+    const val IPAD_USER_AGENT =
+        "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 " +
+            "(KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+
     private const val DESKTOP_FULL_VERSION = "131.0.6778.108"
     private const val DESKTOP_PLATFORM = "Windows"
     private const val DESKTOP_PLATFORM_VERSION = "15.0.0"
@@ -43,6 +64,9 @@ internal object BrowserSnifferBridge {
     private const val DESKTOP_BITNESS = 64
     private const val MILLIS_PER_SECOND = 1000.0
     private const val MAX_JSON_LENGTH = 8192
+    private val CONTENT_DISPOSITION_UTF8 = Regex("""filename\*\s*=\s*UTF-8''([^;]+)""", RegexOption.IGNORE_CASE)
+    private val CONTENT_DISPOSITION_PLAIN = Regex("""filename\s*=\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE)
+    private val CONTROL_CHARS_REGEX = Regex("""[\u0000-\u001F\u007F]""")
 
     private val lenientJson = Json {
         ignoreUnknownKeys = true
@@ -69,16 +93,113 @@ internal object BrowserSnifferBridge {
     }
   }
 
-  function postCandidate(payload) {
+  var seenBlobs = {};
+  var MAX_SNIFF_BODY_BYTES = 262144;
+  var NOISE_EXT_RE = /\.(jpg|jpeg|png|gif|webp|svg|ico|bmp|css|js|mjs|woff2?|ttf|otf|vtt|srt|ass|ssa|json|html?)(\?|#|$)/i;
+
+  function postRaw(payload) {
     try {
-      if (!payload || !payload.url) return;
-      var abs = toAbsUrl(payload.url);
-      if (!abs || (abs.indexOf('http://') !== 0 && abs.indexOf('https://') !== 0)) return;
-      payload.url = abs;
       if (window.GyroSnifferBridge && typeof window.GyroSnifferBridge.postMessage === 'function') {
         window.GyroSnifferBridge.postMessage(JSON.stringify(payload));
       }
     } catch (e) {}
+  }
+
+  function postCandidate(payload) {
+    try {
+      if (!payload || !payload.url) return;
+      if (payload.url.indexOf('blob:') === 0) {
+        if (!seenBlobs[payload.url]) {
+          seenBlobs[payload.url] = true;
+          postRaw({ source: 'DOM_BLOB', url: payload.url });
+        }
+        return;
+      }
+      var abs = toAbsUrl(payload.url);
+      if (!abs || (abs.indexOf('http://') !== 0 && abs.indexOf('https://') !== 0)) return;
+      payload.url = abs;
+      postRaw(payload);
+    } catch (e) {}
+  }
+
+  function isAmbiguousMime(mime) {
+    var clean = (mime || '').split(';')[0].trim().toLowerCase();
+    if (clean === 'text/event-stream') return false;
+    return clean === '' || clean === 'text/plain' || clean === 'application/octet-stream' ||
+      clean === 'application/xml' || clean === 'text/xml';
+  }
+
+  function isExtM3uText(txt) {
+    return typeof txt === 'string' && txt.slice(0, 64).replace(/^\s+/, '').indexOf('#EXTM3U') === 0;
+  }
+
+  function isDashMpdText(txt) {
+    return typeof txt === 'string' && txt.slice(0, 256).indexOf('<MPD') >= 0;
+  }
+
+  function detectManifestMime(txt) {
+    if (isExtM3uText(txt)) return 'application/vnd.apple.mpegurl';
+    if (isDashMpdText(txt)) return 'application/dash+xml';
+    return null;
+  }
+
+  function decodeBytesPrefix(chunks, total) {
+    var out = '';
+    var max = Math.min(total, 256);
+    var count = 0;
+    for (var i = 0; i < chunks.length && count < max; i++) {
+      var chunk = chunks[i];
+      for (var j = 0; j < chunk.length && count < max; j++) {
+        out += String.fromCharCode(chunk[j]);
+        count++;
+      }
+    }
+    return out;
+  }
+
+  function sniffFetchBody(resp, finalUrl, len, disp) {
+    if (!resp || typeof resp.clone !== 'function') return;
+    var cloned;
+    try { cloned = resp.clone(); } catch (e) { return; }
+    var emit = function(resolvedMime) {
+      if (!resolvedMime) return;
+      postCandidate({
+        source: 'JS_FETCH',
+        url: finalUrl,
+        mimeType: resolvedMime,
+        contentLengthBytes: len,
+        contentDisposition: disp || null
+      });
+    };
+    if (cloned.body && typeof cloned.body.getReader === 'function') {
+      var reader;
+      try { reader = cloned.body.getReader(); } catch (e) { return; }
+      var chunks = [];
+      var total = 0;
+      var step = function() {
+        reader.read().then(function(res) {
+          if (res && res.value && res.value.length) {
+            chunks.push(res.value);
+            total += res.value.length;
+          }
+          if (!res || res.done || total >= 256) {
+            try { reader.cancel().catch(function() {}); } catch (e) {}
+            emit(detectManifestMime(decodeBytesPrefix(chunks, total)));
+            return;
+          }
+          step();
+        }).catch(function() {
+          try { reader.cancel().catch(function() {}); } catch (e) {}
+        });
+      };
+      step();
+      return;
+    }
+    if (len > 0 && len <= MAX_SNIFF_BODY_BYTES) {
+      cloned.text().then(function(txt) {
+        emit(detectManifestMime(txt));
+      }).catch(function() {});
+    }
   }
 
   function parseLen(val) {
@@ -100,17 +221,24 @@ internal object BrowserSnifferBridge {
           var finalUrl = (resp && resp.url) ? resp.url : reqUrl;
           var mime = '';
           var len = -1;
+          var disp = '';
           if (resp && resp.headers && typeof resp.headers.get === 'function') {
             mime = resp.headers.get('content-type') || '';
             len = parseLen(resp.headers.get('content-length'));
+            disp = resp.headers.get('content-disposition') || '';
           }
           if (finalUrl) {
             postCandidate({
               source: 'JS_FETCH',
               url: finalUrl,
               mimeType: mime || null,
-              contentLengthBytes: len
+              contentLengthBytes: len,
+              contentDisposition: disp || null
             });
+            if (resp && resp.ok && isAmbiguousMime(mime) && !NOISE_EXT_RE.test(finalUrl) &&
+                (len < 0 || len <= MAX_SNIFF_BODY_BYTES)) {
+              sniffFetchBody(resp, finalUrl, len, disp);
+            }
           }
         } catch (e) {}
         return resp;
@@ -135,14 +263,28 @@ internal object BrowserSnifferBridge {
             var finalUrl = xhr.responseURL || xhr.__gyroUrl || '';
             var mime = '';
             var len = -1;
+            var disp = '';
             try { mime = xhr.getResponseHeader('content-type') || ''; } catch (e) {}
             try { len = parseLen(xhr.getResponseHeader('content-length')); } catch (e) {}
+            try { disp = xhr.getResponseHeader('content-disposition') || ''; } catch (e) {}
             if (finalUrl) {
+              var resolvedMime = mime || null;
+              if (xhr.status >= 200 && xhr.status < 300 && isAmbiguousMime(mime) &&
+                  !NOISE_EXT_RE.test(finalUrl) && (len < 0 || len <= MAX_SNIFF_BODY_BYTES) &&
+                  (xhr.responseType === '' || xhr.responseType === 'text')) {
+                try {
+                  var detected = detectManifestMime(xhr.responseText);
+                  if (detected) {
+                    resolvedMime = detected;
+                  }
+                } catch (e) {}
+              }
               postCandidate({
                 source: 'JS_XHR',
                 url: finalUrl,
-                mimeType: mime || null,
-                contentLengthBytes: len
+                mimeType: resolvedMime,
+                contentLengthBytes: len,
+                contentDisposition: disp || null
               });
             }
           } catch (e) {}
@@ -158,6 +300,7 @@ internal object BrowserSnifferBridge {
       var src = el.currentSrc || el.getAttribute('src') || '';
       var dur = (typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0)
         ? Math.round(el.duration * 1000) : -1;
+      if (el.loop && el.muted && dur > 0 && dur < 10000) return;
       var w = el.videoWidth || 0;
       var h = el.videoHeight || 0;
       if (src) {
@@ -170,15 +313,21 @@ internal object BrowserSnifferBridge {
         });
       }
       var sources = el.querySelectorAll ? el.querySelectorAll('source[src]') : [];
+      var activeAbs = src ? toAbsUrl(src) : '';
       for (var i = 0; i < sources.length; i++) {
         var s = sources[i];
+        var sSrc = s.getAttribute('src') || '';
+        var isCurrent = activeAbs && sSrc && toAbsUrl(sSrc) === activeAbs;
+        var sizeAttr = parseInt(s.getAttribute('size') || s.getAttribute('data-res') || '', 10);
+        var sw = isCurrent ? w : 0;
+        var sh = isCurrent ? h : ((!isNaN(sizeAttr) && sizeAttr > 0) ? sizeAttr : 0);
         postCandidate({
           source: 'DOM_VIDEO',
-          url: s.getAttribute('src') || '',
+          url: sSrc,
           mimeType: s.getAttribute('type') || null,
           durationMs: dur,
-          width: w,
-          height: h
+          width: sw,
+          height: sh
         });
       }
     } catch (e) {}
@@ -243,8 +392,42 @@ internal object BrowserSnifferBridge {
     }, true);
   }
 
+  function hookSpaRouting() {
+    try {
+      if (window !== window.top || !window.history) return;
+      var lastRouteKey = (window.location.origin || '') + (window.location.pathname || '');
+      var notifyIfChanged = function() {
+        try {
+          var nextKey = (window.location.origin || '') + (window.location.pathname || '');
+          if (nextKey && nextKey !== lastRouteKey) {
+            lastRouteKey = nextKey;
+            postRaw({ source: 'SPA_ROUTE', url: window.location.href });
+          }
+        } catch (e) {}
+      };
+      if (typeof window.history.pushState === 'function') {
+        var origPush = window.history.pushState;
+        window.history.pushState = function() {
+          var r = origPush.apply(this, arguments);
+          notifyIfChanged();
+          return r;
+        };
+      }
+      if (typeof window.history.replaceState === 'function') {
+        var origReplace = window.history.replaceState;
+        window.history.replaceState = function() {
+          var r = origReplace.apply(this, arguments);
+          notifyIfChanged();
+          return r;
+        };
+      }
+      window.addEventListener('popstate', notifyIfChanged);
+    } catch (e) {}
+  }
+
   hookFetch();
   hookXhr();
+  hookSpaRouting();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', observeDom, { once: true });
   } else {
@@ -317,22 +500,37 @@ internal object BrowserSnifferBridge {
         null
     }
 
-    fun applyDesktopMode(
+    fun resolveUserAgent(
+        preset: BrowserUserAgentPreset,
+        customUserAgent: String,
+        defaultUserAgent: String,
+    ): String = when (preset) {
+        BrowserUserAgentPreset.DEFAULT -> defaultUserAgent
+        BrowserUserAgentPreset.DESKTOP_CHROME -> DESKTOP_USER_AGENT
+        BrowserUserAgentPreset.DESKTOP_SAFARI -> DESKTOP_SAFARI_USER_AGENT
+        BrowserUserAgentPreset.IPAD -> IPAD_USER_AGENT
+        BrowserUserAgentPreset.CUSTOM -> customUserAgent.trim().ifEmpty { defaultUserAgent }
+    }
+
+    fun applyUserAgent(
         webView: WebView,
-        enabled: Boolean,
+        preset: BrowserUserAgentPreset,
+        customUserAgent: String,
         defaultUserAgent: String,
         defaultMetadata: UserAgentMetadata?,
     ) {
         val settings = webView.settings
-        settings.userAgentString = if (enabled) DESKTOP_USER_AGENT else defaultUserAgent
+        settings.userAgentString = resolveUserAgent(preset, customUserAgent, defaultUserAgent)
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
-                val targetMetadata = if (enabled) {
-                    buildDesktopMetadata()
-                } else {
-                    defaultMetadata
+                val targetMetadata = when (preset) {
+                    BrowserUserAgentPreset.DEFAULT -> defaultMetadata
+                    BrowserUserAgentPreset.DESKTOP_CHROME -> buildDesktopMetadata()
+                    BrowserUserAgentPreset.DESKTOP_SAFARI -> buildSafariDesktopMetadata()
+                    BrowserUserAgentPreset.IPAD -> buildIpadMetadata()
+                    BrowserUserAgentPreset.CUSTOM -> defaultMetadata
                 }
                 if (targetMetadata != null) {
                     WebSettingsCompat.setUserAgentMetadata(settings, targetMetadata)
@@ -341,6 +539,21 @@ internal object BrowserSnifferBridge {
         } catch (_: Exception) {
             // UA string override remains active even if client hints override fails.
         }
+    }
+
+    fun applyDesktopMode(
+        webView: WebView,
+        enabled: Boolean,
+        defaultUserAgent: String,
+        defaultMetadata: UserAgentMetadata?,
+    ) {
+        applyUserAgent(
+            webView = webView,
+            preset = if (enabled) BrowserUserAgentPreset.DESKTOP_CHROME else BrowserUserAgentPreset.DEFAULT,
+            customUserAgent = "",
+            defaultUserAgent = defaultUserAgent,
+            defaultMetadata = defaultMetadata,
+        )
     }
 
     private fun buildDesktopMetadata(): UserAgentMetadata =
@@ -352,6 +565,25 @@ internal object BrowserSnifferBridge {
             .setBitness(DESKTOP_BITNESS)
             .setModel("")
             .setFullVersion(DESKTOP_FULL_VERSION)
+            .build()
+
+    private fun buildSafariDesktopMetadata(): UserAgentMetadata =
+        UserAgentMetadata.Builder()
+            .setMobile(false)
+            .setPlatform("macOS")
+            .setPlatformVersion("15.1.0")
+            .setArchitecture("arm")
+            .setBitness(DESKTOP_BITNESS)
+            .setModel("")
+            .setFullVersion("18.1")
+            .build()
+
+    private fun buildIpadMetadata(): UserAgentMetadata =
+        UserAgentMetadata.Builder()
+            .setMobile(false)
+            .setPlatform("iOS")
+            .setPlatformVersion("18.1.0")
+            .setModel("iPad")
             .build()
 
     private val MULTI_PART_PUBLIC_SUFFIXES = setOf(
@@ -444,6 +676,33 @@ internal object BrowserSnifferBridge {
         return headers
     }
 
+    internal fun parseContentDispositionFilename(header: String?): String? {
+        if (header.isNullOrBlank()) return null
+        val utf8Match = CONTENT_DISPOSITION_UTF8.find(header)?.groupValues?.getOrNull(1)?.trim()
+        val decoded = if (!utf8Match.isNullOrEmpty()) {
+            runCatching { URLDecoder.decode(utf8Match.replace("+", "%2B"), "UTF-8") }
+                .getOrDefault(utf8Match)
+        } else {
+            CONTENT_DISPOSITION_PLAIN.find(header)?.groupValues?.getOrNull(1)?.trim()
+        }
+        return decoded
+            ?.replace(CONTROL_CHARS_REGEX, "")
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+    }
+
+    internal fun extractAcceptFallbackMime(acceptHeader: String?): String? {
+        if (acceptHeader.isNullOrBlank()) return null
+        val lower = acceptHeader.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("mpegurl") -> "application/vnd.apple.mpegurl"
+            lower.contains("dash+xml") -> "application/dash+xml"
+            else -> null
+        }
+    }
+
     internal fun parseJsPayload(rawJson: String): SnifferJsPayload? {
         if (rawJson.isBlank() || rawJson.length > MAX_JSON_LENGTH) return null
         val obj = try {
@@ -452,9 +711,16 @@ internal object BrowserSnifferBridge {
             return null
         }
         val url = obj.stringOrNull("url")?.trim() ?: return null
+        val rawSource = obj.stringOrNull("source")
+        if (rawSource == "SPA_ROUTE" && isHttpUrl(url)) {
+            return SnifferJsPayload(url = url, isRouteChanged = true)
+        }
+        if (rawSource == "DOM_BLOB" && url.startsWith("blob:", ignoreCase = true)) {
+            return SnifferJsPayload(url = url, source = SniffedSource.DOM_VIDEO, isBlobHint = true)
+        }
         if (!isHttpUrl(url)) return null
 
-        val source = when (obj.stringOrNull("source")) {
+        val source = when (rawSource) {
             "JS_FETCH" -> SniffedSource.JS_FETCH
             "JS_XHR" -> SniffedSource.JS_XHR
             else -> SniffedSource.DOM_VIDEO
@@ -463,6 +729,8 @@ internal object BrowserSnifferBridge {
         val length = obj.longOrDefault("contentLengthBytes", -1L).takeIf { it >= 0L } ?: -1L
         val duration = parseDurationMs(obj)
         val resolution = parseResolutionLabel(obj)
+        val suggestedName = parseContentDispositionFilename(obj.stringOrNull("contentDisposition"))
+            ?: obj.stringOrNull("suggestedFileName")?.trim()?.takeIf { it.isNotEmpty() }
         return SnifferJsPayload(
             url = url,
             mimeType = mime,
@@ -470,6 +738,7 @@ internal object BrowserSnifferBridge {
             durationMs = duration,
             resolutionLabel = resolution,
             source = source,
+            suggestedFileName = suggestedName,
         )
     }
 

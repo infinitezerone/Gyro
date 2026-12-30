@@ -32,6 +32,19 @@ import dev.gyro.core.model.BrowserTabSummary
 import dev.gyro.core.model.SniffedMediaItem
 import dev.gyro.core.model.SniffedMediaKind
 
+private val previewBookmarks = listOf(
+    BrowserBookmarkItem(
+        url = "https://www.bilibili.com/",
+        title = "Bilibili",
+        host = "www.bilibili.com",
+    ),
+    BrowserBookmarkItem(
+        url = "https://archive.org/details/movies",
+        title = "Internet Archive",
+        host = "archive.org",
+    ),
+)
+
 private val previewVisits = listOf(
     BrowserHistoryEntry(
         url = "https://www.bilibili.com/video/BV1xx411c7mD",
@@ -185,6 +198,38 @@ private fun BrowserActiveChromeDarkPreview() {
     }
 }
 
+@Preview(name = "Find Bar Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun BrowserFindBarDarkPreview() {
+    GyroTheme(darkTheme = true) {
+        PreviewBrowserShell(
+            state = previewActiveState.copy(
+                findQuery = "4K",
+                findActiveMatch = 1,
+                findMatchCount = 12,
+            ),
+            visits = previewVisits,
+            isFindBarVisible = true,
+        )
+    }
+}
+
+@Preview(name = "User-Agent Sheet Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun BrowserUserAgentSheetDarkPreview() {
+    GyroTheme(darkTheme = true) {
+        PreviewSheetBackdrop(
+            title = stringResource(R.string.browser_ua_title),
+        ) {
+            BrowserUserAgentSheetContent(
+                selectedOption = BrowserUserAgentOption.DESKTOP_CHROME,
+                customUserAgent = "",
+                onSelect = { _, _ -> },
+            )
+        }
+    }
+}
+
 @Preview(name = "Sniffer Sheet Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 private fun BrowserSnifferSheetDarkPreview() {
@@ -195,8 +240,10 @@ private fun BrowserSnifferSheetDarkPreview() {
             SniffedMediaSheetContent(
                 items = previewSniffedItems,
                 hlsVariantCounts = mapOf("https://cdn.example.com/hls/master.m3u8" to 4),
+                hasBlobVideo = true,
                 onPlay = {},
                 onDownload = {},
+                onDownloadAll = {},
                 onCopyUrl = {},
                 onClear = {},
             )
@@ -238,18 +285,15 @@ private fun BrowserMenuSheetDarkPreview() {
         ) {
             BrowserMenuSheetContent(
                 currentUrl = "https://media.example.com/watch/101",
-                isLoading = false,
                 isDesktopMode = true,
-                canCreateTab = true,
-                sniffedCount = 3,
-                onRefreshOrStop = {},
-                onCopyUrl = {},
-                onShare = {},
-                onOpenExternal = {},
-                onToggleDesktopMode = {},
-                onNewTab = {},
+                isBookmarked = true,
+                onGoHome = {},
+                onToggleBookmark = {},
                 onOpenHistory = {},
-                onClearSniffed = {},
+                onFindInPage = {},
+                onToggleDesktopMode = {},
+                onShare = {},
+                onOpenSettings = {},
                 onExitBrowser = {},
             )
         }
@@ -261,11 +305,13 @@ private fun PreviewBrowserShell(
     state: BrowserUiState,
     visits: List<BrowserHistoryEntry>,
     isOmniboxEditing: Boolean = false,
+    isFindBarVisible: Boolean = false,
     clipboardText: String? = null,
 ) {
     BrowserScreen(
         uiState = state,
         recentVisits = visits,
+        bookmarks = previewBookmarks,
         activeWebView = null,
         onBackClick = {},
         onForwardClick = {},
@@ -283,6 +329,7 @@ private fun PreviewBrowserShell(
         onOpenSnifferSheet = {},
         onOpenMenuSheet = {},
         isOmniboxEditing = isOmniboxEditing,
+        isFindBarVisible = isFindBarVisible,
         clipboardText = clipboardText,
     )
 }

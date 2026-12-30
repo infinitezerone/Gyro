@@ -4,17 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.remote.StreamUrlProber
+import dev.gyro.core.data.repository.BrowserBookmarkRepository
 import dev.gyro.core.data.repository.BrowserHistoryRepository
+import dev.gyro.core.data.repository.BrowserSessionStore
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.model.BrowserBookmark
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.model.BrowserSessionSnapshot
+import dev.gyro.core.model.BrowserTabSnapshot
 import dev.gyro.core.model.BrowserTabSummary
-import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.HlsResolvedVariant
+import dev.gyro.core.model.MediaSnifferAccumulator
 import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.model.SniffedMediaItem
-import dev.gyro.core.model.SniffedMediaKind
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,72 +26,32 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import javax.inject.Inject
 
-sealed interface BrowserHlsPickerState {
-    val item: SniffedMediaItem
-
-    data class Probing(override val item: SniffedMediaItem) : BrowserHlsPickerState
-
-    data class Ready(
-        override val item: SniffedMediaItem,
-        val variants: List<HlsResolvedVariant>,
-    ) : BrowserHlsPickerState
-}
-
-data class BrowserUiState(
-    val tabs: List<BrowserTabSummary> = emptyList(),
-    val activeTabId: String? = null,
-    val addressBarText: String = "",
-    val currentUrl: String = "",
-    val currentTitle: String = "",
-    val isLoading: Boolean = false,
-    val progress: Int = 0,
-    val isDesktopMode: Boolean = false,
-    val canGoBack: Boolean = false,
-    val canGoForward: Boolean = false,
-    val errorMessage: String? = null,
-    val sniffedItems: List<SniffedMediaItem> = emptyList(),
-    val hlsVariantCounts: Map<String, Int> = emptyMap(),
-    val hlsPicker: BrowserHlsPickerState? = null,
-)
-
-sealed interface BrowserUiEvent {
-    data object DownloadQueued : BrowserUiEvent
-    data object DownloadLiveNotSupported : BrowserUiEvent
-    data class DownloadEncryptionUnsupported(val method: String) : BrowserUiEvent
-    data class DownloadFailed(val reason: String? = null) : BrowserUiEvent
-}
-
-private data class TabRuntimeState(
-    val isLoading: Boolean = false,
-    val progress: Int = 0,
-    val errorMessage: String? = null,
-    val lastCommittedUrl: String = "",
-    val lastCommittedTitle: String = "",
-)
-
 private const val MAX_RECENT_VISITS = 8
-private const val MAX_CONCURRENT_PROBES = 3
 
 @HiltViewModel
 class BrowserViewModel @Inject constructor(
     private val browserHistoryRepository: BrowserHistoryRepository,
-    private val downloadRepository: DownloadRepository,
-    private val streamUrlProber: StreamUrlProber,
+    private val browserBookmarkRepository: BrowserBookmarkRepository,
+    private val browserSessionStore: BrowserSessionStore,
+    private val settingsRepository: SettingsRepository,
+    downloadRepository: DownloadRepository,
+    streamUrlProber: StreamUrlProber,
 ) : ViewModel() {
 
     private val snifferState = BrowserSnifferState()
-    private val probeSemaphore = Semaphore(MAX_CONCURRENT_PROBES)
     private val runtimeByTab = LinkedHashMap<String, TabRuntimeState>()
-    private var hlsPickerProbeJob: Job? = null
+    private val userAgentByTab = LinkedHashMap<String, TabUserAgentState>()
+    private var sessionGeneration = 0L
 
     private val _uiState = MutableStateFlow(BrowserUiState())
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -95,197 +59,347 @@ class BrowserViewModel @Inject constructor(
     private val _events = MutableSharedFlow<BrowserUiEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<BrowserUiEvent> = _events.asSharedFlow()
 
+    private val downloadCoordinator = BrowserMediaDownloadCoordinator(
+        scope = viewModelScope,
+        snifferState = snifferState,
+        downloadRepository = downloadRepository,
+        streamUrlProber = streamUrlProber,
+        onSnifferUpdated = ::applySnifferUpdate,
+        onPickerStateChanged = { picker -> _uiState.update { it.copy(hlsPicker = picker) } },
+        onEvent = { event -> _events.emit(event) },
+    )
+
     val recentVisits: StateFlow<List<BrowserHistoryEntry>> =
         browserHistoryRepository.observeHistory()
             .map { entries -> entries.take(MAX_RECENT_VISITS) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val preferences: StateFlow<BrowserPreferencesState> =
+        settingsRepository.settings
+            .map { it.toBrowserPreferences() }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
+                initialValue = (settingsRepository.currentSettings ?: UserSettings()).toBrowserPreferences(),
             )
 
+    val bookmarks: StateFlow<List<BrowserBookmark>> =
+        browserBookmarkRepository.observeBookmarks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val isCurrentPageBookmarked: StateFlow<Boolean> =
+        combine(
+            bookmarks,
+            _uiState.map { it.currentUrl }.distinctUntilChanged(),
+        ) { list, currentUrl ->
+            val key = normalizePageKey(currentUrl)
+            key.isNotEmpty() && list.any { normalizePageKey(it.url) == key }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private var initialTabEnsured = false
+    private var isRestoring = false
     private var isAddressBarFocused = false
+    internal var retainedTabManager: BrowserTabManager? = null
+
+    init {
+        viewModelScope.launch {
+            preferences
+                .map { it.snifferBlockedHosts }
+                .distinctUntilChanged()
+                .collect { blocked ->
+                    _uiState.update { state ->
+                        val updatedTabs = state.tabs.map { tab ->
+                            val filtered = filterBlocked(snifferState.readSnapshot(tab.id).snapshot, blocked)
+                            tab.copy(sniffedCount = filtered.size)
+                        }
+                        projectTabState(base = state, tabs = updatedTabs, activeTabId = state.activeTabId)
+                    }
+                }
+        }
+    }
+
+    override fun onCleared() {
+        retainedTabManager?.disposeAll()
+        retainedTabManager = null
+        super.onCleared()
+    }
 
     fun setAddressBarFocused(focused: Boolean) {
         isAddressBarFocused = focused
     }
 
-    fun ensureInitialTab(initialUrl: String?) {
-        if (initialTabEnsured && _uiState.value.tabs.isNotEmpty()) return
-        initialTabEnsured = true
-        val normalized = initialUrl?.let(::normalizeBrowserInput).orEmpty()
-        createTab(normalized.takeIf { it.isNotEmpty() })
+    fun toggleBookmark(url: String, title: String) {
+        val cleanUrl = url.trim()
+        if (!isHttpUrl(cleanUrl)) return
+        viewModelScope.launch {
+            val added = runCatching {
+                browserBookmarkRepository.toggleBookmark(cleanUrl, title.trim())
+            }.getOrNull() ?: return@launch
+            _events.emit(BrowserUiEvent.BookmarkToggled(added))
+        }
     }
 
-    fun createTab(initialUrl: String? = null): String? {
-        val current = _uiState.value
-        if (current.tabs.size >= BrowserTabManager.MAX_TABS) return null
+    fun deleteBookmark(url: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { browserBookmarkRepository.deleteByUrl(cleanUrl) }
+        }
+    }
+
+    fun setBottomAddressBar(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserBottomAddressBar(enabled) }
+    }
+
+    fun setImmersiveScrollHide(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserImmersiveScrollHide(enabled) }
+    }
+
+    fun setSearchEngine(engine: BrowserSearchEngine) {
+        viewModelScope.launch { settingsRepository.setBrowserSearchEngine(engine.key) }
+    }
+
+    fun setDesktopModeByDefault(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserDesktopModeByDefault(enabled) }
+    }
+
+    fun setRestoreSession(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setBrowserRestoreSession(enabled)
+            if (enabled) {
+                if (_uiState.value.tabs.isNotEmpty()) {
+                    persistSession()
+                }
+            } else {
+                clearSessionAsync()
+            }
+        }
+    }
+
+    fun setAdBlockEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserAdBlockEnabled(enabled) }
+    }
+
+    fun setBlockThirdPartyCookies(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserBlockThirdPartyCookies(enabled) }
+    }
+
+    fun blockSnifferHost(host: String) {
+        val clean = host.trim().lowercase(java.util.Locale.ROOT).removePrefix("www.")
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            settingsRepository.blockSnifferHost(clean)
+            _events.emit(BrowserUiEvent.HostBlocked(clean))
+        }
+    }
+
+    fun unblockSnifferHost(host: String) {
+        viewModelScope.launch { settingsRepository.unblockSnifferHost(host) }
+    }
+
+    fun clearBlockedSnifferHosts() {
+        viewModelScope.launch { settingsRepository.clearBlockedSnifferHosts() }
+    }
+
+    fun ensureInitialTab(initialUrl: String?) {
+        if (initialTabEnsured && (_uiState.value.tabs.isNotEmpty() || isRestoring)) return
+        initialTabEnsured = true
+        isRestoring = true
+        viewModelScope.launch {
+            var shouldPersistAfterRestore = false
+            try {
+                val settings = runCatching { settingsRepository.settings.first() }.getOrNull()
+                    ?: settingsRepository.currentSettings
+                    ?: UserSettings()
+                if (settings.browserRestoreSession) {
+                    val saved = runCatching { browserSessionStore.loadSession() }.getOrNull()
+                    val savedTabs = saved?.tabs.orEmpty().take(BrowserTabManager.MAX_TABS)
+                    if (savedTabs.isNotEmpty()) {
+                        shouldPersistAfterRestore = restoreSessionTabs(savedTabs, saved?.activeTabId, initialUrl)
+                    } else {
+                        val normalized = initialUrl?.let { normalizeBrowserInput(it, preferences.value.searchEngine) }.orEmpty()
+                        createTabInternal(normalized.takeIf { it.isNotEmpty() }, persist = false)
+                    }
+                } else {
+                    runCatching { browserSessionStore.clearSession() }
+                    val normalized = initialUrl?.let { normalizeBrowserInput(it, preferences.value.searchEngine) }.orEmpty()
+                    createTabInternal(normalized.takeIf { it.isNotEmpty() }, persist = false)
+                }
+            } finally {
+                isRestoring = false
+            }
+            if (shouldPersistAfterRestore) {
+                persistSession()
+            }
+        }
+    }
+
+    fun createTab(initialUrl: String? = null): String? =
+        createTabInternal(initialUrl, persist = true)
+
+    private fun createTabInternal(initialUrl: String?, persist: Boolean): String? {
+        if (_uiState.value.tabs.size >= BrowserTabManager.MAX_TABS) return null
         val tabId = UUID.randomUUID().toString()
-        val startUrl = initialUrl?.let(::normalizeBrowserInput).orEmpty()
+        val prefs = preferences.value
+        val startUrl = initialUrl?.let { normalizeBrowserInput(it, prefs.searchEngine) }.orEmpty()
+        val defaultPreset = if (prefs.desktopModeByDefault) {
+            BrowserUserAgentPreset.DESKTOP_CHROME
+        } else {
+            BrowserUserAgentPreset.DEFAULT
+        }
         val summary = BrowserTabSummary(
             id = tabId,
             url = startUrl,
             title = "",
-            isDesktopMode = false,
-            canGoBack = false,
-            canGoForward = false,
-            sniffedCount = 0,
+            isDesktopMode = defaultPreset != BrowserUserAgentPreset.DEFAULT,
         )
         snifferState.ensureTab(tabId)
         runtimeByTab[tabId] = TabRuntimeState(isLoading = startUrl.isNotEmpty())
+        userAgentByTab[tabId] = TabUserAgentState(preset = defaultPreset)
         _uiState.update { state ->
-            state.copy(
+            projectTabState(
+                base = state.copy(hlsPicker = null),
                 tabs = state.tabs + summary,
                 activeTabId = tabId,
-                addressBarText = startUrl,
-                currentUrl = startUrl,
-                currentTitle = "",
-                isLoading = startUrl.isNotEmpty(),
-                progress = 0,
-                isDesktopMode = false,
-                canGoBack = false,
-                canGoForward = false,
-                errorMessage = null,
-                sniffedItems = emptyList(),
-                hlsVariantCounts = emptyMap(),
-                hlsPicker = null,
+                forceAddressSync = true,
             )
         }
+        if (persist) persistSession()
         return tabId
     }
 
-    fun selectTab(tabId: String) {
-        dismissHlsPicker()
-        val update = snifferState.readSnapshot(tabId)
-        val runtime = runtimeByTab[tabId] ?: TabRuntimeState()
-        _uiState.update { state ->
-            val target = state.tabs.firstOrNull { it.id == tabId } ?: return@update state
-            state.copy(
-                activeTabId = tabId,
-                addressBarText = target.url,
-                currentUrl = target.url,
-                currentTitle = target.title,
-                isLoading = runtime.isLoading,
-                progress = runtime.progress,
-                isDesktopMode = target.isDesktopMode,
-                canGoBack = target.canGoBack,
-                canGoForward = target.canGoForward,
-                errorMessage = runtime.errorMessage,
-                sniffedItems = update.snapshot,
-                hlsVariantCounts = update.variantCounts,
-                hlsPicker = null,
+    private fun restoreSessionTabs(
+        savedTabs: List<BrowserTabSnapshot>,
+        savedActiveId: String?,
+        initialUrl: String?,
+    ): Boolean {
+        val summaries = savedTabs.map { snap ->
+            val preset = BrowserUserAgentPreset.entries.firstOrNull { it.name == snap.userAgentPreset }
+                ?: if (snap.isDesktopMode) BrowserUserAgentPreset.DESKTOP_CHROME else BrowserUserAgentPreset.DEFAULT
+            snifferState.ensureTab(snap.id)
+            runtimeByTab[snap.id] = TabRuntimeState(isLoading = snap.url.isNotEmpty())
+            userAgentByTab[snap.id] = TabUserAgentState(preset = preset, customUserAgent = snap.customUserAgent)
+            BrowserTabSummary(
+                id = snap.id,
+                url = snap.url,
+                title = snap.title,
+                isDesktopMode = preset != BrowserUserAgentPreset.DEFAULT,
             )
         }
+        val activeId = savedActiveId?.takeIf { id -> summaries.any { it.id == id } } ?: summaries.first().id
+        _uiState.update {
+            projectTabState(
+                base = BrowserUiState(),
+                tabs = summaries,
+                activeTabId = activeId,
+                forceAddressSync = true,
+            )
+        }
+        val normalizedInitial = initialUrl?.let(::normalizeBrowserInput).orEmpty()
+        if (normalizedInitial.isNotEmpty()) {
+            val active = summaries.first { it.id == activeId }
+            when {
+                active.url.isBlank() -> onUrlSubmittedInternal(activeId, normalizedInitial, persist = false)
+                summaries.size < BrowserTabManager.MAX_TABS -> createTabInternal(normalizedInitial, persist = false)
+                else -> onUrlSubmittedInternal(activeId, normalizedInitial, persist = false)
+            }
+            return true
+        }
+        return false
+    }
+
+    fun selectTab(tabId: String) {
+        downloadCoordinator.dismissHlsPicker()
+        _uiState.update { state ->
+            if (state.tabs.none { it.id == tabId }) return@update state
+            projectTabState(
+                base = state.copy(hlsPicker = null),
+                tabs = state.tabs,
+                activeTabId = tabId,
+                forceAddressSync = true,
+            )
+        }
+        persistSession()
     }
 
     fun closeTab(tabId: String) {
         snifferState.removeTab(tabId)
         runtimeByTab.remove(tabId)
-        val nextActiveId = _uiState.value.let { state ->
-            val remaining = state.tabs.filterNot { it.id == tabId }
-            when {
-                remaining.isEmpty() -> null
-                state.activeTabId == tabId -> remaining.last().id
-                else -> state.activeTabId
-            }
-        }
-        if (nextActiveId == null) {
-            dismissHlsPicker()
-            _uiState.update {
-                it.copy(
-                    tabs = emptyList(),
-                    activeTabId = null,
-                    errorMessage = null,
-                    sniffedItems = emptyList(),
-                    hlsVariantCounts = emptyMap(),
-                    hlsPicker = null,
-                )
-            }
-            createTab(null)
+        userAgentByTab.remove(tabId)
+        val remaining = _uiState.value.tabs.filterNot { it.id == tabId }
+        if (remaining.isEmpty()) {
+            downloadCoordinator.dismissHlsPicker()
+            _uiState.update { BrowserUiState() }
+            clearSessionAsync()
+            createTabInternal(null, persist = false)
             return
         }
-        val update = snifferState.readSnapshot(nextActiveId)
-        val runtime = runtimeByTab[nextActiveId] ?: TabRuntimeState()
+        val closingActive = _uiState.value.activeTabId == tabId
+        val nextActiveId = if (closingActive) remaining.last().id else _uiState.value.activeTabId
+        if (closingActive) {
+            downloadCoordinator.dismissHlsPicker()
+        }
         _uiState.update { state ->
-            val remaining = state.tabs.filterNot { it.id == tabId }
-            val active = remaining.firstOrNull { it.id == nextActiveId }
-            state.copy(
+            projectTabState(
+                base = if (closingActive) state.copy(hlsPicker = null) else state,
                 tabs = remaining,
-                activeTabId = active?.id,
-                addressBarText = active?.url.orEmpty(),
-                currentUrl = active?.url.orEmpty(),
-                currentTitle = active?.title.orEmpty(),
-                isLoading = runtime.isLoading,
-                progress = runtime.progress,
-                isDesktopMode = active?.isDesktopMode == true,
-                canGoBack = active?.canGoBack == true,
-                canGoForward = active?.canGoForward == true,
-                errorMessage = runtime.errorMessage,
-                sniffedItems = update.snapshot,
-                hlsVariantCounts = update.variantCounts,
-                hlsPicker = if (state.activeTabId == tabId) null else state.hlsPicker,
+                activeTabId = nextActiveId,
+                forceAddressSync = closingActive,
             )
         }
+        persistSession()
     }
 
     fun closeAllTabs() {
-        dismissHlsPicker()
+        downloadCoordinator.dismissHlsPicker()
         snifferState.clearAll()
         runtimeByTab.clear()
+        userAgentByTab.clear()
         _uiState.update { BrowserUiState() }
-        createTab(null)
+        clearSessionAsync()
+        createTabInternal(null, persist = false)
+    }
+
+    fun clearSessionForExit() {
+        downloadCoordinator.dismissHlsPicker()
+        retainedTabManager?.disposeAll()
+        retainedTabManager = null
+        snifferState.clearAll()
+        runtimeByTab.clear()
+        userAgentByTab.clear()
+        initialTabEnsured = false
+        isRestoring = false
+        _uiState.update { BrowserUiState() }
+        clearSessionAsync()
     }
 
     fun clearSniffedItems(tabId: String) {
-        dismissHlsPicker()
-        snifferState.resetTab(tabId, clearTitles = false)
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id == tabId) tab.copy(sniffedCount = 0) else tab
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updatedTabs,
-                    sniffedItems = emptyList(),
-                    hlsVariantCounts = emptyMap(),
-                    hlsPicker = null,
-                )
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
+        if (_uiState.value.activeTabId == tabId) {
+            downloadCoordinator.dismissHlsPicker()
         }
+        snifferState.resetTab(tabId, clearTitles = false)
+        updateTabAndProject(tabId) { it.copy(sniffedCount = 0) }
+    }
+
+    fun onSpaRouteChanged(tabId: String, newUrl: String) {
+        val cleanUrl = newUrl.trim()
+        if (!isHttpUrl(cleanUrl)) return
+        if (_uiState.value.activeTabId == tabId) {
+            downloadCoordinator.dismissHlsPicker()
+        }
+        snifferState.resetTab(tabId, clearTitles = false)
+        updateTabAndProject(tabId) { it.copy(url = cleanUrl, sniffedCount = 0) }
+        persistSession()
     }
 
     fun navigateHome(tabId: String) {
-        dismissHlsPicker()
+        if (_uiState.value.activeTabId == tabId) {
+            downloadCoordinator.dismissHlsPicker()
+        }
         snifferState.resetTab(tabId, clearTitles = true)
         runtimeByTab[tabId] = TabRuntimeState()
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id == tabId) {
-                    tab.copy(url = "", title = "", sniffedCount = 0)
-                } else {
-                    tab
-                }
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updatedTabs,
-                    addressBarText = if (isAddressBarFocused) state.addressBarText else "",
-                    currentUrl = "",
-                    currentTitle = "",
-                    isLoading = false,
-                    progress = 0,
-                    errorMessage = null,
-                    sniffedItems = emptyList(),
-                    hlsVariantCounts = emptyMap(),
-                    hlsPicker = null,
-                )
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
-        }
+        updateTabAndProject(tabId) { it.copy(url = "", title = "", sniffedCount = 0) }
+        persistSession()
     }
 
     fun updateAddressBarText(text: String) {
@@ -293,42 +407,73 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun onUrlSubmitted(tabId: String, normalizedUrl: String) {
+        onUrlSubmittedInternal(tabId, normalizedUrl, persist = true)
+    }
+
+    private fun onUrlSubmittedInternal(tabId: String, normalizedUrl: String, persist: Boolean) {
         if (normalizedUrl.isEmpty()) return
-        dismissHlsPicker()
-        snifferState.resetTab(tabId, clearTitles = true)
-        updateRuntime(tabId) { it.copy(isLoading = true, progress = 0, errorMessage = null) }
-        _uiState.update { state ->
-            val updated = state.tabs.map {
-                if (it.id == tabId) it.copy(url = normalizedUrl, sniffedCount = 0) else it
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updated,
-                    addressBarText = if (isAddressBarFocused) state.addressBarText else normalizedUrl,
-                    currentUrl = normalizedUrl,
-                    isLoading = true,
-                    progress = 0,
-                    errorMessage = null,
-                    sniffedItems = emptyList(),
-                    hlsVariantCounts = emptyMap(),
-                    hlsPicker = null,
-                )
-            } else {
-                state.copy(tabs = updated)
-            }
+        if (_uiState.value.activeTabId == tabId) {
+            downloadCoordinator.dismissHlsPicker()
         }
+        snifferState.resetTab(tabId, clearTitles = true)
+        runtimeByTab[tabId] = TabRuntimeState(isLoading = true, progress = 0)
+        updateTabAndProject(tabId) { it.copy(url = normalizedUrl, sniffedCount = 0) }
+        if (persist) persistSession()
+    }
+
+    fun setUserAgentPreset(
+        tabId: String,
+        preset: BrowserUserAgentPreset,
+        customUserAgent: String = "",
+    ) {
+        val cleanCustom = customUserAgent.trim()
+        userAgentByTab[tabId] = TabUserAgentState(preset = preset, customUserAgent = cleanCustom)
+        updateTabAndProject(tabId) { it.copy(isDesktopMode = preset != BrowserUserAgentPreset.DEFAULT) }
+        persistSession()
     }
 
     fun toggleDesktopMode(tabId: String): Boolean {
-        var nextValue = false
-        updateTab(tabId) { tab ->
-            nextValue = !tab.isDesktopMode
-            tab.copy(isDesktopMode = nextValue)
+        val current = userAgentByTab[tabId]?.preset ?: BrowserUserAgentPreset.DEFAULT
+        val nextPreset = if (current == BrowserUserAgentPreset.DEFAULT) {
+            BrowserUserAgentPreset.DESKTOP_CHROME
+        } else {
+            BrowserUserAgentPreset.DEFAULT
         }
-        _uiState.update { state ->
-            if (state.activeTabId == tabId) state.copy(isDesktopMode = nextValue) else state
+        setUserAgentPreset(tabId, nextPreset)
+        return nextPreset != BrowserUserAgentPreset.DEFAULT
+    }
+
+    fun updateFindQuery(tabId: String, query: String) {
+        updateRuntime(tabId) {
+            it.copy(
+                findQuery = query,
+                findActiveMatch = if (query.isEmpty()) 0 else it.findActiveMatch,
+                findMatchCount = if (query.isEmpty()) 0 else it.findMatchCount,
+            )
         }
-        return nextValue
+        reprojectIfActive(tabId)
+    }
+
+    fun onFindResult(
+        tabId: String,
+        activeMatchOrdinal: Int,
+        numberOfMatches: Int,
+        @Suppress("UNUSED_PARAMETER") isDoneCounting: Boolean,
+    ) {
+        val safeCount = numberOfMatches.coerceAtLeast(0)
+        val displayActive = if (safeCount > 0) (activeMatchOrdinal + 1).coerceIn(1, safeCount) else 0
+        updateRuntime(tabId) { it.copy(findActiveMatch = displayActive, findMatchCount = safeCount) }
+        reprojectIfActive(tabId)
+    }
+
+    fun clearFindState(tabId: String) {
+        updateFindQuery(tabId, "")
+    }
+
+    fun onBlobVideoDetected(tabId: String) {
+        if (snifferState.markBlobVideoDetected(tabId)) {
+            reprojectIfActive(tabId)
+        }
     }
 
     fun onPageStarted(tabId: String, url: String) {
@@ -339,38 +484,25 @@ class BrowserViewModel @Inject constructor(
             normalizePageKey(currentRuntime.lastCommittedUrl) != normalizePageKey(url)
         if (changedPage) {
             if (_uiState.value.activeTabId == tabId) {
-                dismissHlsPicker()
+                downloadCoordinator.dismissHlsPicker()
             }
             snifferState.resetTab(tabId, clearTitles = true)
         }
-        updateRuntime(tabId) { it.copy(isLoading = true, progress = 10, errorMessage = null) }
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id != tabId) return@map tab
-                tab.copy(
-                    url = url.ifBlank { tab.url },
-                    sniffedCount = if (changedPage) 0 else tab.sniffedCount,
-                )
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updatedTabs,
-                    addressBarText = if (isAddressBarFocused) {
-                        state.addressBarText
-                    } else {
-                        url.ifBlank { state.addressBarText }
-                    },
-                    currentUrl = url.ifBlank { state.currentUrl },
-                    isLoading = true,
-                    progress = 10,
-                    errorMessage = null,
-                    sniffedItems = if (changedPage) emptyList() else state.sniffedItems,
-                    hlsVariantCounts = if (changedPage) emptyMap() else state.hlsVariantCounts,
-                    hlsPicker = if (changedPage) null else state.hlsPicker,
-                )
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
+        updateRuntime(tabId) {
+            it.copy(
+                isLoading = true,
+                progress = 10,
+                errorMessage = null,
+                findQuery = if (changedPage) "" else it.findQuery,
+                findActiveMatch = if (changedPage) 0 else it.findActiveMatch,
+                findMatchCount = if (changedPage) 0 else it.findMatchCount,
+            )
+        }
+        updateTabAndProject(tabId) { tab ->
+            tab.copy(
+                url = url.ifBlank { tab.url },
+                sniffedCount = if (changedPage) 0 else tab.sniffedCount,
+            )
         }
     }
 
@@ -378,22 +510,7 @@ class BrowserViewModel @Inject constructor(
         if (isBlankUrl(url)) return
         val message = description.trim()
         updateRuntime(tabId) { it.copy(isLoading = false, progress = 100, errorMessage = message) }
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id == tabId) tab.copy(url = url.ifBlank { tab.url }) else tab
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updatedTabs,
-                    currentUrl = url.ifBlank { state.currentUrl },
-                    isLoading = false,
-                    progress = 100,
-                    errorMessage = message,
-                )
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
-        }
+        updateTabAndProject(tabId) { tab -> tab.copy(url = url.ifBlank { tab.url }) }
     }
 
     fun onPageFinished(
@@ -406,48 +523,24 @@ class BrowserViewModel @Inject constructor(
         if (isBlankUrl(url)) return
         val safeTitle = title.takeUnless(::isBlankUrl).orEmpty()
         updateRuntime(tabId) { it.copy(isLoading = false, progress = 100) }
-        val backfilled = snifferState.recordRealPageTitle(tabId, url, safeTitle)
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id != tabId) return@map tab
-                tab.copy(
-                    url = url.ifBlank { tab.url },
-                    title = safeTitle.ifBlank { tab.title },
-                    canGoBack = canGoBack,
-                    canGoForward = canGoForward,
-                )
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updatedTabs,
-                    addressBarText = if (isAddressBarFocused) {
-                        state.addressBarText
-                    } else {
-                        url.ifBlank { state.addressBarText }
-                    },
-                    currentUrl = url.ifBlank { state.currentUrl },
-                    currentTitle = safeTitle.ifBlank { state.currentTitle },
-                    isLoading = false,
-                    progress = 100,
-                    canGoBack = canGoBack,
-                    canGoForward = canGoForward,
-                    sniffedItems = backfilled ?: state.sniffedItems,
-                )
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
+        snifferState.recordRealPageTitle(tabId, url, safeTitle)
+        updateTabAndProject(tabId) { tab ->
+            tab.copy(
+                url = url.ifBlank { tab.url },
+                title = safeTitle.ifBlank { tab.title },
+                canGoBack = canGoBack,
+                canGoForward = canGoForward,
+            )
         }
+        persistSession()
     }
 
     fun onPageCommitted(tabId: String, url: String, title: String) {
         val cleanUrl = url.trim()
         if (!isHttpUrl(cleanUrl)) return
         val cleanTitle = title.trim()
-        val backfilled = snifferState.recordRealPageTitle(tabId, cleanUrl, cleanTitle)
-        if (backfilled != null) {
-            _uiState.update { state ->
-                if (state.activeTabId == tabId) state.copy(sniffedItems = backfilled) else state
-            }
+        if (snifferState.recordRealPageTitle(tabId, cleanUrl, cleanTitle) != null) {
+            reprojectIfActive(tabId)
         }
         val runtime = runtimeByTab[tabId] ?: TabRuntimeState()
         if (runtime.lastCommittedUrl == cleanUrl && runtime.lastCommittedTitle == cleanTitle) {
@@ -457,45 +550,24 @@ class BrowserViewModel @Inject constructor(
             lastCommittedUrl = cleanUrl,
             lastCommittedTitle = cleanTitle,
         )
+        persistSession()
         viewModelScope.launch {
-            runCatching {
-                browserHistoryRepository.recordVisit(cleanUrl, cleanTitle)
-            }
+            runCatching { browserHistoryRepository.recordVisit(cleanUrl, cleanTitle) }
         }
     }
 
     fun onProgressChanged(tabId: String, progress: Int) {
         val clamped = progress.coerceIn(0, 100)
-        val loading = clamped < 100
-        updateRuntime(tabId) { it.copy(progress = clamped, isLoading = loading) }
-        _uiState.update { state ->
-            if (state.activeTabId == tabId) {
-                state.copy(progress = clamped, isLoading = loading)
-            } else {
-                state
-            }
-        }
+        updateRuntime(tabId) { it.copy(progress = clamped, isLoading = clamped < 100) }
+        reprojectIfActive(tabId)
     }
 
     fun onTitleChanged(tabId: String, title: String) {
         val clean = title.trim()
         if (clean.isEmpty() || isBlankUrl(clean)) return
         val pageUrl = _uiState.value.tabs.firstOrNull { it.id == tabId }?.url.orEmpty()
-        val backfilled = snifferState.recordRealPageTitle(tabId, pageUrl, clean)
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id == tabId) tab.copy(title = clean) else tab
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(
-                    tabs = updatedTabs,
-                    currentTitle = clean,
-                    sniffedItems = backfilled ?: state.sniffedItems,
-                )
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
-        }
+        snifferState.recordRealPageTitle(tabId, pageUrl, clean)
+        updateTabAndProject(tabId) { tab -> tab.copy(title = clean) }
     }
 
     /**
@@ -506,211 +578,36 @@ class BrowserViewModel @Inject constructor(
         val (update, probeTarget) = snifferState.ingestCandidate(tabId, resource) ?: return
         applySnifferUpdate(tabId, update)
         if (probeTarget != null) {
-            launchMetadataProbe(tabId, probeTarget)
+            downloadCoordinator.launchMetadataProbe(tabId, probeTarget)
         }
     }
 
     fun downloadSniffedItem(item: SniffedMediaItem) {
-        val activeTabId = _uiState.value.activeTabId
-        when (item.kind) {
-            SniffedMediaKind.HLS_PLAYLIST -> startHlsDownload(activeTabId, item)
-            SniffedMediaKind.DIRECT_VIDEO -> {
-                viewModelScope.launch {
-                    val event = try {
-                        enqueueDirectItem(item)
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (e: Exception) {
-                        BrowserUiEvent.DownloadFailed(e.message)
-                    }
-                    _events.emit(event)
-                }
-            }
-            SniffedMediaKind.DASH_MANIFEST,
-            SniffedMediaKind.HLS_SEGMENT,
-            -> {
-                viewModelScope.launch { _events.emit(BrowserUiEvent.DownloadFailed()) }
-            }
-        }
+        downloadCoordinator.downloadItem(_uiState.value.activeTabId, item)
+    }
+
+    fun downloadSniffedItems(items: List<SniffedMediaItem>) {
+        downloadCoordinator.downloadItems(_uiState.value.activeTabId, items)
     }
 
     fun selectHlsVariant(resolved: HlsResolvedVariant) {
-        val ready = _uiState.value.hlsPicker as? BrowserHlsPickerState.Ready ?: return
-        _uiState.update { it.copy(hlsPicker = null) }
-        val item = ready.item
-        viewModelScope.launch {
-            val event = try {
-                downloadRepository.enqueueHlsUrl(
-                    url = item.url,
-                    variantUrl = resolved.variant.url,
-                    displayName = item.title,
-                    estimatedBytes = resolved.estimatedBytes ?: item.contentLengthBytes,
-                    headers = item.headers,
-                )
-                BrowserUiEvent.DownloadQueued
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                BrowserUiEvent.DownloadFailed(e.message)
-            }
-            _events.emit(event)
-        }
+        downloadCoordinator.selectHlsVariant(resolved)
     }
 
     fun dismissHlsPicker() {
-        hlsPickerProbeJob?.cancel()
-        hlsPickerProbeJob = null
-        _uiState.update { state ->
-            if (state.hlsPicker != null) state.copy(hlsPicker = null) else state
-        }
-    }
-
-    private fun startHlsDownload(tabId: String?, item: SniffedMediaItem) {
-        val cached = tabId?.let { snifferState.readCachedHlsProbe(it, item.url) }
-        if (cached != null) {
-            hlsPickerProbeJob?.cancel()
-            hlsPickerProbeJob = viewModelScope.launch {
-                handleHlsProbeResultForDownload(item, cached)
-            }
-            return
-        }
-        val expectedToken = tabId?.let(snifferState::captureTabToken)
-        hlsPickerProbeJob?.cancel()
-        _uiState.update { it.copy(hlsPicker = BrowserHlsPickerState.Probing(item)) }
-        hlsPickerProbeJob = viewModelScope.launch {
-            try {
-                val probe = downloadRepository.probeHlsUrl(item.url, item.headers)
-                if (tabId != null) {
-                    val update = snifferState.recordHlsProbeResult(
-                        tabId = tabId,
-                        requestUrl = item.url,
-                        probe = probe,
-                        probedHeaders = item.headers,
-                        expectedToken = expectedToken,
-                    )
-                    if (update != null) applySnifferUpdate(tabId, update)
-                }
-                handleHlsProbeResultForDownload(item, probe)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                _uiState.update { it.copy(hlsPicker = null) }
-                _events.emit(BrowserUiEvent.DownloadFailed(e.message))
-            }
-        }
-    }
-
-    private suspend fun handleHlsProbeResultForDownload(
-        item: SniffedMediaItem,
-        probe: HlsProbeResult,
-    ) {
-        when (probe) {
-            is HlsProbeResult.ReadySingle -> {
-                _uiState.update { it.copy(hlsPicker = null) }
-                downloadRepository.enqueueHlsUrl(
-                    url = item.url,
-                    variantUrl = probe.targetUrl,
-                    displayName = item.title,
-                    estimatedBytes = probe.estimatedBytes ?: item.contentLengthBytes,
-                    headers = item.headers,
-                )
-                _events.emit(BrowserUiEvent.DownloadQueued)
-            }
-            is HlsProbeResult.ReadyMaster -> {
-                when {
-                    probe.variants.isEmpty() -> {
-                        _uiState.update { it.copy(hlsPicker = null) }
-                        _events.emit(BrowserUiEvent.DownloadFailed())
-                    }
-                    probe.variants.size == 1 -> {
-                        val only = probe.variants.first()
-                        _uiState.update { it.copy(hlsPicker = null) }
-                        downloadRepository.enqueueHlsUrl(
-                            url = item.url,
-                            variantUrl = only.variant.url,
-                            displayName = item.title,
-                            estimatedBytes = only.estimatedBytes ?: item.contentLengthBytes,
-                            headers = item.headers,
-                        )
-                        _events.emit(BrowserUiEvent.DownloadQueued)
-                    }
-                    else -> {
-                        _uiState.update {
-                            it.copy(hlsPicker = BrowserHlsPickerState.Ready(item, probe.variants))
-                        }
-                    }
-                }
-            }
-            HlsProbeResult.LiveNotSupported -> {
-                _uiState.update { it.copy(hlsPicker = null) }
-                _events.emit(BrowserUiEvent.DownloadLiveNotSupported)
-            }
-            is HlsProbeResult.UnsupportedEncryption -> {
-                _uiState.update { it.copy(hlsPicker = null) }
-                _events.emit(BrowserUiEvent.DownloadEncryptionUnsupported(probe.method))
-            }
-            is HlsProbeResult.Failed -> {
-                _uiState.update { it.copy(hlsPicker = null) }
-                _events.emit(BrowserUiEvent.DownloadFailed(probe.reason))
-            }
-        }
-    }
-
-    private fun launchMetadataProbe(tabId: String, item: SniffedMediaItem) {
-        val expectedToken = snifferState.captureTabToken(tabId)
-        val job = viewModelScope.launch {
-            try {
-                probeSemaphore.withPermit {
-                    when (item.kind) {
-                        SniffedMediaKind.HLS_PLAYLIST -> {
-                            val probe = downloadRepository.probeHlsUrl(item.url, item.headers)
-                            val update = snifferState.recordHlsProbeResult(
-                                tabId = tabId,
-                                requestUrl = item.url,
-                                probe = probe,
-                                probedHeaders = item.headers,
-                                expectedToken = expectedToken,
-                            )
-                            if (update != null) applySnifferUpdate(tabId, update)
-                        }
-                        SniffedMediaKind.DIRECT_VIDEO -> {
-                            val meta = streamUrlProber.probeMetadata(item.url, item.headers)
-                            if (meta == null) {
-                                snifferState.recordProbeFailure(tabId, item.url, item.headers, expectedToken)
-                                return@withPermit
-                            }
-                            val update = snifferState.recordDirectMetadata(
-                                tabId = tabId,
-                                url = item.url,
-                                contentType = meta.contentType,
-                                contentLengthBytes = meta.contentLengthBytes,
-                                expectedToken = expectedToken,
-                            )
-                            if (update != null) applySnifferUpdate(tabId, update)
-                        }
-                        SniffedMediaKind.DASH_MANIFEST,
-                        SniffedMediaKind.HLS_SEGMENT,
-                        -> Unit
-                    }
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                snifferState.recordProbeFailure(tabId, item.url, item.headers, expectedToken)
-            }
-        }
-        snifferState.registerProbeJob(tabId, job)
+        downloadCoordinator.dismissHlsPicker()
     }
 
     private fun applySnifferUpdate(tabId: String, update: SnifferUpdate) {
+        val filtered = filterBlocked(update.snapshot, preferences.value.snifferBlockedHosts)
         _uiState.update { state ->
             val updatedTabs = state.tabs.map { tab ->
-                if (tab.id == tabId) tab.copy(sniffedCount = update.snapshot.size) else tab
+                if (tab.id == tabId) tab.copy(sniffedCount = filtered.size) else tab
             }
             if (state.activeTabId == tabId) {
                 state.copy(
                     tabs = updatedTabs,
-                    sniffedItems = update.snapshot,
+                    sniffedItems = filtered,
                     hlsVariantCounts = update.variantCounts,
                 )
             } else {
@@ -719,44 +616,112 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
-    private suspend fun enqueueDirectItem(item: SniffedMediaItem): BrowserUiEvent {
-        downloadRepository.enqueueUrl(
-            url = item.url,
-            displayName = item.title,
-            totalBytes = item.contentLengthBytes,
-            headers = item.headers,
+    private fun filterBlocked(
+        items: List<SniffedMediaItem>,
+        blockedHosts: Set<String> = preferences.value.snifferBlockedHosts,
+    ): List<SniffedMediaItem> {
+        if (blockedHosts.isEmpty()) return items
+        return items.filterNot { MediaSnifferAccumulator.matchesBlockedHost(it.url, blockedHosts) }
+    }
+
+    private fun clearSessionAsync() {
+        val gen = ++sessionGeneration
+        viewModelScope.launch {
+            if (gen == sessionGeneration) {
+                runCatching { browserSessionStore.clearSession() }
+            }
+        }
+    }
+
+    private fun persistSession() {
+        if (isRestoring || !preferences.value.restoreSession) return
+        val gen = ++sessionGeneration
+        val state = _uiState.value
+        val snapshot = BrowserSessionSnapshot(
+            tabs = state.tabs.map { tab ->
+                val ua = userAgentByTab[tab.id] ?: TabUserAgentState()
+                BrowserTabSnapshot(
+                    id = tab.id,
+                    url = tab.url,
+                    title = tab.title,
+                    isDesktopMode = tab.isDesktopMode,
+                    userAgentPreset = ua.preset.name,
+                    customUserAgent = ua.customUserAgent,
+                )
+            },
+            activeTabId = state.activeTabId,
         )
-        return BrowserUiEvent.DownloadQueued
+        viewModelScope.launch {
+            if (gen == sessionGeneration) {
+                runCatching { browserSessionStore.saveSession(snapshot) }
+            }
+        }
     }
 
     private fun updateRuntime(tabId: String, transform: (TabRuntimeState) -> TabRuntimeState) {
-        val current = runtimeByTab[tabId] ?: TabRuntimeState()
-        runtimeByTab[tabId] = transform(current)
+        runtimeByTab[tabId] = transform(runtimeByTab[tabId] ?: TabRuntimeState())
     }
 
-    private fun updateTab(tabId: String, transform: (BrowserTabSummary) -> BrowserTabSummary) {
+    private fun reprojectIfActive(tabId: String) {
         _uiState.update { state ->
-            val updated = state.tabs.map { if (it.id == tabId) transform(it) else it }
-            val active = updated.firstOrNull { it.id == state.activeTabId }
-            val snapshot = if (state.activeTabId == tabId) {
-                snifferState.readSnapshot(tabId).snapshot
-            } else {
-                state.sniffedItems
-            }
-            state.copy(
-                tabs = updated,
-                addressBarText = if (state.activeTabId == tabId && !isAddressBarFocused) {
-                    active?.url.orEmpty()
-                } else {
-                    state.addressBarText
-                },
-                currentUrl = if (state.activeTabId == tabId) {
-                    active?.url.orEmpty()
-                } else {
-                    state.currentUrl
-                },
-                sniffedItems = snapshot,
-            )
+            if (state.activeTabId != tabId) return@update state
+            projectTabState(base = state, tabs = state.tabs, activeTabId = tabId)
         }
     }
+
+    private fun updateTabAndProject(tabId: String, transform: (BrowserTabSummary) -> BrowserTabSummary) {
+        _uiState.update { state ->
+            val updated = state.tabs.map { if (it.id == tabId) transform(it) else it }
+            projectTabState(base = state, tabs = updated, activeTabId = state.activeTabId)
+        }
+    }
+
+    private fun projectTabState(
+        base: BrowserUiState,
+        tabs: List<BrowserTabSummary>,
+        activeTabId: String?,
+        forceAddressSync: Boolean = false,
+    ): BrowserUiState {
+        val active = activeTabId?.let { id -> tabs.firstOrNull { it.id == id } }
+        if (active == null) {
+            return base.copy(tabs = tabs, activeTabId = activeTabId)
+        }
+        val runtime = runtimeByTab[active.id] ?: TabRuntimeState()
+        val uaState = userAgentByTab[active.id] ?: TabUserAgentState()
+        val sniffer = snifferState.readSnapshot(active.id)
+        val filteredItems = filterBlocked(sniffer.snapshot)
+        return base.copy(
+            tabs = tabs,
+            activeTabId = active.id,
+            addressBarText = if (forceAddressSync || !isAddressBarFocused) active.url else base.addressBarText,
+            currentUrl = active.url,
+            currentTitle = active.title,
+            isLoading = runtime.isLoading,
+            progress = runtime.progress,
+            isDesktopMode = active.isDesktopMode,
+            canGoBack = active.canGoBack,
+            canGoForward = active.canGoForward,
+            errorMessage = runtime.errorMessage,
+            sniffedItems = filteredItems,
+            hlsVariantCounts = sniffer.variantCounts,
+            hasBlobVideo = snifferState.hasBlobVideo(active.id),
+            userAgentPreset = uaState.preset,
+            customUserAgent = uaState.customUserAgent,
+            findQuery = runtime.findQuery,
+            findActiveMatch = runtime.findActiveMatch,
+            findMatchCount = runtime.findMatchCount,
+        )
+    }
 }
+
+private fun UserSettings.toBrowserPreferences(): BrowserPreferencesState =
+    BrowserPreferencesState(
+        bottomAddressBar = browserBottomAddressBar,
+        immersiveScrollHide = browserImmersiveScrollHide,
+        searchEngine = BrowserSearchEngine.fromKey(browserSearchEngine),
+        desktopModeByDefault = browserDesktopModeByDefault,
+        restoreSession = browserRestoreSession,
+        adBlockEnabled = browserAdBlockEnabled,
+        blockThirdPartyCookies = browserBlockThirdPartyCookies,
+        snifferBlockedHosts = browserSnifferBlockedHosts,
+    )

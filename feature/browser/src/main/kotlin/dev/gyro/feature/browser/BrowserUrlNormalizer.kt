@@ -1,10 +1,26 @@
 package dev.gyro.feature.browser
 
-import java.net.URI
+import dev.gyro.core.model.HttpUrlNormalizer
 import java.net.URLEncoder
 import java.util.Locale
 
-private const val DEFAULT_SEARCH_PREFIX = "https://www.bing.com/search?q="
+enum class BrowserSearchEngine(
+    val key: String,
+    val searchPrefix: String,
+) {
+    BING("bing", "https://www.bing.com/search?q="),
+    GOOGLE("google", "https://www.google.com/search?q="),
+    BAIDU("baidu", "https://www.baidu.com/s?wd="),
+    DUCKDUCKGO("duckduckgo", "https://duckduckgo.com/?q="),
+    YANDEX("yandex", "https://yandex.com/search/?text="),
+    ;
+
+    companion object {
+        fun fromKey(key: String): BrowserSearchEngine =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: GOOGLE
+    }
+}
+
 private const val BYTES_PER_KB = 1024.0
 private const val BYTES_PER_MB = BYTES_PER_KB * 1024.0
 private const val BYTES_PER_GB = BYTES_PER_MB * 1024.0
@@ -15,15 +31,14 @@ private const val MILLIS_PER_SECOND = 1000L
 private val IPV4_PATTERN = Regex("""^\d{1,3}(\.\d{1,3}){3}(:\d+)?(/.*)?$""")
 private val SCHEME_PATTERN = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
 private val LOCALHOST_PATTERN = Regex("""^localhost(:\d+)?(/.*)?$""", RegexOption.IGNORE_CASE)
+private val DOMAIN_LABEL_PATTERN = Regex("""^[a-zA-Z0-9-]+$""")
+private val DOMAIN_TLD_PATTERN = Regex("""^[a-zA-Z]{2,}$""")
 
 internal fun isBlankUrl(url: String): Boolean =
     url.trim().equals("about:blank", ignoreCase = true)
 
-internal fun isHttpUrl(url: String): Boolean {
-    val trimmed = url.trim()
-    return trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("https://", ignoreCase = true)
-}
+internal fun isHttpUrl(url: String): Boolean =
+    HttpUrlNormalizer.isHttpUrl(url)
 
 internal fun isHttpsUrl(url: String): Boolean =
     url.trim().startsWith("https://", ignoreCase = true)
@@ -36,7 +51,10 @@ internal fun formatDisplayDomain(url: String): String {
     return hostPort.removePrefix("www.")
 }
 
-internal fun normalizeBrowserInput(raw: String): String {
+internal fun normalizeBrowserInput(
+    raw: String,
+    searchEngine: BrowserSearchEngine = BrowserSearchEngine.GOOGLE,
+): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
     if (isHttpUrl(trimmed)) return trimmed
@@ -46,11 +64,29 @@ internal fun normalizeBrowserInput(raw: String): String {
     return when {
         !hasWhitespace && (LOCALHOST_PATTERN.matches(trimmed) || IPV4_PATTERN.matches(trimmed)) ->
             "http://$trimmed"
-        hasWhitespace -> buildSearchUrl(trimmed)
-        hasExplicitScheme -> buildSearchUrl(trimmed)
+        hasWhitespace -> buildSearchUrl(trimmed, searchEngine)
+        hasExplicitScheme -> buildSearchUrl(trimmed, searchEngine)
         looksLikeDomain(trimmed) -> "https://$trimmed"
-        else -> buildSearchUrl(trimmed)
+        else -> buildSearchUrl(trimmed, searchEngine)
     }
+}
+
+internal fun extractClipboardUrl(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+    if (isHttpUrl(trimmed)) return trimmed
+    if (LOCALHOST_PATTERN.matches(trimmed) || IPV4_PATTERN.matches(trimmed)) return trimmed
+    if (SCHEME_PATTERN.containsMatchIn(trimmed)) return null
+    if (trimmed.substringBefore('/').contains('@')) return null
+    return trimmed.takeIf(::looksLikeClipboardDomain)
+}
+
+private fun looksLikeClipboardDomain(candidate: String): Boolean {
+    val hostPort = candidate.substringBefore('/').substringBefore('?').substringBefore('#')
+    val host = hostPort.substringBefore(':')
+    val labels = host.split('.')
+    if (labels.size < 2 || labels.any { it.isEmpty() || !DOMAIN_LABEL_PATTERN.matches(it) }) return false
+    return DOMAIN_TLD_PATTERN.matches(labels.last())
 }
 
 private fun looksLikeDomain(candidate: String): Boolean {
@@ -61,41 +97,17 @@ private fun looksLikeDomain(candidate: String): Boolean {
         !withoutPort.endsWith('.')
 }
 
-private fun buildSearchUrl(query: String): String =
-    DEFAULT_SEARCH_PREFIX + URLEncoder.encode(query, "UTF-8")
+private fun buildSearchUrl(query: String, searchEngine: BrowserSearchEngine): String =
+    searchEngine.searchPrefix + URLEncoder.encode(query, "UTF-8")
 
 internal fun extractHost(url: String): String =
-    try {
-        URI(url).host?.lowercase(Locale.ROOT).orEmpty()
-    } catch (_: Exception) {
-        ""
-    }
+    HttpUrlNormalizer.extractHost(url)
 
 internal fun extractHostPort(url: String): String =
-    try {
-        val uri = URI(url)
-        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
-        if (host.isEmpty()) "" else if (uri.port > 0) "$host:${uri.port}" else host
-    } catch (_: Exception) {
-        ""
-    }
+    HttpUrlNormalizer.extractHostPort(url)
 
-internal fun normalizePageKey(url: String): String {
-    val clean = url.trim().substringBefore('#')
-    if (clean.isEmpty()) return ""
-    return runCatching {
-        val uri = URI(clean)
-        val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
-        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
-        if (scheme.isEmpty() || host.isEmpty()) return@runCatching clean
-        val port = uri.port
-        val isDefaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
-        val portPart = if (port > 0 && !isDefaultPort) ":$port" else ""
-        val path = uri.rawPath.orEmpty().ifEmpty { "/" }
-        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
-        "$scheme://$host$portPart$path$query"
-    }.getOrDefault(clean)
-}
+internal fun normalizePageKey(url: String): String =
+    HttpUrlNormalizer.normalizePageUrl(url)
 
 internal fun formatSniffedSize(bytes: Long): String? = when {
     bytes <= 0L -> null
@@ -115,5 +127,36 @@ internal fun formatSniffedDuration(durationMs: Long): String? {
         String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format(Locale.US, "%d:%02d", minutes, seconds)
+    }
+}
+
+private const val RES_4K = 2160
+private const val RES_2K = 1440
+private const val RES_1080P = 1080
+private const val RES_720P = 720
+private const val RES_480P = 480
+private const val RES_360P = 360
+
+internal fun formatResolutionLabel(raw: String?): String? {
+    val clean = raw?.trim()?.lowercase(Locale.US).orEmpty()
+    if (clean.isEmpty()) return null
+    val shortEdge = if ('x' in clean) {
+        val parts = clean.split('x')
+        if (parts.size != 2) return null
+        val w = parts[0].toIntOrNull() ?: return null
+        val h = parts[1].toIntOrNull() ?: return null
+        if (w <= 0 || h <= 0) return null
+        minOf(w, h)
+    } else {
+        clean.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 } ?: return null
+    }
+    return when {
+        shortEdge >= RES_4K -> "4K"
+        shortEdge >= RES_2K -> "2K"
+        shortEdge >= RES_1080P -> "1080p"
+        shortEdge >= RES_720P -> "720p"
+        shortEdge >= RES_480P -> "480p"
+        shortEdge >= RES_360P -> "360p"
+        else -> "${shortEdge}p"
     }
 }

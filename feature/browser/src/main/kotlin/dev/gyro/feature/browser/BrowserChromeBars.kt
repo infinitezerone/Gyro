@@ -10,16 +10,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +47,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -64,8 +65,6 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
 
-internal const val SHARED_OMNIBOX_KEY = "browser-omnibox"
-
 @Composable
 internal fun BrowserOmniboxTopBar(
     addressBarText: String,
@@ -81,8 +80,8 @@ internal fun BrowserOmniboxTopBar(
     onAddressSubmit: () -> Unit,
     onRefreshOrStopClick: () -> Unit,
     modifier: Modifier = Modifier,
-    omniboxModifier: Modifier = Modifier,
     focusRequestToken: Int = 0,
+    isBottomPositioned: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val textFieldState = rememberTextFieldState(initialText = addressBarText)
@@ -117,6 +116,10 @@ internal fun BrowserOmniboxTopBar(
             }
             withFrameNanos {}
             runCatching { focusRequester.requestFocus() }
+            withFrameNanos {}
+            if (seed.isNotEmpty() && textFieldState.text.toString() == seed) {
+                textFieldState.edit { selectAll() }
+            }
         }
     }
 
@@ -127,27 +130,36 @@ internal fun BrowserOmniboxTopBar(
         !currentTitle.equals(displayDomain, ignoreCase = true) &&
         !isHttpUrl(currentTitle)
 
+    val barInsets = when {
+        !isBottomPositioned ->
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        isEditing ->
+            WindowInsets.safeDrawing
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                .union(WindowInsets.ime)
+        else ->
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(GyroColors.TopBarBackground)
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            )
+            .windowInsetsPadding(barInsets)
             .padding(
                 start = 12.dp,
-                end = if (isEditing || !hasUrl) 8.dp else 4.dp,
-                top = 8.dp,
-                bottom = 8.dp,
+                end = if (isEditing || !hasUrl) 8.dp else 6.dp,
+                top = if (isBottomPositioned && !isEditing) 8.dp else 6.dp,
+                bottom = if (isBottomPositioned && !isEditing) 2.dp else 6.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(modifier = Modifier.weight(1f)) {
             Surface(
-                modifier = omniboxModifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(if (isBottomPositioned && !isEditing) 38.dp else 40.dp)
                     .clip(CircleShape)
                     .clickable(enabled = !isEditing) {
                         onRequestEdit()
@@ -164,7 +176,7 @@ internal fun BrowserOmniboxTopBar(
                         .fillMaxSize()
                         .padding(start = 14.dp, end = if (isEditing) 6.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isEditing) 10.dp else 8.dp),
                 ) {
                     val (leadingIcon, leadingTint, leadingDesc) = when {
                         isEditing -> Triple(GyroIcons.Search, GyroColors.PrimaryLight, null)
@@ -184,11 +196,38 @@ internal fun BrowserOmniboxTopBar(
                         imageVector = leadingIcon,
                         contentDescription = leadingDesc,
                         tint = leadingTint,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(if (isEditing || !hasUrl) 18.dp else 16.dp),
                     )
 
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (!isEditing && hasUrl) {
+                        if (isEditing) {
+                            if (textFieldState.text.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.browser_url_hint),
+                                    style = GyroTypography.Body,
+                                    color = GyroColors.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                state = textFieldState,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                textStyle = GyroTypography.Body.copy(color = GyroColors.TextPrimary),
+                                cursorBrush = SolidColor(GyroColors.Primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go,
+                                ),
+                                onKeyboardAction = KeyboardActionHandler { onAddressSubmit() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { state ->
+                                        onAddressFocusChange(state.isFocused)
+                                    },
+                            )
+                        } else if (hasUrl) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.Center,
@@ -197,7 +236,7 @@ internal fun BrowserOmniboxTopBar(
                                     text = if (hasRealTitle) currentTitle else displayDomain,
                                     style = GyroTypography.Body.copy(
                                         fontWeight = FontWeight.Medium,
-                                        lineHeight = if (hasRealTitle) 16.sp else GyroTypography.Body.lineHeight,
+                                        lineHeight = if (hasRealTitle) 15.sp else GyroTypography.Body.lineHeight,
                                     ),
                                     color = GyroColors.TextPrimary,
                                     maxLines = 1,
@@ -206,14 +245,14 @@ internal fun BrowserOmniboxTopBar(
                                 if (hasRealTitle && displayDomain.isNotEmpty()) {
                                     Text(
                                         text = displayDomain,
-                                        style = GyroTypography.Badge,
+                                        style = GyroTypography.Badge.copy(lineHeight = 12.sp),
                                         color = GyroColors.TextMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
-                        } else if (textFieldState.text.isEmpty()) {
+                        } else {
                             Text(
                                 text = stringResource(R.string.browser_url_hint),
                                 style = GyroTypography.Body,
@@ -222,25 +261,6 @@ internal fun BrowserOmniboxTopBar(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-
-                        BasicTextField(
-                            state = textFieldState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            textStyle = GyroTypography.Body.copy(color = GyroColors.TextPrimary),
-                            cursorBrush = SolidColor(GyroColors.Primary),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Go,
-                            ),
-                            onKeyboardAction = KeyboardActionHandler { onAddressSubmit() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .alpha(if (isEditing) 1f else 0f)
-                                .focusRequester(focusRequester)
-                                .onFocusChanged { state ->
-                                    onAddressFocusChange(state.isFocused)
-                                },
-                        )
                     }
 
                     if (isEditing && textFieldState.text.isNotEmpty()) {
@@ -295,7 +315,7 @@ internal fun BrowserOmniboxTopBar(
         } else if (hasUrl) {
             IconButton(
                 onClick = onRefreshOrStopClick,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(if (isBottomPositioned) 38.dp else 40.dp),
             ) {
                 Icon(
                     imageVector = if (isLoading) GyroIcons.Close else GyroIcons.Refresh,
@@ -314,8 +334,9 @@ internal fun BrowserOmniboxTopBar(
 internal fun BrowserBottomToolbar(
     canGoBack: Boolean,
     canGoForward: Boolean,
-    tabCount: Int,
+    canOpenSniffer: Boolean,
     sniffedCount: Int,
+    tabCount: Int,
     isDesktopMode: Boolean,
     onBackClick: () -> Unit,
     onForwardClick: () -> Unit,
@@ -324,16 +345,14 @@ internal fun BrowserBottomToolbar(
     onOpenMenuSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bottomPadding = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding().coerceAtLeast(8.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(GyroColors.TopBarBackground)
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing
-                    .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-            )
-            .height(56.dp)
-            .padding(horizontal = 8.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(start = 4.dp, end = 4.dp, bottom = bottomPadding)
+            .height(46.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
@@ -342,7 +361,7 @@ internal fun BrowserBottomToolbar(
                 imageVector = GyroIcons.Back,
                 contentDescription = stringResource(R.string.browser_back),
                 tint = if (canGoBack) GyroColors.TextPrimary else GyroColors.TextMuted,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
         IconButton(onClick = onForwardClick, enabled = canGoForward) {
@@ -350,17 +369,57 @@ internal fun BrowserBottomToolbar(
                 imageVector = GyroIcons.ChevronRight,
                 contentDescription = stringResource(R.string.browser_forward),
                 tint = if (canGoForward) GyroColors.TextPrimary else GyroColors.TextMuted,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
-        SnifferToolbarPill(
-            sniffedCount = sniffedCount,
-            onClick = onOpenSnifferSheet,
-        )
+        if (canOpenSniffer && sniffedCount > 0) {
+            Box(
+                modifier = Modifier.height(46.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenSnifferSheet),
+                    shape = CircleShape,
+                    color = GyroColors.Primary,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.Movie,
+                            contentDescription = stringResource(R.string.browser_sniffer_fab_desc),
+                            tint = GyroColors.OnPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (sniffedCount > 99) "99+" else sniffedCount.toString(),
+                            style = GyroTypography.Badge,
+                            fontWeight = FontWeight.Bold,
+                            color = GyroColors.OnPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        } else {
+            IconButton(onClick = onOpenSnifferSheet, enabled = canOpenSniffer) {
+                Icon(
+                    imageVector = GyroIcons.Movie,
+                    contentDescription = stringResource(R.string.browser_sniffer_fab_desc),
+                    tint = if (canOpenSniffer) GyroColors.TextPrimary else GyroColors.TextMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         IconButton(onClick = onOpenTabsSheet) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(20.dp)
                     .border(1.5.dp, GyroColors.TextPrimary, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -378,7 +437,7 @@ internal fun BrowserBottomToolbar(
                     imageVector = GyroIcons.MoreVert,
                     contentDescription = stringResource(R.string.browser_menu),
                     tint = GyroColors.TextPrimary,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(21.dp),
                 )
                 if (isDesktopMode) {
                     Box(
@@ -390,75 +449,6 @@ internal fun BrowserBottomToolbar(
                             .background(GyroColors.PrimaryLight),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SnifferToolbarPill(
-    sniffedCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val active = sniffedCount > 0
-    val containerColor = if (active) {
-        GyroColors.Primary.copy(alpha = 0.16f)
-    } else {
-        GyroColors.PanelCardElevated
-    }
-    val borderColor = if (active) {
-        GyroColors.Primary.copy(alpha = 0.55f)
-    } else {
-        GyroColors.PanelBorder
-    }
-    val contentTint = if (active) GyroColors.PrimaryLight else GyroColors.TextSecondary
-
-    Surface(
-        modifier = modifier
-            .height(34.dp)
-            .widthIn(min = 66.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = containerColor,
-        border = BorderStroke(
-            width = if (active) 1.dp else GyroDimens.HairlineBorder,
-            color = borderColor,
-        ),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = if (active) 10.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(
-                imageVector = GyroIcons.Movie,
-                contentDescription = stringResource(R.string.browser_sniffer_title),
-                tint = contentTint,
-                modifier = Modifier.size(17.dp),
-            )
-            if (active) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(GyroColors.Primary)
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (sniffedCount > 99) "99+" else sniffedCount.toString(),
-                        style = GyroTypography.Badge,
-                        color = GyroColors.OnPrimary,
-                    )
-                }
-            } else {
-                Text(
-                    text = stringResource(R.string.browser_sniffer_pill_label),
-                    style = GyroTypography.Caption,
-                    color = contentTint,
-                    maxLines = 1,
-                )
             }
         }
     }

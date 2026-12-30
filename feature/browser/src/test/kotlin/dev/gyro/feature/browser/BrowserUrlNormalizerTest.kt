@@ -2,9 +2,15 @@ package dev.gyro.feature.browser
 
 import dev.gyro.core.data.remote.StreamMetadataProbe
 import dev.gyro.core.data.remote.StreamUrlProber
+import dev.gyro.core.data.repository.BrowserBookmarkRepository
 import dev.gyro.core.data.repository.BrowserHistoryRepository
+import dev.gyro.core.data.repository.BrowserSessionStore
 import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.model.BrowserBookmark
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.model.BrowserSessionSnapshot
+import dev.gyro.core.model.BrowserTabSnapshot
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.HlsResolvedVariant
@@ -12,6 +18,7 @@ import dev.gyro.core.model.HlsVariant
 import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.model.SniffedMediaKind
 import dev.gyro.core.model.SniffedSource
+import dev.gyro.core.model.UserSettings
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -52,6 +59,22 @@ class BrowserUrlNormalizerTest {
         Dispatchers.resetMain()
     }
 
+    private fun defaultMockSettingsRepository(
+        settings: UserSettings = UserSettings(),
+    ): SettingsRepository = mockk<SettingsRepository>(relaxed = true).apply {
+        every { currentSettings } returns settings
+        every { this@apply.settings } returns flowOf(settings)
+    }
+
+    private fun createViewModel(
+        historyRepo: BrowserHistoryRepository = mockk(relaxed = true),
+        bookmarkRepo: BrowserBookmarkRepository = mockk(relaxed = true),
+        sessionStore: BrowserSessionStore = mockk(relaxed = true),
+        settingsRepository: SettingsRepository = defaultMockSettingsRepository(),
+        downloadRepo: DownloadRepository = mockk(relaxed = true),
+        prober: StreamUrlProber = mockk(relaxed = true),
+    ) = BrowserViewModel(historyRepo, bookmarkRepo, sessionStore, settingsRepository, downloadRepo, prober)
+
     @Test
     fun normalizeBrowserInput_handlesUrlsDomainsAndSearch() {
         assertEquals("", normalizeBrowserInput("   "))
@@ -61,13 +84,39 @@ class BrowserUrlNormalizerTest {
         assertEquals("http://192.168.1.10:8080/live", normalizeBrowserInput("192.168.1.10:8080/live"))
         assertEquals("http://localhost:3000", normalizeBrowserInput("localhost:3000"))
         assertEquals(
-            "https://www.bing.com/search?q=gyro+player",
+            "https://www.google.com/search?q=gyro+player",
             normalizeBrowserInput("gyro player"),
         )
         assertEquals(
-            "https://www.bing.com/search?q=javascript%3Aalert%281%29",
+            "https://www.google.com/search?q=javascript%3Aalert%281%29",
             normalizeBrowserInput("javascript:alert(1)"),
         )
+        assertEquals(BrowserSearchEngine.YANDEX, BrowserSearchEngine.fromKey("yandex"))
+        assertEquals(
+            "https://yandex.com/search/?text=gyro+player",
+            normalizeBrowserInput("gyro player", BrowserSearchEngine.YANDEX),
+        )
+    }
+
+    @Test
+    fun extractClipboardUrl_acceptsUrlsOnlyAndRejectsPlainText() {
+        assertEquals(
+            "https://example.com/watch?v=1",
+            extractClipboardUrl("  https://example.com/watch?v=1  "),
+        )
+        assertEquals("http://foo.bar", extractClipboardUrl("http://foo.bar"))
+        assertEquals("hanime1.me/watch", extractClipboardUrl("hanime1.me/watch"))
+        assertEquals("192.168.1.2:8080/live", extractClipboardUrl("192.168.1.2:8080/live"))
+        assertEquals("localhost:3000", extractClipboardUrl("localhost:3000"))
+
+        assertNull(extractClipboardUrl(null))
+        assertNull(extractClipboardUrl("   "))
+        assertNull(extractClipboardUrl("hello world"))
+        assertNull(extractClipboardUrl("今天天气不错"))
+        assertNull(extractClipboardUrl("3.14"))
+        assertNull(extractClipboardUrl("v1.2.3"))
+        assertNull(extractClipboardUrl("user@example.com"))
+        assertNull(extractClipboardUrl("mailto:a@b.com"))
     }
 
     @Test
@@ -130,7 +179,7 @@ class BrowserUrlNormalizerTest {
             )
         } returns dummyTask
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
         val tabId = vm.createTab("https://site.example/watch")
         assertNotNull(tabId)
         val safeTabId = tabId ?: return@runTest
@@ -199,7 +248,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_preservesFocusedAddressBarBackfillsTitleAndRejectsDashDownload() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
         val tabId = vm.createTab("http://127.0.0.1:18080/") ?: error("tab not created")
 
         vm.setAddressBarFocused(true)
@@ -264,7 +313,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_backfillsHlsTitleAcrossSlashPortAndFragmentDifferences() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
         val tabId = vm.createTab("http://127.0.0.1:18080") ?: error("tab not created")
 
         vm.onRawMediaCandidate(
@@ -301,7 +350,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_clearSniffedItemsAndCloseAllTabs() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
         val tab1 = vm.createTab("https://site1.example/watch") ?: error("tab1")
         val tab2 = vm.createTab("https://site2.example/watch") ?: error("tab2")
 
@@ -331,7 +380,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_tracksPageErrorAcrossPageFinishedAndClearsOnStartOrHome() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
         val tabId = vm.createTab("https://offline.example/") ?: error("tabId")
 
         vm.onPageError(tabId, "https://offline.example/", "net::ERR_NAME_NOT_RESOLVED")
@@ -367,7 +416,7 @@ class BrowserUrlNormalizerTest {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         every { historyRepo.observeHistory() } returns flowOf(entries)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
 
         val job = launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.recentVisits.collect {}
@@ -419,7 +468,7 @@ class BrowserUrlNormalizerTest {
             downloadRepo.enqueueHlsUrl(any(), any(), any(), any(), any(), any())
         } returns dummyTask
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
         vm.onRawMediaCandidate(
             tabId,
@@ -472,7 +521,7 @@ class BrowserUrlNormalizerTest {
             prober.probeMetadata("https://cdn.example/clip.mp4", any())
         } returns StreamMetadataProbe(contentType = "video/mp4", contentLengthBytes = 12_345_678L)
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
         vm.onRawMediaCandidate(
             tabId,
@@ -535,7 +584,7 @@ class BrowserUrlNormalizerTest {
             downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8?t=1", any())
         } returns HlsProbeResult.ReadyMaster("https://cdn.example/master.m3u8?t=1", listOf(v1080, v720))
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
 
         // Child 1080p arrives BEFORE master.
@@ -627,7 +676,7 @@ class BrowserUrlNormalizerTest {
             hasSeparateTracks = false,
         )
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
 
         vm.onRawMediaCandidate(
@@ -658,7 +707,7 @@ class BrowserUrlNormalizerTest {
     fun viewModel_ignoresAboutBlankInNavigationAndTitleCallbacks() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
-        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
 
         vm.navigateHome(tabId)
@@ -685,7 +734,7 @@ class BrowserUrlNormalizerTest {
 
         coEvery { downloadRepo.probeHlsUrl(url, emptyMap()) } returns HlsProbeResult.Failed("403")
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
 
         vm.onRawMediaCandidate(
@@ -750,7 +799,7 @@ class BrowserUrlNormalizerTest {
         val url = "https://cdn.example/broken.m3u8"
         coEvery { downloadRepo.probeHlsUrl(url, any()) } returns HlsProbeResult.Failed("500")
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
 
         vm.onRawMediaCandidate(
@@ -802,7 +851,7 @@ class BrowserUrlNormalizerTest {
             }
         }
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
 
         repeat(6) { idx ->
@@ -954,7 +1003,7 @@ class BrowserUrlNormalizerTest {
         val url = "https://cdn.example/slow-master.m3u8"
         coEvery { downloadRepo.probeHlsUrl(url, any()) } coAnswers { gate.await() }
 
-        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
         val tab1 = vm.createTab("https://site1.example/watch") ?: error("tab1")
         val tab2 = vm.createTab("https://site2.example/watch") ?: error("tab2")
 
@@ -1001,5 +1050,399 @@ class BrowserUrlNormalizerTest {
         )
         advanceUntilIdle()
         assertNull(vm.uiState.value.hlsPicker)
+    }
+
+    @Test
+    fun contentDispositionAndAcceptFallback_parseCorrectly() {
+        assertEquals(
+            "My Video+HD.mp4",
+            BrowserSnifferBridge.parseContentDispositionFilename(
+                """attachment; filename="fallback.mp4"; filename*=UTF-8''My%20Video+HD.mp4""",
+            ),
+        )
+        assertEquals(
+            "clip.m3u8",
+            BrowserSnifferBridge.parseContentDispositionFilename("""inline; filename="../sub/clip.m3u8""""),
+        )
+        assertEquals(
+            "bad.mp4",
+            BrowserSnifferBridge.parseContentDispositionFilename("attachment; filename=\"bad\r\n\u0000.mp4\""),
+        )
+        assertNull(BrowserSnifferBridge.parseContentDispositionFilename("""attachment; filename="..""""))
+        assertNull(BrowserSnifferBridge.parseContentDispositionFilename("""attachment; filename=".""""))
+        assertNull(BrowserSnifferBridge.parseContentDispositionFilename("inline"))
+
+        assertEquals(
+            "application/vnd.apple.mpegurl",
+            BrowserSnifferBridge.extractAcceptFallbackMime("application/vnd.apple.mpegurl, */*;q=0.1"),
+        )
+        assertEquals(
+            "application/dash+xml",
+            BrowserSnifferBridge.extractAcceptFallbackMime("application/dash+xml"),
+        )
+        assertNull(BrowserSnifferBridge.extractAcceptFallbackMime("text/html,application/xhtml+xml"))
+
+        val blob = BrowserSnifferBridge.parseJsPayload("""{"source":"DOM_BLOB","url":"blob:https://site.example/uuid"}""")
+        assertNotNull(blob)
+        assertTrue(blob?.isBlobHint == true)
+
+        val withDisp = BrowserSnifferBridge.parseJsPayload(
+            """{"source":"JS_FETCH","url":"https://api.example/dl?id=1","contentDisposition":"attachment; filename=\"ep01.mp4\""}""",
+        )
+        assertEquals("ep01.mp4", withDisp?.suggestedFileName)
+    }
+
+    @Test
+    fun userAgentPresetResolution_handlesAllPresets() {
+        val defaultUa = "MobileDefaultUA"
+        assertEquals(defaultUa, BrowserSnifferBridge.resolveUserAgent(BrowserUserAgentPreset.DEFAULT, "", defaultUa))
+        assertEquals(
+            BrowserSnifferBridge.DESKTOP_USER_AGENT,
+            BrowserSnifferBridge.resolveUserAgent(BrowserUserAgentPreset.DESKTOP_CHROME, "", defaultUa),
+        )
+        assertEquals(
+            BrowserSnifferBridge.DESKTOP_SAFARI_USER_AGENT,
+            BrowserSnifferBridge.resolveUserAgent(BrowserUserAgentPreset.DESKTOP_SAFARI, "", defaultUa),
+        )
+        assertEquals(
+            BrowserSnifferBridge.IPAD_USER_AGENT,
+            BrowserSnifferBridge.resolveUserAgent(BrowserUserAgentPreset.IPAD, "", defaultUa),
+        )
+        assertEquals(
+            "MyCustomBrowser/1.0",
+            BrowserSnifferBridge.resolveUserAgent(BrowserUserAgentPreset.CUSTOM, "  MyCustomBrowser/1.0  ", defaultUa),
+        )
+        assertEquals(
+            defaultUa,
+            BrowserSnifferBridge.resolveUserAgent(BrowserUserAgentPreset.CUSTOM, "   ", defaultUa),
+        )
+    }
+
+    @Test
+    fun viewModel_tracksBlobVideoFindStateAndUserAgentPresetsPerTab() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo)
+        val tab1 = vm.createTab("https://site1.example/watch") ?: error("tab1")
+        val tab2 = vm.createTab("https://site2.example/watch") ?: error("tab2")
+
+        vm.onBlobVideoDetected(tab2)
+        vm.setUserAgentPreset(tab2, BrowserUserAgentPreset.DESKTOP_SAFARI)
+        vm.updateFindQuery(tab2, "gyro")
+        vm.onFindResult(tab2, activeMatchOrdinal = 0, numberOfMatches = 5, isDoneCounting = true)
+
+        assertTrue(vm.uiState.value.hasBlobVideo)
+        assertEquals(BrowserUserAgentPreset.DESKTOP_SAFARI, vm.uiState.value.userAgentPreset)
+        assertTrue(vm.uiState.value.isDesktopMode)
+        assertEquals(1, vm.uiState.value.findActiveMatch)
+        assertEquals(5, vm.uiState.value.findMatchCount)
+
+        vm.selectTab(tab1)
+        assertTrue(!vm.uiState.value.hasBlobVideo)
+        assertEquals(BrowserUserAgentPreset.DEFAULT, vm.uiState.value.userAgentPreset)
+        assertTrue(!vm.uiState.value.isDesktopMode)
+        assertEquals(0, vm.uiState.value.findMatchCount)
+
+        vm.selectTab(tab2)
+        assertTrue(vm.uiState.value.hasBlobVideo)
+        assertEquals(BrowserUserAgentPreset.DESKTOP_SAFARI, vm.uiState.value.userAgentPreset)
+        vm.clearSniffedItems(tab2)
+        assertTrue(!vm.uiState.value.hasBlobVideo)
+    }
+
+    @Test
+    fun viewModel_batchDownloadQueuesSupportedAndSkipsDashAndFailed() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val dummyTask = mockk<DownloadTask>(relaxed = true)
+        val bestVariant = HlsResolvedVariant(
+            variant = HlsVariant("https://cdn.example/1080.m3u8", 5_000_000L, 1920, 1080, null),
+            durationSec = 60.0,
+            estimatedBytes = 30_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        coEvery { downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8", any()) } returns
+            HlsProbeResult.ReadyMaster("https://cdn.example/master.m3u8", listOf(bestVariant))
+        coEvery { downloadRepo.probeHlsUrl("https://cdn.example/live.m3u8", any()) } returns
+            HlsProbeResult.LiveNotSupported
+        coEvery { downloadRepo.enqueueHlsUrl(any(), any(), any(), any(), any(), any()) } returns dummyTask
+        coEvery { downloadRepo.enqueueUrl(any(), any(), any(), any()) } returns dummyTask
+
+        val vm = createViewModel(historyRepo = historyRepo, downloadRepo = downloadRepo, prober = prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+        val events = mutableListOf<BrowserUiEvent>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { events.add(it) }
+        }
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource("https://cdn.example/master.m3u8", "https://site.example/watch", "Master", detectedAtMs = 1L),
+        )
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource("https://cdn.example/live.m3u8", "https://site.example/watch", "Live", detectedAtMs = 2L),
+        )
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource("https://cdn.example/clip.mp4", "https://site.example/watch", "Clip", contentLengthBytes = 2_000_000L, detectedAtMs = 3L),
+        )
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource("https://cdn.example/manifest.mpd", "https://site.example/watch", "Dash", detectedAtMs = 4L),
+        )
+        advanceUntilIdle()
+
+        vm.downloadSniffedItems(vm.uiState.value.sniffedItems)
+        // Duplicate tap before first batch finishes must be ignored.
+        vm.downloadSniffedItems(vm.uiState.value.sniffedItems)
+        advanceUntilIdle()
+
+        val result = events.filterIsInstance<BrowserUiEvent.BatchDownloadResult>().single()
+        assertEquals(2, result.queued)
+        assertEquals(2, result.skipped)
+        coVerify(exactly = 1) {
+            downloadRepo.enqueueHlsUrl("https://cdn.example/master.m3u8", "https://cdn.example/1080.m3u8", "Master", 30_000_000L, any(), false)
+        }
+        coVerify(exactly = 1) {
+            downloadRepo.enqueueUrl("https://cdn.example/clip.mp4", "Clip", 2_000_000L, any())
+        }
+        // Subsequent single-item download reuses cached HLS probe (still only 1 probe call).
+        val master = vm.uiState.value.sniffedItems.first { it.url == "https://cdn.example/master.m3u8" }
+        vm.downloadSniffedItem(master)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8", any()) }
+        collectJob.cancel()
+    }
+
+    @Test
+    fun viewModel_togglesDeletesBookmarksAndTracksCurrentPageState() = runTest(testDispatcher) {
+        val bookmarkRepo = mockk<BrowserBookmarkRepository>(relaxed = true)
+        val saved = listOf(
+            BrowserBookmark(
+                url = "https://example.com/",
+                title = "Example",
+                host = "example.com",
+                createdAtMs = 10L,
+            ),
+        )
+        every { bookmarkRepo.observeBookmarks() } returns flowOf(saved)
+        coEvery { bookmarkRepo.toggleBookmark("https://example.com/", "Example") } returns false
+        coEvery { bookmarkRepo.toggleBookmark("https://new.example/watch", "New") } returns true
+
+        val vm = createViewModel(bookmarkRepo = bookmarkRepo)
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.isCurrentPageBookmarked.collect {}
+        }
+        val events = mutableListOf<BrowserUiEvent>()
+        val eventJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { events.add(it) }
+        }
+        val tabId = vm.createTab("https://example.com#section") ?: error("tabId")
+        advanceUntilIdle()
+        assertTrue(vm.isCurrentPageBookmarked.value)
+
+        vm.toggleBookmark("https://example.com/", "Example")
+        vm.toggleBookmark("https://new.example/watch", "New")
+        vm.deleteBookmark("https://example.com/")
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(BrowserUiEvent.BookmarkToggled(false), BrowserUiEvent.BookmarkToggled(true)),
+            events,
+        )
+        coVerify(exactly = 1) { bookmarkRepo.deleteByUrl("https://example.com/") }
+        vm.onUrlSubmitted(tabId, "https://other.example/")
+        advanceUntilIdle()
+        assertTrue(!vm.isCurrentPageBookmarked.value)
+        collectJob.cancel()
+        eventJob.cancel()
+    }
+
+    @Test
+    fun viewModel_restoresSessionAndHandlesInitialUrl() = runTest(testDispatcher) {
+        val sessionStore = mockk<BrowserSessionStore>(relaxed = true)
+        coEvery { sessionStore.loadSession() } returns BrowserSessionSnapshot(
+            tabs = listOf(
+                BrowserTabSnapshot("t1", "https://one.example/", "One", isDesktopMode = false),
+                BrowserTabSnapshot(
+                    id = "t2",
+                    url = "https://two.example/",
+                    title = "Two",
+                    isDesktopMode = true,
+                    userAgentPreset = BrowserUserAgentPreset.DESKTOP_SAFARI.name,
+                ),
+            ),
+            activeTabId = "t2",
+        )
+
+        val restoreSettings = defaultMockSettingsRepository(UserSettings(browserRestoreSession = true))
+        val vm1 = createViewModel(sessionStore = sessionStore, settingsRepository = restoreSettings)
+        vm1.ensureInitialTab(initialUrl = null)
+        advanceUntilIdle()
+        assertEquals(2, vm1.uiState.value.tabs.size)
+        assertEquals("t2", vm1.uiState.value.activeTabId)
+        assertEquals("https://two.example/", vm1.uiState.value.currentUrl)
+        assertEquals(BrowserUserAgentPreset.DESKTOP_SAFARI, vm1.uiState.value.userAgentPreset)
+        assertTrue(vm1.uiState.value.isDesktopMode)
+
+        // When initialUrl is supplied alongside a non-empty restored tab, open it in a new focused tab.
+        val vm2 = createViewModel(sessionStore = sessionStore, settingsRepository = restoreSettings)
+        vm2.ensureInitialTab(initialUrl = "https://deep.example/video")
+        advanceUntilIdle()
+        assertEquals(3, vm2.uiState.value.tabs.size)
+        assertEquals("https://deep.example/video", vm2.uiState.value.currentUrl)
+        assertTrue(vm2.uiState.value.activeTabId != "t1" && vm2.uiState.value.activeTabId != "t2")
+    }
+
+    @Test
+    fun viewModel_clearSessionForExitClearsStoreAndStartsFresh() = runTest(testDispatcher) {
+        var saved: BrowserSessionSnapshot? = BrowserSessionSnapshot(
+            tabs = listOf(
+                BrowserTabSnapshot(
+                    id = "t1",
+                    url = "https://previous.example/watch",
+                    title = "Previous",
+                ),
+            ),
+            activeTabId = "t1",
+        )
+        val sessionStore = mockk<BrowserSessionStore>(relaxed = true)
+        coEvery { sessionStore.loadSession() } answers { saved }
+        coEvery { sessionStore.clearSession() } answers { saved = null }
+
+        val restoreSettings = defaultMockSettingsRepository(UserSettings(browserRestoreSession = true))
+        val vm = createViewModel(sessionStore = sessionStore, settingsRepository = restoreSettings)
+        vm.ensureInitialTab(initialUrl = null)
+        advanceUntilIdle()
+        assertEquals("https://previous.example/watch", vm.uiState.value.currentUrl)
+
+        vm.clearSessionForExit()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { sessionStore.clearSession() }
+        assertTrue(vm.uiState.value.tabs.isEmpty())
+        assertNull(saved)
+
+        vm.ensureInitialTab(initialUrl = null)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.tabs.size)
+        assertEquals("", vm.uiState.value.currentUrl)
+    }
+
+    @Test
+    fun viewModel_doesNotRestoreSessionAfterProcessKillWhenDisabled() = runTest(testDispatcher) {
+        val sessionStore = mockk<BrowserSessionStore>(relaxed = true)
+        coEvery { sessionStore.loadSession() } returns BrowserSessionSnapshot(
+            tabs = listOf(
+                BrowserTabSnapshot(
+                    id = "t1",
+                    url = "https://stale.example/watch",
+                    title = "Stale",
+                ),
+            ),
+            activeTabId = "t1",
+        )
+        val noRestoreSettings = defaultMockSettingsRepository(UserSettings(browserRestoreSession = false))
+        val vm = createViewModel(sessionStore = sessionStore, settingsRepository = noRestoreSettings)
+        vm.ensureInitialTab(initialUrl = null)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { sessionStore.clearSession() }
+        coVerify(exactly = 0) { sessionStore.loadSession() }
+        assertEquals(1, vm.uiState.value.tabs.size)
+        assertEquals("", vm.uiState.value.currentUrl)
+    }
+
+    @Test
+    fun normalizeBrowserInput_supportsAllSearchEngines() {
+        assertEquals(
+            "https://www.bing.com/search?q=gyro+player",
+            normalizeBrowserInput("gyro player", BrowserSearchEngine.BING),
+        )
+        assertEquals(
+            "https://www.google.com/search?q=gyro+player",
+            normalizeBrowserInput("gyro player", BrowserSearchEngine.GOOGLE),
+        )
+        assertEquals(
+            "https://www.baidu.com/s?wd=gyro+player",
+            normalizeBrowserInput("gyro player", BrowserSearchEngine.BAIDU),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=gyro+player",
+            normalizeBrowserInput("gyro player", BrowserSearchEngine.DUCKDUCKGO),
+        )
+    }
+
+    @Test
+    fun viewModel_appliesDesktopModeByDefaultToNewTabs() = runTest(testDispatcher) {
+        val settingsRepo = defaultMockSettingsRepository(
+            UserSettings(
+                browserBottomAddressBar = true,
+                browserSearchEngine = BrowserSearchEngine.GOOGLE.key,
+                browserDesktopModeByDefault = true,
+                browserRestoreSession = true,
+            ),
+        )
+        val vm = createViewModel(settingsRepository = settingsRepo)
+        val collectJob = launch { vm.preferences.collect {} }
+        vm.ensureInitialTab(initialUrl = null)
+        advanceUntilIdle()
+
+        assertTrue(vm.preferences.value.bottomAddressBar)
+        assertEquals(BrowserSearchEngine.GOOGLE, vm.preferences.value.searchEngine)
+        assertTrue(vm.preferences.value.desktopModeByDefault)
+        assertTrue(vm.preferences.value.restoreSession)
+        assertTrue(vm.uiState.value.isDesktopMode)
+        assertEquals(BrowserUserAgentPreset.DESKTOP_CHROME, vm.uiState.value.userAgentPreset)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun parseJsPayload_handlesSpaRouteChangeEvent() {
+        val parsed = BrowserSnifferBridge.parseJsPayload(
+            """{"source":"SPA_ROUTE","url":"https://site.example/watch/ep2"}""",
+        )
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isRouteChanged)
+        assertEquals("https://site.example/watch/ep2", parsed.url)
+    }
+
+    @Test
+    fun viewModel_onSpaRouteChangedClearsPreviousSniffedItemsAndUpdatesUrl() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        vm.ensureInitialTab("https://site.example/watch/ep1")
+        advanceUntilIdle()
+        val tabId = vm.uiState.value.activeTabId!!
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/ep1/master.m3u8",
+                pageUrl = "https://site.example/watch/ep1",
+                mimeType = "application/vnd.apple.mpegurl",
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.sniffedItems.size)
+
+        vm.onSpaRouteChanged(tabId, "https://site.example/watch/ep2")
+        advanceUntilIdle()
+        assertEquals("https://site.example/watch/ep2", vm.uiState.value.currentUrl)
+        assertTrue(vm.uiState.value.sniffedItems.isEmpty())
+    }
+
+    @Test
+    fun formatResolutionLabel_normalizesDimensionsAndPortraitVideos() {
+        assertEquals("4K", formatResolutionLabel("3840x2160"))
+        assertEquals("2K", formatResolutionLabel("2560x1440"))
+        assertEquals("1080p", formatResolutionLabel("1920x1080"))
+        assertEquals("720p", formatResolutionLabel("720x1280"))
+        assertEquals("480p", formatResolutionLabel("854x480"))
+        assertEquals("1080p", formatResolutionLabel("1080p"))
+        assertNull(formatResolutionLabel(null))
+        assertNull(formatResolutionLabel("  "))
+        assertNull(formatResolutionLabel("auto"))
     }
 }

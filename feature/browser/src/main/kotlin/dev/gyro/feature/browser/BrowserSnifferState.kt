@@ -39,6 +39,7 @@ internal class TabSnifferData {
     val hlsVariantCounts = LinkedHashMap<String, Int>()
     val suppressedChildrenByParent = LinkedHashMap<String, Set<String>>()
     val suppressedChildren = LinkedHashSet<String>()
+    var hasBlobVideo: Boolean = false
 
     fun resetSniffer(clearTitles: Boolean) {
         cancelProbes()
@@ -50,6 +51,7 @@ internal class TabSnifferData {
         hlsVariantCounts.clear()
         suppressedChildrenByParent.clear()
         suppressedChildren.clear()
+        hasBlobVideo = false
     }
 
     fun cancelProbes() {
@@ -99,6 +101,17 @@ internal class BrowserSnifferState {
         synchronized(lock) {
             tabs[tabId]?.resetSniffer(clearTitles)
         }
+    }
+
+    fun markBlobVideoDetected(tabId: String): Boolean = synchronized(lock) {
+        val data = tabs[tabId] ?: return@synchronized false
+        if (data.hasBlobVideo) return@synchronized false
+        data.hasBlobVideo = true
+        true
+    }
+
+    fun hasBlobVideo(tabId: String): Boolean = synchronized(lock) {
+        tabs[tabId]?.hasBlobVideo == true
     }
 
     fun readSnapshot(tabId: String): SnifferUpdate = synchronized(lock) {
