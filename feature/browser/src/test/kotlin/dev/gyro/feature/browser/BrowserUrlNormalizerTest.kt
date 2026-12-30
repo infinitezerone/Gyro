@@ -16,6 +16,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -24,8 +25,10 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -485,5 +488,518 @@ class BrowserUrlNormalizerTest {
         val item = vm.uiState.value.sniffedItems.first()
         assertEquals("video/mp4", item.mimeType)
         assertEquals(12_345_678L, item.contentLengthBytes)
+    }
+
+    @Test
+    fun viewModel_collapsesHlsChildVariantsWhenChildArrivesBeforeAndAfterMaster() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val v1080 = HlsResolvedVariant(
+            variant = HlsVariant(
+                url = "https://cdn.example/1080p.m3u8?t=1",
+                bandwidth = 5_000_000L,
+                width = 1920,
+                height = 1080,
+                codecs = "avc1.640028",
+            ),
+            durationSec = 100.0,
+            estimatedBytes = 50_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        val v720 = HlsResolvedVariant(
+            variant = HlsVariant(
+                url = "https://cdn.example/720p.m3u8?t=1",
+                bandwidth = 2_500_000L,
+                width = 1280,
+                height = 720,
+                codecs = "avc1.4d001f",
+            ),
+            durationSec = 100.0,
+            estimatedBytes = 25_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        coEvery {
+            downloadRepo.probeHlsUrl("https://cdn.example/1080p.m3u8?t=1", any())
+        } returns HlsProbeResult.ReadySingle(
+            playlistUrl = "https://cdn.example/1080p.m3u8?t=1",
+            targetUrl = "https://cdn.example/1080p.m3u8?t=1",
+            durationSec = 100.0,
+            estimatedBytes = 50_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        coEvery {
+            downloadRepo.probeHlsUrl("https://cdn.example/master.m3u8?t=1", any())
+        } returns HlsProbeResult.ReadyMaster("https://cdn.example/master.m3u8?t=1", listOf(v1080, v720))
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        // Child 1080p arrives BEFORE master.
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/1080p.m3u8?t=1",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 1L,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.sniffedItems.size)
+        assertEquals(1, vm.uiState.value.tabs.first { it.id == tabId }.sniffedCount)
+
+        // Master arrives and collapses the earlier 1080p child variant.
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/master.m3u8?t=1",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 2L,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("https://cdn.example/master.m3u8?t=1"), vm.uiState.value.sniffedItems.map { it.url })
+        assertEquals(1, vm.uiState.value.tabs.first { it.id == tabId }.sniffedCount)
+        assertEquals(2, vm.uiState.value.hlsVariantCounts["https://cdn.example/master.m3u8?t=1"])
+
+        // Child 720p arrives AFTER master (with uppercase host, default port, and fragment) and stays hidden + unprobed.
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "HTTPS://CDN.EXAMPLE:443/720p.m3u8?t=1#frag",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 3L,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("https://cdn.example/master.m3u8?t=1"), vm.uiState.value.sniffedItems.map { it.url })
+        assertEquals(1, vm.uiState.value.tabs.first { it.id == tabId }.sniffedCount)
+        coVerify(exactly = 0) {
+            downloadRepo.probeHlsUrl(match { it.contains("720p.m3u8") }, any())
+        }
+
+        // Clearing resets suppressed children so a fresh 720p stream on a new load is visible again.
+        vm.clearSniffedItems(tabId)
+        assertEquals(0, vm.uiState.value.sniffedItems.size)
+        assertEquals(0, vm.uiState.value.tabs.first { it.id == tabId }.sniffedCount)
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/720p.m3u8?t=1",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 4L,
+            ),
+        )
+        assertEquals(1, vm.uiState.value.sniffedItems.size)
+        assertEquals(1, vm.uiState.value.tabs.first { it.id == tabId }.sniffedCount)
+    }
+
+    @Test
+    fun viewModel_collapsesReadySingleRedirectTargetAndSyncsTabCount() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        coEvery {
+            downloadRepo.probeHlsUrl("https://cdn.example/final.m3u8", any())
+        } returns HlsProbeResult.ReadySingle(
+            playlistUrl = "https://cdn.example/final.m3u8",
+            targetUrl = "https://cdn.example/final.m3u8",
+            durationSec = 60.0,
+            estimatedBytes = 10_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        coEvery {
+            downloadRepo.probeHlsUrl("https://cdn.example/redirect.m3u8", any())
+        } returns HlsProbeResult.ReadySingle(
+            playlistUrl = "https://cdn.example/redirect.m3u8",
+            targetUrl = "https://CDN.EXAMPLE:443/final.m3u8#play",
+            durationSec = 60.0,
+            estimatedBytes = 10_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/final.m3u8",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 1L,
+            ),
+        )
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/redirect.m3u8",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                detectedAtMs = 2L,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("https://cdn.example/redirect.m3u8"), vm.uiState.value.sniffedItems.map { it.url })
+        assertEquals(1, vm.uiState.value.tabs.first { it.id == tabId }.sniffedCount)
+    }
+
+    @Test
+    fun viewModel_ignoresAboutBlankInNavigationAndTitleCallbacks() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val vm = BrowserViewModel(historyRepo, downloadRepo, mockk<StreamUrlProber>(relaxed = true))
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        vm.navigateHome(tabId)
+        assertEquals("", vm.uiState.value.currentUrl)
+        assertEquals("", vm.uiState.value.currentTitle)
+
+        vm.onPageStarted(tabId, "about:blank")
+        vm.onTitleChanged(tabId, "ABOUT:BLANK")
+        vm.onPageFinished(tabId, "  About:Blank  ", "about:blank", canGoBack = false, canGoForward = false)
+
+        assertEquals("", vm.uiState.value.currentUrl)
+        assertEquals("", vm.uiState.value.currentTitle)
+        assertEquals("", vm.uiState.value.addressBarText)
+        assertTrue(!vm.uiState.value.isLoading)
+    }
+
+    @Test
+    fun viewModel_retriesProactiveProbeOnceWhenLaterCandidateAddsAuthHeaders() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val url = "https://cdn.example/protected.m3u8"
+        val authHeaders = mapOf("Cookie" to "sid=secret", "Referer" to "https://site.example/watch")
+
+        coEvery { downloadRepo.probeHlsUrl(url, emptyMap()) } returns HlsProbeResult.Failed("403")
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = url,
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.INTERCEPT_REQUEST,
+                headers = emptyMap(),
+                detectedAtMs = 1L,
+            ),
+        )
+        advanceUntilIdle()
+        coVerify(exactly = 1) { downloadRepo.probeHlsUrl(url, emptyMap()) }
+
+        // Adding only User-Agent (still no Cookie/Referer) must NOT trigger a retry.
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = url,
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.INTERCEPT_REQUEST,
+                headers = mapOf("User-Agent" to "TestUA"),
+                detectedAtMs = 2L,
+            ),
+        )
+        advanceUntilIdle()
+        coVerify(exactly = 0) { downloadRepo.probeHlsUrl(url, mapOf("User-Agent" to "TestUA")) }
+
+        // Adding Cookie + Referer triggers the single retry and succeeds!
+        val mergedHeaders = authHeaders + ("User-Agent" to "TestUA")
+        coEvery { downloadRepo.probeHlsUrl(url, mergedHeaders) } returns HlsProbeResult.ReadySingle(
+            playlistUrl = url,
+            targetUrl = url,
+            durationSec = 90.0,
+            estimatedBytes = 20_000_000L,
+            hasFmp4 = false,
+            hasSeparateTracks = false,
+        )
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = url,
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.JS_FETCH,
+                headers = authHeaders,
+                detectedAtMs = 3L,
+            ),
+        )
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { downloadRepo.probeHlsUrl(url, mergedHeaders) }
+        assertEquals(20_000_000L, vm.uiState.value.sniffedItems.first().contentLengthBytes)
+        assertEquals(90_000L, vm.uiState.value.sniffedItems.first().durationMs)
+    }
+
+    @Test
+    fun viewModel_capsRetryAtOneEvenIfAuthRetryFails() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val url = "https://cdn.example/broken.m3u8"
+        coEvery { downloadRepo.probeHlsUrl(url, any()) } returns HlsProbeResult.Failed("500")
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(url = url, pageUrl = "https://site.example/watch", headers = emptyMap(), detectedAtMs = 1L),
+        )
+        advanceUntilIdle()
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = url,
+                pageUrl = "https://site.example/watch",
+                headers = mapOf("Referer" to "https://site.example/watch"),
+                detectedAtMs = 2L,
+            ),
+        )
+        advanceUntilIdle()
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = url,
+                pageUrl = "https://site.example/watch",
+                headers = mapOf("Cookie" to "sid=2"),
+                detectedAtMs = 3L,
+            ),
+        )
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { downloadRepo.probeHlsUrl(url, any()) }
+    }
+
+    @Test
+    fun viewModel_capsConcurrentProactiveProbesAtThree() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val gate = CompletableDeferred<Unit>()
+
+        coEvery { downloadRepo.probeHlsUrl(any(), any()) } coAnswers {
+            val active = inFlight.incrementAndGet()
+            peakInFlight.updateAndGet { prev -> maxOf(prev, active) }
+            try {
+                gate.await()
+                HlsProbeResult.Failed("done")
+            } finally {
+                inFlight.decrementAndGet()
+            }
+        }
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        repeat(6) { idx ->
+            vm.onRawMediaCandidate(
+                tabId,
+                RawNetworkResource(
+                    url = "https://cdn.example/stream$idx.m3u8",
+                    pageUrl = "https://site.example/watch",
+                    source = SniffedSource.JS_FETCH,
+                    detectedAtMs = idx.toLong(),
+                ),
+            )
+        }
+        runCurrent()
+        assertEquals(3, peakInFlight.get())
+        assertEquals(3, inFlight.get())
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(3, peakInFlight.get())
+        assertEquals(0, inFlight.get())
+        coVerify(exactly = 6) { downloadRepo.probeHlsUrl(any(), any()) }
+    }
+
+    @Test
+    fun shouldAttachCookiesForOrigin_enforcesSameSiteBoundary() {
+        assertTrue(
+            BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://cdn.example.com/master.m3u8",
+                sourceOrigin = "https://www.example.com",
+            ),
+        )
+        assertTrue(
+            BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://video.example.co.uk/stream.m3u8",
+                sourceOrigin = "https://player.example.co.uk",
+            ),
+        )
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://other.co.uk/stream.m3u8",
+                sourceOrigin = "https://player.example.co.uk",
+            ),
+        )
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://bank.example.com/api.m3u8",
+                sourceOrigin = "https://evil-tracker.net",
+            ),
+        )
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://cdn.example.com/master.m3u8",
+                sourceOrigin = "",
+            ),
+        )
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://cdn.example.com/master.m3u8",
+                sourceOrigin = "null",
+            ),
+        )
+        // Shared multi-tenant hosts allow exact host match only.
+        assertTrue(
+            BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://my-site.github.io/video.m3u8",
+                sourceOrigin = "https://my-site.github.io",
+            ),
+        )
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://victim.github.io/video.m3u8",
+                sourceOrigin = "https://evil.github.io",
+            ),
+        )
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://other.cloudfront.net/video.m3u8",
+                sourceOrigin = "https://attacker.cloudfront.net",
+            ),
+        )
+        // Newly added ccSLDs stay isolated.
+        assertTrue(
+            !BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://victim.co.nz/video.m3u8",
+                sourceOrigin = "https://evil.co.nz",
+            ),
+        )
+        assertTrue(
+            BrowserSnifferBridge.shouldAttachCookiesForOrigin(
+                targetUrl = "https://cdn.site.co.nz/video.m3u8",
+                sourceOrigin = "https://www.site.co.nz",
+            ),
+        )
+    }
+
+    @Test
+    fun captureAntiHotlinkHeaders_doesNotLeakTopPageRefererForNullOriginIframe() {
+        val headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(
+            url = "https://cdn.example/video.m3u8",
+            pageUrl = "https://private.example/secret-page",
+            userAgent = "TestUA",
+            sourceOrigin = "null",
+            isMainFrame = false,
+        )
+        assertNull(headers["Referer"])
+        assertNull(headers["Cookie"])
+        assertEquals("TestUA", headers["User-Agent"])
+
+        val validIframeHeaders = BrowserSnifferBridge.captureAntiHotlinkHeaders(
+            url = "https://cdn.example/video.m3u8",
+            pageUrl = "https://top.example/watch",
+            userAgent = "TestUA",
+            sourceOrigin = "https://player.embed.example/",
+            isMainFrame = false,
+        )
+        assertEquals("https://player.embed.example", validIframeHeaders["Referer"])
+    }
+
+    @Test
+    fun mergeRequestHeaders_fillMissingPreservesRealIframeHeaders() {
+        val antiHotlink = mapOf(
+            "Cookie" to "sid=abc",
+            "Referer" to "https://top-page.example/",
+            "User-Agent" to "DefaultUA",
+        )
+        val requestHeaders = mapOf(
+            "referer" to "https://iframe-player.example/embed",
+            "Origin" to "https://iframe-player.example",
+            "User-Agent" to "IframeUA",
+        )
+        val merged = mergeRequestHeadersCaseInsensitive(
+            existing = antiHotlink,
+            overrides = requestHeaders,
+        )
+        assertEquals("sid=abc", merged["Cookie"])
+        assertEquals("https://iframe-player.example/embed", merged["referer"])
+        assertEquals("https://iframe-player.example", merged["Origin"])
+        assertEquals("IframeUA", merged["User-Agent"])
+        assertNull(merged["Referer"])
+    }
+
+    @Test
+    fun viewModel_cancelsInFlightHlsPickerOnSelectTabAndPageChange() = runTest(testDispatcher) {
+        val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        val prober = mockk<StreamUrlProber>(relaxed = true)
+        val gate = CompletableDeferred<HlsProbeResult>()
+        val url = "https://cdn.example/slow-master.m3u8"
+        coEvery { downloadRepo.probeHlsUrl(url, any()) } coAnswers { gate.await() }
+
+        val vm = BrowserViewModel(historyRepo, downloadRepo, prober)
+        val tab1 = vm.createTab("https://site1.example/watch") ?: error("tab1")
+        val tab2 = vm.createTab("https://site2.example/watch") ?: error("tab2")
+
+        vm.onRawMediaCandidate(
+            tab2,
+            RawNetworkResource(url = url, pageUrl = "https://site2.example/watch", detectedAtMs = 1L),
+        )
+        val item = vm.uiState.value.sniffedItems.single()
+
+        // Start manual HLS picker probe on tab2, then switch to tab1 -> must cancel picker job.
+        vm.downloadSniffedItem(item)
+        assertTrue(vm.uiState.value.hlsPicker is BrowserHlsPickerState.Probing)
+        vm.selectTab(tab1)
+        assertNull(vm.uiState.value.hlsPicker)
+
+        // Switching back and starting picker, then navigating away -> must cancel picker job too.
+        vm.selectTab(tab2)
+        vm.onPageCommitted(tab2, "https://site2.example/watch", "Watch")
+        vm.downloadSniffedItem(item)
+        assertTrue(vm.uiState.value.hlsPicker is BrowserHlsPickerState.Probing)
+        vm.onPageStarted(tab2, "https://site2.example/other")
+        assertNull(vm.uiState.value.hlsPicker)
+
+        gate.complete(
+            HlsProbeResult.ReadyMaster(
+                playlistUrl = url,
+                variants = listOf(
+                    HlsResolvedVariant(
+                        variant = HlsVariant(url = "https://cdn.example/v1.m3u8", bandwidth = 1_000L, width = 1280, height = 720, codecs = null),
+                        durationSec = 10.0,
+                        estimatedBytes = 1_000L,
+                        hasFmp4 = false,
+                        hasSeparateTracks = false,
+                    ),
+                    HlsResolvedVariant(
+                        variant = HlsVariant(url = "https://cdn.example/v2.m3u8", bandwidth = 2_000L, width = 1920, height = 1080, codecs = null),
+                        durationSec = 10.0,
+                        estimatedBytes = 2_000L,
+                        hasFmp4 = false,
+                        hasSeparateTracks = false,
+                    ),
+                ),
+            ),
+        )
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.hlsPicker)
     }
 }

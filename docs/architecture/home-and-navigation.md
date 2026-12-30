@@ -101,7 +101,7 @@ flowchart TB
 | `Screen.Network` | — | Home list | `Browser`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Settings` |
 | `Screen.Playlist` | — | Home list | `CollectionDetail`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `Search`, `Settings` |
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |
-| `Screen.History` | — | Home detail | `Browser`, `FolderDetail`, `Player`, `RemoteBrowser` |
+| `Screen.History` | `val initialTab: HistoryTab = HistoryTab.PLAYBACK` | Home detail | `Browser`, `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.Browser` | `val initialUrl: String? = null` | Home detail | `History`, `Player` |
 | `Screen.LocalPlaylists` | — | Home detail | `CollectionDetail`, `Player` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |

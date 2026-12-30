@@ -16,6 +16,9 @@ private val IPV4_PATTERN = Regex("""^\d{1,3}(\.\d{1,3}){3}(:\d+)?(/.*)?$""")
 private val SCHEME_PATTERN = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
 private val LOCALHOST_PATTERN = Regex("""^localhost(:\d+)?(/.*)?$""", RegexOption.IGNORE_CASE)
 
+internal fun isBlankUrl(url: String): Boolean =
+    url.trim().equals("about:blank", ignoreCase = true)
+
 internal fun isHttpUrl(url: String): Boolean {
     val trimmed = url.trim()
     return trimmed.startsWith("http://", ignoreCase = true) ||

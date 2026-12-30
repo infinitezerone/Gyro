@@ -151,6 +151,32 @@ private fun BrowserStartPageLightPreview() {
     }
 }
 
+@Preview(name = "Omnibox Focused Dark", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun BrowserOmniboxFocusedDarkPreview() {
+    GyroTheme(darkTheme = true) {
+        PreviewBrowserShell(
+            state = previewEmptyState.copy(addressBarText = ""),
+            visits = previewVisits,
+            isOmniboxEditing = true,
+            clipboardText = "https://example.com/live/master.m3u8",
+        )
+    }
+}
+
+@Preview(name = "Omnibox Focused Light", showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun BrowserOmniboxFocusedLightPreview() {
+    GyroTheme(darkTheme = false) {
+        PreviewBrowserShell(
+            state = previewEmptyState.copy(addressBarText = "bili"),
+            visits = previewVisits,
+            isOmniboxEditing = true,
+            clipboardText = "https://example.com/live/master.m3u8",
+        )
+    }
+}
+
 @Preview(name = "Active Chrome Dark", showBackground = true, widthDp = 412, heightDp = 915)
 @Composable
 private fun BrowserActiveChromeDarkPreview() {
@@ -234,6 +260,8 @@ private fun BrowserMenuSheetDarkPreview() {
 private fun PreviewBrowserShell(
     state: BrowserUiState,
     visits: List<BrowserHistoryEntry>,
+    isOmniboxEditing: Boolean = false,
+    clipboardText: String? = null,
 ) {
     BrowserScreen(
         uiState = state,
@@ -254,6 +282,8 @@ private fun PreviewBrowserShell(
         onOpenTabsSheet = {},
         onOpenSnifferSheet = {},
         onOpenMenuSheet = {},
+        isOmniboxEditing = isOmniboxEditing,
+        clipboardText = clipboardText,
     )
 }
 

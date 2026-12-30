@@ -10,11 +10,9 @@ import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.BrowserTabSummary
 import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.HlsResolvedVariant
-import dev.gyro.core.model.MediaSnifferAccumulator
 import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.model.SniffedMediaItem
 import dev.gyro.core.model.SniffedMediaKind
-import dev.gyro.core.model.StreamUrlParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,6 +26,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import javax.inject.Inject
 
@@ -59,13 +59,6 @@ data class BrowserUiState(
     val hlsPicker: BrowserHlsPickerState? = null,
 )
 
-private data class SniffedEnrichment(
-    val contentLengthBytes: Long = -1L,
-    val durationMs: Long = -1L,
-    val resolutionLabel: String? = null,
-    val mimeType: String? = null,
-)
-
 sealed interface BrowserUiEvent {
     data object DownloadQueued : BrowserUiEvent
     data object DownloadLiveNotSupported : BrowserUiEvent
@@ -82,7 +75,7 @@ private data class TabRuntimeState(
 )
 
 private const val MAX_RECENT_VISITS = 8
-private const val MILLIS_PER_SECOND = 1000.0
+private const val MAX_CONCURRENT_PROBES = 3
 
 @HiltViewModel
 class BrowserViewModel @Inject constructor(
@@ -91,14 +84,8 @@ class BrowserViewModel @Inject constructor(
     private val streamUrlProber: StreamUrlProber,
 ) : ViewModel() {
 
-    private val snifferLock = Any()
-    private val snifferAccumulators = LinkedHashMap<String, MediaSnifferAccumulator>()
-    private val pageTitlesByTab = LinkedHashMap<String, MutableMap<String, String>>()
-    private val probedUrlsByTab = LinkedHashMap<String, MutableSet<String>>()
-    private val probeJobsByTab = LinkedHashMap<String, MutableList<Job>>()
-    private val enrichedMetaByTab = LinkedHashMap<String, MutableMap<String, SniffedEnrichment>>()
-    private val cachedHlsProbesByTab = LinkedHashMap<String, MutableMap<String, HlsProbeResult>>()
-    private val hlsVariantCountsByTab = LinkedHashMap<String, MutableMap<String, Int>>()
+    private val snifferState = BrowserSnifferState()
+    private val probeSemaphore = Semaphore(MAX_CONCURRENT_PROBES)
     private val runtimeByTab = LinkedHashMap<String, TabRuntimeState>()
     private var hlsPickerProbeJob: Job? = null
 
@@ -145,9 +132,7 @@ class BrowserViewModel @Inject constructor(
             canGoForward = false,
             sniffedCount = 0,
         )
-        synchronized(snifferLock) {
-            snifferAccumulators[tabId] = MediaSnifferAccumulator()
-        }
+        snifferState.ensureTab(tabId)
         runtimeByTab[tabId] = TabRuntimeState(isLoading = startUrl.isNotEmpty())
         _uiState.update { state ->
             state.copy(
@@ -171,8 +156,8 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun selectTab(tabId: String) {
-        val snapshot = readSniffedSnapshot(tabId)
-        val variantCounts = readVariantCounts(tabId)
+        dismissHlsPicker()
+        val update = snifferState.readSnapshot(tabId)
         val runtime = runtimeByTab[tabId] ?: TabRuntimeState()
         _uiState.update { state ->
             val target = state.tabs.firstOrNull { it.id == tabId } ?: return@update state
@@ -187,22 +172,15 @@ class BrowserViewModel @Inject constructor(
                 canGoBack = target.canGoBack,
                 canGoForward = target.canGoForward,
                 errorMessage = runtime.errorMessage,
-                sniffedItems = snapshot,
-                hlsVariantCounts = variantCounts,
+                sniffedItems = update.snapshot,
+                hlsVariantCounts = update.variantCounts,
                 hlsPicker = null,
             )
         }
     }
 
     fun closeTab(tabId: String) {
-        synchronized(snifferLock) {
-            cancelAndClearTabProbesLocked(tabId)
-            snifferAccumulators.remove(tabId)
-            pageTitlesByTab.remove(tabId)
-            enrichedMetaByTab.remove(tabId)
-            cachedHlsProbesByTab.remove(tabId)
-            hlsVariantCountsByTab.remove(tabId)
-        }
+        snifferState.removeTab(tabId)
         runtimeByTab.remove(tabId)
         val nextActiveId = _uiState.value.let { state ->
             val remaining = state.tabs.filterNot { it.id == tabId }
@@ -227,8 +205,7 @@ class BrowserViewModel @Inject constructor(
             createTab(null)
             return
         }
-        val snapshot = readSniffedSnapshot(nextActiveId)
-        val variantCounts = readVariantCounts(nextActiveId)
+        val update = snifferState.readSnapshot(nextActiveId)
         val runtime = runtimeByTab[nextActiveId] ?: TabRuntimeState()
         _uiState.update { state ->
             val remaining = state.tabs.filterNot { it.id == tabId }
@@ -245,8 +222,8 @@ class BrowserViewModel @Inject constructor(
                 canGoBack = active?.canGoBack == true,
                 canGoForward = active?.canGoForward == true,
                 errorMessage = runtime.errorMessage,
-                sniffedItems = snapshot,
-                hlsVariantCounts = variantCounts,
+                sniffedItems = update.snapshot,
+                hlsVariantCounts = update.variantCounts,
                 hlsPicker = if (state.activeTabId == tabId) null else state.hlsPicker,
             )
         }
@@ -254,27 +231,15 @@ class BrowserViewModel @Inject constructor(
 
     fun closeAllTabs() {
         dismissHlsPicker()
-        synchronized(snifferLock) {
-            probeJobsByTab.keys.toList().forEach(::cancelAndClearTabProbesLocked)
-            snifferAccumulators.clear()
-            pageTitlesByTab.clear()
-            probedUrlsByTab.clear()
-            enrichedMetaByTab.clear()
-            cachedHlsProbesByTab.clear()
-            hlsVariantCountsByTab.clear()
-        }
+        snifferState.clearAll()
         runtimeByTab.clear()
-        _uiState.update {
-            BrowserUiState()
-        }
+        _uiState.update { BrowserUiState() }
         createTab(null)
     }
 
     fun clearSniffedItems(tabId: String) {
         dismissHlsPicker()
-        synchronized(snifferLock) {
-            resetTabSnifferLocked(tabId)
-        }
+        snifferState.resetTab(tabId, clearTitles = false)
         _uiState.update { state ->
             val updatedTabs = state.tabs.map { tab ->
                 if (tab.id == tabId) tab.copy(sniffedCount = 0) else tab
@@ -294,10 +259,7 @@ class BrowserViewModel @Inject constructor(
 
     fun navigateHome(tabId: String) {
         dismissHlsPicker()
-        synchronized(snifferLock) {
-            resetTabSnifferLocked(tabId)
-            pageTitlesByTab[tabId]?.clear()
-        }
+        snifferState.resetTab(tabId, clearTitles = true)
         runtimeByTab[tabId] = TabRuntimeState()
         _uiState.update { state ->
             val updatedTabs = state.tabs.map { tab ->
@@ -333,10 +295,7 @@ class BrowserViewModel @Inject constructor(
     fun onUrlSubmitted(tabId: String, normalizedUrl: String) {
         if (normalizedUrl.isEmpty()) return
         dismissHlsPicker()
-        synchronized(snifferLock) {
-            resetTabSnifferLocked(tabId)
-            pageTitlesByTab[tabId]?.clear()
-        }
+        snifferState.resetTab(tabId, clearTitles = true)
         updateRuntime(tabId) { it.copy(isLoading = true, progress = 0, errorMessage = null) }
         _uiState.update { state ->
             val updated = state.tabs.map {
@@ -373,15 +332,16 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun onPageStarted(tabId: String, url: String) {
+        if (isBlankUrl(url)) return
         val currentRuntime = runtimeByTab[tabId]
         val changedPage = currentRuntime != null &&
             currentRuntime.lastCommittedUrl.isNotEmpty() &&
             normalizePageKey(currentRuntime.lastCommittedUrl) != normalizePageKey(url)
         if (changedPage) {
-            synchronized(snifferLock) {
-                resetTabSnifferLocked(tabId)
-                pageTitlesByTab[tabId]?.clear()
+            if (_uiState.value.activeTabId == tabId) {
+                dismissHlsPicker()
             }
+            snifferState.resetTab(tabId, clearTitles = true)
         }
         updateRuntime(tabId) { it.copy(isLoading = true, progress = 10, errorMessage = null) }
         _uiState.update { state ->
@@ -415,6 +375,7 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun onPageError(tabId: String, url: String, description: String) {
+        if (isBlankUrl(url)) return
         val message = description.trim()
         updateRuntime(tabId) { it.copy(isLoading = false, progress = 100, errorMessage = message) }
         _uiState.update { state ->
@@ -442,14 +403,16 @@ class BrowserViewModel @Inject constructor(
         canGoBack: Boolean,
         canGoForward: Boolean,
     ) {
+        if (isBlankUrl(url)) return
+        val safeTitle = title.takeUnless(::isBlankUrl).orEmpty()
         updateRuntime(tabId) { it.copy(isLoading = false, progress = 100) }
-        val backfilled = recordRealPageTitle(tabId, url, title)
+        val backfilled = snifferState.recordRealPageTitle(tabId, url, safeTitle)
         _uiState.update { state ->
             val updatedTabs = state.tabs.map { tab ->
                 if (tab.id != tabId) return@map tab
                 tab.copy(
                     url = url.ifBlank { tab.url },
-                    title = title.ifBlank { tab.title },
+                    title = safeTitle.ifBlank { tab.title },
                     canGoBack = canGoBack,
                     canGoForward = canGoForward,
                 )
@@ -463,7 +426,7 @@ class BrowserViewModel @Inject constructor(
                         url.ifBlank { state.addressBarText }
                     },
                     currentUrl = url.ifBlank { state.currentUrl },
-                    currentTitle = title.ifBlank { state.currentTitle },
+                    currentTitle = safeTitle.ifBlank { state.currentTitle },
                     isLoading = false,
                     progress = 100,
                     canGoBack = canGoBack,
@@ -480,7 +443,7 @@ class BrowserViewModel @Inject constructor(
         val cleanUrl = url.trim()
         if (!isHttpUrl(cleanUrl)) return
         val cleanTitle = title.trim()
-        val backfilled = recordRealPageTitle(tabId, cleanUrl, cleanTitle)
+        val backfilled = snifferState.recordRealPageTitle(tabId, cleanUrl, cleanTitle)
         if (backfilled != null) {
             _uiState.update { state ->
                 if (state.activeTabId == tabId) state.copy(sniffedItems = backfilled) else state
@@ -516,9 +479,9 @@ class BrowserViewModel @Inject constructor(
 
     fun onTitleChanged(tabId: String, title: String) {
         val clean = title.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || isBlankUrl(clean)) return
         val pageUrl = _uiState.value.tabs.firstOrNull { it.id == tabId }?.url.orEmpty()
-        val backfilled = recordRealPageTitle(tabId, pageUrl, clean)
+        val backfilled = snifferState.recordRealPageTitle(tabId, pageUrl, clean)
         _uiState.update { state ->
             val updatedTabs = state.tabs.map { tab ->
                 if (tab.id == tabId) tab.copy(title = clean) else tab
@@ -540,29 +503,8 @@ class BrowserViewModel @Inject constructor(
      * thread as well as WebMessageListener callbacks.
      */
     fun onRawMediaCandidate(tabId: String, resource: RawNetworkResource) {
-        val probeTarget: SniffedMediaItem?
-        val snapshot: List<SniffedMediaItem>
-        synchronized(snifferLock) {
-            val accumulator = snifferAccumulators[tabId] ?: return
-            if (!accumulator.ingest(resource)) return
-            snapshot = applyDisplayOverridesLocked(tabId, accumulator.snapshot())
-            probeTarget = snapshot.firstOrNull { item ->
-                item.url == resource.url.trim() && shouldProactivelyProbeLocked(tabId, item)
-            }
-            if (probeTarget != null) {
-                probedUrlsByTab.getOrPut(tabId) { LinkedHashSet() }.add(probeTarget.url)
-            }
-        }
-        _uiState.update { state ->
-            val updatedTabs = state.tabs.map { tab ->
-                if (tab.id == tabId) tab.copy(sniffedCount = snapshot.size) else tab
-            }
-            if (state.activeTabId == tabId) {
-                state.copy(tabs = updatedTabs, sniffedItems = snapshot)
-            } else {
-                state.copy(tabs = updatedTabs)
-            }
-        }
+        val (update, probeTarget) = snifferState.ingestCandidate(tabId, resource) ?: return
+        applySnifferUpdate(tabId, update)
         if (probeTarget != null) {
             launchMetadataProbe(tabId, probeTarget)
         }
@@ -624,24 +566,29 @@ class BrowserViewModel @Inject constructor(
     }
 
     private fun startHlsDownload(tabId: String?, item: SniffedMediaItem) {
-        val cached = if (tabId != null) {
-            synchronized(snifferLock) { cachedHlsProbesByTab[tabId]?.get(item.url) }
-        } else {
-            null
-        }
+        val cached = tabId?.let { snifferState.readCachedHlsProbe(it, item.url) }
         if (cached != null) {
-            viewModelScope.launch {
+            hlsPickerProbeJob?.cancel()
+            hlsPickerProbeJob = viewModelScope.launch {
                 handleHlsProbeResultForDownload(item, cached)
             }
             return
         }
+        val expectedToken = tabId?.let(snifferState::captureTabToken)
         hlsPickerProbeJob?.cancel()
         _uiState.update { it.copy(hlsPicker = BrowserHlsPickerState.Probing(item)) }
         hlsPickerProbeJob = viewModelScope.launch {
             try {
                 val probe = downloadRepository.probeHlsUrl(item.url, item.headers)
                 if (tabId != null) {
-                    applyHlsProbeResultToTab(tabId, item.url, probe)
+                    val update = snifferState.recordHlsProbeResult(
+                        tabId = tabId,
+                        requestUrl = item.url,
+                        probe = probe,
+                        probedHeaders = item.headers,
+                        expectedToken = expectedToken,
+                    )
+                    if (update != null) applySnifferUpdate(tabId, update)
                 }
                 handleHlsProbeResultForDownload(item, probe)
             } catch (ce: CancellationException) {
@@ -709,120 +656,66 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
-    private fun shouldProactivelyProbeLocked(tabId: String, item: SniffedMediaItem): Boolean {
-        val probed = probedUrlsByTab[tabId]
-        if (probed != null && item.url in probed) return false
-        return when (item.kind) {
-            SniffedMediaKind.HLS_PLAYLIST -> true
-            SniffedMediaKind.DIRECT_VIDEO -> item.contentLengthBytes <= 0L || item.mimeType.isNullOrBlank()
-            SniffedMediaKind.DASH_MANIFEST,
-            SniffedMediaKind.HLS_SEGMENT,
-            -> false
-        }
-    }
-
     private fun launchMetadataProbe(tabId: String, item: SniffedMediaItem) {
+        val expectedToken = snifferState.captureTabToken(tabId)
         val job = viewModelScope.launch {
             try {
-                when (item.kind) {
-                    SniffedMediaKind.HLS_PLAYLIST -> {
-                        val probe = downloadRepository.probeHlsUrl(item.url, item.headers)
-                        applyHlsProbeResultToTab(tabId, item.url, probe)
+                probeSemaphore.withPermit {
+                    when (item.kind) {
+                        SniffedMediaKind.HLS_PLAYLIST -> {
+                            val probe = downloadRepository.probeHlsUrl(item.url, item.headers)
+                            val update = snifferState.recordHlsProbeResult(
+                                tabId = tabId,
+                                requestUrl = item.url,
+                                probe = probe,
+                                probedHeaders = item.headers,
+                                expectedToken = expectedToken,
+                            )
+                            if (update != null) applySnifferUpdate(tabId, update)
+                        }
+                        SniffedMediaKind.DIRECT_VIDEO -> {
+                            val meta = streamUrlProber.probeMetadata(item.url, item.headers)
+                            if (meta == null) {
+                                snifferState.recordProbeFailure(tabId, item.url, item.headers, expectedToken)
+                                return@withPermit
+                            }
+                            val update = snifferState.recordDirectMetadata(
+                                tabId = tabId,
+                                url = item.url,
+                                contentType = meta.contentType,
+                                contentLengthBytes = meta.contentLengthBytes,
+                                expectedToken = expectedToken,
+                            )
+                            if (update != null) applySnifferUpdate(tabId, update)
+                        }
+                        SniffedMediaKind.DASH_MANIFEST,
+                        SniffedMediaKind.HLS_SEGMENT,
+                        -> Unit
                     }
-                    SniffedMediaKind.DIRECT_VIDEO -> {
-                        val meta = streamUrlProber.probeMetadata(item.url, item.headers) ?: return@launch
-                        applyDirectMetadataToTab(tabId, item.url, meta.contentType, meta.contentLengthBytes)
-                    }
-                    SniffedMediaKind.DASH_MANIFEST,
-                    SniffedMediaKind.HLS_SEGMENT,
-                    -> Unit
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
-                // Proactive metadata enrichment is best-effort.
+                snifferState.recordProbeFailure(tabId, item.url, item.headers, expectedToken)
             }
         }
-        synchronized(snifferLock) {
-            probeJobsByTab.getOrPut(tabId) { mutableListOf() }.add(job)
-        }
+        snifferState.registerProbeJob(tabId, job)
     }
 
-    private fun applyHlsProbeResultToTab(tabId: String, url: String, probe: HlsProbeResult) {
-        val snapshot: List<SniffedMediaItem>
-        val variantCounts: Map<String, Int>
-        synchronized(snifferLock) {
-            if (!snifferAccumulators.containsKey(tabId)) return
-            if (probe is HlsProbeResult.ReadySingle || probe is HlsProbeResult.ReadyMaster) {
-                cachedHlsProbesByTab.getOrPut(tabId) { LinkedHashMap() }[url] = probe
-            }
-            val enrichment = when (probe) {
-                is HlsProbeResult.ReadySingle -> SniffedEnrichment(
-                    contentLengthBytes = probe.estimatedBytes ?: -1L,
-                    durationMs = if (probe.durationSec > 0.0) (probe.durationSec * MILLIS_PER_SECOND).toLong() else -1L,
-                )
-                is HlsProbeResult.ReadyMaster -> {
-                    val best = probe.variants.firstOrNull()
-                    if (probe.variants.size > 1) {
-                        hlsVariantCountsByTab.getOrPut(tabId) { LinkedHashMap() }[url] = probe.variants.size
-                    }
-                    SniffedEnrichment(
-                        contentLengthBytes = best?.estimatedBytes ?: -1L,
-                        durationMs = if ((best?.durationSec ?: 0.0) > 0.0) {
-                            ((best?.durationSec ?: 0.0) * MILLIS_PER_SECOND).toLong()
-                        } else {
-                            -1L
-                        },
-                        resolutionLabel = best?.variant?.let { v ->
-                            val w = v.width
-                            val h = v.height
-                            if (w != null && h != null && w > 0 && h > 0) {
-                                "${w}x$h"
-                            } else {
-                                v.resolutionLabel
-                            }
-                        },
-                    )
-                }
-                HlsProbeResult.LiveNotSupported,
-                is HlsProbeResult.UnsupportedEncryption,
-                is HlsProbeResult.Failed,
-                -> return
-            }
-            enrichedMetaByTab.getOrPut(tabId) { LinkedHashMap() }[url] = enrichment
-            snapshot = applyDisplayOverridesLocked(tabId, snifferAccumulators[tabId]?.snapshot().orEmpty())
-            variantCounts = hlsVariantCountsByTab[tabId]?.toMap().orEmpty()
-        }
+    private fun applySnifferUpdate(tabId: String, update: SnifferUpdate) {
         _uiState.update { state ->
+            val updatedTabs = state.tabs.map { tab ->
+                if (tab.id == tabId) tab.copy(sniffedCount = update.snapshot.size) else tab
+            }
             if (state.activeTabId == tabId) {
-                state.copy(sniffedItems = snapshot, hlsVariantCounts = variantCounts)
+                state.copy(
+                    tabs = updatedTabs,
+                    sniffedItems = update.snapshot,
+                    hlsVariantCounts = update.variantCounts,
+                )
             } else {
-                state
+                state.copy(tabs = updatedTabs)
             }
-        }
-    }
-
-    private fun applyDirectMetadataToTab(
-        tabId: String,
-        url: String,
-        contentType: String?,
-        contentLengthBytes: Long,
-    ) {
-        val snapshot: List<SniffedMediaItem>
-        synchronized(snifferLock) {
-            if (!snifferAccumulators.containsKey(tabId)) return
-            val map = enrichedMetaByTab.getOrPut(tabId) { LinkedHashMap() }
-            val existing = map[url]
-            map[url] = SniffedEnrichment(
-                contentLengthBytes = maxKnownBytes(existing?.contentLengthBytes ?: -1L, contentLengthBytes),
-                durationMs = existing?.durationMs ?: -1L,
-                resolutionLabel = existing?.resolutionLabel,
-                mimeType = contentType ?: existing?.mimeType,
-            )
-            snapshot = applyDisplayOverridesLocked(tabId, snifferAccumulators[tabId]?.snapshot().orEmpty())
-        }
-        _uiState.update { state ->
-            if (state.activeTabId == tabId) state.copy(sniffedItems = snapshot) else state
         }
     }
 
@@ -836,98 +729,6 @@ class BrowserViewModel @Inject constructor(
         return BrowserUiEvent.DownloadQueued
     }
 
-    private fun resetTabSnifferLocked(tabId: String) {
-        cancelAndClearTabProbesLocked(tabId)
-        snifferAccumulators[tabId]?.clear()
-        probedUrlsByTab.remove(tabId)
-        enrichedMetaByTab.remove(tabId)
-        cachedHlsProbesByTab.remove(tabId)
-        hlsVariantCountsByTab.remove(tabId)
-    }
-
-    private fun cancelAndClearTabProbesLocked(tabId: String) {
-        probeJobsByTab.remove(tabId)?.forEach { it.cancel() }
-    }
-
-    private fun readVariantCounts(tabId: String): Map<String, Int> =
-        synchronized(snifferLock) {
-            hlsVariantCountsByTab[tabId]?.toMap().orEmpty()
-        }
-
-    private fun readSniffedSnapshot(tabId: String): List<SniffedMediaItem> =
-        synchronized(snifferLock) {
-            val items = snifferAccumulators[tabId]?.snapshot().orEmpty()
-            applyDisplayOverridesLocked(tabId, items)
-        }
-
-    private fun recordRealPageTitle(tabId: String, pageUrl: String, rawTitle: String): List<SniffedMediaItem>? {
-        val cleanUrl = pageUrl.trim()
-        val pageKey = normalizePageKey(cleanUrl)
-        val cleanTitle = rawTitle.trim()
-        if (pageKey.isEmpty() || !isRealPageTitle(cleanUrl, cleanTitle)) return null
-        return synchronized(snifferLock) {
-            val titles = pageTitlesByTab.getOrPut(tabId) { LinkedHashMap() }
-            if (titles[pageKey] == cleanTitle) return null
-            titles[pageKey] = cleanTitle
-            val items = snifferAccumulators[tabId]?.snapshot().orEmpty()
-            if (items.isEmpty()) return null
-            applyDisplayOverridesLocked(tabId, items)
-        }
-    }
-
-    private fun applyDisplayOverridesLocked(
-        tabId: String,
-        items: List<SniffedMediaItem>,
-    ): List<SniffedMediaItem> {
-        if (items.isEmpty()) return items
-        val titles = pageTitlesByTab[tabId]
-        val enrichments = enrichedMetaByTab[tabId]
-        if (titles.isNullOrEmpty() && enrichments.isNullOrEmpty()) return items
-        return items.map { item ->
-            val candidateTitle = titles?.get(normalizePageKey(item.sourcePageUrl))
-            val resolvedTitle = if (candidateTitle != null && isFallbackTitle(item)) candidateTitle else item.title
-            val enrichment = enrichments?.get(item.url)
-            if (enrichment == null) {
-                if (resolvedTitle != item.title) item.copy(title = resolvedTitle) else item
-            } else {
-                item.copy(
-                    title = resolvedTitle,
-                    mimeType = item.mimeType ?: enrichment.mimeType,
-                    contentLengthBytes = maxKnownBytes(item.contentLengthBytes, enrichment.contentLengthBytes),
-                    durationMs = if (item.durationMs > 0L) item.durationMs else enrichment.durationMs,
-                    resolutionLabel = item.resolutionLabel?.takeIf { it.isNotBlank() } ?: enrichment.resolutionLabel,
-                )
-            }
-        }
-    }
-
-    private fun maxKnownBytes(current: Long, incoming: Long): Long = when {
-        current > 0L -> current
-        incoming > 0L -> incoming
-        else -> -1L
-    }
-
-    private fun isRealPageTitle(pageUrl: String, title: String): Boolean {
-        if (pageUrl.isEmpty() || title.isEmpty() || isHttpUrl(title)) return false
-        return !isHostLikeTitle(pageUrl, title)
-    }
-
-    private fun isFallbackTitle(item: SniffedMediaItem): Boolean {
-        val title = item.title.trim()
-        if (title.isEmpty()) return true
-        return isHostLikeTitle(item.url, title) ||
-            isHostLikeTitle(item.sourcePageUrl, title) ||
-            title.equals(StreamUrlParser.inferTitleFromUrl(item.url), ignoreCase = true)
-    }
-
-    private fun isHostLikeTitle(url: String, title: String): Boolean {
-        val cleanTitle = title.trim().trimEnd('/')
-        val host = extractHost(url)
-        val hostPort = extractHostPort(url)
-        return (host.isNotEmpty() && cleanTitle.equals(host, ignoreCase = true)) ||
-            (hostPort.isNotEmpty() && cleanTitle.equals(hostPort, ignoreCase = true))
-    }
-
     private fun updateRuntime(tabId: String, transform: (TabRuntimeState) -> TabRuntimeState) {
         val current = runtimeByTab[tabId] ?: TabRuntimeState()
         runtimeByTab[tabId] = transform(current)
@@ -937,6 +738,11 @@ class BrowserViewModel @Inject constructor(
         _uiState.update { state ->
             val updated = state.tabs.map { if (it.id == tabId) transform(it) else it }
             val active = updated.firstOrNull { it.id == state.activeTabId }
+            val snapshot = if (state.activeTabId == tabId) {
+                snifferState.readSnapshot(tabId).snapshot
+            } else {
+                state.sniffedItems
+            }
             state.copy(
                 tabs = updated,
                 addressBarText = if (state.activeTabId == tabId && !isAddressBarFocused) {
@@ -949,11 +755,7 @@ class BrowserViewModel @Inject constructor(
                 } else {
                     state.currentUrl
                 },
-                sniffedItems = if (state.activeTabId == tabId) {
-                    readSniffedSnapshot(tabId)
-                } else {
-                    state.sniffedItems
-                },
+                sniffedItems = snapshot,
             )
         }
     }

@@ -275,16 +275,19 @@ internal object BrowserSnifferBridge {
 
     fun installWebMessageListener(
         webView: WebView,
-        onCandidate: (SnifferJsPayload) -> Unit,
+        onCandidate: (payload: SnifferJsPayload, sourceOrigin: String, isMainFrame: Boolean) -> Unit,
     ): Boolean = try {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(
                 webView,
                 MESSAGE_OBJECT_NAME,
                 ALL_ORIGINS,
-            ) { _, message, _, _, _ ->
+            ) { _, message, sourceOrigin, isMainFrame, _ ->
                 val raw = message.data ?: return@addWebMessageListener
-                parseJsPayload(raw)?.let(onCandidate)
+                val origin = sourceOrigin.toString()
+                parseJsPayload(raw)?.let { payload ->
+                    onCandidate(payload, origin, isMainFrame)
+                }
             }
             true
         } else {
@@ -351,22 +354,89 @@ internal object BrowserSnifferBridge {
             .setFullVersion(DESKTOP_FULL_VERSION)
             .build()
 
+    private val MULTI_PART_PUBLIC_SUFFIXES = setOf(
+        "co.uk", "ac.uk", "org.uk",
+        "com.cn", "net.cn", "org.cn", "gov.cn",
+        "com.au", "org.au", "net.au",
+        "co.jp", "ne.jp", "or.jp",
+        "co.nz", "co.kr", "com.sg", "com.in",
+        "co.za", "co.id", "com.mx", "com.tr", "com.ar",
+        "com.my", "com.ph", "com.vn", "co.th",
+        "com.br", "com.hk", "com.tw",
+    )
+
+    private val SHARED_TENANT_HOSTS = setOf(
+        "cloudfront.net",
+        "github.io",
+        "pages.dev",
+        "vercel.app",
+        "workers.dev",
+        "aliyuncs.com",
+        "myqcloud.com",
+        "amazonaws.com",
+    )
+
+    internal fun shouldAttachCookiesForOrigin(
+        targetUrl: String,
+        sourceOrigin: String,
+    ): Boolean {
+        if (!isHttpUrl(sourceOrigin)) return false
+        val targetHost = extractHost(targetUrl)
+        val originHost = extractHost(sourceOrigin)
+        if (targetHost.isEmpty() || originHost.isEmpty()) return false
+        if (targetHost == originHost) return true
+        val targetSite = registrableSite(targetHost)
+        val originSite = registrableSite(originHost)
+        if (targetSite.isEmpty() || targetSite != originSite) return false
+        return targetSite !in SHARED_TENANT_HOSTS
+    }
+
+    private fun registrableSite(host: String): String {
+        val clean = host.trim().lowercase().trimEnd('.')
+        if (clean.isEmpty()) return ""
+        val isIp = clean.all { it.isDigit() || it == '.' } || clean.startsWith('[')
+        if (isIp || !clean.contains('.')) return clean
+        val labels = clean.split('.')
+        if (labels.size <= 2) return clean
+        val lastTwo = "${labels[labels.size - 2]}.${labels[labels.size - 1]}"
+        return if (lastTwo in MULTI_PART_PUBLIC_SUFFIXES && labels.size >= 3) {
+            "${labels[labels.size - 3]}.$lastTwo"
+        } else {
+            lastTwo
+        }
+    }
+
     fun captureAntiHotlinkHeaders(
         url: String,
         pageUrl: String,
         userAgent: String,
+        sourceOrigin: String? = null,
+        isMainFrame: Boolean = true,
     ): Map<String, String> {
         val headers = LinkedHashMap<String, String>()
-        val cookie = try {
-            CookieManager.getInstance().getCookie(url)
-        } catch (_: Exception) {
-            null
+        val allowCookies = if (sourceOrigin != null) {
+            shouldAttachCookiesForOrigin(url, sourceOrigin)
+        } else {
+            true
         }
-        if (!cookie.isNullOrBlank()) {
-            headers["Cookie"] = cookie.trim()
+        if (allowCookies) {
+            val cookie = try {
+                CookieManager.getInstance().getCookie(url)
+            } catch (_: Exception) {
+                null
+            }
+            if (!cookie.isNullOrBlank()) {
+                headers["Cookie"] = cookie.trim()
+            }
         }
-        if (isHttpUrl(pageUrl)) {
-            headers["Referer"] = pageUrl.trim()
+        val cleanOrigin = sourceOrigin?.trim()?.trimEnd('/').orEmpty()
+        val referer = when {
+            !isMainFrame -> if (isHttpUrl(cleanOrigin)) cleanOrigin else ""
+            isHttpUrl(pageUrl) -> pageUrl.trim()
+            else -> ""
+        }
+        if (referer.isNotEmpty()) {
+            headers["Referer"] = referer
         }
         if (userAgent.isNotBlank()) {
             headers["User-Agent"] = userAgent.trim()

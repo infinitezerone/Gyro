@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -156,7 +157,7 @@ internal fun BrowserMenuSheetContent(
                 checked = isDesktopMode,
                 onCheckedChange = { onToggleDesktopMode() },
             )
-            GyroGroupDivider(insetStart = 52.dp)
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroNavigationRow(
                 title = stringResource(R.string.browser_new_tab),
                 icon = GyroIcons.Add,
@@ -165,7 +166,7 @@ internal fun BrowserMenuSheetContent(
                 onClick = onNewTab,
             )
             if (onOpenHistory != null) {
-                GyroGroupDivider(insetStart = 52.dp)
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                 GyroNavigationRow(
                     title = stringResource(R.string.browser_open_history),
                     icon = GyroIcons.History,
@@ -173,7 +174,7 @@ internal fun BrowserMenuSheetContent(
                 )
             }
             if (sniffedCount > 0) {
-                GyroGroupDivider(insetStart = 52.dp)
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                 GyroNavigationRow(
                     title = stringResource(R.string.browser_sniffer_clear),
                     icon = GyroIcons.Delete,
@@ -182,7 +183,7 @@ internal fun BrowserMenuSheetContent(
                     onClick = onClearSniffed,
                 )
             }
-            GyroGroupDivider(insetStart = 52.dp)
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroNavigationRow(
                 title = stringResource(R.string.browser_exit),
                 icon = GyroIcons.Back,
@@ -213,9 +214,10 @@ private fun MenuQuickActionTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 72.dp)
                 .padding(horizontal = 6.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
             Box(
                 modifier = Modifier

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -119,9 +120,10 @@ internal fun SniffedMediaSheetContent(
             }
             Row(
                 modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onClear)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -141,6 +143,7 @@ internal fun SniffedMediaSheetContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 540.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -384,6 +387,7 @@ internal fun BrowserTabsSheetContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 420.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -502,7 +506,7 @@ private fun BrowserTabGridCard(
                 }
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,

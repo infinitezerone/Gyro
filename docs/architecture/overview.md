@@ -8,14 +8,14 @@
 
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
-| `:app` | App Shell | 23 | 5,218 | 8 | `GyroNavDisplay.kt (964)` ⚠ |
+| `:app` | App Shell | 23 | 5,232 | 8 | `GyroNavDisplay.kt (978)` ⚠ |
 | `:feature:library` | Feature | 9 | 3,059 | 5 | `LocalLibraryScreen.kt (835)` ⚠ |
-| `:feature:remote` | Feature | 13 | 6,613 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
+| `:feature:remote` | Feature | 13 | 6,616 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
-| `:feature:history` | Feature | 5 | 1,085 | 2 | `HistoryScreen.kt (361)` |
+| `:feature:history` | Feature | 7 | 1,711 | 3 | `HistoryScreen.kt (394)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
-| `:feature:browser` | Feature | 9 | 4,381 | 1 | `BrowserScreen.kt (1001)` ⚠ |
+| `:feature:browser` | Feature | 12 | 5,209 | 1 | `BrowserViewModel.kt (762)` |
 | `:feature:player` | Feature | 102 | 27,698 | 59 | `PlayerViewModel.kt (1416)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,308 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
@@ -24,18 +24,18 @@
 | `:core:engine` | Domain & Engine | 40 | 9,187 | 41 | `GyroPlayerEngine.kt (927)` ⚠ |
 | `:core:engine-api` | Domain & Engine | 24 | 1,255 | 2 | `PlayerEngine.kt (221)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 733 | 1 | `SherpaOnnxSpeechRuntime.kt (572)` |
-| `:core:navigation` | Domain & Engine | 1 | 169 | 1 | `Screen.kt (169)` |
-| `:core:data` | Data | 86 | 15,361 | 41 | `AiSubtitleModelManager.kt (1129)` ⚠ |
+| `:core:navigation` | Domain & Engine | 1 | 178 | 1 | `Screen.kt (178)` |
+| `:core:data` | Data | 86 | 15,406 | 41 | `AiSubtitleModelManager.kt (1129)` ⚠ |
 | `:core:network` | Data | 38 | 7,193 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 22 | 1,292 | 1 | `GyroDatabase.kt (238)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
 | `:core:designsystem` | Foundation | 46 | 10,869 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
-| `:core:ui` | Foundation | 21 | 3,820 | 4 | `VideoThumbnail.kt (385)` |
+| `:core:ui` | Foundation | 21 | 3,851 | 5 | `VideoThumbnail.kt (385)` |
 | `:core:common` | Foundation | 10 | 641 | 3 | `MediaPermissions.kt (213)` |
-| `:core:model` | Foundation | 57 | 6,089 | 32 | `AiSubtitleModels.kt (666)` |
+| `:core:model` | Foundation | 57 | 6,142 | 32 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,264 | - | `jni.rs (1604)` |
-| **合计** | - | **655** | **149,619** | **283** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **660** | **151,228** | **285** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

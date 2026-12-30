@@ -76,22 +76,37 @@ internal class BrowserTabManager(
             documentStartInstalled = docStart,
             isDesktopMode = isDesktopMode,
         )
-        BrowserSnifferBridge.installWebMessageListener(webView) { payload ->
-            val pageUrl = managed.currentPageUrl.get()
-            val pageTitle = managed.currentPageTitle.get().takeIf { it.isNotBlank() }
+        BrowserSnifferBridge.installWebMessageListener(webView) { payload, sourceOrigin, isMainFrame ->
+            val topPageUrl = managed.currentPageUrl.get()
+            val effectivePageUrl = if (!isMainFrame && isHttpUrl(sourceOrigin)) {
+                sourceOrigin.trim().trimEnd('/')
+            } else {
+                topPageUrl
+            }
+            val pageTitle = if (isMainFrame) {
+                managed.currentPageTitle.get().takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
             val ua = managed.currentUserAgent.get()
             callbacks.onMediaCandidate(
                 tabId = tabId,
                 resource = RawNetworkResource(
                     url = payload.url,
-                    pageUrl = pageUrl,
+                    pageUrl = effectivePageUrl,
                     pageTitle = pageTitle,
                     mimeType = payload.mimeType,
                     contentLengthBytes = payload.contentLengthBytes,
                     durationMs = payload.durationMs,
                     resolutionLabel = payload.resolutionLabel,
                     source = payload.source,
-                    headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(payload.url, pageUrl, ua),
+                    headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(
+                        url = payload.url,
+                        pageUrl = topPageUrl,
+                        userAgent = ua,
+                        sourceOrigin = sourceOrigin,
+                        isMainFrame = isMainFrame,
+                    ),
                     detectedAtMs = System.currentTimeMillis(),
                 ),
             )
@@ -122,6 +137,14 @@ internal class BrowserTabManager(
         val next = tabId?.let { tabs[it]?.webView }
         next?.onResume()
         return next
+    }
+
+    fun onHostPause() {
+        activeWebView()?.onPause()
+    }
+
+    fun onHostResume() {
+        activeWebView()?.onResume()
     }
 
     fun loadUrl(tabId: String, rawInput: String): String {
@@ -241,6 +264,7 @@ internal class BrowserTabManager(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = url.orEmpty()
+                if (isBlankUrl(safeUrl)) return
                 managed.currentPageUrl.set(safeUrl)
                 callbacks.onPageStarted(managed.id, safeUrl)
                 if (!managed.documentStartInstalled && view != null) {
@@ -259,21 +283,23 @@ internal class BrowserTabManager(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 val safeUrl = url.orEmpty()
+                if (isBlankUrl(safeUrl)) return
                 val title = view?.title.orEmpty().ifBlank { managed.currentPageTitle.get() }
+                val safeTitle = title.takeUnless(::isBlankUrl).orEmpty()
                 managed.currentPageUrl.set(safeUrl)
-                managed.currentPageTitle.set(title)
+                managed.currentPageTitle.set(safeTitle)
                 if (!managed.documentStartInstalled && view != null) {
                     BrowserSnifferBridge.injectFallbackScript(view)
                 }
                 callbacks.onPageFinished(
                     tabId = managed.id,
                     url = safeUrl,
-                    title = title,
+                    title = safeTitle,
                     canGoBack = view?.canGoBack() == true,
                     canGoForward = view?.canGoForward() == true,
                 )
                 if (isHttpUrl(safeUrl)) {
-                    callbacks.onPageCommitted(managed.id, safeUrl, title)
+                    callbacks.onPageCommitted(managed.id, safeUrl, safeTitle)
                 }
             }
 
@@ -284,7 +310,7 @@ internal class BrowserTabManager(
             ) {
                 if (request?.isForMainFrame != true) return
                 val failedUrl = request.url?.toString().orEmpty()
-                if (failedUrl.isBlank() || failedUrl.equals("about:blank", ignoreCase = true)) return
+                if (failedUrl.isBlank() || isBlankUrl(failedUrl)) return
                 callbacks.onPageError(
                     tabId = managed.id,
                     url = failedUrl,
@@ -309,9 +335,10 @@ internal class BrowserTabManager(
                 val pageTitle = managed.currentPageTitle.get().takeIf { it.isNotBlank() }
                 val ua = managed.currentUserAgent.get()
                 val antiHotlink = BrowserSnifferBridge.captureAntiHotlinkHeaders(reqUrl, pageUrl, ua)
+                // Keep real request headers (e.g. iframe Referer/Origin/Cookie/UA) and only fill missing ones.
                 val mergedHeaders = mergeRequestHeadersCaseInsensitive(
-                    existing = request?.requestHeaders,
-                    overrides = antiHotlink,
+                    existing = antiHotlink,
+                    overrides = request?.requestHeaders.orEmpty(),
                 )
                 callbacks.onMediaCandidate(
                     tabId = managed.id,
@@ -333,7 +360,7 @@ internal class BrowserTabManager(
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 val safeTitle = title.orEmpty().trim()
-                if (safeTitle.isNotEmpty()) {
+                if (safeTitle.isNotEmpty() && !isBlankUrl(safeTitle)) {
                     managed.currentPageTitle.set(safeTitle)
                     callbacks.onTitleChanged(managed.id, safeTitle)
                 }
