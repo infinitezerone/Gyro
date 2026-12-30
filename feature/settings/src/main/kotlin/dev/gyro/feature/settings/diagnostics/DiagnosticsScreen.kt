@@ -11,19 +11,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,11 +129,36 @@ fun DiagnosticsScreen(
         onFilterSelected = viewModel::setFilter,
         onCopyCrashTrace = { crashLog ->
             coroutineScope.launch {
-                clipboard.setPlainText(crashLog, label = "Gyro Crash Trace")
-                snackbarHostState.showTransient(
-                    resources.getString(R.string.diagnostics_crash_copied_toast),
-                    SnackbarKind.CONFIRM,
-                )
+                runCatching {
+                    clipboard.setPlainText(crashLog, label = "Gyro Crash Trace")
+                }.onSuccess {
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.diagnostics_crash_copied_toast),
+                        SnackbarKind.CONFIRM,
+                    )
+                }.onFailure { err ->
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.diagnostics_operation_failed_fmt, err.message.orEmpty()),
+                        SnackbarKind.ERROR,
+                    )
+                }
+            }
+        },
+        onCopyFilteredLogs = { filtered ->
+            coroutineScope.launch {
+                runCatching {
+                    clipboard.setPlainText(filtered, label = "Gyro Filtered Logs")
+                }.onSuccess {
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.diagnostics_filtered_copied_toast),
+                        SnackbarKind.CONFIRM,
+                    )
+                }.onFailure { err ->
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.diagnostics_operation_failed_fmt, err.message.orEmpty()),
+                        SnackbarKind.ERROR,
+                    )
+                }
             }
         },
         onExportFile = { exportLauncher.launch("gyro-diagnostics.txt") },
@@ -165,11 +195,19 @@ fun DiagnosticsScreen(
         onCopyReport = {
             viewModel.prepareCopyReport { text ->
                 coroutineScope.launch {
-                    clipboard.setPlainText(text, label = "Gyro Diagnostic Report")
-                    snackbarHostState.showTransient(
-                        resources.getString(R.string.diagnostics_copied_toast),
-                        SnackbarKind.CONFIRM,
-                    )
+                    runCatching {
+                        clipboard.setPlainText(text, label = "Gyro Diagnostic Report")
+                    }.onSuccess {
+                        snackbarHostState.showTransient(
+                            resources.getString(R.string.diagnostics_copied_toast),
+                            SnackbarKind.CONFIRM,
+                        )
+                    }.onFailure { err ->
+                        snackbarHostState.showTransient(
+                            resources.getString(R.string.diagnostics_operation_failed_fmt, err.message.orEmpty()),
+                            SnackbarKind.ERROR,
+                        )
+                    }
                 }
             }
         },
@@ -203,6 +241,7 @@ internal fun DiagnosticsContent(
     onIncludeLogcatChanged: (Boolean) -> Unit,
     onFilterSelected: (DiagnosticLogFilter) -> Unit,
     onCopyCrashTrace: (String) -> Unit,
+    onCopyFilteredLogs: (String) -> Unit = {},
     onExportFile: () -> Unit,
     onShareFile: () -> Unit,
     onCopyReport: () -> Unit,
@@ -272,6 +311,7 @@ internal fun DiagnosticsContent(
                 LogPreviewSection(
                     uiState = uiState,
                     onFilterSelected = onFilterSelected,
+                    onCopyFilteredLogs = { onCopyFilteredLogs(uiState.filteredLogs) },
                 )
             }
         }
@@ -490,6 +530,7 @@ private fun CaptureOptionsSection(
 private fun LogPreviewSection(
     uiState: DiagnosticsUiState,
     onFilterSelected: (DiagnosticLogFilter) -> Unit,
+    onCopyFilteredLogs: () -> Unit,
 ) {
     val filters = DiagnosticLogFilter.entries
     val previewShape = RoundedCornerShape(12.dp)
@@ -503,14 +544,36 @@ private fun LogPreviewSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            GyroSectionHeader(title = stringResource(R.string.diagnostics_section_preview))
-            Text(
-                text = stringResource(R.string.diagnostics_line_count_fmt, lineCount),
-                style = GyroTypography.Caption,
-                color = GyroColors.TextSecondary,
-                modifier = Modifier.padding(end = 20.dp, top = 6.dp),
+            GyroSectionHeader(
+                title = stringResource(R.string.diagnostics_section_preview),
+                modifier = Modifier.weight(1f),
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.diagnostics_line_count_fmt, lineCount),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
+                )
+                if (lineCount > 0) {
+                    TextButton(onClick = onCopyFilteredLogs) {
+                        Icon(
+                            imageVector = GyroIcons.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.diagnostics_copy_filtered),
+                            style = GyroTypography.Caption,
+                        )
+                    }
+                }
+            }
         }
         GyroSettingsGroup {
             Column(
@@ -535,18 +598,18 @@ private fun LogPreviewSection(
                 val previewText = uiState.filteredLogs.ifBlank {
                     stringResource(R.string.diagnostics_empty)
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 300.dp)
-                        .clip(previewShape)
-                        .background(GyroColors.Background)
-                        .border(1.dp, GyroColors.PanelBorder, previewShape)
-                        .padding(12.dp)
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    SelectionContainer {
+                SelectionContainer {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 300.dp)
+                            .clip(previewShape)
+                            .background(GyroColors.Background)
+                            .border(1.dp, GyroColors.PanelBorder, previewShape)
+                            .padding(12.dp)
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
                         Text(
                             text = previewText,
                             style = TextStyle(

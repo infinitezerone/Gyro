@@ -876,6 +876,8 @@
     <string name="diagnostics_filter_mpv">mpv</string>
     <string name="diagnostics_empty">No engine diagnostic logs captured in this session</string>
     <string name="diagnostics_line_count_fmt">%1$d lines</string>
+    <string name="diagnostics_copy_filtered">Copy</string>
+    <string name="diagnostics_filtered_copied_toast">Filtered logs copied</string>
     <string name="diagnostics_copied_toast">Full diagnostic report copied</string>
     <string name="diagnostics_export_success_fmt">Log file exported (%1$s)</string>
     <string name="diagnostics_cleared_toast">Session logs cleared</string>

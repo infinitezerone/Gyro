@@ -884,6 +884,8 @@
     <string name="diagnostics_filter_mpv">mpv</string>
     <string name="diagnostics_empty">当前会话暂未捕获到引擎诊断日志</string>
     <string name="diagnostics_line_count_fmt">共 %1$d 行</string>
+    <string name="diagnostics_copy_filtered">复制</string>
+    <string name="diagnostics_filtered_copied_toast">已复制当前筛选日志</string>
     <string name="diagnostics_copied_toast">已复制完整诊断报告</string>
     <string name="diagnostics_export_success_fmt">已导出日志文件（%1$s）</string>
     <string name="diagnostics_cleared_toast">已清空当前会话日志</string>
