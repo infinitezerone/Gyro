@@ -21,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -49,6 +50,7 @@ class DefaultCustomFolderRepository @Inject constructor(
     override val savedFolderUris: Flow<Set<Uri>> = dataStore.data
         .catch { cause -> if (cause is IOException) emit(emptyList()) else throw cause }
         .map { stored -> stored.mapNotNull(::parseUri).toSet() }
+        .flowOn(ioDispatcher)
 
     override suspend fun addFolder(treeUri: Uri): Boolean {
         val readWriteFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or

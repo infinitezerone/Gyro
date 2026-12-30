@@ -161,12 +161,14 @@ class DefaultFavoritesRepository @Inject constructor(
         dao.deleteById(id)
     }
 
-    override fun observeOverview(): Flow<FavoritesOverview> = dao.observeAll().map { all ->
-        FavoritesOverview(
-            folderCount = all.count { it.isFolder },
-            itemCount = all.count { !it.isFolder },
-        )
-    }
+    override fun observeOverview(): Flow<FavoritesOverview> = dao.observeAll()
+        .map { all ->
+            FavoritesOverview(
+                folderCount = all.count { it.isFolder },
+                itemCount = all.count { !it.isFolder },
+            )
+        }
+        .flowOn(ioDispatcher)
 
     private fun FavoriteNodeEntity.toModel() = FavoriteNode(
         id = id,

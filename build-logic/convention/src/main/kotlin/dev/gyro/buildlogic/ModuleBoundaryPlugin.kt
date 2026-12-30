@@ -182,6 +182,114 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             }
         }
 
+        val verifyRepoFlowOffload = tasks.register("verifyRepoFlowOffload") {
+            group = "verification"
+            description = "Checks that Default*Repository Flow transforms offload work with .flowOn(...)."
+            val repoDir = target.file("core/data/src/main/kotlin/dev/gyro/core/data/repository")
+            inputs.files(fileTree(repoDir) { include("Default*Repository.kt") })
+
+            val memberStartRegex = Regex(
+                """^\s{4}(?:(?:private|internal|public|protected)\s+)?(?:override\s+)?(?:suspend\s+)?(?:fun|val|var)\b|^\s{4}(?:companion\s+object|private\s+companion|init\b)""",
+            )
+            val overrideFlowHeaderRegex = Regex(
+                """^\s{4}override\s+(?:fun\s+[A-Za-z0-9_]+\([^)]*\)|val\s+[A-Za-z0-9_]+)\s*:\s*Flow<""",
+            )
+            val transformRegex = Regex("""\.map\s*\{|\.mapNotNull\s*\{|toDecryptedModel\s*\(|cipher\.decrypt|credentialsCipher\.decrypt""")
+
+            doLast {
+                val violations = mutableListOf<String>()
+                repoDir.listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("Default") && it.name.endsWith("Repository.kt") }
+                    ?.sortedBy { it.name }
+                    ?.forEach { file ->
+                        val relative = file.relativeTo(rootProjectDir).path
+                        val lines = stripCommentsAndStringsPreservingLines(file.readText()).lines()
+                        var i = 0
+                        while (i < lines.size) {
+                            val line = lines[i]
+                            if (!overrideFlowHeaderRegex.containsMatchIn(line)) {
+                                i++
+                                continue
+                            }
+                            val start = i
+                            var end = i + 1
+                            while (end < lines.size && !memberStartRegex.containsMatchIn(lines[end])) {
+                                end++
+                            }
+                            val body = lines.subList(start, end).joinToString("\n")
+                            if (transformRegex.containsMatchIn(body) && !body.contains(".flowOn(")) {
+                                val sig = line.trim().substringBefore("=").trim()
+                                violations += "$relative:${start + 1}: `$sig` transforms a Flow without `.flowOn(ioDispatcher)`."
+                            }
+                            i = end
+                        }
+                    }
+
+                if (violations.isNotEmpty()) {
+                    throw IllegalStateException(
+                        buildString {
+                            appendLine("Repository Flow offload violated (${violations.size}):")
+                            violations.forEach { appendLine("  $it") }
+                            appendLine()
+                            appendLine("Add `.flowOn(ioDispatcher)` so Flow mappings/decryption never run on the main thread.")
+                        }
+                    )
+                }
+            }
+        }
+
+        val verifyNavEntryViewModels = tasks.register("verifyNavEntryViewModels") {
+            group = "verification"
+            description = "Checks that each Screen entry in GyroNavDisplay owns at most one hiltViewModel."
+            val navFile = target.file("app/src/main/kotlin/dev/gyro/player/navigation/GyroNavDisplay.kt")
+            inputs.file(navFile)
+
+            val entryHeaderRegex = Regex("""\bentry<\s*(Screen\.[A-Za-z0-9_]+)\s*>""")
+            val hiltVmRegex = Regex("""\bhiltViewModel\b""")
+
+            doLast {
+                if (!navFile.isFile) return@doLast
+                val relative = navFile.relativeTo(rootProjectDir).path
+                val stripped = stripCommentsAndStringsPreservingLines(navFile.readText())
+                val violations = mutableListOf<String>()
+
+                entryHeaderRegex.findAll(stripped).forEach { match ->
+                    val screenName = match.groupValues[1]
+                    val braceOpen = stripped.indexOf('{', match.range.last)
+                    if (braceOpen < 0) return@forEach
+                    var depth = 0
+                    var braceClose = braceOpen
+                    while (braceClose < stripped.length) {
+                        when (stripped[braceClose]) {
+                            '{' -> depth++
+                            '}' -> {
+                                depth--
+                                if (depth == 0) break
+                            }
+                        }
+                        braceClose++
+                    }
+                    if (depth != 0) return@forEach
+                    val block = stripped.substring(braceOpen, braceClose + 1)
+                    val vmCount = hiltVmRegex.findAll(block).count()
+                    if (vmCount > 1) {
+                        val lineNumber = stripped.take(match.range.first).count { it == '\n' } + 1
+                        violations += "$relative:$lineNumber: `entry<$screenName>` calls `hiltViewModel` $vmCount times — " +
+                            "do not borrow another screen's ViewModel; expose shared data via Repository/UseCase."
+                    }
+                }
+
+                if (violations.isNotEmpty()) {
+                    throw IllegalStateException(
+                        buildString {
+                            appendLine("Navigation ViewModel boundaries violated (${violations.size}):")
+                            violations.forEach { appendLine("  $it") }
+                        }
+                    )
+                }
+            }
+        }
+
         // Root `check` is the developer-facing entry point; :app:preBuild guarantees lightweight
         // architectural invariants also run on `assembleDebug`/`build`, which CI calls.
         pluginManager.apply("base")
@@ -189,6 +297,8 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         tasks.named("check") { dependsOn(verifyUiTokens) }
         tasks.named("check") { dependsOn(verifyJniContract) }
         tasks.named("check") { dependsOn(verifyPureJvmMinSdkApi) }
+        tasks.named("check") { dependsOn(verifyRepoFlowOffload) }
+        tasks.named("check") { dependsOn(verifyNavEntryViewModels) }
         target.subprojects {
             tasks.matching { it.name == "detekt" }.configureEach {
                 target.tasks.named("check").configure { dependsOn(this@configureEach) }
@@ -203,6 +313,8 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyUiTokens) }
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyJniContract) }
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyPureJvmMinSdkApi) }
+                tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyRepoFlowOffload) }
+                tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyNavEntryViewModels) }
             }
         }
     }

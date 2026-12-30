@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -131,7 +132,9 @@ class DefaultDownloadRepository @Inject constructor(
         get() = File(context.filesDir, DOWNLOADS_DIR)
 
     override fun observeTasks(): Flow<List<DownloadTask>> =
-        dao.observeAll().map { rows -> rows.map { it.toModel() } }
+        dao.observeAll()
+            .map { rows -> rows.map { it.toModel() } }
+            .flowOn(ioDispatcher)
 
     override suspend fun getTask(id: String): DownloadTask? = withContext(ioDispatcher) {
         dao.getById(id)?.toModel()

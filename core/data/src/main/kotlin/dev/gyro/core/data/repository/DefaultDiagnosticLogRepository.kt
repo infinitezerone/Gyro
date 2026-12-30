@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -69,7 +70,10 @@ class DefaultDiagnosticLogRepository internal constructor(
     }
 
     override val verboseLogging: Flow<Boolean> =
-        settingsRepository.settings.map { it.verboseLogging }.distinctUntilChanged()
+        settingsRepository.settings
+            .map { it.verboseLogging }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override suspend fun collectReport(includeSystemLogcat: Boolean): DiagnosticReport =
         withContext(ioDispatcher) {

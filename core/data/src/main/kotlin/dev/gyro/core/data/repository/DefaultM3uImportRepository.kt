@@ -31,6 +31,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -46,7 +47,9 @@ class DefaultM3uImportRepository @Inject constructor(
 ) : M3uImportRepository {
 
     override fun observeLocalM3uFiles(): Flow<List<LocalM3uFile>> =
-        localPlaylistDao.observeAll().map { rows -> rows.map { it.toModel() } }
+        localPlaylistDao.observeAll()
+            .map { rows -> rows.map { it.toModel() } }
+            .flowOn(ioDispatcher)
 
     override suspend fun loadFromUri(uri: Uri): M3uDocument = withContext(ioDispatcher) {
         val text = when (uri.scheme) {

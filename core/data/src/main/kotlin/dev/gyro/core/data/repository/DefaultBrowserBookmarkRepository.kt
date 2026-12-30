@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -28,6 +29,7 @@ class DefaultBrowserBookmarkRepository @Inject constructor(
         dao.observeAll()
             .map { entities -> entities.map { it.toModel() } }
             .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override fun observeIsBookmarked(url: String): Flow<Boolean> {
         val trimmedUrl = url.trim()
