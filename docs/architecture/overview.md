@@ -10,12 +10,12 @@
 | --- | --- | ---: | ---: | ---: | --- |
 | `:app` | App Shell | 23 | 5,232 | 8 | `GyroNavDisplay.kt (978)` ⚠ |
 | `:feature:library` | Feature | 9 | 3,051 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
-| `:feature:remote` | Feature | 13 | 6,616 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
+| `:feature:remote` | Feature | 13 | 6,604 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
-| `:feature:history` | Feature | 7 | 1,711 | 3 | `HistoryScreen.kt (394)` |
+| `:feature:history` | Feature | 7 | 1,650 | 3 | `HistoryScreen.kt (394)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
-| `:feature:browser` | Feature | 18 | 7,921 | 1 | `BrowserScreen.kt (1083)` ⚠ |
+| `:feature:browser` | Feature | 18 | 7,911 | 1 | `BrowserScreen.kt (1089)` ⚠ |
 | `:feature:player` | Feature | 102 | 27,698 | 59 | `PlayerViewModel.kt (1416)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,308 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 833 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
@@ -30,12 +30,12 @@
 | `:core:database` | Data | 26 | 1,462 | 1 | `GyroDatabase.kt (284)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
 | `:core:designsystem` | Foundation | 46 | 10,896 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
-| `:core:ui` | Foundation | 21 | 3,851 | 5 | `VideoThumbnail.kt (385)` |
+| `:core:ui` | Foundation | 22 | 4,111 | 6 | `VideoThumbnail.kt (385)` |
 | `:core:common` | Foundation | 10 | 641 | 3 | `MediaPermissions.kt (213)` |
 | `:core:model` | Foundation | 59 | 6,464 | 33 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,264 | - | `jni.rs (1604)` |
-| **合计** | - | **675** | **154,811** | **288** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **676** | **154,988** | **289** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
