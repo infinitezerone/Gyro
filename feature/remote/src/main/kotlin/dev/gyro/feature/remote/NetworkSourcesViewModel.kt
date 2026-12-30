@@ -227,6 +227,21 @@ class NetworkSourcesViewModel @Inject constructor(
         )
     }
 
+    fun deleteNetworkStreamHistory(uri: Uri) {
+        viewModelScope.launch {
+            playbackHistoryRepository.deleteProgress(uri)
+        }
+    }
+
+    fun resetNetworkStreamProgress(record: PlaybackProgress) {
+        playbackHistoryRepository.saveProgress(
+            uri = record.uriString.toUri(),
+            positionMs = 0L,
+            durationMs = record.durationMs,
+            title = record.title,
+        )
+    }
+
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
             val cachedFolders = favoritesRepository.observeFolders().first()

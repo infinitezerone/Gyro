@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
@@ -23,7 +24,6 @@ import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermiss
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.ui.HomeFabMenuAction
 import dev.gyro.core.ui.HomeScaffold
 import dev.gyro.core.ui.HomeTab
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
@@ -65,8 +65,8 @@ fun NetworkSourcesRoute(
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
     var showStreamDialog by rememberSaveable { mutableStateOf(false) }
 
-    // 仅在打开「网络播放直链」弹窗时才订阅收藏文件夹，避免进入网络页时额外查询数据库。
-    val favoriteFolders by if (showStreamDialog) {
+    // 仅在打开「网络播放直链」弹窗或存在最近网络流（长按收藏）时订阅收藏文件夹，避免空态额外查询数据库。
+    val favoriteFolders by if (showStreamDialog || hubSnapshot.recentNetworkStreams.isNotEmpty()) {
         viewModel.favoriteFolders.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(emptyList()) }
@@ -110,25 +110,6 @@ fun NetworkSourcesRoute(
         { collapseState.value }
     }
 
-    val browserLabel = stringResource(R.string.browser_title)
-    val streamLinkLabel = stringResource(R.string.action_open_network_stream)
-    val browserIcon = GyroIcons.Globe
-    val streamLinkIcon = GyroIcons.Link
-    val fabMenuActions = remember(browserLabel, streamLinkLabel, browserIcon, streamLinkIcon, onOpenBrowser) {
-        listOf(
-            HomeFabMenuAction(
-                label = browserLabel,
-                icon = browserIcon,
-                onClick = onOpenBrowser,
-            ),
-            HomeFabMenuAction(
-                label = streamLinkLabel,
-                icon = streamLinkIcon,
-                onClick = { showStreamDialog = true },
-            ),
-        )
-    }
-
     HomeScaffold(
         currentTab = HomeTab.NETWORK,
         onSelectTab = onSelectTab,
@@ -138,10 +119,9 @@ fun NetworkSourcesRoute(
         onAddRemoteSource = { onEditRemoteSource(null) },
         onOpenSettings = onOpenSettings,
         collapseProgressProvider = collapseProgressProvider,
-        fabIcon = GyroIcons.Add,
-        fabContentDescription = stringResource(R.string.cd_more_options),
-        onFabClick = { showStreamDialog = true },
-        fabMenuActions = fabMenuActions,
+        fabIcon = GyroIcons.Globe,
+        fabContentDescription = stringResource(R.string.browser_title),
+        onFabClick = onOpenBrowser,
         modifier = modifier,
     ) { contentPadding ->
         NetworkSourcesScreen(
@@ -173,6 +153,13 @@ fun NetworkSourcesRoute(
             onPlayNetworkStream = { uri ->
                 viewModel.recordNetworkStream(uri)
                 onOpenSingleUri(uri)
+            },
+            onPlayRecentStreamFromStart = { record ->
+                viewModel.resetNetworkStreamProgress(record)
+                onOpenSingleUri(record.uriString.toUri())
+            },
+            onDeleteRecentStreamHistory = { record ->
+                viewModel.deleteNetworkStreamHistory(record.uriString.toUri())
             },
             onPlayNetworkStreamWithHeaders = { uri, headers ->
                 viewModel.recordNetworkStream(uri, headers)

@@ -1,18 +1,20 @@
 package dev.gyro.feature.remote
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,15 +45,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.control.expressivePress
 import dev.gyro.core.designsystem.component.overlay.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.CyberMint
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.HttpUrlNormalizer
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.ui.component.media.StreamThumbnailImage
 import dev.gyro.feature.remote.protocol.RemoteProtocolSpec
 
@@ -79,6 +87,7 @@ internal fun NetworkSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     topPadding: Dp = 18.dp,
+    bottomPadding: Dp = 8.dp,
     count: Int? = null,
     badgeText: String? = null,
     actionText: String? = null,
@@ -89,7 +98,7 @@ internal fun NetworkSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -122,9 +131,10 @@ internal fun NetworkSectionHeader(
             actionText != null && onActionClick != null -> {
                 Row(
                     modifier = Modifier
+                        .defaultMinSize(minHeight = 36.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onActionClick)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -161,7 +171,6 @@ internal fun NetworkProtocolEmptyCard(
             .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(16.dp),
         color = GyroColors.PanelCard,
-        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             specs.forEachIndexed { index, spec ->
@@ -224,51 +233,72 @@ internal fun NetworkProtocolEmptyCard(
 }
 
 /**
- * 已添加服务器后的紧凑协议直达条：同样由 [RemoteProtocolSpec.all] 驱动，多协议自动换行。
+ * 顶部单行网络直链入口：视觉上保持轻量，明确提示粘贴或输入 HTTP / M3U8 直链播放，避免与搜索框混淆。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NetworkProtocolQuickAddRow(
-    onAddType: (RemoteSourceType) -> Unit,
+internal fun NetworkDirectLinkBar(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val specs = remember { RemoteProtocolSpec.all }
-    FlowRow(
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .expressivePress(interactionSource = interactionSource, pressedScale = 0.985f)
+            .clip(GyroShapes.Card)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        shape = GyroShapes.Card,
+        color = GyroColors.PanelCard,
     ) {
-        specs.forEach { spec ->
-            Surface(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onAddType(spec.type) },
-                shape = RoundedCornerShape(10.dp),
-                color = GyroColors.PanelCard,
-                border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(GyroColors.Primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.Add,
-                        contentDescription = null,
-                        tint = GyroColors.PrimaryLight,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = stringResource(remoteSourceLabelRes(spec.type)),
-                        style = GyroTypography.Caption,
-                        color = GyroColors.TextSecondary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
+                Icon(
+                    imageVector = GyroIcons.Link,
+                    contentDescription = null,
+                    tint = GyroColors.PrimaryLight,
+                    modifier = Modifier.size(16.dp),
+                )
             }
+            Text(
+                text = stringResource(R.string.action_open_network_stream),
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "HTTP / M3U8",
+                style = GyroTypography.Badge,
+                color = GyroColors.TextSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(GyroColors.SurfaceVariant)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            Icon(
+                imageVector = GyroIcons.ChevronRight,
+                contentDescription = null,
+                tint = GyroColors.TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -281,6 +311,7 @@ internal fun RecentNetworkStreamsCarousel(
     items: List<PlaybackProgress>,
     onPlayItem: (PlaybackProgress) -> Unit,
     modifier: Modifier = Modifier,
+    onLongClickItem: (PlaybackProgress) -> Unit = {},
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
@@ -294,22 +325,29 @@ internal fun RecentNetworkStreamsCarousel(
             RecentNetworkStreamPosterCard(
                 item = entry,
                 onClick = { onPlayItem(entry) },
+                onLongClick = { onLongClickItem(entry) },
             )
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentNetworkStreamPosterCard(
     item: PlaybackProgress,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     val displayTitle = remember(item.title, item.uriString) {
         StreamUrlParser.cleanStoredStreamTitle(item.title, item.uriString)
             .ifBlank { item.uriString }
     }
-    val badge = remember(item.uriString) {
-        StreamUrlParser.detectFormatBadge(item.uriString)?.label
+    val badgeInfo = remember(item.uriString) {
+        StreamUrlParser.detectFormatBadge(item.uriString)
+    }
+    val isLive = item.durationMs <= 0L && badgeInfo?.isLiveLikely == true
+    val shortBadge = remember(badgeInfo, isLive) {
+        if (isLive) "LIVE" else badgeInfo?.label?.substringBefore(" · ")
     }
     val host = remember(item.uriString) {
         HttpUrlNormalizer.extractHost(item.uriString)
@@ -326,119 +364,163 @@ private fun RecentNetworkStreamPosterCard(
     } else {
         0f
     }
+    val interactionSource = remember { MutableInteractionSource() }
 
-    Surface(
+    Column(
         modifier = Modifier
-            .width(232.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = GyroColors.PanelCard,
-        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
+            .width(176.dp)
+            .expressivePress(interactionSource = interactionSource, pressedScale = 0.97f)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            ) {
-                StreamThumbnailImage(
-                    uriString = item.uriString,
-                    modifier = Modifier.fillMaxSize(),
-                    fallback = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            GyroColors.Primary.copy(alpha = if (GyroColors.IsDark) 0.24f else 0.14f),
-                                            GyroColors.PanelCardElevated,
-                                        ),
-                                    ),
-                                ),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .align(Alignment.Center)
-                                    .clip(CircleShape)
-                                    .background(GyroColors.PanelCard.copy(alpha = 0.82f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = GyroIcons.Play,
-                                    contentDescription = null,
-                                    tint = GyroColors.PrimaryLight,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    },
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f)),
-                            ),
-                        ),
-                )
-                if (badge != null) {
-                    Text(
-                        text = badge,
-                        style = GyroTypography.Badge,
-                        color = GyroColors.PrimaryLight,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(GyroColors.PanelCard.copy(alpha = 0.86f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                if (progressFraction > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .align(Alignment.BottomStart)
-                            .background(GyroColors.PanelTrack),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progressFraction)
-                                .height(3.dp)
-                                .background(GyroColors.Primary),
-                        )
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+        RecentStreamPosterThumb(
+            uriString = item.uriString,
+            durationMs = item.durationMs,
+            progressFraction = progressFraction,
+            badgeLabel = shortBadge,
+            isLive = isLive,
+        )
+        Spacer(Modifier.height(7.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = displayTitle,
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (metaText.isNotEmpty()) {
                 Text(
-                    text = displayTitle,
-                    style = GyroTypography.RowTitle,
-                    color = GyroColors.TextPrimary,
+                    text = metaText,
+                    style = GyroTypography.Subtitle,
+                    color = GyroColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (metaText.isNotEmpty()) {
-                    Text(
-                        text = metaText,
-                        style = GyroTypography.Subtitle,
-                        color = GyroColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentStreamPosterThumb(
+    uriString: String,
+    durationMs: Long,
+    progressFraction: Float,
+    badgeLabel: String?,
+    isLive: Boolean,
+) {
+    val baseColor = if (GyroColors.IsDark) GyroColors.PanelCard else GyroColors.SurfaceVariant
+    val glowColor = GyroColors.Primary.copy(alpha = if (GyroColors.IsDark) 0.14f else 0.08f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(12.dp)),
+    ) {
+        StreamThumbnailImage(
+            uriString = uriString,
+            modifier = Modifier.fillMaxSize(),
+            fallback = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(baseColor)
+                        .drawBehind {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(glowColor, Color.Transparent),
+                                    center = Offset(size.width * 0.22f, size.height * 0.18f),
+                                    radius = size.maxDimension * 1.05f,
+                                ),
+                            )
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .align(Alignment.Center)
+                            .clip(CircleShape)
+                            .background(GyroColors.Surface.copy(alpha = if (GyroColors.IsDark) 0.72f else 0.88f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.Play,
+                            contentDescription = null,
+                            tint = GyroColors.PrimaryLight,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            },
+        )
+        if (!badgeLabel.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(GyroColors.OverlayFill)
+                    .border(0.5.dp, GyroColors.OverlayStroke, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (isLive) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(CyberMint),
                     )
                 }
+                Text(
+                    text = badgeLabel,
+                    style = GyroTypography.Badge,
+                    color = Color.White,
+                )
+            }
+        }
+        if (durationMs > 0L) {
+            Text(
+                text = formatDuration(durationMs),
+                style = GyroTypography.Badge,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = 7.dp,
+                        bottom = if (progressFraction > 0.01f) 7.dp else 6.dp,
+                    )
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(GyroColors.OverlayFill)
+                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
+            )
+        }
+        if (progressFraction > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .align(Alignment.BottomStart)
+                    .background(GyroColors.PanelTrack),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progressFraction)
+                        .height(2.5.dp)
+                        .background(GyroColors.Primary),
+                )
             }
         }
     }
