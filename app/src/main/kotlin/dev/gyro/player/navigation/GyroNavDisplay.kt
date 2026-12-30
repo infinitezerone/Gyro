@@ -472,7 +472,7 @@ fun GyroNavDisplay(
                         appState.backStack.add(Screen.RemoteSourceEditor(id))
                     },
                     onOpenDownloads = {
-                        appState.backStack.add(Screen.Downloads)
+                        appState.navigateToDownloads()
                     },
                     viewModel = hiltViewModel<RemoteBrowserViewModel, RemoteBrowserViewModel.Factory>(
                         key = "${browserRoute.sourceId}:${browserRoute.initialPath.orEmpty()}",
@@ -544,7 +544,7 @@ fun GyroNavDisplay(
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
                     onOpenBrowserUrl = { url ->
-                        appState.backStack.add(Screen.Browser(initialUrl = url))
+                        appState.openBrowserFromHistory(url)
                     },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
@@ -557,8 +557,10 @@ fun GyroNavDisplay(
                     initialUrl = key.initialUrl,
                     onBack = { appState.popBack() },
                     onOpenHistory = {
-                        appState.backStack.add(Screen.History(initialTab = HistoryTab.BROWSER))
+                        appState.openBrowserHistoryFromBrowser()
                     },
+                    pendingUrl = appState.pendingBrowserUrl,
+                    onConsumePendingUrl = { appState.consumePendingBrowserUrl() },
                     onPlayMedia = { url, title, headers ->
                         launchUri(
                             uri = url.toUri(),
@@ -600,7 +602,7 @@ fun GyroNavDisplay(
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
                     onOpenDownloads = {
-                        appState.backStack.add(Screen.Downloads)
+                        appState.navigateToDownloads()
                     },
                     viewModel = hiltViewModel<CollectionDetailViewModel, CollectionDetailViewModel.Factory>(
                         key = route.folderId,

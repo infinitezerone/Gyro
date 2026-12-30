@@ -4,6 +4,7 @@ import android.net.TestUri
 import android.net.Uri
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.navigation.UriSerializer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -224,5 +225,57 @@ class GyroAppStateTest {
         val twoPaneState = GyroAppState(twoPaneStack, testScope)
         twoPaneState.selectHomeDestination(Screen.Local, isTwoPane = true)
         assertEquals(listOf(Screen.Local), twoPaneStack.toList())
+    }
+
+    @Test
+    fun historyAndBrowser_reuseSingleEntriesWithoutPingPongStacking() {
+        // Home -> History(BROWSER) -> Browser(url1) -> History -> Browser(url2)
+        val fromHistoryStack = NavBackStack<NavKey>(Screen.Network, Screen.History(HistoryTab.BROWSER))
+        val fromHistoryState = GyroAppState(fromHistoryStack, testScope)
+
+        fromHistoryState.openBrowserFromHistory("https://a.example/1")
+        assertEquals(
+            listOf(Screen.Network, Screen.History(HistoryTab.BROWSER), Screen.Browser("https://a.example/1")),
+            fromHistoryStack.toList(),
+        )
+        assertNull(fromHistoryState.pendingBrowserUrl)
+
+        fromHistoryState.openBrowserHistoryFromBrowser()
+        assertEquals(
+            listOf(Screen.Network, Screen.History(HistoryTab.BROWSER)),
+            fromHistoryStack.toList(),
+        )
+
+        // Home -> Browser(url1) -> History(BROWSER) -> Browser(url2)
+        val fromBrowserStack = NavBackStack<NavKey>(Screen.Network, Screen.Browser("https://a.example/1"))
+        val fromBrowserState = GyroAppState(fromBrowserStack, testScope)
+
+        fromBrowserState.openBrowserHistoryFromBrowser()
+        assertEquals(
+            listOf(Screen.Network, Screen.Browser("https://a.example/1"), Screen.History(HistoryTab.BROWSER)),
+            fromBrowserStack.toList(),
+        )
+
+        fromBrowserState.openBrowserFromHistory("https://b.example/2")
+        assertEquals(
+            listOf(Screen.Network, Screen.Browser("https://a.example/1")),
+            fromBrowserStack.toList(),
+        )
+        assertEquals("https://b.example/2", fromBrowserState.pendingBrowserUrl)
+        assertEquals("https://b.example/2", fromBrowserState.consumePendingBrowserUrl())
+        assertNull(fromBrowserState.pendingBrowserUrl)
+
+        // Existing History(PLAYBACK) switches to History(BROWSER) in-place
+        val playbackHistoryStack = NavBackStack<NavKey>(
+            Screen.Local,
+            Screen.History(HistoryTab.PLAYBACK),
+            Screen.Browser("https://a.example/1"),
+        )
+        val playbackHistoryState = GyroAppState(playbackHistoryStack, testScope)
+        playbackHistoryState.openBrowserHistoryFromBrowser()
+        assertEquals(
+            listOf(Screen.Local, Screen.History(HistoryTab.BROWSER)),
+            playbackHistoryStack.toList(),
+        )
     }
 }

@@ -3,12 +3,16 @@ package dev.gyro.player.navigation
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.navigation.isHomeDestination
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +82,52 @@ class GyroAppState(
 
     val isPlayerOnStack: Boolean
         get() = backStack.any { it is Screen.Player }
+
+    /** URL queued to load inside an already-open [Screen.Browser] reused from [Screen.History]. */
+    var pendingBrowserUrl: String? by mutableStateOf(null)
+        private set
+
+    fun consumePendingBrowserUrl(): String? {
+        val url = pendingBrowserUrl
+        pendingBrowserUrl = null
+        return url
+    }
+
+    /**
+     * Opens [url] from [Screen.History] without stacking duplicate [Screen.Browser] entries.
+     * When a [Screen.Browser] is already on the back stack, pops back to it and queues [url]
+     * for loading inside the existing live WebView.
+     */
+    fun openBrowserFromHistory(url: String) {
+        val existingBrowserIdx = backStack.indexOfLast { it is Screen.Browser }
+        if (existingBrowserIdx >= 0) {
+            while (backStack.lastIndex > existingBrowserIdx) {
+                backStack.removeAt(backStack.lastIndex)
+            }
+            pendingBrowserUrl = url
+        } else {
+            backStack.add(Screen.Browser(initialUrl = url))
+        }
+    }
+
+    /**
+     * Opens the browser history tab from [Screen.Browser] without stacking duplicate
+     * [Screen.History] entries. Pops back to an existing [Screen.History] entry if present.
+     */
+    fun openBrowserHistoryFromBrowser() {
+        val existingHistoryIdx = backStack.indexOfLast { it is Screen.History }
+        if (existingHistoryIdx >= 0) {
+            while (backStack.lastIndex > existingHistoryIdx) {
+                backStack.removeAt(backStack.lastIndex)
+            }
+            val target = Screen.History(initialTab = HistoryTab.BROWSER)
+            if (backStack[existingHistoryIdx] != target) {
+                backStack[existingHistoryIdx] = target
+            }
+        } else {
+            backStack.add(Screen.History(initialTab = HistoryTab.BROWSER))
+        }
+    }
 
     /**
      * Navigates to the player screen.
