@@ -64,10 +64,16 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v11** (`9` tables).
+> Extracted from `GyroDatabase` **v13** (`11` tables).
 
 ```mermaid
 erDiagram
+  browser_bookmarks {
+    String url PK
+    String title
+    String host
+    Long createdAtMs
+  }
   browser_history {
     String url PK
     String title
@@ -111,6 +117,14 @@ erDiagram
     String targetUri
     Long createdAtEpochMs
     String identity
+  }
+  local_playlist {
+    String uriString PK
+    String displayName
+    String folderName
+    Long sizeBytes
+    Long dateModified
+    Int itemCount
   }
   media_item {
     String uri PK

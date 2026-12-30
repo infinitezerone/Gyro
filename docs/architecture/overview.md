@@ -9,33 +9,33 @@
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
 | `:app` | App Shell | 23 | 5,232 | 8 | `GyroNavDisplay.kt (978)` ⚠ |
-| `:feature:library` | Feature | 9 | 3,059 | 5 | `LocalLibraryScreen.kt (835)` ⚠ |
+| `:feature:library` | Feature | 9 | 3,051 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
 | `:feature:remote` | Feature | 13 | 6,616 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
 | `:feature:history` | Feature | 7 | 1,711 | 3 | `HistoryScreen.kt (394)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
-| `:feature:browser` | Feature | 12 | 5,209 | 1 | `BrowserViewModel.kt (762)` |
+| `:feature:browser` | Feature | 18 | 7,921 | 1 | `BrowserScreen.kt (1083)` ⚠ |
 | `:feature:player` | Feature | 102 | 27,698 | 59 | `PlayerViewModel.kt (1416)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,308 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
-| `:core:domain` | Domain & Engine | 13 | 823 | 3 | `ObserveMediaFeedUseCase.kt (185)` |
+| `:core:domain` | Domain & Engine | 13 | 833 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
 | `:core:playback` | Domain & Engine | 29 | 4,063 | 11 | `MediaLoadOrchestrator.kt (645)` |
 | `:core:aisubtitle` | Domain & Engine | 16 | 4,519 | 15 | `LiveSubtitleOrchestrator.kt (698)` |
 | `:core:engine` | Domain & Engine | 40 | 9,187 | 41 | `GyroPlayerEngine.kt (927)` ⚠ |
 | `:core:engine-api` | Domain & Engine | 24 | 1,255 | 2 | `PlayerEngine.kt (221)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 733 | 1 | `SherpaOnnxSpeechRuntime.kt (572)` |
 | `:core:navigation` | Domain & Engine | 1 | 178 | 1 | `Screen.kt (178)` |
-| `:core:data` | Data | 86 | 15,406 | 41 | `AiSubtitleModelManager.kt (1129)` ⚠ |
+| `:core:data` | Data | 89 | 15,756 | 43 | `AiSubtitleModelManager.kt (1129)` ⚠ |
 | `:core:network` | Data | 38 | 7,193 | 22 | `CastMediaServer.kt (619)` |
-| `:core:database` | Data | 22 | 1,292 | 1 | `GyroDatabase.kt (238)` |
+| `:core:database` | Data | 26 | 1,462 | 1 | `GyroDatabase.kt (284)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
-| `:core:designsystem` | Foundation | 46 | 10,869 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
+| `:core:designsystem` | Foundation | 46 | 10,896 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
 | `:core:ui` | Foundation | 21 | 3,851 | 5 | `VideoThumbnail.kt (385)` |
 | `:core:common` | Foundation | 10 | 641 | 3 | `MediaPermissions.kt (213)` |
-| `:core:model` | Foundation | 57 | 6,142 | 32 | `AiSubtitleModels.kt (666)` |
+| `:core:model` | Foundation | 59 | 6,464 | 33 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 834 | 1 | `FakeMpvNativeBridge.kt (474)` |
 | `crates/gyro-engine` | Native | 21 | 14,264 | - | `jni.rs (1604)` |
-| **合计** | - | **660** | **151,228** | **285** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **675** | **154,811** | **288** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
@@ -66,7 +66,7 @@
 | Service | `ModelDownloadJobService` | `perm=BIND_JOB_SERVICE, exported=false` |
 | Receiver | `DownloadActionReceiver` | `exported=false` |
 
-### 用户设置项（`UserSettings`，共 71 项）
+### 用户设置项（`UserSettings`，共 79 项）
 
 | 设置项 | 类型 | 默认值 |
 | --- | --- | --- |
@@ -139,6 +139,14 @@
 | `downloadAutoResume` | `Boolean` | `true` |
 | `downloadMaxConcurrentTasks` | `Int` | `DEFAULT_DOWNLOAD_MAX_CONCURRENT_TASKS` |
 | `downloadSpeedLimitKbps` | `Int` | `0` |
+| `browserBottomAddressBar` | `Boolean` | `true` |
+| `browserImmersiveScrollHide` | `Boolean` | `false` |
+| `browserSearchEngine` | `String` | `"google"` |
+| `browserDesktopModeByDefault` | `Boolean` | `false` |
+| `browserRestoreSession` | `Boolean` | `false` |
+| `browserAdBlockEnabled` | `Boolean` | `true` |
+| `browserBlockThirdPartyCookies` | `Boolean` | `true` |
+| `browserSnifferBlockedHosts` | `Set<String>` | `emptySet()` |
 | `verboseLogging` | `Boolean` | `false` |
 | `developerOptionsEnabled` | `Boolean` | `false` |
 <!-- GENERATED:PROJECT_OVERVIEW:END -->
