@@ -339,17 +339,8 @@ fun GyroNavDisplay(
                     onOpenBrowser = {
                         appState.openHomeDetail(Screen.Browser(), isTwoPane)
                     },
-                    onOpenBrowserUrl = { url ->
-                        appState.openHomeDetail(Screen.Browser(initialUrl = url), isTwoPane)
-                    },
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History(), isTwoPane)
-                    },
-                    onOpenBrowserHistory = {
-                        appState.openHomeDetail(
-                            Screen.History(initialTab = HistoryTab.BROWSER),
-                            isTwoPane,
-                        )
                     },
                     onOpenDownloads = {
                         appState.openHomeDetail(Screen.Downloads, isTwoPane)

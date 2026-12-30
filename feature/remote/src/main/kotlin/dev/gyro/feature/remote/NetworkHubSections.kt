@@ -32,11 +32,9 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
-import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.HttpUrlNormalizer
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.StreamUrlParser
-import dev.gyro.core.ui.component.browser.BrowserFavicon
 
 @Composable
 internal fun NetworkBrowserHeroCard(
@@ -167,54 +165,6 @@ internal fun NetworkSectionHeader(
                         modifier = Modifier.size(14.dp),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun NetworkServersLoadingCard(
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = GyroColors.PanelCard,
-        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(GyroColors.PanelTrack),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.45f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(GyroColors.PanelTrack),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(GyroColors.PanelTrack.copy(alpha = 0.7f)),
-                )
             }
         }
     }
@@ -390,93 +340,5 @@ private fun RecentNetworkStreamRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun RecentBrowserHistoryCard(
-    entries: List<BrowserHistoryEntry>,
-    onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = GyroColors.PanelCard,
-        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            entries.forEachIndexed { index, entry ->
-                RecentBrowserHistoryRow(
-                    entry = entry,
-                    onClick = { onOpenUrl(entry.url) },
-                )
-                if (index < entries.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 66.dp, end = 14.dp),
-                        thickness = GyroDimens.HairlineBorder,
-                        color = GyroColors.PanelDivider,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentBrowserHistoryRow(
-    entry: BrowserHistoryEntry,
-    onClick: () -> Unit,
-) {
-    val displayTitle = entry.title.ifBlank { entry.host.ifBlank { entry.url } }
-    val timeText = remember(entry.visitedAtMs) {
-        entry.visitedAtMs.takeIf { it > 0L }?.let(::formatMediaDateTime)
-    }
-    val metaText = remember(entry.host, timeText) {
-        listOfNotNull(entry.host.takeIf { it.isNotBlank() }, timeText).joinToString(" · ")
-    }
-
-    val host = remember(entry.host, entry.url) {
-        entry.host.ifBlank { HttpUrlNormalizer.extractHost(entry.url) }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        BrowserFavicon(
-            host = host,
-            size = 40.dp,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = displayTitle,
-                style = GyroTypography.RowTitle,
-                color = GyroColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (metaText.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = metaText,
-                    style = GyroTypography.Subtitle,
-                    color = GyroColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Icon(
-            imageVector = GyroIcons.ChevronRight,
-            contentDescription = null,
-            tint = GyroColors.TextMuted,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }

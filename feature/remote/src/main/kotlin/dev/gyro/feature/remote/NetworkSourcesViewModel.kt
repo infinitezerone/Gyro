@@ -9,7 +9,6 @@ import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.remote.StreamProbeResult
 import dev.gyro.core.data.remote.StreamUrlProber
-import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -20,7 +19,6 @@ import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
-import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.M3uEntry
 import dev.gyro.core.model.MediaUrlTitleExtractor
@@ -62,11 +60,10 @@ data class RemoteSourcesSnapshot(
     val isLoaded: Boolean = false,
 )
 
-/** 首页「网络」Tab 三块主要数据的原子快照：首帧等三路查询齐备后一起切换，避免下方区块先后跳出。 */
+/** 首页「网络」Tab 主要数据的原子快照：首帧等两路查询齐备后一起切换，避免下方区块先后跳出。 */
 data class NetworkHubSnapshot(
     val remoteSources: List<RemoteSource> = emptyList(),
     val recentNetworkStreams: List<PlaybackProgress> = emptyList(),
-    val recentBrowserHistory: List<BrowserHistoryEntry> = emptyList(),
     val isLoaded: Boolean = false,
 )
 
@@ -94,7 +91,6 @@ class NetworkSourcesViewModel @Inject constructor(
     private val m3uImportRepository: M3uImportRepository,
     private val settingsRepository: SettingsRepository,
     private val playbackHistoryRepository: PlaybackHistoryRepository,
-    private val browserHistoryRepository: BrowserHistoryRepository,
     private val favoritesRepository: FavoritesRepository,
     private val mediaItemActions: ManageMediaItemActionsUseCase,
     private val streamUrlProber: StreamUrlProber,
@@ -125,12 +121,10 @@ class NetworkSourcesViewModel @Inject constructor(
         combine(
             remoteSourceRepository.observeSources(),
             playbackHistoryRepository.observeRecentNetworkHistory(MAX_RECENT_HUB_ITEMS),
-            browserHistoryRepository.observeRecent(MAX_RECENT_HUB_ITEMS),
-        ) { sources, streams, visits ->
+        ) { sources, streams ->
             NetworkHubSnapshot(
                 remoteSources = sources,
                 recentNetworkStreams = streams,
-                recentBrowserHistory = visits,
                 isLoaded = true,
             )
         }.stateIn(
@@ -171,16 +165,6 @@ class NetworkSourcesViewModel @Inject constructor(
     val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
         hubSnapshot
             .map { it.recentNetworkStreams }
-            .distinctUntilChanged()
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
-            )
-
-    val recentBrowserHistory: StateFlow<List<BrowserHistoryEntry>> =
-        hubSnapshot
-            .map { it.recentBrowserHistory }
             .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,

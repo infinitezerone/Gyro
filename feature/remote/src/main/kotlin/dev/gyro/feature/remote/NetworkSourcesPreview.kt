@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
-import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceParams
@@ -58,21 +57,6 @@ private val previewStreams = listOf(
         durationMs = 600_000L,
         lastPlayedTimestamp = 1_766_990_000_000L,
         title = "4K HDR Sample",
-    ),
-)
-
-private val previewVisits = listOf(
-    BrowserHistoryEntry(
-        url = "https://video.example.com/watch/42",
-        title = "Example Video Channel",
-        host = "video.example.com",
-        visitedAtMs = 1_767_000_100_000L,
-    ),
-    BrowserHistoryEntry(
-        url = "https://stream.example.org/live",
-        title = "Live Stream Directory",
-        host = "stream.example.org",
-        visitedAtMs = 1_766_980_000_000L,
     ),
 )
 
@@ -127,7 +111,6 @@ private fun NetworkSourcesPreviewContent() {
             remoteSources = previewSources,
             remoteConnectionStatuses = previewStatuses,
             recentNetworkStreams = previewStreams,
-            recentBrowserHistory = previewVisits,
             favoriteFolders = emptyList(),
             onOpenRemoteSource = {},
             onEditRemoteSource = {},
