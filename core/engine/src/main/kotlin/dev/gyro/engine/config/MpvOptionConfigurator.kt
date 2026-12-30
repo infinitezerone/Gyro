@@ -49,6 +49,8 @@ class MpvOptionConfigurator(
             MpvOption.SUB_FONT_PROVIDER to "auto",
             MpvOption.BLEND_SUBTITLES to "no",
             MpvOption.NETWORK_TIMEOUT to "15",
+            // Keep fast in-stream retries bounded so timeouts do not stall for ~75s (default 5 * 15s).
+            MpvOption.CURL_MAX_RETRIES to "2",
             MpvOption.STREAM_LAVF_O to "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
             MpvOption.CACHE_PAUSE_WAIT to "2",
             MpvOption.USER_AGENT to "GyroPlayer/1.0 (Android; Linux)"

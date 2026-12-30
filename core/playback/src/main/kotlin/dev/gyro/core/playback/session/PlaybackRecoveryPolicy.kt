@@ -82,8 +82,11 @@ class PlaybackRecoveryPolicy {
             !isPermanentNetworkError &&
             (afterFileLoaded || isTransientNetworkError)
 
-        if (retryable && budget.trySpendNetworkRetry()) {
-            return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
+        if (retryable) {
+            val attempt = budget.nextNetworkRetryAttempt()
+            if (attempt != null) {
+                return Action.RetryAfterDelay(backoffDelayMs(attempt))
+            }
         }
         return Action.Fail(
             if (networkKind != null) {
@@ -139,8 +142,15 @@ class PlaybackRecoveryPolicy {
             else -> null
         }
 
+    private fun backoffDelayMs(attempt: Int): Long {
+        val shift = (attempt - 1).coerceIn(0, MAX_BACKOFF_SHIFT)
+        return (NETWORK_RETRY_BASE_DELAY_MS shl shift).coerceAtMost(NETWORK_RETRY_MAX_DELAY_MS)
+    }
+
     private companion object {
-        const val NETWORK_RETRY_DELAY_MS = 1_500L
+        const val NETWORK_RETRY_BASE_DELAY_MS = 1_000L
+        const val NETWORK_RETRY_MAX_DELAY_MS = 8_000L
+        const val MAX_BACKOFF_SHIFT = 4
         // Exact enum values from upstream libmpv `include/mpv/client.h`.
         const val MPV_ERROR_AO_INIT_FAILED = -14
         const val MPV_ERROR_VO_INIT_FAILED = -15

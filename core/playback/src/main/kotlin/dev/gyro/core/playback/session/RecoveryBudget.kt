@@ -23,10 +23,13 @@ class RecoveryBudget(
         networkRetriesUsed = 0
     }
 
-    /** Spends one transient-network reconnect attempt; false when exhausted. */
-    fun trySpendNetworkRetry(): Boolean {
-        if (networkRetriesUsed >= maxNetworkRetries) return false
+    /** Spends one transient-network reconnect attempt; returns 1-based attempt number, or null when exhausted. */
+    fun nextNetworkRetryAttempt(): Int? {
+        if (networkRetriesUsed >= maxNetworkRetries) return null
         networkRetriesUsed += 1
-        return true
+        return networkRetriesUsed
     }
+
+    /** Spends one transient-network reconnect attempt; false when exhausted. */
+    fun trySpendNetworkRetry(): Boolean = nextNetworkRetryAttempt() != null
 }

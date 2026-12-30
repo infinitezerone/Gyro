@@ -88,6 +88,7 @@ enum class MpvOption(
 
     // Network, Timeout & Playback State Continuity
     NETWORK_TIMEOUT("network-timeout"),
+    CURL_MAX_RETRIES("curl-max-retries"),
     STREAM_LAVF_O("stream-lavf-o"),
     CACHE_PAUSE_WAIT("cache-pause-wait"),
     USER_AGENT("user-agent"),

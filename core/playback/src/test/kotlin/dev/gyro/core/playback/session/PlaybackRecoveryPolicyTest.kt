@@ -72,8 +72,14 @@ class PlaybackRecoveryPolicyTest {
             afterFileLoaded = false,
             mpvErrorCode = -13,
         )
-        assertTrue(decide(sslFailure, isNetworkSource = true) is PlaybackRecoveryPolicy.Action.RetryAfterDelay)
-        assertTrue(decide(sslFailure, isNetworkSource = true) is PlaybackRecoveryPolicy.Action.RetryAfterDelay)
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.RetryAfterDelay(1_000L),
+            decide(sslFailure, isNetworkSource = true),
+        )
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.RetryAfterDelay(2_000L),
+            decide(sslFailure, isNetworkSource = true),
+        )
         val exhausted = decide(sslFailure, isNetworkSource = true)
         assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
         assertEquals(

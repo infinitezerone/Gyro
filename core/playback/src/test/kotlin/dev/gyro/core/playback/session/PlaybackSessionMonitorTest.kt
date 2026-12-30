@@ -491,7 +491,7 @@ class PlaybackSessionMonitorTest {
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
         assertFalse(session.isRetrying.value)
 
-        // Attempt 1 fails with transient pre-open SSL error -> enters RetryAfterDelay (1.5s)
+        // Attempt 1 fails with transient pre-open SSL error -> enters RetryAfterDelay (1.0s)
         fakeBridge.emitStreamError("error: SSL connect error")
         fakeBridge.emitEndFile(reason = 4, error = -13)
         runCurrent()
@@ -499,24 +499,28 @@ class PlaybackSessionMonitorTest {
         assertTrue("isRetrying must be true during backoff", session.isRetrying.value)
         assertNull("failureReason must stay null during auto-retry", session.failureReason.value)
 
-        // Even before the 1.5s timer elapses, snapshot is ERROR and isRetrying suppresses the card
-        advanceTimeBy(1_000L)
+        // Before the 1.0s backoff elapses, snapshot is ERROR and isRetrying suppresses the card
+        advanceTimeBy(500L)
         runCurrent()
         assertTrue(session.isRetrying.value)
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
-        // At 1.5s, reload dispatches -> engine transitions out of ERROR -> isRetrying clears
+        // At 1.0s, reload dispatches -> engine transitions out of ERROR -> isRetrying clears
         advanceTimeBy(600L)
         runCurrent()
         assertEquals(2, fakeBridge.findCommands("loadfile").size)
         assertFalse("isRetrying must clear once reload moves out of ERROR", session.isRetrying.value)
 
-        // Attempt 2 fails with SSL -> second retry
+        // Attempt 2 fails with SSL -> exponential backoff (2.0s)
         fakeBridge.emitStreamError("error: SSL connect error")
         fakeBridge.emitEndFile(reason = 4, error = -13)
         runCurrent()
         assertTrue(session.isRetrying.value)
-        advanceTimeBy(1_600L)
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertTrue("second retry should still wait during 2.0s backoff", session.isRetrying.value)
+        assertEquals(2, fakeBridge.findCommands("loadfile").size)
+        advanceTimeBy(600L)
         runCurrent()
         assertEquals(3, fakeBridge.findCommands("loadfile").size)
         assertFalse(session.isRetrying.value)
