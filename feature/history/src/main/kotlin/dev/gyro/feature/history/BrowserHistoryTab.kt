@@ -4,10 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.HorizontalDivider
@@ -36,11 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -59,8 +54,8 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.ui.component.browser.BrowserFavicon
 import java.util.Locale
-import kotlin.math.absoluteValue
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -297,7 +292,10 @@ private fun BrowserHistoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BrowserHistoryMonogram(host = domain)
+        BrowserFavicon(
+            host = domain,
+            size = 40.dp,
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
@@ -316,14 +314,6 @@ private fun BrowserHistoryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = entry.url,
-                style = GyroTypography.Caption,
-                color = GyroColors.TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         IconButton(onClick = onMoreClick) {
             Icon(
@@ -331,57 +321,6 @@ private fun BrowserHistoryRow(
                 contentDescription = stringResource(R.string.cd_more_options),
                 tint = GyroColors.TextSecondary,
                 modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-/**
- * Deterministic host monogram matching Gyro's Browser Start Page visual language.
- */
-@Composable
-private fun BrowserHistoryMonogram(
-    host: String,
-    modifier: Modifier = Modifier,
-) {
-    val cleanHost = host.trim().removePrefix("www.")
-    val initial = cleanHost.firstOrNull { it.isLetterOrDigit() }
-        ?.uppercaseChar()
-        ?.toString()
-
-    val palette = listOf(
-        GyroColors.Primary to GyroColors.PrimaryLight,
-        GyroColors.AccentGreenStrong to GyroColors.AccentGreenStrong,
-        GyroColors.Secondary to GyroColors.Secondary,
-    )
-    val (bgBase, fgColor) = if (cleanHost.isEmpty()) {
-        GyroColors.PanelTrack to GyroColors.TextSecondary
-    } else {
-        palette[cleanHost.hashCode().absoluteValue % palette.size]
-    }
-    val bgColor = if (cleanHost.isEmpty()) bgBase else bgBase.copy(alpha = 0.14f)
-
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(bgColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (initial != null) {
-            Text(
-                text = initial.uppercase(Locale.ROOT),
-                style = GyroTypography.ItemTitle,
-                fontWeight = FontWeight.Bold,
-                color = fgColor,
-                maxLines = 1,
-            )
-        } else {
-            Icon(
-                imageVector = GyroIcons.Globe,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(20.dp),
             )
         }
     }
