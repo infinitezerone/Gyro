@@ -14,7 +14,6 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.SearchScope
-import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.navigation.isHomeDestination
 import kotlinx.coroutines.CoroutineScope
@@ -85,7 +84,7 @@ class GyroAppState(
     val isPlayerOnStack: Boolean
         get() = backStack.any { it is Screen.Player }
 
-    /** URL queued to load inside an already-open [Screen.Browser] reused from [Screen.History]. */
+    /** URL queued to load inside an already-open [Screen.Browser] reused from [Screen.BrowserHistory]. */
     var pendingBrowserUrl: String? by mutableStateOf(null)
         private set
 
@@ -108,7 +107,7 @@ class GyroAppState(
     }
 
     /**
-     * Opens [url] from [Screen.History] without stacking duplicate [Screen.Browser] entries.
+     * Opens [url] from [Screen.BrowserHistory] without stacking duplicate [Screen.Browser] entries.
      * When a [Screen.Browser] is already on the back stack, pops back to it and queues [url]
      * for loading inside the existing live WebView.
      */
@@ -125,21 +124,17 @@ class GyroAppState(
     }
 
     /**
-     * Opens the browser history tab from [Screen.Browser] without stacking duplicate
-     * [Screen.History] entries. Pops back to an existing [Screen.History] entry if present.
+     * Opens [Screen.BrowserHistory] from [Screen.Browser] without stacking duplicate entries.
+     * Pops back to an existing [Screen.BrowserHistory] entry if present.
      */
     fun openBrowserHistoryFromBrowser() {
-        val existingHistoryIdx = backStack.indexOfLast { it is Screen.History }
+        val existingHistoryIdx = backStack.indexOfLast { it is Screen.BrowserHistory }
         if (existingHistoryIdx >= 0) {
             while (backStack.lastIndex > existingHistoryIdx) {
                 backStack.removeAt(backStack.lastIndex)
             }
-            val target = Screen.History(initialTab = HistoryTab.BROWSER)
-            if (backStack[existingHistoryIdx] != target) {
-                backStack[existingHistoryIdx] = target
-            }
         } else {
-            backStack.add(Screen.History(initialTab = HistoryTab.BROWSER))
+            backStack.add(Screen.BrowserHistory)
         }
     }
 

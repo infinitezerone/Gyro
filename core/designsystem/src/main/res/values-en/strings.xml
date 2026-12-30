@@ -1307,7 +1307,7 @@
     <string name="browser_image_copy_link">Copy image link</string>
     <string name="browser_refreshing">Refreshing…</string>
     <string name="history_tab_playback">Playback</string>
-    <string name="history_tab_browser">Browser</string>
+    <string name="history_tab_browser">Browser history</string>
     <string name="browser_history_empty_title">No browser history</string>
     <string name="browser_history_empty_desc">Pages visited in the built-in browser will appear here</string>
     <string name="browser_history_clear_title">Clear all browser history?</string>

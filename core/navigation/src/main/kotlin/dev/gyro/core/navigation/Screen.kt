@@ -31,14 +31,7 @@ object UriSerializer : KSerializer<Uri> {
     }
 }
 
-/** Initial tab destination for [Screen.History]. */
-@Serializable
-enum class HistoryTab {
-    PLAYBACK,
-    BROWSER,
-}
-
-/** Initial filter chip for the playback tab of [Screen.History]. */
+/** Initial filter chip for [Screen.History]. */
 @Serializable
 enum class HistoryPlaybackFilter {
     ALL,
@@ -137,12 +130,15 @@ sealed interface Screen : NavKey {
         val browseAfterSave: Boolean = true,
     ) : Screen
 
-    /** 播放历史与浏览历史独立浏览页。 */
+    /** 播放历史独立浏览页。 */
     @Serializable
     data class History(
-        val initialTab: HistoryTab = HistoryTab.PLAYBACK,
         val initialFilter: HistoryPlaybackFilter = HistoryPlaybackFilter.ALL,
     ) : Screen
+
+    /** 浏览采集独立访问历史页。 */
+    @Serializable
+    data object BrowserHistory : Screen
 
     /** Offline download center (queue, progress and completed files). */
     @Serializable

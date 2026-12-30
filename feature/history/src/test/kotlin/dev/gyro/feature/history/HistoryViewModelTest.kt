@@ -1,17 +1,12 @@
 package dev.gyro.feature.history
 
 import android.net.TestUri
-import android.net.Uri
 import dev.gyro.core.common.permission.MediaPermissionState
-import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
-import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
-import dev.gyro.core.model.BrowserHistoryEntry
-import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.testing.repository.FakePlaybackHistoryRepository
 import dev.gyro.core.testing.rules.MockUriRule
@@ -19,10 +14,8 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,13 +39,10 @@ class HistoryViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var historyRepo: FakePlaybackHistoryRepository
-    private lateinit var browserHistoryRepo: FakeBrowserHistoryRepository
     private lateinit var mediaRepo: MediaRepository
     private lateinit var customFolderRepo: CustomFolderRepository
     private lateinit var favoritesRepo: FavoritesRepository
     private lateinit var downloadRepo: DownloadRepository
-
-
 
     private fun createHistoryViewModel(
         mediaRepository: MediaRepository = mediaRepo,
@@ -60,7 +50,6 @@ class HistoryViewModelTest {
         downloadRepository: DownloadRepository = downloadRepo,
     ): HistoryViewModel = HistoryViewModel(
         playbackHistoryRepository = historyRepo,
-        browserHistoryRepository = browserHistoryRepo,
         mediaRepository = mediaRepository,
         customFolderRepository = customFolderRepo,
         favoritesRepository = favoritesRepository,
@@ -72,7 +61,6 @@ class HistoryViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         historyRepo = FakePlaybackHistoryRepository()
-        browserHistoryRepo = FakeBrowserHistoryRepository()
         mediaRepo = mockk<MediaRepository>(relaxed = true) {
             every { mediaPermission } returns MutableStateFlow(MediaPermissionState())
         }
@@ -158,63 +146,5 @@ class HistoryViewModelTest {
 
         assertEquals(listOf(streamUri.toString()), visible.last().map { it.uriString })
         job.cancel()
-    }
-
-    @Test
-    fun browserHistory_searchDeleteAndClearWorkIndependently() = runTest(testDispatcher) {
-        browserHistoryRepo.recordVisit("https://alpha.example/watch", "Alpha Video")
-        browserHistoryRepo.recordVisit("https://beta.example/live", "Beta Live")
-
-        val vm = createHistoryViewModel()
-        val snapshots = mutableListOf<List<BrowserHistoryEntry>>()
-        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
-            vm.browserHistory.collect { snapshots.add(it) }
-        }
-        advanceUntilIdle()
-        assertEquals(2, snapshots.last().size)
-
-        vm.setBrowserSearchQuery("alpha")
-        advanceUntilIdle()
-        assertEquals(listOf("https://alpha.example/watch"), snapshots.last().map { it.url })
-
-        vm.setBrowserSearchQuery("")
-        advanceUntilIdle()
-        vm.deleteBrowserHistoryItem("https://alpha.example/watch")
-        advanceUntilIdle()
-        assertEquals(listOf("https://beta.example/live"), snapshots.last().map { it.url })
-
-        vm.clearBrowserHistory()
-        advanceUntilIdle()
-        assertTrue(snapshots.last().isEmpty())
-        job.cancel()
-    }
-
-    private class FakeBrowserHistoryRepository : BrowserHistoryRepository {
-        private val entries = MutableStateFlow<List<BrowserHistoryEntry>>(emptyList())
-
-        override fun observeHistory(): Flow<List<BrowserHistoryEntry>> = entries
-
-        override fun searchHistory(query: String): Flow<List<BrowserHistoryEntry>> =
-            entries.map { list ->
-                list.filter {
-                    it.title.contains(query, ignoreCase = true) ||
-                        it.url.contains(query, ignoreCase = true) ||
-                        it.host.contains(query, ignoreCase = true)
-                }
-            }
-
-        override suspend fun recordVisit(url: String, title: String) {
-            val host = url.substringAfter("://").substringBefore('/').lowercase()
-            val entry = BrowserHistoryEntry(url = url, title = title, host = host, visitedAtMs = 1_000L)
-            entries.value = listOf(entry) + entries.value.filterNot { it.url == url }
-        }
-
-        override suspend fun deleteByUrl(url: String) {
-            entries.value = entries.value.filterNot { it.url == url }
-        }
-
-        override suspend fun clearAll() {
-            entries.value = emptyList()
-        }
     }
 }

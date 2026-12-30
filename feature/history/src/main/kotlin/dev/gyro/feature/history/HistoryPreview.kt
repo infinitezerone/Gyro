@@ -10,7 +10,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
-import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.PlaybackProgress
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -67,33 +66,6 @@ private fun previewPlaybackRecords(): List<PlaybackProgress> = listOf(
     ),
 )
 
-private fun previewBrowserEntries(): List<BrowserHistoryEntry> = listOf(
-    BrowserHistoryEntry(
-        url = "https://www.bilibili.com/video/BV1xx411c7mD",
-        title = "4K Dolby Vision Demo Showcase",
-        host = "www.bilibili.com",
-        visitedAtMs = previewTime(2026, 12, 30, 14, 48),
-    ),
-    BrowserHistoryEntry(
-        url = "https://vimeo.com/123456789",
-        title = "Cinematic Color Grading Reel",
-        host = "vimeo.com",
-        visitedAtMs = previewTime(2026, 12, 30, 9, 12),
-    ),
-    BrowserHistoryEntry(
-        url = "https://archive.org/details/sample_media",
-        title = "Public Domain Film Archive",
-        host = "archive.org",
-        visitedAtMs = previewTime(2026, 12, 29, 21, 30),
-    ),
-    BrowserHistoryEntry(
-        url = "https://developer.android.com/media",
-        title = "Android Media & ExoPlayer Docs",
-        host = "developer.android.com",
-        visitedAtMs = previewTime(2026, 12, 18, 16, 4),
-    ),
-)
-
 @Preview(
     name = "History Playback - Dark",
     device = "spec:width=411dp,height=891dp",
@@ -111,58 +83,6 @@ fun HistoryPlaybackDarkPreview() {
                 history = previewPlaybackRecords(),
                 onPlayItem = {},
                 onPlayFromStart = {},
-                onDeleteItem = {},
-                nowMs = previewNowMs(),
-                contentPadding = PaddingValues(vertical = 12.dp),
-            )
-        }
-    }
-}
-
-@Preview(
-    name = "History Browser - Dark",
-    device = "spec:width=411dp,height=891dp",
-    showBackground = true,
-)
-@Composable
-fun HistoryBrowserDarkPreview() {
-    GyroTheme(darkTheme = true) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GyroColors.Background),
-        ) {
-            BrowserHistoryTab(
-                entries = previewBrowserEntries(),
-                searchQuery = "",
-                onSearchQueryChange = {},
-                onOpenUrl = {},
-                onDeleteItem = {},
-                nowMs = previewNowMs(),
-                contentPadding = PaddingValues(vertical = 12.dp),
-            )
-        }
-    }
-}
-
-@Preview(
-    name = "History Browser - Light",
-    device = "spec:width=411dp,height=891dp",
-    showBackground = true,
-)
-@Composable
-fun HistoryBrowserLightPreview() {
-    GyroTheme(darkTheme = false) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GyroColors.Background),
-        ) {
-            BrowserHistoryTab(
-                entries = previewBrowserEntries(),
-                searchQuery = "",
-                onSearchQueryChange = {},
-                onOpenUrl = {},
                 onDeleteItem = {},
                 nowMs = previewNowMs(),
                 contentPadding = PaddingValues(vertical = 12.dp),

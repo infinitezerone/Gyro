@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.data.repository.BrowserHistoryRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
@@ -13,37 +12,28 @@ import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.domain.media.filterAccessibleHistory
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
-import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import java.io.File
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
+import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-/** Transient confirmation types emitted after mutating history. */
+/** Transient confirmation types emitted after mutating playback history. */
 enum class HistoryNotice {
     PLAYBACK_REMOVED,
     PLAYBACK_CLEARED,
-    BROWSER_REMOVED,
-    BROWSER_CLEARED,
 }
 
 /** 播放历史页的一次性事件：动作结果提示与普通文案提示。 */
@@ -59,7 +49,6 @@ sealed interface HistoryUiEvent {
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val playbackHistoryRepository: PlaybackHistoryRepository,
-    private val browserHistoryRepository: BrowserHistoryRepository,
     mediaRepository: MediaRepository,
     customFolderRepository: CustomFolderRepository,
     favoritesRepository: FavoritesRepository,
@@ -69,28 +58,6 @@ class HistoryViewModel @Inject constructor(
 
     private val _events = Channel<HistoryUiEvent>(Channel.BUFFERED)
     val events: Flow<HistoryUiEvent> = _events.receiveAsFlow()
-
-    private val _browserSearchQuery = MutableStateFlow("")
-    val browserSearchQuery: StateFlow<String> = _browserSearchQuery.asStateFlow()
-
-    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-    val browserHistory: StateFlow<List<BrowserHistoryEntry>> =
-        _browserSearchQuery
-            .map { it.trim() }
-            .distinctUntilChanged()
-            .debounce { query -> if (query.isEmpty()) 0L else 200L }
-            .flatMapLatest { trimmed ->
-                if (trimmed.isEmpty()) {
-                    browserHistoryRepository.observeHistory()
-                } else {
-                    browserHistoryRepository.searchHistory(trimmed)
-                }
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
-            )
 
     val offlineUris: StateFlow<Set<String>> =
         downloadRepository.observeTasks()
@@ -169,24 +136,6 @@ class HistoryViewModel @Inject constructor(
         viewModelScope.launch {
             playbackHistoryRepository.clearAll()
             _events.send(HistoryUiEvent.Notice(HistoryNotice.PLAYBACK_CLEARED))
-        }
-    }
-
-    fun setBrowserSearchQuery(query: String) {
-        _browserSearchQuery.value = query
-    }
-
-    fun deleteBrowserHistoryItem(url: String) {
-        viewModelScope.launch {
-            browserHistoryRepository.deleteByUrl(url)
-            _events.send(HistoryUiEvent.Notice(HistoryNotice.BROWSER_REMOVED))
-        }
-    }
-
-    fun clearBrowserHistory() {
-        viewModelScope.launch {
-            browserHistoryRepository.clearAll()
-            _events.send(HistoryUiEvent.Notice(HistoryNotice.BROWSER_CLEARED))
         }
     }
 

@@ -41,7 +41,6 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.HistoryPlaybackFilter
-import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.model.SearchScope
 import dev.gyro.core.navigation.isHomeDestination
@@ -50,7 +49,6 @@ import dev.gyro.core.ui.HomeBottomChromeOverlay
 import dev.gyro.core.ui.HomeTab
 import dev.gyro.core.ui.LocalHomeBottomChromeHost
 import dev.gyro.feature.downloads.DownloadsScreen
-import dev.gyro.feature.history.HistoryPageTab
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
 import dev.gyro.feature.library.LocalLibraryRoute
@@ -521,10 +519,6 @@ fun GyroNavDisplay(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
             ) { historyRoute ->
                 dev.gyro.feature.history.HistoryScreen(
-                    initialTab = when (historyRoute.initialTab) {
-                        HistoryTab.PLAYBACK -> HistoryPageTab.PLAYBACK
-                        HistoryTab.BROWSER -> HistoryPageTab.BROWSER
-                    },
                     initialFilter = when (historyRoute.initialFilter) {
                         HistoryPlaybackFilter.ALL -> dev.gyro.feature.history.RecentFilter.ALL
                         HistoryPlaybackFilter.LOCAL -> dev.gyro.feature.history.RecentFilter.LOCAL
@@ -545,9 +539,16 @@ fun GyroNavDisplay(
                     onOpenRemoteBrowser = { sourceId, initialPath ->
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
-                    onOpenBrowserUrl = { url ->
-                        appState.openBrowserFromHistory(url)
-                    },
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = hiltViewModel(),
+                )
+            }
+            entry<Screen.BrowserHistory>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
+                dev.gyro.feature.browser.BrowserHistoryRoute(
+                    onBack = { appState.popBack() },
+                    onOpenUrl = { url -> appState.openBrowserFromHistory(url) },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
                 )

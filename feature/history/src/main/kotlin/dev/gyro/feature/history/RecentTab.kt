@@ -42,6 +42,10 @@ import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.ui.VideoThumbnail
+import dev.gyro.core.ui.component.history.HistoryBucketHeader
+import dev.gyro.core.ui.component.history.extractHistoryHost
+import dev.gyro.core.ui.component.history.formatHistoryItemTime
+import dev.gyro.core.ui.component.history.groupByHistoryBucket
 import dev.gyro.core.ui.formatStreamSubtitle
 import kotlinx.coroutines.launch
 
