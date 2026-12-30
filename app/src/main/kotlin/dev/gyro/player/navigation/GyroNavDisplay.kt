@@ -40,6 +40,7 @@ import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.model.SearchScope
 import dev.gyro.core.navigation.isHomeDestination
@@ -48,6 +49,7 @@ import dev.gyro.core.ui.HomeBottomChromeOverlay
 import dev.gyro.core.ui.HomeTab
 import dev.gyro.core.ui.LocalHomeBottomChromeHost
 import dev.gyro.feature.downloads.DownloadsScreen
+import dev.gyro.feature.history.HistoryPageTab
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
 import dev.gyro.feature.library.LocalLibraryRoute
@@ -287,7 +289,7 @@ fun GyroNavDisplay(
                         appState.navigateToSettings()
                     },
                     onOpenHistory = {
-                        appState.openHomeDetail(Screen.History, isTwoPane)
+                        appState.openHomeDetail(Screen.History(), isTwoPane)
                     },
                     onOpenDownloads = {
                         appState.openHomeDetail(Screen.Downloads, isTwoPane)
@@ -348,7 +350,13 @@ fun GyroNavDisplay(
                         appState.openHomeDetail(Screen.Browser(initialUrl = url), isTwoPane)
                     },
                     onOpenHistory = {
-                        appState.openHomeDetail(Screen.History, isTwoPane)
+                        appState.openHomeDetail(Screen.History(), isTwoPane)
+                    },
+                    onOpenBrowserHistory = {
+                        appState.openHomeDetail(
+                            Screen.History(initialTab = HistoryTab.BROWSER),
+                            isTwoPane,
+                        )
                     },
                     onOpenDownloads = {
                         appState.openHomeDetail(Screen.Downloads, isTwoPane)
@@ -389,7 +397,7 @@ fun GyroNavDisplay(
                         appState.openHomeDetail(Screen.CollectionDetail(folderId, title), isTwoPane)
                     },
                     onOpenHistory = {
-                        appState.openHomeDetail(Screen.History, isTwoPane)
+                        appState.openHomeDetail(Screen.History(), isTwoPane)
                     },
                     onOpenDownloads = {
                         appState.openHomeDetail(Screen.Downloads, isTwoPane)
@@ -514,8 +522,12 @@ fun GyroNavDisplay(
             }
             entry<Screen.History>(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
-            ) {
+            ) { historyRoute ->
                 dev.gyro.feature.history.HistoryScreen(
+                    initialTab = when (historyRoute.initialTab) {
+                        HistoryTab.PLAYBACK -> HistoryPageTab.PLAYBACK
+                        HistoryTab.BROWSER -> HistoryPageTab.BROWSER
+                    },
                     onBack = { appState.popBack() },
                     onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
                     onPlayVideoFromStart = { item, currentList ->
@@ -544,7 +556,9 @@ fun GyroNavDisplay(
                 dev.gyro.feature.browser.BrowserRoute(
                     initialUrl = key.initialUrl,
                     onBack = { appState.popBack() },
-                    onOpenHistory = { appState.backStack.add(Screen.History) },
+                    onOpenHistory = {
+                        appState.backStack.add(Screen.History(initialTab = HistoryTab.BROWSER))
+                    },
                     onPlayMedia = { url, title, headers ->
                         launchUri(
                             uri = url.toUri(),

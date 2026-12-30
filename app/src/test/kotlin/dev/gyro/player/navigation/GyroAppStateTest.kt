@@ -220,7 +220,7 @@ class GyroAppStateTest {
         assertEquals(listOf(Screen.Playlist), backStack.toList())
 
         // With an open detail pane in two-pane mode, switching clears the detail and swaps in-place
-        val twoPaneStack = NavBackStack<NavKey>(Screen.Network, Screen.History)
+        val twoPaneStack = NavBackStack<NavKey>(Screen.Network, Screen.History())
         val twoPaneState = GyroAppState(twoPaneStack, testScope)
         twoPaneState.selectHomeDestination(Screen.Local, isTwoPane = true)
         assertEquals(listOf(Screen.Local), twoPaneStack.toList())

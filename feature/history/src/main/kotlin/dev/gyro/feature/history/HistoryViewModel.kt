@@ -20,6 +20,7 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -36,10 +38,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Transient confirmation types emitted after mutating history. */
+enum class HistoryNotice {
+    PLAYBACK_REMOVED,
+    PLAYBACK_CLEARED,
+    BROWSER_REMOVED,
+    BROWSER_CLEARED,
+}
+
 /** 播放历史页的一次性事件：动作结果提示与普通文案提示。 */
 sealed interface HistoryUiEvent {
     data class ActionFeedback(val outcome: MediaItemActionOutcome) : HistoryUiEvent
     data class ShowMessage(val message: String) : HistoryUiEvent
+    data class Notice(val notice: HistoryNotice) : HistoryUiEvent
 }
 
 /**
@@ -62,11 +73,13 @@ class HistoryViewModel @Inject constructor(
     private val _browserSearchQuery = MutableStateFlow("")
     val browserSearchQuery: StateFlow<String> = _browserSearchQuery.asStateFlow()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val browserHistory: StateFlow<List<BrowserHistoryEntry>> =
         _browserSearchQuery
-            .flatMapLatest { query ->
-                val trimmed = query.trim()
+            .map { it.trim() }
+            .distinctUntilChanged()
+            .debounce { query -> if (query.isEmpty()) 0L else 200L }
+            .flatMapLatest { trimmed ->
                 if (trimmed.isEmpty()) {
                     browserHistoryRepository.observeHistory()
                 } else {
@@ -146,11 +159,17 @@ class HistoryViewModel @Inject constructor(
             )
 
     fun deletePlaybackRecord(uri: Uri) {
-        viewModelScope.launch { playbackHistoryRepository.deleteProgress(uri) }
+        viewModelScope.launch {
+            playbackHistoryRepository.deleteProgress(uri)
+            _events.send(HistoryUiEvent.Notice(HistoryNotice.PLAYBACK_REMOVED))
+        }
     }
 
     fun clearPlaybackHistory() {
-        viewModelScope.launch { playbackHistoryRepository.clearAll() }
+        viewModelScope.launch {
+            playbackHistoryRepository.clearAll()
+            _events.send(HistoryUiEvent.Notice(HistoryNotice.PLAYBACK_CLEARED))
+        }
     }
 
     fun setBrowserSearchQuery(query: String) {
@@ -158,11 +177,17 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun deleteBrowserHistoryItem(url: String) {
-        viewModelScope.launch { browserHistoryRepository.deleteByUrl(url) }
+        viewModelScope.launch {
+            browserHistoryRepository.deleteByUrl(url)
+            _events.send(HistoryUiEvent.Notice(HistoryNotice.BROWSER_REMOVED))
+        }
     }
 
     fun clearBrowserHistory() {
-        viewModelScope.launch { browserHistoryRepository.clearAll() }
+        viewModelScope.launch {
+            browserHistoryRepository.clearAll()
+            _events.send(HistoryUiEvent.Notice(HistoryNotice.BROWSER_CLEARED))
+        }
     }
 
     fun addFavorite(uri: String, title: String, parentId: String) {

@@ -125,10 +125,16 @@ class HistoryViewModelTest {
         historyRepo.saveProgress(streamUri, positionMs = 0L, durationMs = 0L, title = "HLS Stream")
 
         val vm = createHistoryViewModel()
+        val notices = mutableListOf<HistoryUiEvent>()
+        val eventJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { notices.add(it) }
+        }
         vm.deletePlaybackRecord(streamUri)
         advanceUntilIdle()
 
         assertNull(historyRepo.getProgress(streamUri))
+        assertEquals(listOf(HistoryUiEvent.Notice(HistoryNotice.PLAYBACK_REMOVED)), notices)
+        eventJob.cancel()
     }
 
     @Test

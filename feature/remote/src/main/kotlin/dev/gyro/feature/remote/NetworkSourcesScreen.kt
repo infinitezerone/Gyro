@@ -145,6 +145,7 @@ fun NetworkSourcesScreen(
     onOpenBrowser: () -> Unit = {},
     onOpenBrowserUrl: (String) -> Unit = { onOpenBrowser() },
     onOpenHistory: () -> Unit = {},
+    onOpenBrowserHistory: () -> Unit = onOpenHistory,
     recentNetworkStreams: List<PlaybackProgress> = emptyList(),
     recentBrowserHistory: List<BrowserHistoryEntry> = emptyList(),
     remoteConnectionStatuses: Map<String, RemoteConnectionStatus> = emptyMap(),
@@ -447,7 +448,7 @@ fun NetworkSourcesScreen(
                 NetworkSectionHeader(
                     title = stringResource(R.string.network_recent_browser_title),
                     actionText = stringResource(R.string.network_section_see_all),
-                    onActionClick = onOpenHistory,
+                    onActionClick = onOpenBrowserHistory,
                 )
             }
             item(key = "network_recent_browser_card") {

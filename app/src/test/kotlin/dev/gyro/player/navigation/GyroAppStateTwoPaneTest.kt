@@ -18,10 +18,10 @@ class GyroAppStateTwoPaneTest {
             Screen.FolderDetail(FolderId("Movies")),
         )
 
-        val replaced = replaceEntriesAbove(stack, Screen.History) { it is Screen && it.isHomeDestination }
+        val replaced = replaceEntriesAbove(stack, Screen.History()) { it is Screen && it.isHomeDestination }
 
         assertTrue(replaced)
-        assertEquals(listOf(Screen.Local, Screen.History), stack)
+        assertEquals(listOf(Screen.Local, Screen.History()), stack)
     }
 
     @Test

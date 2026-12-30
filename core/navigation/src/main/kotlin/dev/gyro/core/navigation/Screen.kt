@@ -31,6 +31,13 @@ object UriSerializer : KSerializer<Uri> {
     }
 }
 
+/** Initial tab destination for [Screen.History]. */
+@Serializable
+enum class HistoryTab {
+    PLAYBACK,
+    BROWSER,
+}
+
 /**
  * Gyro 全局类型安全页面路由定义 (Navigation 3)
  */
@@ -122,9 +129,11 @@ sealed interface Screen : NavKey {
         val browseAfterSave: Boolean = true,
     ) : Screen
 
-    /** 播放历史独立浏览页。 */
+    /** 播放历史与浏览历史独立浏览页。 */
     @Serializable
-    data object History : Screen
+    data class History(
+        val initialTab: HistoryTab = HistoryTab.PLAYBACK,
+    ) : Screen
 
     /** Offline download center (queue, progress and completed files). */
     @Serializable

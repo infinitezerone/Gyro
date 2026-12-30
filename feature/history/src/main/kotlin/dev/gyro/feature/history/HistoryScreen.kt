@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,7 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.chrome.SnackbarKind
 import dev.gyro.core.designsystem.component.chrome.showTransient
+import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.ui.component.media.FavoriteFolderOption
@@ -57,9 +60,17 @@ import dev.gyro.core.ui.rememberLocalMediaStreamInfo
 import dev.gyro.core.ui.resolveLocalDisplayPath
 
 /**
+ * Tab destinations exposed by [HistoryScreen] (decoupled from `:core:navigation`).
+ */
+enum class HistoryPageTab {
+    PLAYBACK,
+    BROWSER,
+}
+
+/**
  * 播放历史独立浏览页。
  *
- * 全量展示最近播放记录（本地、网络源、流媒体），支持过滤、从头播放与移除。
+ * 全量展示最近播放记录（本地、网络源、流媒体）与内置浏览器访问历史，支持过滤、搜索、从头播放与移除。
  */
 @Composable
 fun HistoryScreen(
@@ -67,6 +78,7 @@ fun HistoryScreen(
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenUri: (PlaybackProgress) -> Unit,
     modifier: Modifier = Modifier,
+    initialTab: HistoryPageTab = HistoryPageTab.PLAYBACK,
     onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
     onOpenUriFromStart: (PlaybackProgress) -> Unit = onOpenUri,
     onOpenFolder: (FolderId) -> Unit = {},
@@ -80,13 +92,16 @@ fun HistoryScreen(
     val libraryVideos by viewModel.libraryVideos.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val offlineUris by viewModel.offlineUris.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // Keyed on initialTab so user switches survive rotation/recomposition while a new route
+    // targeting the opposite tab (e.g. two-pane replace) opens the requested tab.
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.ordinal) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showClearBrowserConfirm by remember { mutableStateOf(false) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var detailTargetRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
     val snackbarHostState = LocalSnackbarHostState.current
     val resources = LocalResources.current
+    val coroutineScope = rememberCoroutineScope()
     val layoutDirection = LocalLayoutDirection.current
 
     LaunchedEffect(viewModel) {
@@ -105,6 +120,19 @@ fun HistoryScreen(
                 }
                 is HistoryUiEvent.ShowMessage -> {
                     snackbarHostState.showTransient(event.message)
+                }
+                is HistoryUiEvent.Notice -> {
+                    val (resId, kind) = when (event.notice) {
+                        HistoryNotice.PLAYBACK_REMOVED ->
+                            R.string.history_playback_removed to SnackbarKind.CONFIRM
+                        HistoryNotice.PLAYBACK_CLEARED ->
+                            R.string.history_playback_cleared to SnackbarKind.RESULT
+                        HistoryNotice.BROWSER_REMOVED ->
+                            R.string.history_browser_removed to SnackbarKind.CONFIRM
+                        HistoryNotice.BROWSER_CLEARED ->
+                            R.string.history_browser_cleared to SnackbarKind.RESULT
+                    }
+                    snackbarHostState.showTransient(resources.getString(resId), kind = kind)
                 }
             }
         }
@@ -282,6 +310,11 @@ fun HistoryScreen(
                         onSearchQueryChange = viewModel::setBrowserSearchQuery,
                         onOpenUrl = onOpenBrowserUrl,
                         onDeleteItem = viewModel::deleteBrowserHistoryItem,
+                        onShowMessage = { message, kind ->
+                            coroutineScope.launch {
+                                snackbarHostState.showTransient(message, kind = kind)
+                            }
+                        },
                         contentPadding = tabContentPadding,
                         modifier = Modifier.weight(1f),
                     )

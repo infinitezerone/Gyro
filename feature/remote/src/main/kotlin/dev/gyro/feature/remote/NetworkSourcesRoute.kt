@@ -47,6 +47,7 @@ fun NetworkSourcesRoute(
     modifier: Modifier = Modifier,
     onOpenBrowser: () -> Unit = {},
     onOpenBrowserUrl: (String) -> Unit = { onOpenBrowser() },
+    onOpenBrowserHistory: () -> Unit = onOpenHistory,
     selectedRemoteSourceId: String? = null,
 ) {
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
@@ -126,6 +127,7 @@ fun NetworkSourcesRoute(
             onOpenBrowser = onOpenBrowser,
             onOpenBrowserUrl = onOpenBrowserUrl,
             onOpenHistory = onOpenHistory,
+            onOpenBrowserHistory = onOpenBrowserHistory,
             recentNetworkStreams = recentNetworkStreams,
             recentBrowserHistory = recentBrowserHistory,
             onDeleteRemoteSource = viewModel::deleteRemoteSource,

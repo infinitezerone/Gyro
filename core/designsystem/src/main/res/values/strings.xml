@@ -1291,6 +1291,20 @@
     <string name="browser_history_clear_title">清空全部浏览历史？</string>
     <string name="browser_history_clear_message">清空内置浏览器的访问记录，不影响播放历史。</string>
     <string name="browser_history_search_hint">搜索浏览历史</string>
+    <string name="history_bucket_today">今天</string>
+    <string name="history_bucket_yesterday">昨天</string>
+    <string name="history_bucket_earlier">更早</string>
+    <string name="history_browser_search_empty_title">未找到匹配的浏览历史</string>
+    <string name="history_browser_search_empty_desc">试试更换关键词或清除搜索</string>
+    <string name="history_browser_clear_search">清除搜索</string>
+    <string name="history_browser_action_open_builtin">在内置浏览器打开</string>
+    <string name="history_browser_action_open_system">在系统浏览器打开</string>
+    <string name="history_browser_open_system_failed">未找到可打开此链接的应用</string>
+    <string name="history_browser_link_copied">已复制链接</string>
+    <string name="history_playback_removed">已移除播放记录</string>
+    <string name="history_playback_cleared">已清空播放历史</string>
+    <string name="history_browser_removed">已删除浏览记录</string>
+    <string name="history_browser_cleared">已清空浏览历史</string>
 
     <!-- Network hub redesign -->
     <string name="network_servers_empty_title">还没有添加服务器</string>

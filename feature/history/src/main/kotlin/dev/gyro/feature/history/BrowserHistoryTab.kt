@@ -1,7 +1,11 @@
 package dev.gyro.feature.history
 
+import android.app.Activity
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,32 +18,51 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
+import dev.gyro.core.designsystem.component.chrome.SnackbarKind
+import dev.gyro.core.designsystem.component.control.GyroButton
+import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 import dev.gyro.core.designsystem.component.control.GyroSearchBar
-import dev.gyro.core.designsystem.component.overlay.formatMediaDateTime
+import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
+import dev.gyro.core.designsystem.component.media.MediaActionItem
+import dev.gyro.core.designsystem.component.platform.setPlainText
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserHistoryEntry
+import java.util.Locale
+import kotlin.math.absoluteValue
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun BrowserHistoryTab(
@@ -49,14 +72,29 @@ internal fun BrowserHistoryTab(
     onOpenUrl: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onShowMessage: (String, SnackbarKind) -> Unit = { _, _ -> },
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    nowMs: Long = System.currentTimeMillis(),
 ) {
     val searchState = rememberTextFieldState(initialText = searchQuery)
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
+    var actionTarget by remember { mutableStateOf<BrowserHistoryEntry?>(null) }
+
+    val openSystemFailedMessage = stringResource(R.string.history_browser_open_system_failed)
+    val linkCopiedMessage = stringResource(R.string.history_browser_link_copied)
+
     LaunchedEffect(searchState) {
         snapshotFlow { searchState.text.toString() }
             .distinctUntilChanged()
             .collect { query -> onSearchQueryChange(query) }
     }
+
+    val groups = remember(entries, nowMs) {
+        groupByHistoryBucket(entries, timestampOf = { it.visitedAtMs }, nowMs = nowMs)
+    }
+    val hasActiveQuery = searchQuery.isNotBlank()
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -75,105 +113,275 @@ internal fun BrowserHistoryTab(
 
         if (entries.isEmpty()) {
             item(key = "browser_history_empty") {
-                GyroEmptyState(
-                    icon = GyroIcons.Globe,
-                    title = stringResource(R.string.browser_history_empty_title),
-                    description = stringResource(R.string.browser_history_empty_desc),
-                )
+                if (hasActiveQuery) {
+                    GyroEmptyState(
+                        icon = GyroIcons.Search,
+                        title = stringResource(R.string.history_browser_search_empty_title),
+                        description = stringResource(R.string.history_browser_search_empty_desc),
+                        actions = {
+                            GyroButton(
+                                text = stringResource(R.string.history_browser_clear_search),
+                                onClick = {
+                                    searchState.clearText()
+                                    onSearchQueryChange("")
+                                },
+                                style = GyroButtonStyle.Tonal,
+                            )
+                        },
+                    )
+                } else {
+                    GyroEmptyState(
+                        icon = GyroIcons.Globe,
+                        title = stringResource(R.string.browser_history_empty_title),
+                        description = stringResource(R.string.browser_history_empty_desc),
+                    )
+                }
             }
         } else {
-            itemsIndexed(entries, key = { _, item -> item.url }) { index, entry ->
-                BrowserHistoryRow(
-                    entry = entry,
-                    onClick = { onOpenUrl(entry.url) },
-                    onDeleteClick = { onDeleteItem(entry.url) },
-                    showDivider = index < entries.lastIndex,
-                )
+            groups.forEach { group ->
+                item(key = "browser_bucket_header_${group.bucket.name}") {
+                    HistoryBucketHeader(
+                        bucket = group.bucket,
+                        count = group.items.size,
+                    )
+                }
+                item(key = "browser_bucket_card_${group.bucket.name}") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        shape = GyroShapes.Card,
+                        color = GyroColors.PanelCard,
+                        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            group.items.forEachIndexed { index, entry ->
+                                BrowserHistoryRow(
+                                    entry = entry,
+                                    nowMs = nowMs,
+                                    onClick = { onOpenUrl(entry.url) },
+                                    onMoreClick = { actionTarget = entry },
+                                )
+                                if (index < group.items.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 66.dp, end = 14.dp),
+                                        thickness = GyroDimens.HairlineBorder,
+                                        color = GyroColors.PanelDivider,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "browser_history_bottom_spacer") {
+                Spacer(Modifier.height(12.dp))
             }
         }
+    }
+
+    actionTarget?.let { entry ->
+        val domain = remember(entry.host, entry.url) {
+            extractHistoryHost(entry.host, entry.url)
+        }
+        val title = entry.title.ifBlank { domain.ifBlank { entry.url } }
+        val subtitle = remember(domain, entry.visitedAtMs, nowMs) {
+            listOfNotNull(
+                domain.takeIf { it.isNotBlank() },
+                formatHistoryItemTime(entry.visitedAtMs, nowMs = nowMs),
+            ).joinToString(" · ").takeIf { it.isNotBlank() }
+        }
+        MediaActionBottomSheet(
+            title = title,
+            subtitle = subtitle,
+            actions = listOf(
+                MediaActionItem(
+                    label = stringResource(R.string.history_browser_action_open_builtin),
+                    icon = GyroIcons.Globe,
+                    onClick = { onOpenUrl(entry.url) },
+                ),
+                MediaActionItem(
+                    label = stringResource(R.string.history_browser_action_open_system),
+                    icon = GyroIcons.OpenInNew,
+                    onClick = {
+                        val parsed = runCatching { entry.url.toUri() }.getOrNull()
+                        val scheme = parsed?.scheme?.lowercase(Locale.ROOT)
+                        val launched = if (parsed != null && (scheme == "http" || scheme == "https")) {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, parsed).apply {
+                                    if (context !is Activity) {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                }
+                                context.startActivity(intent)
+                            }.isSuccess
+                        } else {
+                            false
+                        }
+                        if (!launched) {
+                            onShowMessage(openSystemFailedMessage, SnackbarKind.ERROR)
+                        }
+                    },
+                ),
+                MediaActionItem(
+                    label = stringResource(R.string.action_copy_link),
+                    icon = GyroIcons.ContentCopy,
+                    onClick = {
+                        coroutineScope.launch {
+                            clipboard.setPlainText(entry.url)
+                            onShowMessage(linkCopiedMessage, SnackbarKind.CONFIRM)
+                        }
+                    },
+                ),
+                MediaActionItem(
+                    label = stringResource(R.string.action_delete),
+                    icon = GyroIcons.Delete,
+                    isDestructive = true,
+                    onClick = { onDeleteItem(entry.url) },
+                ),
+            ),
+            onDismiss = { actionTarget = null },
+        )
     }
 }
 
 @Composable
+internal fun HistoryBucketHeader(
+    bucket: HistoryDateBucket,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(bucket.labelRes())
+    Text(
+        text = if (count > 0) "$label · $count" else label,
+        style = GyroTypography.SectionHeader,
+        color = GyroColors.TextSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun BrowserHistoryRow(
     entry: BrowserHistoryEntry,
+    nowMs: Long,
     onClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-    showDivider: Boolean,
+    onMoreClick: () -> Unit,
 ) {
-    val displayTitle = entry.title.ifBlank { entry.host.ifBlank { entry.url } }
-    val visitedTime = remember(entry.visitedAtMs) { formatMediaDateTime(entry.visitedAtMs) }
-    val metaLine = remember(entry.host, visitedTime) {
+    val domain = remember(entry.host, entry.url) {
+        extractHistoryHost(entry.host, entry.url)
+    }
+    val displayTitle = entry.title.ifBlank { domain.ifBlank { entry.url } }
+    val timeLabel = remember(entry.visitedAtMs, nowMs) {
+        formatHistoryItemTime(entry.visitedAtMs, nowMs = nowMs)
+    }
+    val metaLine = remember(domain, timeLabel) {
         listOfNotNull(
-            entry.host.takeIf { it.isNotBlank() },
-            visitedTime,
+            domain.takeIf { it.isNotBlank() },
+            timeLabel,
         ).joinToString(" · ")
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(GyroColors.Primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Globe,
-                    contentDescription = null,
-                    tint = GyroColors.Primary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayTitle,
-                    style = GyroTypography.RowTitle,
-                    color = GyroColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (metaLine.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = metaLine,
-                        style = GyroTypography.Subtitle,
-                        color = GyroColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onMoreClick,
+            )
+            .padding(start = 14.dp, end = 4.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BrowserHistoryMonogram(host = domain)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = displayTitle,
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (metaLine.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = entry.url,
-                    style = GyroTypography.Caption,
-                    color = GyroColors.TextMuted,
+                    text = metaLine,
+                    style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
+                    color = GyroColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    imageVector = GyroIcons.Delete,
-                    contentDescription = stringResource(R.string.action_delete),
-                    tint = GyroColors.TextSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = entry.url,
+                style = GyroTypography.Caption,
+                color = GyroColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 68.dp, end = 16.dp),
-                thickness = 0.5.dp,
-                color = GyroColors.PanelBorder,
+        IconButton(onClick = onMoreClick) {
+            Icon(
+                imageVector = GyroIcons.MoreVert,
+                contentDescription = stringResource(R.string.cd_more_options),
+                tint = GyroColors.TextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Deterministic host monogram matching Gyro's Browser Start Page visual language.
+ */
+@Composable
+private fun BrowserHistoryMonogram(
+    host: String,
+    modifier: Modifier = Modifier,
+) {
+    val cleanHost = host.trim().removePrefix("www.")
+    val initial = cleanHost.firstOrNull { it.isLetterOrDigit() }
+        ?.uppercaseChar()
+        ?.toString()
+
+    val palette = listOf(
+        GyroColors.Primary to GyroColors.PrimaryLight,
+        GyroColors.AccentGreenStrong to GyroColors.AccentGreenStrong,
+        GyroColors.Secondary to GyroColors.Secondary,
+    )
+    val (bgBase, fgColor) = if (cleanHost.isEmpty()) {
+        GyroColors.PanelTrack to GyroColors.TextSecondary
+    } else {
+        palette[cleanHost.hashCode().absoluteValue % palette.size]
+    }
+    val bgColor = if (cleanHost.isEmpty()) bgBase else bgBase.copy(alpha = 0.14f)
+
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(bgColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (initial != null) {
+            Text(
+                text = initial.uppercase(Locale.ROOT),
+                style = GyroTypography.ItemTitle,
+                fontWeight = FontWeight.Bold,
+                color = fgColor,
+                maxLines = 1,
+            )
+        } else {
+            Icon(
+                imageVector = GyroIcons.Globe,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

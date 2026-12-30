@@ -1283,6 +1283,20 @@
     <string name="browser_history_clear_title">Clear all browser history?</string>
     <string name="browser_history_clear_message">Clears built-in browser visits without affecting playback history.</string>
     <string name="browser_history_search_hint">Search browser history</string>
+    <string name="history_bucket_today">Today</string>
+    <string name="history_bucket_yesterday">Yesterday</string>
+    <string name="history_bucket_earlier">Earlier</string>
+    <string name="history_browser_search_empty_title">No matching browser history</string>
+    <string name="history_browser_search_empty_desc">Try a different keyword or clear the search</string>
+    <string name="history_browser_clear_search">Clear search</string>
+    <string name="history_browser_action_open_builtin">Open in built-in browser</string>
+    <string name="history_browser_action_open_system">Open in system browser</string>
+    <string name="history_browser_open_system_failed">No app found to open this link</string>
+    <string name="history_browser_link_copied">Link copied</string>
+    <string name="history_playback_removed">Playback record removed</string>
+    <string name="history_playback_cleared">Playback history cleared</string>
+    <string name="history_browser_removed">Browser visit deleted</string>
+    <string name="history_browser_cleared">Browser history cleared</string>
 
     <!-- Network hub redesign -->
     <string name="network_servers_empty_title">No servers yet</string>

@@ -92,7 +92,12 @@ class ScreenSerializationTest {
             ),
             Screen.Browser(),
             Screen.Browser(initialUrl = "https://example.com/watch"),
+            Screen.History(),
+            Screen.History(initialTab = HistoryTab.PLAYBACK),
+            Screen.History(initialTab = HistoryTab.BROWSER),
         )
+
+        assertEquals(HistoryTab.PLAYBACK, Screen.History().initialTab)
 
         for (route in routes) {
             val encoded = json.encodeToString(Screen.serializer(), route)
