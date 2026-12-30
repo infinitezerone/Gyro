@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingChromeScrim
+import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenu
+import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
@@ -57,12 +60,20 @@ enum class HomeTab {
 }
 
 @Immutable
+data class HomeFabMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+@Immutable
 data class HomeBottomChromeSpec(
     val tab: HomeTab,
     val fabIcon: ImageVector,
     val fabContentDescription: String,
     val onFabClick: () -> Unit,
     val hidden: Boolean = false,
+    val fabMenuActions: List<HomeFabMenuAction> = emptyList(),
 )
 
 @Stable
@@ -136,40 +147,71 @@ fun HomeBottomChromeOverlay(
                 if (displaySpec != null) {
                     val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
                     val isExpressive = LocalGyroExpressive.current
+                    var fabMenuExpanded by remember { mutableStateOf(false) }
+                    LaunchedEffect(displayTab) {
+                        fabMenuExpanded = false
+                    }
                     // Keep the circular button and its aquamorphicShadow mounted across tab switches;
                     // wrapping the whole button in AnimatedContent puts it in an offscreen 60dp layer
                     // that slices off the outer diffuse shadow and doubles alpha during crossfades.
-                    GyroCircleActionButton(
-                        onClick = displaySpec.onFabClick,
-                        size = 60.dp,
-                        containerColor = baseContainer,
-                        contentColor = GyroColors.Primary,
-                        border = null,
-                    ) {
-                        AnimatedContent(
-                            targetState = displaySpec.fabIcon,
-                            transitionSpec = {
-                                val enter = if (isExpressive) {
-                                    fadeIn(animationSpec = tween(durationMillis = 150)) +
-                                        scaleIn(
-                                            initialScale = 0.82f,
-                                            animationSpec = GyroMotion.expressiveSpatialSpec(),
-                                        )
+                    Box {
+                        GyroCircleActionButton(
+                            onClick = {
+                                if (displaySpec.fabMenuActions.isNotEmpty()) {
+                                    fabMenuExpanded = !fabMenuExpanded
                                 } else {
-                                    fadeIn(animationSpec = tween(durationMillis = 150))
+                                    displaySpec.onFabClick()
                                 }
-                                enter togetherWith fadeOut(animationSpec = tween(durationMillis = 120)) using
-                                    SizeTransform(clip = false)
                             },
-                            contentAlignment = Alignment.Center,
-                            label = "home_fab_icon",
-                        ) { icon ->
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = displaySpec.fabContentDescription,
-                                tint = GyroColors.Primary,
-                                modifier = Modifier.size(26.dp),
-                            )
+                            size = 60.dp,
+                            containerColor = baseContainer,
+                            contentColor = GyroColors.Primary,
+                            border = null,
+                        ) {
+                            AnimatedContent(
+                                targetState = displaySpec.fabIcon,
+                                transitionSpec = {
+                                    val enter = if (isExpressive) {
+                                        fadeIn(animationSpec = tween(durationMillis = 150)) +
+                                            scaleIn(
+                                                initialScale = 0.82f,
+                                                animationSpec = GyroMotion.expressiveSpatialSpec(),
+                                            )
+                                    } else {
+                                        fadeIn(animationSpec = tween(durationMillis = 150))
+                                    }
+                                    enter togetherWith fadeOut(animationSpec = tween(durationMillis = 120)) using
+                                        SizeTransform(clip = false)
+                                },
+                                contentAlignment = Alignment.Center,
+                                label = "home_fab_icon",
+                            ) { icon ->
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = displaySpec.fabContentDescription,
+                                    tint = GyroColors.Primary,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        if (displaySpec.fabMenuActions.isNotEmpty()) {
+                            GyroFloatingMenu(
+                                expanded = fabMenuExpanded,
+                                onDismissRequest = { fabMenuExpanded = false },
+                                minWidth = 172.dp,
+                                maxWidth = 240.dp,
+                            ) {
+                                displaySpec.fabMenuActions.forEach { action ->
+                                    GyroFloatingMenuItem(
+                                        label = action.label,
+                                        leadingIcon = action.icon,
+                                        onClick = {
+                                            fabMenuExpanded = false
+                                            action.onClick()
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -193,6 +235,7 @@ fun HomeScaffold(
     fabIcon: ImageVector,
     fabContentDescription: String,
     onFabClick: () -> Unit,
+    fabMenuActions: List<HomeFabMenuAction> = emptyList(),
     onOpenDownloads: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onAddRemoteSource: () -> Unit = {},
@@ -222,6 +265,7 @@ fun HomeScaffold(
                     fabContentDescription = fabContentDescription,
                     onFabClick = onFabClick,
                     hidden = hideBottomChrome,
+                    fabMenuActions = fabMenuActions,
                 ),
             )
         }

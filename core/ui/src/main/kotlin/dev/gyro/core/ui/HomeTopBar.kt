@@ -152,24 +152,12 @@ fun HomeTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    // 网络 Tab 无全库搜索，空位放「浏览采集」入口，与本地/播单页保持 2 图标平衡。
+                    // 网络 Tab 无全库搜索；「浏览采集」与「网络播放直链」均在右下角 FAB 快捷菜单中单手可达。
                     if (showSearch) {
                         GyroFloatingTopBarActionButton(
                             onClick = { if (!isSelectionMode) onOpenSearch() },
                             icon = GyroIcons.Search,
                             contentDescription = stringResource(R.string.action_search),
-                            tint = GyroColors.TextPrimary.copy(alpha = normalProgress),
-                            elevationProgress = normalProgress,
-                            modifier = Modifier.graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            },
-                        )
-                    } else {
-                        GyroFloatingTopBarActionButton(
-                            onClick = { if (!isSelectionMode) onOpenBrowser() },
-                            icon = GyroIcons.Globe,
-                            contentDescription = stringResource(R.string.browser_title),
                             tint = GyroColors.TextPrimary.copy(alpha = normalProgress),
                             elevationProgress = normalProgress,
                             modifier = Modifier.graphicsLayer {

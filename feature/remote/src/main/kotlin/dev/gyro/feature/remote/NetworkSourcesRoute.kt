@@ -23,6 +23,7 @@ import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermiss
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.ui.HomeFabMenuAction
 import dev.gyro.core.ui.HomeScaffold
 import dev.gyro.core.ui.HomeTab
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
@@ -109,19 +110,38 @@ fun NetworkSourcesRoute(
         { collapseState.value }
     }
 
+    val browserLabel = stringResource(R.string.browser_title)
+    val streamLinkLabel = stringResource(R.string.action_open_network_stream)
+    val browserIcon = GyroIcons.Globe
+    val streamLinkIcon = GyroIcons.Link
+    val fabMenuActions = remember(browserLabel, streamLinkLabel, browserIcon, streamLinkIcon, onOpenBrowser) {
+        listOf(
+            HomeFabMenuAction(
+                label = browserLabel,
+                icon = browserIcon,
+                onClick = onOpenBrowser,
+            ),
+            HomeFabMenuAction(
+                label = streamLinkLabel,
+                icon = streamLinkIcon,
+                onClick = { showStreamDialog = true },
+            ),
+        )
+    }
+
     HomeScaffold(
         currentTab = HomeTab.NETWORK,
         onSelectTab = onSelectTab,
         onOpenHistory = onOpenHistory,
         onOpenDownloads = onOpenDownloads,
         onOpenSearch = {},
-        onOpenBrowser = onOpenBrowser,
         onAddRemoteSource = { onEditRemoteSource(null) },
         onOpenSettings = onOpenSettings,
         collapseProgressProvider = collapseProgressProvider,
-        fabIcon = GyroIcons.Link,
-        fabContentDescription = stringResource(R.string.action_open_network_stream),
+        fabIcon = GyroIcons.Add,
+        fabContentDescription = stringResource(R.string.cd_more_options),
         onFabClick = { showStreamDialog = true },
+        fabMenuActions = fabMenuActions,
         modifier = modifier,
     ) { contentPadding ->
         NetworkSourcesScreen(
