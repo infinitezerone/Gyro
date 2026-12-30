@@ -28,6 +28,9 @@ sealed interface PlaybackFailureReason {
         val detail: String = "",
     ) : PlaybackFailureReason
     data class UnsupportedFormat(val message: String) : PlaybackFailureReason
+    data class NothingToPlay(val message: String) : PlaybackFailureReason
+    data class AudioOutputFailed(val message: String) : PlaybackFailureReason
+    data class VideoOutputFailed(val message: String) : PlaybackFailureReason
     data class DemuxError(val message: String) : PlaybackFailureReason
     data class FileNotFound(val uri: Uri) : PlaybackFailureReason
     data class PermissionDenied(val uri: Uri) : PlaybackFailureReason

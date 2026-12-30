@@ -70,16 +70,23 @@ class PlayerBufferingMetricsTest {
     }
 
     @Test
-    fun `shouldOfferSoftwareRetry hides switch for network errors`() {
-        assertFalse(
-            shouldOfferSoftwareRetry(
-                hasActiveUri = true,
-                failureReason = PlaybackFailureReason.NetworkError(NetworkErrorKind.SSL, "SSL connect error"),
-                hwdecCurrent = "mediacodec",
-                hwdecRequested = "mediacodec",
-                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+    fun `shouldOfferSoftwareRetry hides switch for network and non-decoder terminal errors`() {
+        listOf(
+            PlaybackFailureReason.NetworkError(NetworkErrorKind.SSL, "SSL connect error"),
+            PlaybackFailureReason.NothingToPlay("no streams"),
+            PlaybackFailureReason.AudioOutputFailed("ao init failed"),
+            PlaybackFailureReason.VideoOutputFailed("vo init failed"),
+        ).forEach { reason ->
+            assertFalse(
+                shouldOfferSoftwareRetry(
+                    hasActiveUri = true,
+                    failureReason = reason,
+                    hwdecCurrent = "mediacodec",
+                    hwdecRequested = "mediacodec",
+                    defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+                )
             )
-        )
+        }
     }
 
     @Test

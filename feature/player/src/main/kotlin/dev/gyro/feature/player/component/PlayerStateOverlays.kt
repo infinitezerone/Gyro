@@ -115,6 +115,18 @@ private fun resolvePlaybackErrorDisplay(reason: PlaybackFailureReason?): Playbac
             titleRes = R.string.player_error_format_title,
             descriptionRes = R.string.player_error_format_desc,
         )
+        is PlaybackFailureReason.NothingToPlay -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_nothing_to_play_title,
+            descriptionRes = R.string.player_error_nothing_to_play_desc,
+        )
+        is PlaybackFailureReason.AudioOutputFailed -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_audio_output_title,
+            descriptionRes = R.string.player_error_audio_output_desc,
+        )
+        is PlaybackFailureReason.VideoOutputFailed -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_video_output_title,
+            descriptionRes = R.string.player_error_video_output_desc,
+        )
         is PlaybackFailureReason.FileNotFound -> PlaybackErrorDisplay(
             titleRes = R.string.player_error_title,
             descriptionRes = R.string.player_error_file_not_found,
@@ -434,10 +446,19 @@ internal fun shouldOfferSoftwareRetry(
     defaultHwdecMode: HwdecMode,
 ): Boolean {
     if (!hasActiveUri) return false
-    if (failureReason is PlaybackFailureReason.FileNotFound ||
-        failureReason is PlaybackFailureReason.PermissionDenied ||
-        failureReason is PlaybackFailureReason.NetworkError
-    ) {
+    val isNonDecoderFailure = when (failureReason) {
+        is PlaybackFailureReason.FileNotFound,
+        is PlaybackFailureReason.PermissionDenied,
+        is PlaybackFailureReason.NetworkError,
+        is PlaybackFailureReason.NothingToPlay,
+        is PlaybackFailureReason.AudioOutputFailed,
+        is PlaybackFailureReason.VideoOutputFailed -> true
+        is PlaybackFailureReason.UnsupportedFormat,
+        is PlaybackFailureReason.DemuxError,
+        PlaybackFailureReason.Unknown,
+        null -> false
+    }
+    if (isNonDecoderFailure) {
         return false
     }
     val current = hwdecCurrent.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }

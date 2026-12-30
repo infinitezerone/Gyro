@@ -84,7 +84,7 @@ class PlaybackRecoveryPolicyTest {
 
     @Test
     fun `network source fails immediately on unretryable format end-file error`() {
-        listOf(-12, -17).forEach { code ->
+        listOf(-17, -18).forEach { code ->
             val freshBudget = RecoveryBudget()
             val unsupported = PlaybackFact.EndFileError(
                 decoderInUse = "mediacodec",
@@ -96,6 +96,40 @@ class PlaybackRecoveryPolicyTest {
             assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
             assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.UnsupportedFormat)
         }
+    }
+
+    @Test
+    fun `terminal mpv output and empty stream errors fail immediately with dedicated reasons`() {
+        val cases = listOf(
+            -14 to PlaybackFailureReason.AudioOutputFailed::class,
+            -15 to PlaybackFailureReason.VideoOutputFailed::class,
+            -16 to PlaybackFailureReason.NothingToPlay::class,
+        )
+        cases.forEach { (code, expectedType) ->
+            val freshBudget = RecoveryBudget()
+            val fact = PlaybackFact.EndFileError(
+                decoderInUse = "mediacodec",
+                detail = "mpv error $code",
+                afterFileLoaded = true,
+                mpvErrorCode = code,
+            )
+            val action = policy.decide(fact, freshBudget, isNetworkSource = true)
+            assertTrue("code=$code should fail without retry", action is PlaybackRecoveryPolicy.Action.Fail)
+            assertEquals(expectedType, (action as PlaybackRecoveryPolicy.Action.Fail).reason::class)
+        }
+    }
+
+    @Test
+    fun `mpv command error minus 12 is not misclassified as unsupported format`() {
+        val fact = PlaybackFact.EndFileError(
+            decoderInUse = "mediacodec",
+            detail = "command error",
+            afterFileLoaded = false,
+            mpvErrorCode = -12,
+        )
+        val action = policy.decide(fact, RecoveryBudget(), isNetworkSource = false)
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
     }
 
     @Test

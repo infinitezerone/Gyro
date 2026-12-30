@@ -69,8 +69,8 @@ class PlaybackRecoveryPolicy {
         isNetworkSource: Boolean,
     ): Action {
         val rawDetail = detail?.takeIf { it.isNotBlank() } ?: REASON_PLAYBACK_FAILED
-        if (mpvErrorCode in UNRETRYABLE_MPV_ERRORS) {
-            return Action.Fail(PlaybackFailureReason.UnsupportedFormat(rawDetail))
+        classifyTerminalMpvError(mpvErrorCode, rawDetail)?.let { reason ->
+            return Action.Fail(reason)
         }
 
         val networkKind = if (isNetworkSource) classifyNetworkError(rawDetail) else null
@@ -128,11 +128,25 @@ class PlaybackRecoveryPolicy {
         return beforeTarget.take(MAX_DETAIL_LENGTH)
     }
 
+    /** Maps terminal `mpv_error` codes (from `include/mpv/client.h`) that retrying cannot fix. */
+    private fun classifyTerminalMpvError(code: Int, detail: String): PlaybackFailureReason? =
+        when (code) {
+            MPV_ERROR_AO_INIT_FAILED -> PlaybackFailureReason.AudioOutputFailed(detail)
+            MPV_ERROR_VO_INIT_FAILED -> PlaybackFailureReason.VideoOutputFailed(detail)
+            MPV_ERROR_NOTHING_TO_PLAY -> PlaybackFailureReason.NothingToPlay(detail)
+            MPV_ERROR_UNKNOWN_FORMAT,
+            MPV_ERROR_UNSUPPORTED -> PlaybackFailureReason.UnsupportedFormat(detail)
+            else -> null
+        }
+
     private companion object {
         const val NETWORK_RETRY_DELAY_MS = 1_500L
-        const val MPV_ERROR_UNKNOWN_FORMAT = -12
-        const val MPV_ERROR_UNSUPPORTED = -17
-        val UNRETRYABLE_MPV_ERRORS = setOf(MPV_ERROR_UNKNOWN_FORMAT, MPV_ERROR_UNSUPPORTED)
+        // Exact enum values from upstream libmpv `include/mpv/client.h`.
+        const val MPV_ERROR_AO_INIT_FAILED = -14
+        const val MPV_ERROR_VO_INIT_FAILED = -15
+        const val MPV_ERROR_NOTHING_TO_PLAY = -16
+        const val MPV_ERROR_UNKNOWN_FORMAT = -17
+        const val MPV_ERROR_UNSUPPORTED = -18
         const val REASON_PLAYBACK_FAILED = "mpv failed to load or play the media"
         const val MAX_DETAIL_LENGTH = 80
     }

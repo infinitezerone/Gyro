@@ -81,6 +81,12 @@
     <string name="player_error_unknown_desc">An unexpected error occurred; retry or open diagnostics</string>
     <string name="player_error_format_title">Unsupported Format</string>
     <string name="player_error_format_desc">This media format or codec is not supported</string>
+    <string name="player_error_nothing_to_play_title">Nothing to Play</string>
+    <string name="player_error_nothing_to_play_desc">No playable audio or video streams were found in this media</string>
+    <string name="player_error_audio_output_title">Audio Output Failed</string>
+    <string name="player_error_audio_output_desc">Could not initialize audio output; check your audio device and retry</string>
+    <string name="player_error_video_output_title">Video Output Failed</string>
+    <string name="player_error_video_output_desc">Could not initialize video rendering; retry or open diagnostics</string>
     <string name="player_error_network_ssl_title">Secure Connection Failed</string>
     <string name="player_error_network_ssl_desc">TLS/SSL handshake failed; the network may be unstable or the server reset the connection</string>
     <string name="player_error_network_timeout_title">Connection Timed Out</string>
