@@ -76,6 +76,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 effectiveQuery = effectiveQuery,
                 folderNamesFlow = folderNamesFlow,
                 folderSummariesFlow = folderSummariesFlow,
+                includeFolderSummaries = includeFolderSummaries,
             )
 
             emitAll(
@@ -105,6 +106,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
         effectiveQuery: Flow<MediaFeedQuery>,
         folderNamesFlow: Flow<List<FolderId>>,
         folderSummariesFlow: Flow<List<MediaFolderSummary>>,
+        includeFolderSummaries: Boolean,
     ): Flow<MediaFeedState.Ready?> {
         val windowQuery = effectiveQuery
             .map { Triple(it.selectedFolder, it.searchQuery, it.hiddenFolders) }
@@ -143,8 +145,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
             )
         }
 
-        val hasScannedFlow = mediaRepository.observeVideos()
-            .map { it != null }
+        val hasScannedFlow = mediaRepository.observeHasSynced()
             .distinctUntilChanged()
 
         return combine(
@@ -158,6 +159,15 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 // Nothing scanned yet: report "unknown" rather than an empty library.
                 null
             } else {
+                val effectiveTotal = if (
+                    includeFolderSummaries &&
+                    request.folder == null &&
+                    request.search.isBlank()
+                ) {
+                    folderSummaries.sumOf { it.videoCount }
+                } else {
+                    total
+                }
                 MediaFeedState.Ready(
                     // The loaded window doubles as the playback queue: both describe "what the
                     // user is looking at", and growing the page is what extends either.
@@ -166,8 +176,8 @@ class ObserveMediaFeedUseCase @Inject constructor(
                     folders = folderNames,
                     effectiveSelectedFolder = request.folder,
                     sortOrder = request.sort,
-                    totalCount = total,
-                    hasMore = total > filtered.size,
+                    totalCount = effectiveTotal,
+                    hasMore = effectiveTotal > filtered.size,
                     folderSummaries = folderSummaries,
                 )
             }

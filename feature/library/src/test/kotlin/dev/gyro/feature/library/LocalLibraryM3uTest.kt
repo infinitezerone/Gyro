@@ -179,4 +179,44 @@ class LocalLibraryM3uTest {
         assertEquals(MediaDeleteResult.Deleted, deleteResult)
         assertTrue(vm.localM3uFiles.value.isEmpty())
     }
+
+    @Test
+    fun initExposesCachedLocalPlaylistsBeforeRescanCompletes() = runTest {
+        val cachedFile = LocalM3uFile(
+            uriString = "content://media/external/file/99",
+            displayName = "cached.m3u",
+            folderName = "Download",
+            sizeBytes = 128L,
+            dateModified = 2_000L,
+            itemCount = 3,
+        )
+        val m3uRepo = mockk<M3uImportRepository>(relaxed = true)
+        every { m3uRepo.observeLocalM3uFiles() } returns flowOf(listOf(cachedFile))
+        coEvery { m3uRepo.scanLocalM3uFiles() } coAnswers {
+            kotlinx.coroutines.CompletableDeferred<List<LocalM3uFile>>().await()
+        }
+
+        val mediaRepo = mockk<MediaRepository>(relaxed = true)
+        every { mediaRepo.mediaPermission } returns MutableStateFlow(MediaPermissionState())
+        val customFolderRepo = mockk<CustomFolderRepository>(relaxed = true)
+        every { customFolderRepo.savedFolderUris } returns flowOf(emptySet())
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        every { settingsRepo.settings } returns flowOf(UserSettings())
+        val historyRepo = mockk<PlaybackHistoryRepository>(relaxed = true)
+        every { historyRepo.recentHistory } returns flowOf(emptyList())
+        val downloadRepo = mockk<DownloadRepository>(relaxed = true)
+        every { downloadRepo.observeTasks() } returns flowOf(emptyList())
+
+        val vm = LocalLibraryViewModel(
+            observeMediaFeedUseCase = mockk(relaxed = true),
+            getPlaybackQueueUseCase = mockk(relaxed = true),
+            mediaRepository = mediaRepo,
+            customFolderRepository = customFolderRepo,
+            settingsRepository = settingsRepo,
+            playbackHistoryRepository = historyRepo,
+            m3uImportRepository = m3uRepo,
+            downloadRepository = downloadRepo,
+        )
+        assertEquals(listOf(cachedFile), vm.localM3uFiles.value)
+    }
 }

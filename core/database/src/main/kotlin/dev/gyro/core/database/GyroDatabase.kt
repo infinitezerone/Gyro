@@ -15,6 +15,7 @@ import dev.gyro.core.database.dao.BrowserHistoryDao
 import dev.gyro.core.database.dao.DanmakuBindingDao
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.dao.FavoriteNodeDao
+import dev.gyro.core.database.dao.LocalPlaylistDao
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
@@ -25,6 +26,7 @@ import dev.gyro.core.database.entity.BrowserHistoryEntity
 import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.database.entity.FavoriteNodeEntity
+import dev.gyro.core.database.entity.LocalPlaylistEntity
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSyncStateEntity
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
@@ -43,14 +45,16 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         DownloadTaskEntity::class,
         BrowserHistoryEntity::class,
         BrowserBookmarkEntity::class,
+        LocalPlaylistEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
     abstract fun playbackHistoryDao(): PlaybackHistoryDao
     abstract fun browserHistoryDao(): BrowserHistoryDao
     abstract fun browserBookmarkDao(): BrowserBookmarkDao
+    abstract fun localPlaylistDao(): LocalPlaylistDao
     abstract fun remoteSourceDao(): RemoteSourceDao
     abstract fun favoriteNodeDao(): FavoriteNodeDao
     abstract fun mediaItemDao(): MediaItemDao
@@ -235,11 +239,29 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `local_playlist` (
+                        `uriString` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `folderName` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `dateModified` INTEGER NOT NULL,
+                        `itemCount` INTEGER NOT NULL,
+                        PRIMARY KEY(`uriString`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         internal fun applyMigrationPolicy(
             builder: Builder<GyroDatabase>,
             migrations: List<Migration> = listOf(
                 MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-                MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
+                MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
             ),
             driver: SQLiteDriver = BundledSQLiteDriver(),
         ): Builder<GyroDatabase> = builder

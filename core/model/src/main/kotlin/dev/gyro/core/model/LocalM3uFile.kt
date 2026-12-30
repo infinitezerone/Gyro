@@ -1,5 +1,8 @@
 package dev.gyro.core.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class LocalM3uFile(
     val uriString: String,
     val displayName: String,

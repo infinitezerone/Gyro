@@ -15,6 +15,8 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.common.permission.hasLocalPlaylistPermission
 import dev.gyro.core.data.model.MediaDeleteResult
+import dev.gyro.core.database.dao.LocalPlaylistDao
+import dev.gyro.core.database.entity.LocalPlaylistEntity
 import dev.gyro.core.model.LocalM3uFile
 import dev.gyro.core.model.M3uPlaylistParser
 import dev.gyro.core.model.isSupportedPlaylistFilename
@@ -27,7 +29,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,7 +42,11 @@ class DefaultM3uImportRepository @Inject constructor(
     @BaseHttpClient private val httpClient: OkHttpClient,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     private val customFolderRepository: CustomFolderRepository,
+    private val localPlaylistDao: LocalPlaylistDao,
 ) : M3uImportRepository {
+
+    override fun observeLocalM3uFiles(): Flow<List<LocalM3uFile>> =
+        localPlaylistDao.observeAll().map { rows -> rows.map { it.toModel() } }
 
     override suspend fun loadFromUri(uri: Uri): M3uDocument = withContext(ioDispatcher) {
         val text = when (uri.scheme) {
@@ -135,7 +143,7 @@ class DefaultM3uImportRepository @Inject constructor(
             currentCoroutineContext().ensureActive()
             collected += scanSafFolderM3u(folderUri)
         }
-        return@withContext collected
+        val resolved = collected
             .distinctBy { "${it.folderName.lowercase()}|${it.displayName.lowercase()}|${it.sizeBytes}" }
             .sortedByDescending { it.dateModified }
             .map { file ->
@@ -146,6 +154,8 @@ class DefaultM3uImportRepository @Inject constructor(
                 }.getOrDefault(0)
                 file.copy(itemCount = count)
             }
+        localPlaylistDao.replaceAll(resolved.map { it.toEntity() })
+        return@withContext resolved
     }
 
     private suspend fun scanMediaStoreM3u(): List<LocalM3uFile> {
@@ -258,7 +268,7 @@ class DefaultM3uImportRepository @Inject constructor(
     }
 
     override suspend fun deleteLocalM3uFile(uri: Uri): MediaDeleteResult = withContext(ioDispatcher) {
-        try {
+        val result = try {
             when {
                 uri.scheme == ContentResolver.SCHEME_FILE -> {
                     val path = uri.path ?: return@withContext MediaDeleteResult.Failed("Invalid file path")
@@ -308,7 +318,20 @@ class DefaultM3uImportRepository @Inject constructor(
         } catch (t: Throwable) {
             MediaDeleteResult.Failed(t.message, t)
         }
+        if (result is MediaDeleteResult.Deleted) {
+            localPlaylistDao.deleteByUri(uri.toString())
+        }
+        return@withContext result
     }
+
+    private fun LocalM3uFile.toEntity(): LocalPlaylistEntity = LocalPlaylistEntity(
+        uriString = uriString,
+        displayName = displayName,
+        folderName = folderName,
+        sizeBytes = sizeBytes,
+        dateModified = dateModified,
+        itemCount = itemCount,
+    )
 
     private companion object {
         const val MAX_PLAYLIST_BYTES = 8 * 1024 * 1024

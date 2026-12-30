@@ -10,10 +10,12 @@ import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** 接口默认权限流：共享同一实例，避免每次访问产生新的 [StateFlow]。 */
 private object DefaultMediaPermissionState {
@@ -45,6 +47,13 @@ interface MediaRepository {
      * render an empty library before the first scan has actually reported one.
      */
     fun observeVideos(): StateFlow<List<VideoMediaItem>?> = MutableStateFlow(null).asStateFlow()
+
+    /**
+     * Lightweight signal indicating whether at least one library sync has completed.
+     * Avoids reading and mapping the entire video table just to leave the loading state.
+     */
+    fun observeHasSynced(): Flow<Boolean> =
+        observeVideos().map { it != null }.distinctUntilChanged()
 
     /**
      * Folder names of visible items, ordered. SQL-side so a folder chip bar does not need the whole

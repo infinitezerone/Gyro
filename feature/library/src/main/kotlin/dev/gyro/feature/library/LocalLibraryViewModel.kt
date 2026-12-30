@@ -88,6 +88,11 @@ class LocalLibraryViewModel @Inject constructor(
     val localM3uFiles: StateFlow<List<LocalM3uFile>> = _localM3uFiles.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            m3uImportRepository.observeLocalM3uFiles().collect { cached ->
+                _localM3uFiles.value = cached
+            }
+        }
         refreshLocalM3uFiles()
     }
 
@@ -100,6 +105,7 @@ class LocalLibraryViewModel @Inject constructor(
 
     private val localDisplayPrefs = settingsRepository.settings
         .map { it.toLocalDisplayPrefs() }
+        .onStart { emit(settingsRepository.currentSettings.toLocalDisplayPrefs()) }
         .distinctUntilChanged()
 
     private val offlineDownloadsSummary = downloadRepository.observeTasks()

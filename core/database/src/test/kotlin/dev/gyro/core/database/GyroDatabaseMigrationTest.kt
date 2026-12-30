@@ -10,6 +10,7 @@ import dev.gyro.core.database.entity.BrowserBookmarkEntity
 import dev.gyro.core.database.entity.BrowserHistoryEntity
 import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.database.entity.DownloadTaskEntity
+import dev.gyro.core.database.entity.LocalPlaylistEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -120,8 +121,8 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate3To12_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
-        val dbFile = File(tempFolder.root, "gyro_v3_to_v12.db")
+    fun migrate3To13_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v3_to_v13.db")
         seedSchemaFromJson(dbFile, version = 3)
         seedV3SampleRows(dbFile)
 
@@ -215,11 +216,28 @@ class GyroDatabaseMigrationTest {
             assertEquals("ENC_V1:cipher", enriched?.credentialHeadersCipher)
 
             assertV11AndV12BrowserTablesWritable(db)
+            assertV13LocalPlaylistTableWritable(db)
         } finally {
             db.close()
         }
 
-        assertEquals(12, readUserVersion(dbFile))
+        assertEquals(13, readUserVersion(dbFile))
+    }
+
+    private suspend fun assertV13LocalPlaylistTableWritable(db: GyroDatabase) {
+        db.localPlaylistDao().replaceAll(
+            listOf(
+                LocalPlaylistEntity(
+                    uriString = "content://media/external/file/10",
+                    displayName = "demo.m3u",
+                    folderName = "Movies",
+                    sizeBytes = 256L,
+                    dateModified = 1700000004000L,
+                    itemCount = 3,
+                )
+            )
+        )
+        assertEquals(1, db.localPlaylistDao().observeAll().first().size)
     }
 
     private suspend fun assertV11AndV12BrowserTablesWritable(db: GyroDatabase) {
@@ -297,7 +315,7 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(12, readUserVersion(dbFile))
+        assertEquals(13, readUserVersion(dbFile))
         val verifyConn = driver.open(dbFile.absolutePath)
         try {
             verifyConn.prepare(
@@ -308,6 +326,53 @@ class GyroDatabaseMigrationTest {
         } finally {
             verifyConn.close()
         }
+    }
+
+    @Test
+    fun migrate12To13_createsLocalPlaylistTable() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v12_to_v13.db")
+        seedSchemaFromJson(dbFile, version = 12)
+
+        val db = GyroDatabase.applyMigrationPolicy(
+            Room.databaseBuilder(context, GyroDatabase::class.java, dbFile.absolutePath),
+            driver = driver,
+        ).build()
+        try {
+            val dao = db.localPlaylistDao()
+            assertEquals(emptyList<LocalPlaylistEntity>(), dao.observeAll().first())
+
+            val older = LocalPlaylistEntity(
+                uriString = "content://media/external/file/1",
+                displayName = "older.m3u",
+                folderName = "Download",
+                sizeBytes = 128L,
+                dateModified = 1_000L,
+                itemCount = 2,
+            )
+            val newer = LocalPlaylistEntity(
+                uriString = "content://media/external/file/2",
+                displayName = "newer.m3u8",
+                folderName = "Movies",
+                sizeBytes = 512L,
+                dateModified = 2_000L,
+                itemCount = 5,
+            )
+            dao.replaceAll(listOf(older, newer))
+            assertEquals(
+                listOf(newer.uriString, older.uriString),
+                dao.observeAll().first().map { it.uriString },
+            )
+
+            dao.deleteByUri(older.uriString)
+            assertEquals(listOf(newer.uriString), dao.observeAll().first().map { it.uriString })
+
+            dao.replaceAll(emptyList())
+            assertEquals(emptyList<LocalPlaylistEntity>(), dao.observeAll().first())
+        } finally {
+            db.close()
+        }
+
+        assertEquals(13, readUserVersion(dbFile))
     }
 
     @Test
@@ -379,7 +444,7 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(12, readUserVersion(dbFile))
+        assertEquals(13, readUserVersion(dbFile))
         val verifyConn = driver.open(dbFile.absolutePath)
         try {
             verifyConn.prepare(
@@ -426,7 +491,7 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV12() = runTest {
+    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV13() = runTest {
         val dbFile = File(tempFolder.root, "prerelease_v1.db")
         val conn = driver.open(dbFile.absolutePath)
         try {
@@ -446,16 +511,16 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(12, readUserVersion(dbFile))
+        assertEquals(13, readUserVersion(dbFile))
     }
 
     @Test
-    fun downgradeFromFutureV13_recreatesDestructivelyToV12() = runTest {
-        val dbFile = File(tempFolder.root, "downgrade_v13.db")
+    fun downgradeFromFutureV14_recreatesDestructivelyToV13() = runTest {
+        val dbFile = File(tempFolder.root, "downgrade_v14.db")
         seedSchemaFromJson(dbFile, version = 5)
         val conn = driver.open(dbFile.absolutePath)
         try {
-            conn.execSQL("PRAGMA user_version = 13")
+            conn.execSQL("PRAGMA user_version = 14")
         } finally {
             conn.close()
         }
@@ -470,6 +535,6 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(12, readUserVersion(dbFile))
+        assertEquals(13, readUserVersion(dbFile))
     }
 }

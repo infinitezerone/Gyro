@@ -203,6 +203,9 @@ class DefaultMediaRepository @Inject constructor(
 
     override fun observeVideos(): StateFlow<List<VideoMediaItem>?> = videos
 
+    override fun observeHasSynced(): kotlinx.coroutines.flow.Flow<Boolean> =
+        syncStateDao.observeLastSyncedAt().map { it != null }.distinctUntilChanged()
+
     override fun observeIsSyncing(): StateFlow<Boolean> = _isSyncing
 
     // MediaStore 行按当前媒体权限门控：无权限时各查询只覆盖 SAF 目录。

@@ -102,6 +102,42 @@ class LibraryUseCasesTest {
     }
 
     @Test
+    fun observeMediaFeedDerivesRootTotalFromFolderSummariesToAvoidTornAllVideosFrame() = runTest {
+        val countFlow = MutableStateFlow(5)
+        val summariesFlow = MutableStateFlow<List<MediaFolderSummary>>(emptyList())
+        val media = object : MediaRepository {
+            override suspend fun getVideos(): List<VideoMediaItem> = emptyList()
+            override suspend fun getDisplayName(uri: Uri): String? = null
+            override fun observeHasSynced(): Flow<Boolean> = flowOf(true)
+            override fun observeFolderIds(): Flow<List<FolderId>> = flowOf(listOf(publicItem.typedFolderId))
+            override fun observeFolderSummaries(): Flow<List<MediaFolderSummary>> = summariesFlow
+            override fun observeFiltered(
+                folder: FolderId?,
+                search: String,
+                sort: MediaSort,
+                limit: Int,
+                offset: Int,
+                excludedFolders: Set<FolderId>,
+            ): Flow<List<VideoMediaItem>> = flowOf(listOf(publicItem))
+            override fun observeFilteredCount(
+                folder: FolderId?,
+                search: String,
+                excludedFolders: Set<FolderId>,
+            ): Flow<Int> = countFlow
+        }
+        val folders = mockk<CustomFolderRepository>()
+        every { folders.savedFolderUris } returns flowOf(emptySet())
+        val history = mockk<PlaybackHistoryRepository>()
+        every { history.progressMap } returns flowOf(emptyMap())
+
+        val useCase = ObserveMediaFeedUseCase(media, folders, history)
+        val initialReady = useCase(flowOf(MediaFeedQuery()), includeFolderSummaries = true)
+            .first { it is MediaFeedState.Ready } as MediaFeedState.Ready
+        assertEquals(0, initialReady.totalCount)
+        assertTrue(initialReady.folderSummaries.isEmpty())
+    }
+
+    @Test
     fun getPlaybackQueueReusesReadyFeedAndHonorsHiddenFolders() = runTest {
         val media = FakeMediaRepo(listOf(publicItem, secretItem)).apply { ensureLoaded() }
         val settings = mockk<SettingsRepository>()

@@ -13,6 +13,7 @@ import dev.gyro.core.database.dao.BrowserHistoryDao
 import dev.gyro.core.database.dao.DanmakuBindingDao
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.dao.FavoriteNodeDao
+import dev.gyro.core.database.dao.LocalPlaylistDao
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
@@ -44,6 +45,11 @@ object DatabaseModule {
     fun provideBrowserBookmarkDao(
         database: GyroDatabase,
     ): BrowserBookmarkDao = database.browserBookmarkDao()
+
+    @Provides
+    fun provideLocalPlaylistDao(
+        database: GyroDatabase,
+    ): LocalPlaylistDao = database.localPlaylistDao()
 
     @Provides
     fun provideRemoteSourceDao(

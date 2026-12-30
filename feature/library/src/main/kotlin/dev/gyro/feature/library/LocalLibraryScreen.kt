@@ -390,6 +390,7 @@ fun LocalLibraryScreen(
                             ),
                         )
                     }
+                    val isInitialFeedLoading = hasLocalAccess && uiState.mediaFeed is MediaFeedState.Loading
                     val isFeedLoading = (!hasLocalAccess && !uiState.isLocalAccessResolved) ||
                         (hasLocalAccess && (uiState.mediaFeed is MediaFeedState.Loading || (!hasMediaVideos && uiState.isRefreshing)))
                     val showNoPermBanner = folderEntries.isNotEmpty() &&
@@ -434,7 +435,7 @@ fun LocalLibraryScreen(
                         }
                     }
 
-                    if (folderEntries.isNotEmpty()) {
+                    if (!isInitialFeedLoading && folderEntries.isNotEmpty()) {
                         item(
                             key = "local_toolbar",
                             span = { GridItemSpan(maxLineSpan) },
