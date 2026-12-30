@@ -195,6 +195,12 @@ internal object GyroNative {
     fun onMissingSubtitleFont(fontFamily: String, epoch: Long = 0L) {
         eventPipeline.publish(MpvEvent.MissingSubtitleFont(fontFamily, epoch))
     }
+
+    @JvmStatic
+    @JvmOverloads
+    fun onStreamError(detail: String, epoch: Long = 0L) {
+        eventPipeline.publish(MpvEvent.StreamError(detail, epoch))
+    }
 }
 
 /**

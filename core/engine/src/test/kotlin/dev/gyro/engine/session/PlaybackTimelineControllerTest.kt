@@ -570,6 +570,40 @@ class PlaybackTimelineControllerTest {
         assertEquals(20_000L, timeline.timePosMs.value)
     }
 
+    @Test
+    fun prematureEof_preservesPositionInsteadOfSnappingToDuration() {
+        fileLoaded()
+        timeline.onDurationChanged(978.048)
+        timeline.onPositionChanged(356.77)
+
+        // Premature EOF far before tail keeps current position.
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(356_770L, timeline.timePosMs.value)
+
+        // Normal tail EOF snaps cleanly to duration.
+        timeline.onPositionChanged(970.0)
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(978_048L, timeline.timePosMs.value)
+    }
+
+    @Test
+    fun streamError_suppressesEofSnapEvenAtZeroPosition() {
+        fileLoaded()
+        timeline.onDurationChanged(978.048)
+
+        timeline.onEvent(MpvEvent.StreamError("transfer failed: SSL connect error"))
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(0L, timeline.timePosMs.value)
+
+        // Subsequent load clears the latch.
+        timeline.onLoadStarted(startPositionMs = 0L, initialDurationMs = 60_000L)
+        fileLoaded()
+        timeline.onDurationChanged(60.0)
+        timeline.onPositionChanged(59.8)
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(60_000L, timeline.timePosMs.value)
+    }
+
     private fun fileLoaded() {
         geometry.onFileLoaded("test://video", hasVideo = true)
         timeline.onFileLoaded()

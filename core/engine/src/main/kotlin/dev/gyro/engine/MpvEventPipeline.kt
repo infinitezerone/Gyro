@@ -159,7 +159,7 @@ class MpvEventPipeline(
         if (event.epoch < _currentEpoch.get()) {
             return
         }
-        if (event is MpvEvent.Lifecycle || event is MpvEvent.EndFile) {
+        if (event is MpvEvent.Lifecycle || event is MpvEvent.EndFile || event is MpvEvent.StreamError) {
             val result = lifecycleChannel.trySend(event)
             if (result.isFailure) {
                 droppedLifecycleEvents.incrementAndGet()

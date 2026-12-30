@@ -151,6 +151,7 @@ open class PlaybackLifecycleController(
         when (event) {
             is MpvEvent.Lifecycle -> handleLifecycleEvent(event.id)
             is MpvEvent.EndFile -> handleEndFileEvent(event)
+            is MpvEvent.StreamError -> handleStreamError(event.detail)
             is MpvEvent.LongProperty -> handleLongPropertyEvent(event)
             is MpvEvent.DoubleProperty -> handleDoublePropertyEvent(event)
             is MpvEvent.FlagProperty -> handleFlagPropertyEvent(event)
@@ -260,6 +261,34 @@ open class PlaybackLifecycleController(
             MpvNativeBridge.EndReason.STOP,
             MpvNativeBridge.EndReason.REDIRECT -> Unit
         }
+    }
+
+    private fun handleStreamError(detail: String) {
+        val current = store.current
+        if (current.session !is SessionPhase.Loaded || current.playbackState == PlaybackState.ERROR) {
+            return
+        }
+        clearBufferingFlags()
+        val target = currentSessionTarget(current.session)
+        val cause = MpvLoadException(
+            reason = MpvNativeBridge.EndReason.ERROR,
+            message = "mpv stream error ($detail, target=$target)",
+        )
+        val error = PlaybackErrorClassifier.fromMpvEndFileError(
+            cause = cause,
+            afterFileLoaded = true,
+            mpvErrorCode = 0,
+        )
+        val decoderInUse = current.hwdecCurrent
+        store.update {
+            it.copy(
+                session = SessionPhase.Failed(target.ifBlank { null }, error),
+                error = error,
+                playbackState = PlaybackState.ERROR,
+                isPlaying = false,
+            )
+        }
+        onFact(error.toFact(decoderInUse))
     }
 
     private fun handleLongPropertyEvent(event: MpvEvent.LongProperty) {
@@ -405,11 +434,36 @@ open class PlaybackLifecycleController(
     private fun handleEofReached(eofReached: Boolean) {
         if (eofReached) {
             if (store.current.hasActiveAbLoop) return
+            val effectivePosMs = if (store.current.session is SessionPhase.Loaded) {
+                bridge.getPropertyDouble("time-pos")
+                    ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) }
+                    ?: getTimePosMs()
+            } else {
+                getTimePosMs()
+            }
+            val durationMs = store.current.durationMs
+            val premature = effectivePosMs > 0L && PlaybackTimelineController.isPrematureEof(effectivePosMs, durationMs)
             clearBufferingFlags()
             store.update {
                 when (it.playbackState) {
                     PlaybackState.ERROR -> it
-                    else -> it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
+                    else -> if (premature) {
+                        EngineLog.w(
+                            TAG,
+                            "handleEofReached: premature EOF at ${effectivePosMs}ms / ${durationMs}ms; " +
+                                "pausing instead of marking ENDED",
+                        )
+                        it.copy(
+                            isPlaying = false,
+                            playbackState = if (it.playbackState == PlaybackState.BUFFERING) {
+                                PlaybackState.READY
+                            } else {
+                                it.playbackState
+                            },
+                        )
+                    } else {
+                        it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
+                    }
                 }
             }
         } else {

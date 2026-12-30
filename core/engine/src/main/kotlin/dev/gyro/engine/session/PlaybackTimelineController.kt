@@ -43,6 +43,19 @@ open class PlaybackTimelineController internal constructor(
         // mpv may land on a neighbouring keyframe instead of the exact target.
         private const val SEEK_SETTLE_TOLERANCE_MS = 1500L
         private const val SEEK_SETTLE_TIMEOUT_MS = 2500L
+        private const val EOF_TAIL_MIN_TOLERANCE_MS = 10_000L
+        private const val EOF_TAIL_RATIO = 0.02
+
+        /**
+         * Returns true when `eof-reached=true` arrives far before the end of a file with known
+         * duration (for example, a mid-stream network/TLS failure surfaced as EOF under
+         * `keep-open=yes`).
+         */
+        internal fun isPrematureEof(positionMs: Long, durationMs: Long): Boolean {
+            if (durationMs <= 0L) return false
+            val toleranceMs = maxOf(EOF_TAIL_MIN_TOLERANCE_MS, (durationMs * EOF_TAIL_RATIO).toLong())
+            return durationMs - positionMs > toleranceMs
+        }
     }
 
     private val _timePosMs = MutableStateFlow(0L)
@@ -110,6 +123,9 @@ open class PlaybackTimelineController internal constructor(
     @Volatile
     private var atEof = false
 
+    @Volatile
+    private var streamErrorObserved = false
+
     override fun registerObservers() {
         bridge.observeProperty("duration", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("eof-reached", MpvNativeBridge.Format.FLAG)
@@ -164,6 +180,11 @@ open class PlaybackTimelineController internal constructor(
         when (event) {
             is MpvEvent.Lifecycle -> onLifecycleEvent(event.id)
             is MpvEvent.EndFile -> onEndFileEvent(event.reason)
+            is MpvEvent.StreamError -> {
+                streamErrorObserved = true
+                pendingSeek = null
+                atEof = false
+            }
             is MpvEvent.FlagProperty -> if (event.name == "eof-reached") {
                 onEofReachedChanged(event.value)
             }
@@ -225,6 +246,7 @@ open class PlaybackTimelineController internal constructor(
         fileLoaded = false
         loadedAtGeometryState = null
         atEof = false
+        streamErrorObserved = false
         _bufferedPosMs.value = 0L
     }
 
@@ -232,9 +254,34 @@ open class PlaybackTimelineController internal constructor(
      * Marks playback as having reached end-of-file and snaps [timePosMs] to [durationMs].
      *
      * With `keep-open=yes`, mpv emits `eof-reached=true` without unloading the file (`unloaded=false`),
-     * so [fileLoaded] and cache state stay valid for subsequent seeks or replay.
+     * so [fileLoaded] and cache state stay valid for subsequent seeks or replay. Premature EOF
+     * (after a stream transfer error or mid-stream before the tail window) keeps the current
+     * position instead of snapping to [durationMs].
      */
     private fun markEof(unloaded: Boolean) {
+        val dur = _durationMs.value
+        if (!unloaded) {
+            val livePosMs = if (isFileLoaded) {
+                bridge.getPropertyDouble("time-pos")
+                    ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) }
+            } else {
+                null
+            }
+            val effectivePosMs = livePosMs ?: _timePosMs.value
+            if (streamErrorObserved || (effectivePosMs > 0L && isPrematureEof(effectivePosMs, dur))) {
+                pendingSeek = null
+                atEof = false
+                if (livePosMs != null) {
+                    _timePosMs.value = livePosMs
+                }
+                EngineLog.w(
+                    TAG,
+                    "markEof: suppressing premature EOF snap (pos=${effectivePosMs}ms, dur=${dur}ms, " +
+                        "streamError=$streamErrorObserved)",
+                )
+                return
+            }
+        }
         if (unloaded) {
             fileLoaded = false
             loadedAtGeometryState = null
@@ -242,8 +289,7 @@ open class PlaybackTimelineController internal constructor(
         }
         pendingSeek = null
         atEof = true
-        val dur = _durationMs.value
-        if (dur > 0L) {
+        if (dur > 0L && !streamErrorObserved) {
             _timePosMs.value = dur
         }
     }
@@ -256,6 +302,7 @@ open class PlaybackTimelineController internal constructor(
         bufferedPosObserved = false
         pendingSeekMs = -1L
         atEof = false
+        streamErrorObserved = false
         _timePosMs.value = 0L
         _durationMs.value = 0L
         _bufferedPosMs.value = 0L
@@ -273,6 +320,7 @@ open class PlaybackTimelineController internal constructor(
         loadedAtGeometryState = null
         pendingSeek = null
         atEof = false
+        streamErrorObserved = false
         val startMs = startPositionMs.coerceAtLeast(0L)
         _timePosMs.value = startMs
         _durationMs.value = initialDurationMs.coerceAtLeast(0L)
@@ -377,6 +425,7 @@ open class PlaybackTimelineController internal constructor(
         val target = targetMs.coerceAtLeast(0L)
         val origin = pendingSeek?.originMs ?: _timePosMs.value
         atEof = false
+        streamErrorObserved = false
         pendingSeek = PendingSeek(
             targetMs = target,
             originMs = origin,

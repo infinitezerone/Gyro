@@ -440,4 +440,58 @@ class PlaybackLifecycleControllerTest {
 
         cacheController.release()
     }
+
+    @Test
+    fun prematureEof_pausesWithoutMarkingEnded() {
+        val prematureController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 356_770L },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("https://cdn.example/video.mp4"),
+                durationMs = 978_048L,
+                playbackState = PlaybackState.BUFFERING,
+                isPlaying = true,
+            )
+        }
+
+        prematureController.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+        assertFalse(store.current.isPlaying)
+    }
+
+    @Test
+    fun streamError_transitionsLoadedToErrorAndEmitsRetryableFact() {
+        val facts = mutableListOf<dev.gyro.engine.model.PlaybackFact>()
+        val streamController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 356_770L },
+            onFact = { facts.add(it) },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("https://cdn.example/video.mp4"),
+                durationMs = 978_048L,
+                playbackState = PlaybackState.READY,
+                isPlaying = true,
+                hwdecCurrent = "mediacodec",
+            )
+        }
+
+        streamController.onEvent(MpvEvent.StreamError("transfer failed: SSL connect error"))
+
+        assertEquals(PlaybackState.ERROR, store.current.playbackState)
+        assertFalse(store.current.isPlaying)
+        assertTrue(store.current.session is SessionPhase.Failed)
+        val fact = facts.single() as dev.gyro.engine.model.PlaybackFact.EndFileError
+        assertTrue(fact.afterFileLoaded)
+        assertEquals(0, fact.mpvErrorCode)
+        assertTrue(fact.detail.orEmpty().contains("SSL connect error"))
+    }
 }

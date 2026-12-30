@@ -34,6 +34,7 @@ pub struct CachedCallbacks {
     pub on_property_double: JStaticMethodID,
     pub on_property_string: JStaticMethodID,
     pub on_missing_subtitle_font: JStaticMethodID,
+    pub on_stream_error: JStaticMethodID,
 }
 
 static G_CALLBACKS: OnceLock<CachedCallbacks> = OnceLock::new();
@@ -132,6 +133,7 @@ pub fn cache_class(env: &mut JNIEnv) {
                 Ok(on_double),
                 Ok(on_str),
                 Ok(on_missing_font),
+                Ok(on_stream_error),
             ) = (
                 env.get_static_method_id(&class, "onEvent", "(IJ)V"),
                 env.get_static_method_id(&class, "onEndFile", "(IIJ)V"),
@@ -145,6 +147,7 @@ pub fn cache_class(env: &mut JNIEnv) {
                     "(Ljava/lang/String;Ljava/lang/String;J)V",
                 ),
                 env.get_static_method_id(&class, "onMissingSubtitleFont", "(Ljava/lang/String;J)V"),
+                env.get_static_method_id(&class, "onStreamError", "(Ljava/lang/String;J)V"),
             ) {
                 let _ = G_CALLBACKS.set(CachedCallbacks {
                     on_event,
@@ -155,8 +158,9 @@ pub fn cache_class(env: &mut JNIEnv) {
                     on_property_double: on_double,
                     on_property_string: on_str,
                     on_missing_subtitle_font: on_missing_font,
+                    on_stream_error,
                 });
-                nlog("cache_class: 成功预缓存 8 个核心 JNI 静态回调方法 ID");
+                nlog("cache_class: 成功预缓存 9 个核心 JNI 静态回调方法 ID");
             }
         }
         if let Ok(global) = env.new_global_ref(class) {
@@ -769,6 +773,10 @@ pub fn event_thread() {
                                 );
                             }
                         }
+                        if let Some(stream_error) = extract_stream_error(prefix, level_str, trimmed)
+                        {
+                            emit_stream_error(env, &stream_error, current_epoch() as i64);
+                        }
                     }
                 }
                 MPV_EVENT_SHUTDOWN => {
@@ -873,6 +881,46 @@ fn emit_missing_subtitle_font(env: &mut JNIEnv, font_family: &str, epoch: i64) {
     }
 }
 
+fn emit_stream_error(env: &mut JNIEnv, detail: &str, epoch: i64) {
+    let Ok(j_detail) = env.new_string(detail) else {
+        return;
+    };
+    if let Some(cb) = G_CALLBACKS.get() {
+        let args = [
+            jvalue {
+                l: j_detail.as_raw(),
+            },
+            jvalue { j: epoch },
+        ];
+        call_cached(env, cb.on_stream_error, &args);
+    } else {
+        call_static(
+            env,
+            "onStreamError",
+            "(Ljava/lang/String;J)V",
+            &[JValue::Object(j_detail.as_ref()), JValue::Long(epoch)],
+        );
+    }
+}
+
+/// Detects fatal `libcurl` stream transfer failures emitted through `MPV_EVENT_LOG_MESSAGE`.
+/// With `keep-open=yes`, mpv may translate a mid-stream curl failure into `eof-reached=true`
+/// instead of `MPV_EVENT_END_FILE(reason=error)`.
+pub(crate) fn extract_stream_error(prefix: &str, level: &str, text: &str) -> Option<String> {
+    if prefix != "curl" {
+        return None;
+    }
+    if !matches!(level.trim(), "fatal" | "error") {
+        return None;
+    }
+    let trimmed = text.trim();
+    if trimmed.starts_with("transfer failed:") {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
 /// Parses `libass` font-fallback warnings emitted through `MPV_EVENT_LOG_MESSAGE` and returns
 /// the requested font family name when `libass` had to fall back to a default font.
 pub(crate) fn extract_libass_missing_font(prefix: &str, text: &str) -> Option<String> {
@@ -942,7 +990,32 @@ pub unsafe fn stop_event_thread(api: &MpvApi, handle: *mut c_void) {
 
 #[cfg(test)]
 mod tests {
-    use super::extract_libass_missing_font;
+    use super::{extract_libass_missing_font, extract_stream_error};
+
+    #[test]
+    fn extracts_curl_transfer_error_and_ignores_warnings_or_other_prefixes() {
+        assert_eq!(
+            extract_stream_error("curl", "error", "transfer failed: SSL connect error").as_deref(),
+            Some("transfer failed: SSL connect error")
+        );
+        assert_eq!(
+            extract_stream_error("curl", "fatal", "transfer failed: Timeout was reached")
+                .as_deref(),
+            Some("transfer failed: Timeout was reached")
+        );
+        assert_eq!(
+            extract_stream_error("curl", "warn", "transfer failed: SSL connect error"),
+            None
+        );
+        assert_eq!(
+            extract_stream_error("cplayer", "error", "transfer failed: SSL connect error"),
+            None
+        );
+        assert_eq!(
+            extract_stream_error("curl", "error", "retrying range request"),
+            None
+        );
+    }
 
     #[test]
     fn extracts_family_from_libass_default_fallback() {
