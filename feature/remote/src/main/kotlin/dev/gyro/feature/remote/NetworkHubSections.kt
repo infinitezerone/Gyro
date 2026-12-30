@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +38,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -365,6 +366,15 @@ private fun RecentNetworkStreamPosterCard(
         0f
     }
     val interactionSource = remember { MutableInteractionSource() }
+    val density = LocalDensity.current
+    val titleStyle = GyroTypography.RowTitle.copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val subtitleStyle = GyroTypography.Subtitle.copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val titleSlotHeight = with(density) { titleStyle.lineHeight.toDp() }
+    val subtitleSlotHeight = with(density) { subtitleStyle.lineHeight.toDp() }
 
     Column(
         modifier = Modifier
@@ -391,21 +401,35 @@ private fun RecentNetworkStreamPosterCard(
                 .padding(horizontal = 2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = displayTitle,
-                style = GyroTypography.RowTitle,
-                color = GyroColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (metaText.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(titleSlotHeight),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 Text(
-                    text = metaText,
-                    style = GyroTypography.Subtitle,
-                    color = GyroColors.TextSecondary,
+                    text = displayTitle,
+                    style = titleStyle,
+                    color = GyroColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(subtitleSlotHeight),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (metaText.isNotEmpty()) {
+                    Text(
+                        text = metaText,
+                        style = subtitleStyle,
+                        color = GyroColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -424,8 +448,8 @@ private fun RecentStreamPosterThumb(
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
+            .width(176.dp)
+            .height(99.dp)
             .clip(RoundedCornerShape(12.dp)),
     ) {
         StreamThumbnailImage(
