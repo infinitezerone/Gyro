@@ -10,6 +10,7 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import dev.gyro.core.database.dao.BackupDao
+import dev.gyro.core.database.dao.BrowserBookmarkDao
 import dev.gyro.core.database.dao.BrowserHistoryDao
 import dev.gyro.core.database.dao.DanmakuBindingDao
 import dev.gyro.core.database.dao.DownloadTaskDao
@@ -19,6 +20,7 @@ import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.dao.RemoteSourceDao
 import dev.gyro.core.database.dao.SkipProfileDao
+import dev.gyro.core.database.entity.BrowserBookmarkEntity
 import dev.gyro.core.database.entity.BrowserHistoryEntity
 import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.database.entity.DownloadTaskEntity
@@ -40,13 +42,15 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         DanmakuBindingEntity::class,
         DownloadTaskEntity::class,
         BrowserHistoryEntity::class,
+        BrowserBookmarkEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
     abstract fun playbackHistoryDao(): PlaybackHistoryDao
     abstract fun browserHistoryDao(): BrowserHistoryDao
+    abstract fun browserBookmarkDao(): BrowserBookmarkDao
     abstract fun remoteSourceDao(): RemoteSourceDao
     abstract fun favoriteNodeDao(): FavoriteNodeDao
     abstract fun mediaItemDao(): MediaItemDao
@@ -211,11 +215,31 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `browser_bookmarks` (
+                        `url` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `host` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`url`)
+                    )
+                    """.trimIndent()
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_browser_bookmarks_createdAtMs` " +
+                        "ON `browser_bookmarks` (`createdAtMs`)"
+                )
+            }
+        }
+
         internal fun applyMigrationPolicy(
             builder: Builder<GyroDatabase>,
             migrations: List<Migration> = listOf(
                 MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
-                MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+                MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
             ),
             driver: SQLiteDriver = BundledSQLiteDriver(),
         ): Builder<GyroDatabase> = builder

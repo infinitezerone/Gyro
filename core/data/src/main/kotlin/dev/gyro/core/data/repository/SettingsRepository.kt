@@ -276,4 +276,39 @@ interface SettingsRepository {
             ),
         )
     }
+
+    suspend fun setBrowserBottomAddressBar(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserBottomAddressBar = enabled) }
+
+    suspend fun setBrowserImmersiveScrollHide(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserImmersiveScrollHide = enabled) }
+
+    suspend fun setBrowserSearchEngine(engineKey: String): UserSettings =
+        updateSettings { it.copy(browserSearchEngine = engineKey) }
+
+    suspend fun setBrowserDesktopModeByDefault(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserDesktopModeByDefault = enabled) }
+
+    suspend fun setBrowserRestoreSession(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserRestoreSession = enabled) }
+
+    suspend fun setBrowserAdBlockEnabled(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserAdBlockEnabled = enabled) }
+
+    suspend fun setBrowserBlockThirdPartyCookies(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserBlockThirdPartyCookies = enabled) }
+
+    suspend fun blockSnifferHost(host: String): UserSettings {
+        val clean = host.trim().lowercase(java.util.Locale.ROOT).removePrefix("www.")
+        if (clean.isEmpty()) return currentSettings ?: UserSettings()
+        return updateSettings { it.copy(browserSnifferBlockedHosts = it.browserSnifferBlockedHosts + clean) }
+    }
+
+    suspend fun unblockSnifferHost(host: String): UserSettings {
+        val clean = host.trim().lowercase(java.util.Locale.ROOT).removePrefix("www.")
+        return updateSettings { it.copy(browserSnifferBlockedHosts = it.browserSnifferBlockedHosts - clean) }
+    }
+
+    suspend fun clearBlockedSnifferHosts(): UserSettings =
+        updateSettings { it.copy(browserSnifferBlockedHosts = emptySet()) }
 }

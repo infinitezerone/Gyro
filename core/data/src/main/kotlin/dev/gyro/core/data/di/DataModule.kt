@@ -15,7 +15,9 @@ import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
+import dev.gyro.core.data.repository.BrowserBookmarkRepository
 import dev.gyro.core.data.repository.BrowserHistoryRepository
+import dev.gyro.core.data.repository.BrowserSessionStore
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAiSubtitleModelManager
 import dev.gyro.core.data.repository.DefaultOnDeviceAiCapabilityProvider
@@ -28,7 +30,9 @@ import dev.gyro.core.data.identity.MediaIdentityResolver
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
+import dev.gyro.core.data.repository.DefaultBrowserBookmarkRepository
 import dev.gyro.core.data.repository.DefaultBrowserHistoryRepository
+import dev.gyro.core.data.repository.DefaultBrowserSessionStore
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultDanmakuRepository
 import dev.gyro.core.data.repository.DefaultDiagnosticLogRepository
@@ -140,6 +144,18 @@ interface DataModule {
     fun bindBrowserHistoryRepository(
         impl: DefaultBrowserHistoryRepository,
     ): BrowserHistoryRepository
+
+    @Binds
+    @Singleton
+    fun bindBrowserBookmarkRepository(
+        impl: DefaultBrowserBookmarkRepository,
+    ): BrowserBookmarkRepository
+
+    @Binds
+    @Singleton
+    fun bindBrowserSessionStore(
+        impl: DefaultBrowserSessionStore,
+    ): BrowserSessionStore
 
     @Binds
     @Singleton
