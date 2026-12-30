@@ -116,6 +116,12 @@ impl EventPumpState {
     }
 }
 
+static G_PROMOTE_CURL_LOGS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_curl_log_promotion(enabled: bool) {
+    G_PROMOTE_CURL_LOGS.store(enabled, Ordering::Release);
+}
+
 pub static G_EVENT_PUMP: EventPumpState = EventPumpState::new();
 
 pub fn cache_class(env: &mut JNIEnv) {
@@ -755,12 +761,18 @@ pub fn event_thread() {
                         } else {
                             CStr::from_ptr((*log).level).to_str().unwrap_or("")
                         };
-                        let prio = match level_str.trim() {
+                        let mut prio = match level_str.trim() {
                             "fatal" | "error" => 6,
                             "warn" => 5,
                             "info" => 4,
                             _ => 3,
                         };
+                        if prio < 4
+                            && G_PROMOTE_CURL_LOGS.load(Ordering::Acquire)
+                            && (prefix == "curl" || prefix == "stream")
+                        {
+                            prio = 4;
+                        }
                         let text = CStr::from_ptr((*log).text).to_string_lossy();
                         let trimmed = text.trim_end();
                         nlog_prio(prio, &format!("[mpv/{prefix}] {trimmed}"));

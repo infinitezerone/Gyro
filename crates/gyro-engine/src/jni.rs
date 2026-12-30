@@ -530,6 +530,10 @@ jni_fn! {
             // 只抬 request 级别不够：msg-level 不放开，verbose 消息在进 log 回调前就被丢掉。
             // 非 Android 目标（host 单元测试）没有 __system_property_get，保持默认级别。
             let log_level = resolve_effective_log_level();
+            crate::events::set_curl_log_promotion(matches!(
+                log_level.as_str(),
+                "v" | "debug" | "trace"
+            ));
             if log_level != "info" {
                 if let Ok(modules) =
                     CString::new(format!("libplacebo=v,vo=v,gpu-next=v,all={log_level}"))
@@ -1504,16 +1508,12 @@ fn sanitize_mpv_log_level(raw: &str) -> &'static str {
         "info" => "info",
         "v" | "verbose" => "v",
         "debug" => "debug",
+        "trace" => "trace",
         _ => "info",
     }
 }
 
-fn resolve_effective_log_level() -> String {
-    if let Ok(guard) = desired_log_level_lock().lock() {
-        if let Some(level) = guard.as_ref() {
-            return level.clone();
-        }
-    }
+fn read_debug_log_level_prop() -> Option<String> {
     #[cfg(target_os = "android")]
     {
         extern "C" {
@@ -1529,11 +1529,20 @@ fn resolve_effective_log_level() -> String {
                 .trim()
                 .to_string();
             if !value.is_empty() {
-                return value;
+                return Some(value);
             }
         }
     }
-    String::from("info")
+    None
+}
+
+fn resolve_effective_log_level() -> String {
+    if let Ok(guard) = desired_log_level_lock().lock() {
+        if let Some(level) = guard.as_ref() {
+            return level.clone();
+        }
+    }
+    read_debug_log_level_prop().unwrap_or_else(|| String::from("info"))
 }
 
 jni_fn! {
@@ -1569,19 +1578,29 @@ jni_fn! {
             Ok(s) => s.into(),
             Err(_) => return,
         };
-        let sanitized = sanitize_mpv_log_level(&raw);
+        let requested = sanitize_mpv_log_level(&raw);
+        // Do not let default settings (verboseLogging=false -> "info") clobber an explicit
+        // `adb shell setprop debug.gyro.mpv_log_level ...` override during cold-start configure().
+        let effective = if requested == "info" {
+            read_debug_log_level_prop()
+                .map(|p| sanitize_mpv_log_level(&p))
+                .unwrap_or("info")
+        } else {
+            requested
+        };
+        crate::events::set_curl_log_promotion(matches!(effective, "v" | "debug" | "trace"));
         if let Ok(mut guard) = desired_log_level_lock().lock() {
-            *guard = Some(sanitized.to_string());
+            *guard = Some(effective.to_string());
         }
         let _ = with_api(|api| {
             let (_guard, handle) = match unsafe { mpv_handle_guarded() } {
                 Ok(pair) => pair,
                 Err(_) => return,
             };
-            let msg_level = if sanitized == "info" {
+            let msg_level = if effective == "info" {
                 String::from("all=info")
             } else {
-                format!("libplacebo=v,vo=v,gpu-next=v,all={sanitized}")
+                format!("libplacebo=v,vo=v,gpu-next=v,all={effective}")
             };
             if let Ok(c_msg_level) = CString::new(msg_level) {
                 let mut ptr = c_msg_level.as_ptr() as *mut c_char;
@@ -1594,7 +1613,7 @@ jni_fn! {
                     );
                 }
             }
-            if let Ok(c_level) = CString::new(sanitized) {
+            if let Ok(c_level) = CString::new(effective) {
                 unsafe {
                     (api.mpv_request_log_messages)(handle, c_level.as_ptr());
                 }
