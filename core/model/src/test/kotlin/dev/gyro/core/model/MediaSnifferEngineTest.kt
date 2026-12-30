@@ -374,4 +374,246 @@ class MediaSnifferEngineTest {
         assertEquals(0, items["https://cdn.example.com/vod/master.m3u8"]?.segmentCount)
         assertEquals(1, items["https://cdn.example.com/vod/video2/master.m3u8"]?.segmentCount)
     }
+
+    @Test
+    fun contentDispositionFilenameClassifiesAndNamesExtensionlessResource() {
+        val acc = MediaSnifferAccumulator()
+        assertTrue(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://api.example.com/download?id=42",
+                    pageUrl = "https://site.example.com/watch",
+                    mimeType = "application/octet-stream",
+                    contentLengthBytes = 5_000_000L,
+                    suggestedFileName = "dir/lecture_01.mp4",
+                ),
+            ),
+        )
+        assertTrue(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://api.example.com/playlist?id=7",
+                    pageUrl = "https://site.example.com/watch",
+                    mimeType = "text/plain",
+                    suggestedFileName = "stream_master.m3u8",
+                ),
+            ),
+        )
+
+        val items = acc.snapshot().associateBy { it.url }
+        val video = items["https://api.example.com/download?id=42"]
+        assertEquals(SniffedMediaKind.DIRECT_VIDEO, video?.kind)
+        assertEquals("lecture_01.mp4", video?.title)
+
+        val hls = items["https://api.example.com/playlist?id=7"]
+        assertEquals(SniffedMediaKind.HLS_PLAYLIST, hls?.kind)
+        assertEquals("stream_master.m3u8", hls?.title)
+    }
+
+    @Test
+    fun blobUrlIsIgnoredByAccumulator() {
+        val acc = MediaSnifferAccumulator()
+        assertFalse(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "blob:https://site.example.com/abc-123",
+                    pageUrl = "https://site.example.com/watch",
+                ),
+            ),
+        )
+        assertTrue(acc.snapshot().isEmpty())
+    }
+
+    @Test
+    fun classifiesFmp4HlsMp4SegmentsAsSegmentsWithoutSpammingDirectVideos() {
+        val page = "https://site.example.com/watch"
+        val segmentUrl =
+            "https://media-hls.example.com/b-hls-14/250885278/250885278_480p_h264_7898_ovqopbe71WdPS2UT_1798607919.mp4"
+        assertEquals(
+            SniffedMediaKind.HLS_SEGMENT,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource(segmentUrl, page, mimeType = "video/mp4", contentLengthBytes = 291_000L),
+            ),
+        )
+        assertEquals(
+            SniffedMediaKind.HLS_SEGMENT,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/vod/init.mp4", page, mimeType = "video/mp4", contentLengthBytes = 800L),
+            ),
+        )
+        assertEquals(
+            SniffedMediaKind.HLS_SEGMENT,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/vod/seg_0012.mp4", page, mimeType = "video/mp4", contentLengthBytes = 420_000L),
+            ),
+        )
+        assertEquals(
+            SniffedMediaKind.DIRECT_VIDEO,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/videos/movie_1080p.mp4", page, mimeType = "video/mp4", contentLengthBytes = 5_000_000L),
+            ),
+        )
+    }
+
+    @Test
+    fun foldsSmallMp4FilesInSameDirectoryIntoHlsPlaylist() {
+        val page = "https://site.example.com/watch"
+        val acc = MediaSnifferAccumulator()
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/stream/partA.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 250_000L,
+            ),
+        )
+        assertEquals(1, acc.snapshot().size)
+
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/stream/index.m3u8",
+                pageUrl = page,
+                mimeType = "application/vnd.apple.mpegurl",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/stream/partB.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 260_000L,
+            ),
+        )
+        val snapshot = acc.snapshot()
+        assertEquals(1, snapshot.size)
+        assertEquals(SniffedMediaKind.HLS_PLAYLIST, snapshot.first().kind)
+        assertEquals(2, snapshot.first().segmentCount)
+    }
+
+    @Test
+    fun ranksLongMainVideoAboveShortAdsAndUnknownAboveShortClips() {
+        val page = "https://site.example.com/watch"
+        val acc = MediaSnifferAccumulator()
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/ad_preroll.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 8_000_000L,
+                durationMs = 5_000L,
+                resolutionLabel = "1920x1080",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/unknown_clip.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 1_000_000L,
+                durationMs = -1L,
+                resolutionLabel = "1280x720",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/main_720p.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 50_000_000L,
+                durationMs = 1_200_000L,
+                resolutionLabel = "1280x720",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/main_1080p.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 40_000_000L,
+                durationMs = 1_200_000L,
+                resolutionLabel = "1920x1080",
+            ),
+        )
+
+        val orderedUrls = acc.snapshot().map { it.url }
+        assertEquals(
+            listOf(
+                "https://cdn.example.com/main_1080p.mp4",
+                "https://cdn.example.com/main_720p.mp4",
+                "https://cdn.example.com/unknown_clip.mp4",
+                "https://cdn.example.com/ad_preroll.mp4",
+            ),
+            orderedUrls,
+        )
+    }
+
+    @Test
+    fun explicitDashMimeBypassesXmlNoiseExtension() {
+        val kind = MediaSnifferAccumulator.classify(
+            RawNetworkResource(
+                url = "https://cdn.example.com/stream/manifest.xml",
+                pageUrl = "https://site.example.com/watch",
+                mimeType = "application/dash+xml",
+            ),
+        )
+        assertEquals(SniffedMediaKind.DASH_MANIFEST, kind)
+    }
+
+    @Test
+    fun probedLongMp4RanksAboveUnprobedHlsAndFiltersBannerAdMp4() {
+        val page = "https://site.example.com/watch"
+        val acc = MediaSnifferAccumulator()
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://media-hls.example.com/stream.m3u8",
+                pageUrl = page,
+                mimeType = "application/vnd.apple.mpegurl",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://ad.example.com/9823-0-300x250.low.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 217_000L,
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/episode_1080p.mp4",
+                pageUrl = page,
+                mimeType = "video/mp4",
+                contentLengthBytes = 187_300_000L,
+                durationMs = 989_000L,
+                resolutionLabel = "1920x1080",
+            ),
+        )
+
+        val urls = acc.snapshot().map { it.url }
+        assertEquals(
+            listOf(
+                "https://cdn.example.com/episode_1080p.mp4",
+                "https://media-hls.example.com/stream.m3u8",
+            ),
+            urls,
+        )
+    }
+
+    @Test
+    fun filtersLiveCamAdDomainsAndUserBlockedHosts() {
+        val page = "https://site.example.com/watch"
+        assertNull(
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://media-hls.saawsedge.com/live/stream.m3u8", page),
+            ),
+        )
+        assertTrue(MediaSnifferAccumulator.isKnownAdHost("https://edge-hls.saawsedge.com/a/b.m3u8"))
+        assertTrue(MediaSnifferAccumulator.isKnownAdHost("saawsedge.com"))
+        assertFalse(MediaSnifferAccumulator.isKnownAdHost("https://cdn.example.com/video.mp4"))
+
+        val blocked = setOf("noisy-ads.example")
+        assertTrue(MediaSnifferAccumulator.matchesBlockedHost("https://sub.noisy-ads.example/a.m3u8", blocked))
+        assertTrue(MediaSnifferAccumulator.matchesBlockedHost("https://noisy-ads.example/a.m3u8", blocked))
+        assertFalse(MediaSnifferAccumulator.matchesBlockedHost("https://cdn.example.com/a.m3u8", blocked))
+    }
 }

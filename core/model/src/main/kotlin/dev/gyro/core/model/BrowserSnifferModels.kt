@@ -28,6 +28,7 @@ data class RawNetworkResource(
     val source: SniffedSource = SniffedSource.INTERCEPT_REQUEST,
     val headers: Map<String, String> = emptyMap(),
     val detectedAtMs: Long = 0L,
+    val suggestedFileName: String? = null,
 )
 
 /**
