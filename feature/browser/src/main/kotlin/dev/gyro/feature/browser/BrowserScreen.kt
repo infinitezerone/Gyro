@@ -87,6 +87,8 @@ fun BrowserRoute(
     onPlayMedia: (url: String, title: String, headers: Map<String, String>) -> Unit,
     modifier: Modifier = Modifier,
     onOpenHistory: (() -> Unit)? = null,
+    pendingUrl: String? = null,
+    onConsumePendingUrl: () -> Unit = {},
     viewModel: BrowserViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -296,6 +298,15 @@ fun BrowserRoute(
             )
             tabManager.activateTab(activeTabId) ?: created
         }
+    }
+
+    LaunchedEffect(pendingUrl, activeTabId, activeWebView) {
+        val target = pendingUrl?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val id = activeTabId ?: return@LaunchedEffect
+        if (activeWebView == null) return@LaunchedEffect
+        onConsumePendingUrl()
+        val normalized = tabManager.loadUrl(id, target, preferences.searchEngine)
+        viewModel.onUrlSubmitted(id, normalized)
     }
 
     fun exitOmniboxEditing(restoreUrl: Boolean) {
