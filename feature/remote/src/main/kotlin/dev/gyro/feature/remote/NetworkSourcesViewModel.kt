@@ -21,6 +21,7 @@ import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.M3uEntry
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
@@ -48,8 +49,17 @@ import kotlinx.coroutines.supervisorScope
 
 sealed interface NetworkSourcesUiEvent {
     data class ActionFeedback(val outcome: MediaItemActionOutcome) : NetworkSourcesUiEvent
-    data class ShowMessage(val message: String) : NetworkSourcesUiEvent
+    data object RemoteSourceDeleted : NetworkSourcesUiEvent
+    data class PlaylistAddedToCollection(
+        val folderTitle: String?,
+        val addedCount: Int,
+    ) : NetworkSourcesUiEvent
 }
+
+data class RemoteSourcesSnapshot(
+    val items: List<RemoteSource> = emptyList(),
+    val isLoaded: Boolean = false,
+)
 
 sealed interface ResolvedStreamMedia {
     data class Single(
@@ -102,8 +112,28 @@ class NetworkSourcesViewModel @Inject constructor(
     private val _isResolvingStream = MutableStateFlow(false)
     val isResolvingStream: StateFlow<Boolean> = _isResolvingStream.asStateFlow()
 
-    val remoteSources: StateFlow<List<RemoteSource>> =
+    val remoteSourcesSnapshot: StateFlow<RemoteSourcesSnapshot> =
         remoteSourceRepository.observeSources()
+            .map { RemoteSourcesSnapshot(items = it, isLoaded = true) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = RemoteSourcesSnapshot(),
+            )
+
+    val remoteSources: StateFlow<List<RemoteSource>> =
+        remoteSourcesSnapshot
+            .map { it.items }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    val favoriteFolders: StateFlow<List<FavoriteNode>> =
+        favoritesRepository.observeFolders()
+            .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -111,12 +141,7 @@ class NetworkSourcesViewModel @Inject constructor(
             )
 
     val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
-        playbackHistoryRepository.recentHistory
-            .map { entries ->
-                entries
-                    .filter { PlaybackProgress.isNetworkStreamUri(it.uriString) }
-                    .take(MAX_RECENT_HUB_ITEMS)
-            }
+        playbackHistoryRepository.observeRecentNetworkHistory(MAX_RECENT_HUB_ITEMS)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -124,8 +149,7 @@ class NetworkSourcesViewModel @Inject constructor(
             )
 
     val recentBrowserHistory: StateFlow<List<BrowserHistoryEntry>> =
-        browserHistoryRepository.observeHistory()
-            .map { entries -> entries.take(MAX_RECENT_HUB_ITEMS) }
+        browserHistoryRepository.observeRecent(MAX_RECENT_HUB_ITEMS)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -165,7 +189,7 @@ class NetworkSourcesViewModel @Inject constructor(
     fun deleteRemoteSource(id: String) {
         viewModelScope.launch {
             deleteRemoteSourceUseCase(id)
-            _events.send(NetworkSourcesUiEvent.ShowMessage("服务器已删除"))
+            _events.send(NetworkSourcesUiEvent.RemoteSourceDeleted)
         }
     }
 
@@ -176,7 +200,7 @@ class NetworkSourcesViewModel @Inject constructor(
     fun refreshRemoteSources(includeLocal: Boolean = true) {
         viewModelScope.launch {
             if (_isRefreshingRemoteSources.value) return@launch
-            val targets = remoteSources.value.filter { includeLocal || !it.isLocalAddress }
+            val targets = remoteSourcesSnapshot.value.items.filter { includeLocal || !it.isLocalAddress }
             if (targets.isEmpty()) return@launch
             _isRefreshingRemoteSources.value = true
             try {
@@ -204,7 +228,7 @@ class NetworkSourcesViewModel @Inject constructor(
 
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
-            val cachedFolders = favoritesRepository.observeAll().first().filter { it.isFolder }
+            val cachedFolders = favoritesRepository.observeFolders().first()
             val outcome = mediaItemActions.addFavorite(
                 uri = uri,
                 title = title,
@@ -330,8 +354,12 @@ class NetworkSourcesViewModel @Inject constructor(
         val addedCount = favoritesRepository.addItems(targetFolderId, entries.map { it.url to it.title })
         val folderTitle = newFolderName?.takeIf { it.isNotBlank() }
             ?: favoritesRepository.getNode(targetFolderId)?.title
-            ?: "合集"
-        _events.send(NetworkSourcesUiEvent.ShowMessage("已加入「${folderTitle}」（${addedCount} 项）"))
+        _events.send(
+            NetworkSourcesUiEvent.PlaylistAddedToCollection(
+                folderTitle = folderTitle,
+                addedCount = addedCount,
+            ),
+        )
     }
 
     private companion object {

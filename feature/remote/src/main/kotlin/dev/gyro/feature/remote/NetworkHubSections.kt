@@ -173,6 +173,54 @@ internal fun NetworkSectionHeader(
 }
 
 @Composable
+internal fun NetworkServersLoadingCard(
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = GyroColors.PanelCard,
+        border = BorderStroke(GyroDimens.HairlineBorder, GyroColors.PanelBorder),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(GyroColors.PanelTrack),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(GyroColors.PanelTrack),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(GyroColors.PanelTrack.copy(alpha = 0.7f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun NetworkEmptyServersCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

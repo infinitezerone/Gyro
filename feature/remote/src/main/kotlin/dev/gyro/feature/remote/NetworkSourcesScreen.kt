@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.ui.component.media.FavoriteFolderOption
-import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuViewToggleRow
@@ -149,6 +148,7 @@ fun NetworkSourcesScreen(
     recentNetworkStreams: List<PlaybackProgress> = emptyList(),
     recentBrowserHistory: List<BrowserHistoryEntry> = emptyList(),
     remoteConnectionStatuses: Map<String, RemoteConnectionStatus> = emptyMap(),
+    isLoadingSources: Boolean = false,
     isRefreshingRemoteSources: Boolean = false,
     isLanAvailable: Boolean = true,
     onRefreshRemoteSources: (includeLocal: Boolean) -> Unit = {},
@@ -168,6 +168,7 @@ fun NetworkSourcesScreen(
     onOpenStreamDialog: () -> Unit = {},
     onDismissStreamDialog: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    gridState: LazyListState = rememberLazyListState(),
     collapseProgressProvider: () -> Float = { 0f },
     viewMode: NetworkSourceViewMode = NetworkSourceViewMode.GRID,
     sortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
@@ -176,25 +177,22 @@ fun NetworkSourcesScreen(
 ) {
     var sourceActionTarget by remember { mutableStateOf<RemoteSource?>(null) }
     var sourceDeleteTarget by remember { mutableStateOf<RemoteSource?>(null) }
-    var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     val sortField = sortOrder.field
     val sortAscending = sortOrder.isAscending
+    val statusSortKey = if (sortField == NetworkSourceSortField.STATUS) remoteConnectionStatuses else null
 
     val filteredSources = remember(
         remoteSources,
         sortField,
         sortAscending,
-        remoteConnectionStatuses,
+        statusSortKey,
     ) {
-        sortRemoteSources(remoteSources, sortField, sortAscending, remoteConnectionStatuses)
+        sortRemoteSources(remoteSources, sortField, sortAscending, statusSortKey.orEmpty())
     }
+    val gridRows = remember(filteredSources) { filteredSources.chunked(2) }
 
     val favoriteFolderOptions = remember(favoriteFolders) {
         favoriteFolders.map { FavoriteFolderOption(it.id, it.title) }
-    }
-
-    val requestFavorite: (String, String) -> Unit = { uri, title ->
-        favoriteRequest = uri to title
     }
 
     sourceActionTarget?.let { source ->
@@ -281,23 +279,9 @@ fun NetworkSourcesScreen(
         )
     }
 
-    favoriteRequest?.let { (uri, title) ->
-        FavoriteTargetPickerSheet(
-            folders = favoriteFolderOptions,
-            onPickFolder = { parentId ->
-                favoriteRequest = null
-                onAddFavorite(uri, title, parentId)
-            },
-            onCreateNewFolder = { folderName ->
-                favoriteRequest = null
-                onAddFavoriteToNewFolder(uri, title, folderName)
-            },
-            onDismiss = { favoriteRequest = null },
-        )
-    }
-
     val pullToRefreshState = rememberPullToRefreshState()
-    val canPullRefresh = remoteSources.isNotEmpty()
+    val canPullRefresh = !isLoadingSources && remoteSources.isNotEmpty()
+    val activeListState = if (viewMode == NetworkSourceViewMode.GRID) gridState else listState
 
     PullToRefreshBox(
         isRefreshing = isRefreshingRemoteSources,
@@ -323,7 +307,7 @@ fun NetworkSourcesScreen(
         },
     ) {
     LazyColumn(
-        state = listState,
+        state = activeListState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -367,10 +351,16 @@ fun NetworkSourcesScreen(
         }
 
         if (remoteSources.isEmpty()) {
-            item(key = "network_servers_empty") {
-                NetworkEmptyServersCard(
-                    onClick = { onEditRemoteSource(null) },
-                )
+            if (isLoadingSources) {
+                item(key = "network_servers_loading") {
+                    NetworkServersLoadingCard()
+                }
+            } else {
+                item(key = "network_servers_empty") {
+                    NetworkEmptyServersCard(
+                        onClick = { onEditRemoteSource(null) },
+                    )
+                }
             }
         } else {
             if (viewMode == NetworkSourceViewMode.LIST) {
@@ -388,12 +378,12 @@ fun NetworkSourcesScreen(
                     )
                 }
             } else {
-                val rows = filteredSources.chunked(2)
                 items(
-                    count = rows.size,
-                    key = { rowIndex -> "network_grid_row_${rows[rowIndex].first().id}" },
-                ) { rowIndex ->
-                    val pair = rows[rowIndex]
+                    items = gridRows,
+                    key = { pair ->
+                        "network_grid_row_${pair.first().id}_${pair.getOrNull(1)?.id.orEmpty()}"
+                    },
+                ) { pair ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -659,24 +649,36 @@ private fun NetworkSourcesViewSortPill(
     onToggleDirection: () -> Unit,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
-    val viewOptions = listOf(
-        GyroFloatingMenuViewOption(
-            value = NetworkSourceViewMode.LIST,
-            label = stringResource(R.string.view_mode_list),
-            icon = GyroIcons.ViewList,
-        ),
-        GyroFloatingMenuViewOption(
-            value = NetworkSourceViewMode.GRID,
-            label = stringResource(R.string.view_mode_grid),
-            icon = GyroIcons.GridView,
-        ),
-    )
-    val sortOptions = listOf(
-        GyroSortFieldOption(NetworkSourceSortField.NAME, stringResource(R.string.sort_field_name)),
-        GyroSortFieldOption(NetworkSourceSortField.PROTOCOL, stringResource(R.string.sort_field_protocol)),
-        GyroSortFieldOption(NetworkSourceSortField.HOST, stringResource(R.string.sort_field_host)),
-        GyroSortFieldOption(NetworkSourceSortField.STATUS, stringResource(R.string.sort_field_status)),
-    )
+    val listLabel = stringResource(R.string.view_mode_list)
+    val gridLabel = stringResource(R.string.view_mode_grid)
+    val listIcon = GyroIcons.ViewList
+    val gridIcon = GyroIcons.GridView
+    val viewOptions = remember(listLabel, gridLabel, listIcon, gridIcon) {
+        listOf(
+            GyroFloatingMenuViewOption(
+                value = NetworkSourceViewMode.LIST,
+                label = listLabel,
+                icon = listIcon,
+            ),
+            GyroFloatingMenuViewOption(
+                value = NetworkSourceViewMode.GRID,
+                label = gridLabel,
+                icon = gridIcon,
+            ),
+        )
+    }
+    val nameLabel = stringResource(R.string.sort_field_name)
+    val protocolLabel = stringResource(R.string.sort_field_protocol)
+    val hostLabel = stringResource(R.string.sort_field_host)
+    val statusLabel = stringResource(R.string.sort_field_status)
+    val sortOptions = remember(nameLabel, protocolLabel, hostLabel, statusLabel) {
+        listOf(
+            GyroSortFieldOption(NetworkSourceSortField.NAME, nameLabel),
+            GyroSortFieldOption(NetworkSourceSortField.PROTOCOL, protocolLabel),
+            GyroSortFieldOption(NetworkSourceSortField.HOST, hostLabel),
+            GyroSortFieldOption(NetworkSourceSortField.STATUS, statusLabel),
+        )
+    }
 
     Box {
         GyroSortPill(onClick = { showSortMenu = true })

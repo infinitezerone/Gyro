@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -20,7 +21,6 @@ import dev.gyro.core.designsystem.component.chrome.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.HomeScaffold
 import dev.gyro.core.ui.HomeTab
@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun NetworkSourcesRoute(
     viewModel: NetworkSourcesViewModel,
-    favoriteFolders: List<FavoriteNode>,
     onSelectTab: (HomeTab) -> Unit,
     onOpenRemoteSource: (String) -> Unit,
     onEditRemoteSource: (String?) -> Unit,
@@ -50,7 +49,7 @@ fun NetworkSourcesRoute(
     onOpenBrowserHistory: () -> Unit = onOpenHistory,
     selectedRemoteSourceId: String? = null,
 ) {
-    val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
+    val remoteSourcesSnapshot by viewModel.remoteSourcesSnapshot.collectAsStateWithLifecycle()
     val recentNetworkStreams by viewModel.recentNetworkStreams.collectAsStateWithLifecycle()
     val recentBrowserHistory by viewModel.recentBrowserHistory.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
@@ -65,7 +64,14 @@ fun NetworkSourcesRoute(
     val coroutineScope = rememberCoroutineScope()
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
-    var showStreamDialog by remember { mutableStateOf(false) }
+    var showStreamDialog by rememberSaveable { mutableStateOf(false) }
+
+    // 仅在打开「网络播放直链」弹窗时才订阅收藏文件夹，避免进入网络页时额外查询数据库。
+    val favoriteFolders by if (showStreamDialog) {
+        viewModel.favoriteFolders.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(emptyList()) }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -81,16 +87,37 @@ fun NetworkSourcesRoute(
                         is MediaItemActionOutcome.RequiresDeleteConsent -> Unit
                     }
                 }
-                is NetworkSourcesUiEvent.ShowMessage -> {
-                    snackbarHostState.showTransient(event.message)
+                NetworkSourcesUiEvent.RemoteSourceDeleted -> {
+                    snackbarHostState.showTransient(resources.getString(R.string.remote_source_deleted))
+                }
+                is NetworkSourcesUiEvent.PlaylistAddedToCollection -> {
+                    val folderTitle = event.folderTitle?.takeIf { it.isNotBlank() }
+                        ?: resources.getString(R.string.network_collection_fallback_title)
+                    snackbarHostState.showTransient(
+                        resources.getString(
+                            R.string.network_playlist_added_fmt,
+                            folderTitle,
+                            event.addedCount,
+                        ),
+                    )
                 }
             }
         }
     }
 
     val listState = rememberLazyListState()
-    val collapseState = rememberCollapseProgress(listState)
-    val collapseProgressProvider: () -> Float = { collapseState.value }
+    val gridState = rememberLazyListState()
+    val listCollapseState = rememberCollapseProgress(listState)
+    val gridCollapseState = rememberCollapseProgress(gridState)
+    val collapseProgressProvider: () -> Float = remember(viewMode, listCollapseState, gridCollapseState) {
+        {
+            if (viewMode == NetworkSourceViewMode.GRID) {
+                gridCollapseState.value
+            } else {
+                listCollapseState.value
+            }
+        }
+    }
 
     HomeScaffold(
         currentTab = HomeTab.NETWORK,
@@ -107,7 +134,8 @@ fun NetworkSourcesRoute(
         modifier = modifier,
     ) { contentPadding ->
         NetworkSourcesScreen(
-            remoteSources = remoteSources,
+            remoteSources = remoteSourcesSnapshot.items,
+            isLoadingSources = !remoteSourcesSnapshot.isLoaded,
             remoteConnectionStatuses = remoteConnectionStatuses,
             isRefreshingRemoteSources = isRefreshingRemoteSources,
             isLanAvailable = isLanAvailable,
@@ -166,6 +194,7 @@ fun NetworkSourcesRoute(
             onOpenStreamDialog = { showStreamDialog = true },
             onDismissStreamDialog = { showStreamDialog = false },
             listState = listState,
+            gridState = gridState,
             collapseProgressProvider = collapseProgressProvider,
             viewMode = viewMode,
             sortOrder = sortOrder,

@@ -1342,6 +1342,9 @@
     <string name="network_recent_streams_title">最近网络播放</string>
     <string name="network_recent_browser_title">最近浏览</string>
     <string name="network_section_see_all">全部</string>
+    <string name="remote_source_deleted">服务器已删除</string>
+    <string name="network_collection_fallback_title">合集</string>
+    <string name="network_playlist_added_fmt">已加入「%1$s」（%2$d 项）</string>
 
     <!-- Browser settings & layout -->
     <string name="browser_home">主页</string>

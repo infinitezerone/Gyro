@@ -327,15 +327,10 @@ fun GyroNavDisplay(
             entry<Screen.Network>(
                 metadata = GyroListDetailSceneStrategy.listPane(GyroListDetailSceneStrategy.GROUP_HOME),
             ) {
-                val favoritesVm: FavoritesViewModel = hiltViewModel(
-                    viewModelStoreOwner = activityViewModelStoreOwner,
-                )
-                val favState by favoritesVm.state.collectAsStateWithLifecycle()
                 NetworkSourcesRoute(
                     viewModel = hiltViewModel<NetworkSourcesViewModel>(
                         viewModelStoreOwner = activityViewModelStoreOwner,
                     ),
-                    favoriteFolders = favState.allFolders,
                     onSelectTab = ::selectHomeTab,
                     onOpenRemoteSource = { sourceId ->
                         appState.openHomeDetail(Screen.RemoteBrowser(sourceId), isTwoPane)

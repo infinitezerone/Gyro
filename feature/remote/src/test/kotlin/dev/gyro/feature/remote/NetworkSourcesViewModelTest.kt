@@ -17,9 +17,12 @@ import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.M3uPlaylistParser
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.repository.FakePlaybackHistoryRepository
@@ -67,16 +70,18 @@ class NetworkSourcesViewModelTest {
         settingsRepository: SettingsRepository = defaultSettingsRepo,
         favoritesRepository: FavoritesRepository = favoritesRepo,
         m3uImportRepository: M3uImportRepository = m3uImportRepo,
+        remoteSourceRepository: RemoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
+            every { observeSources() } returns flowOf(emptyList())
+        },
         browserHistoryRepository: BrowserHistoryRepository = mockk(relaxed = true) {
             every { observeHistory() } returns flowOf(emptyList())
+            every { observeRecent(any()) } returns flowOf(emptyList())
         },
         streamUrlProber: StreamUrlProber = object : StreamUrlProber {
             override suspend fun probe(url: String, headers: Map<String, String>) = StreamProbeResult.Ok
         },
     ): NetworkSourcesViewModel = NetworkSourcesViewModel(
-        remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
-            every { observeSources() } returns flowOf(emptyList())
-        },
+        remoteSourceRepository = remoteSourceRepository,
         deleteRemoteSourceUseCase = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
         testRemoteSourceUseCase = mockk<TestRemoteSourceUseCase>(relaxed = true),
         m3uImportRepository = m3uImportRepository,
@@ -105,6 +110,7 @@ class NetworkSourcesViewModelTest {
         m3uImportRepo = mockk(relaxed = true)
         favoritesRepo = mockk(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
+            every { observeFolders() } returns flowOf(emptyList())
         }
     }
 
@@ -308,6 +314,7 @@ class NetworkSourcesViewModelTest {
         }
         val browserRepo = mockk<BrowserHistoryRepository>(relaxed = true) {
             every { observeHistory() } returns flowOf(visits)
+            every { observeRecent(any()) } answers { flowOf(visits.take(firstArg())) }
         }
         val vm = createNetworkViewModel(browserHistoryRepository = browserRepo)
 
@@ -324,5 +331,75 @@ class NetworkSourcesViewModelTest {
 
         streamsJob.cancel()
         visitsJob.cancel()
+    }
+
+    @Test
+    fun remoteSourcesSnapshot_transitionsFromLoadingToLoaded() = runTest(testDispatcher) {
+        val sourcesFlow = kotlinx.coroutines.flow.MutableSharedFlow<List<RemoteSource>>(replay = 0)
+        val remoteRepo = mockk<RemoteSourceRepository>(relaxed = true) {
+            every { observeSources() } returns sourcesFlow
+        }
+        val vm = createNetworkViewModel(remoteSourceRepository = remoteRepo)
+
+        val snapshots = mutableListOf<RemoteSourcesSnapshot>()
+        val job = launch { vm.remoteSourcesSnapshot.collect { snapshots += it } }
+        advanceUntilIdle()
+
+        assertEquals(false, snapshots.last().isLoaded)
+        assertTrue(snapshots.last().items.isEmpty())
+
+        sourcesFlow.emit(emptyList())
+        advanceUntilIdle()
+        assertEquals(true, snapshots.last().isLoaded)
+        assertTrue(snapshots.last().items.isEmpty())
+
+        val source = RemoteSource(
+            id = "s1",
+            type = RemoteSourceType.WEBDAV,
+            name = "NAS",
+            host = "192.168.1.2",
+            port = 80,
+        )
+        sourcesFlow.emit(listOf(source))
+        advanceUntilIdle()
+        assertEquals(listOf(source), snapshots.last().items)
+
+        job.cancel()
+    }
+
+    @Test
+    fun favoriteFolders_streamsDirectlyFromFavoritesRepository() = runTest(testDispatcher) {
+        val folder = FavoriteNode(
+            id = "f1",
+            parentId = null,
+            isFolder = true,
+            title = "IPTV",
+            targetUri = "",
+            createdAtEpochMs = 1L,
+        )
+        val repo = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeFolders() } returns flowOf(listOf(folder))
+        }
+        val vm = createNetworkViewModel(favoritesRepository = repo)
+
+        var latest: List<FavoriteNode> = emptyList()
+        val job = launch { vm.favoriteFolders.collect { latest = it } }
+        advanceUntilIdle()
+
+        assertEquals(listOf(folder), latest)
+        job.cancel()
+    }
+
+    @Test
+    fun deleteRemoteSource_emitsTypedDeletedEvent() = runTest(testDispatcher) {
+        val vm = createNetworkViewModel()
+        val received = mutableListOf<NetworkSourcesUiEvent>()
+        val job = launch { vm.events.collect { received += it } }
+
+        vm.deleteRemoteSource("s1")
+        advanceUntilIdle()
+
+        assertEquals(listOf(NetworkSourcesUiEvent.RemoteSourceDeleted), received)
+        job.cancel()
     }
 }

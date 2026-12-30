@@ -1334,6 +1334,9 @@
     <string name="network_recent_streams_title">Recent streams</string>
     <string name="network_recent_browser_title">Recent visits</string>
     <string name="network_section_see_all">See all</string>
+    <string name="remote_source_deleted">Server deleted</string>
+    <string name="network_collection_fallback_title">Collection</string>
+    <string name="network_playlist_added_fmt">Added to "%1$s" (%2$d items)</string>
 
     <!-- Browser settings & layout -->
     <string name="browser_home">Home</string>
