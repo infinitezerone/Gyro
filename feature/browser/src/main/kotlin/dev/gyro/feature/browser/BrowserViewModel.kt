@@ -408,7 +408,7 @@ class BrowserViewModel @Inject constructor(
 
     fun onSpaRouteChanged(tabId: String, newUrl: String) {
         val cleanUrl = newUrl.trim()
-        if (!isHttpUrl(cleanUrl)) return
+        if (!isHttpUrl(cleanUrl) || isTabOnStartPage(tabId)) return
         if (_uiState.value.activeTabId == tabId) {
             downloadCoordinator.dismissHlsPicker()
         }
@@ -504,7 +504,7 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun onPageStarted(tabId: String, url: String) {
-        if (isBlankUrl(url)) return
+        if (isBlankUrl(url) || isTabOnStartPage(tabId)) return
         val currentRuntime = runtimeByTab[tabId]
         val changedPage = currentRuntime != null &&
             currentRuntime.lastCommittedUrl.isNotEmpty() &&
@@ -534,7 +534,7 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun onPageError(tabId: String, url: String, description: String) {
-        if (isBlankUrl(url)) return
+        if (isBlankUrl(url) || isTabOnStartPage(tabId)) return
         val message = description.trim()
         updateRuntime(tabId) { it.copy(isLoading = false, progress = 100, errorMessage = message) }
         updateTabAndProject(tabId) { tab -> tab.copy(url = url.ifBlank { tab.url }) }
@@ -547,7 +547,7 @@ class BrowserViewModel @Inject constructor(
         canGoBack: Boolean,
         canGoForward: Boolean,
     ) {
-        if (isBlankUrl(url)) return
+        if (isBlankUrl(url) || isTabOnStartPage(tabId)) return
         val safeTitle = title.takeUnless(::isBlankUrl).orEmpty()
         updateRuntime(tabId) { it.copy(isLoading = false, progress = 100) }
         snifferState.recordRealPageTitle(tabId, url, safeTitle)
@@ -694,6 +694,11 @@ class BrowserViewModel @Inject constructor(
             if (state.activeTabId != tabId) return@update state
             projectTabState(base = state, tabs = state.tabs, activeTabId = tabId)
         }
+    }
+
+    private fun isTabOnStartPage(tabId: String): Boolean {
+        val tab = _uiState.value.tabs.firstOrNull { it.id == tabId } ?: return true
+        return tab.url.isBlank()
     }
 
     private fun updateTabAndProject(tabId: String, transform: (BrowserTabSummary) -> BrowserTabSummary) {

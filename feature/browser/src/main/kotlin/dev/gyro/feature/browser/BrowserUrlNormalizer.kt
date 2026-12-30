@@ -34,8 +34,14 @@ private val LOCALHOST_PATTERN = Regex("""^localhost(:\d+)?(/.*)?$""", RegexOptio
 private val DOMAIN_LABEL_PATTERN = Regex("""^[a-zA-Z0-9-]+$""")
 private val DOMAIN_TLD_PATTERN = Regex("""^[a-zA-Z]{2,}$""")
 
-internal fun isBlankUrl(url: String): Boolean =
-    url.trim().equals("about:blank", ignoreCase = true)
+internal fun isBlankUrl(url: String): Boolean {
+    val normalized = url.trim().lowercase(Locale.ROOT)
+    return normalized.isEmpty() ||
+        normalized == "about:blank" ||
+        normalized.startsWith("about:blank#") ||
+        normalized.startsWith("about:blank?") ||
+        normalized == "about:srcdoc"
+}
 
 internal fun isHttpUrl(url: String): Boolean =
     HttpUrlNormalizer.isHttpUrl(url)

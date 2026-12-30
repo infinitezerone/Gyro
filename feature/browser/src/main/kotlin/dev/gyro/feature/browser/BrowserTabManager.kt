@@ -173,6 +173,7 @@ internal class BrowserTabManager(
         BrowserSnifferBridge.installWebMessageListener(webView) { payload, sourceOrigin, isMainFrame ->
             if (payload.isRouteChanged) {
                 if (isMainFrame && isHttpUrl(payload.url)) {
+                    if (isShowingStartPage(managed)) return@installWebMessageListener
                     managed.currentPageUrl.set(payload.url)
                     callbacks?.onSpaRouteChanged(tabId, payload.url)
                 }
@@ -546,7 +547,7 @@ internal class BrowserTabManager(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = url.orEmpty()
-                if (isBlankUrl(safeUrl)) return
+                if (isBlankUrl(safeUrl) || isShowingStartPage(managed)) return
                 managed.currentPageUrl.set(safeUrl)
                 callbacks?.onPageStarted(managed.id, safeUrl)
                 if (!managed.documentStartInstalled && view != null) {
@@ -556,7 +557,7 @@ internal class BrowserTabManager(
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 val safeUrl = url.orEmpty()
-                if (isHttpUrl(safeUrl)) {
+                if (isHttpUrl(safeUrl) && !isShowingStartPage(managed)) {
                     managed.currentPageUrl.set(safeUrl)
                     val title = view?.title.orEmpty().ifBlank { managed.currentPageTitle.get() }
                     callbacks?.onPageCommitted(managed.id, safeUrl, title)
@@ -572,6 +573,7 @@ internal class BrowserTabManager(
                     }
                     return
                 }
+                if (isShowingStartPage(managed)) return
                 val title = view?.title.orEmpty().ifBlank { managed.currentPageTitle.get() }
                 val safeTitle = title.takeUnless(::isBlankUrl).orEmpty()
                 managed.currentPageUrl.set(safeUrl)
@@ -598,7 +600,7 @@ internal class BrowserTabManager(
             ) {
                 if (request?.isForMainFrame != true) return
                 val failedUrl = request.url?.toString().orEmpty()
-                if (failedUrl.isBlank() || isBlankUrl(failedUrl)) return
+                if (failedUrl.isBlank() || isBlankUrl(failedUrl) || isShowingStartPage(managed)) return
                 callbacks?.onPageError(
                     tabId = managed.id,
                     url = failedUrl,
@@ -697,13 +699,18 @@ internal class BrowserTabManager(
         )
     }
 
+    private fun isShowingStartPage(managed: ManagedBrowserTab): Boolean =
+        managed.pendingClearHistory || managed.currentPageUrl.get().isEmpty()
+
     private fun createWebChromeClient(managed: ManagedBrowserTab): WebChromeClient =
         object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (isShowingStartPage(managed)) return
                 callbacks?.onProgressChanged(managed.id, newProgress.coerceIn(0, 100))
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
+                if (isShowingStartPage(managed)) return
                 val safeTitle = title.orEmpty().trim()
                 if (safeTitle.isNotEmpty() && !isBlankUrl(safeTitle)) {
                     managed.currentPageTitle.set(safeTitle)

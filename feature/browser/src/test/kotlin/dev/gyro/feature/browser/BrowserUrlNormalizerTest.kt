@@ -726,6 +726,37 @@ class BrowserUrlNormalizerTest {
     }
 
     @Test
+    fun isBlankUrl_matchesEmptyAndAboutVariants() {
+        assertTrue(isBlankUrl(""))
+        assertTrue(isBlankUrl("   "))
+        assertTrue(isBlankUrl("about:blank"))
+        assertTrue(isBlankUrl("ABOUT:BLANK#section"))
+        assertTrue(isBlankUrl("about:blank?foo=1"))
+        assertTrue(isBlankUrl("about:srcdoc"))
+        assertFalse(isBlankUrl("https://example.com/about:blank"))
+    }
+
+    @Test
+    fun viewModel_ignoresStalePageCallbacksAfterNavigatingHome() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+
+        vm.navigateHome(tabId)
+        assertEquals("", vm.uiState.value.currentUrl)
+
+        vm.onPageStarted(tabId, "https://site.example/watch")
+        vm.onPageFinished(tabId, "https://site.example/watch", "Old Title", canGoBack = true, canGoForward = false)
+        vm.onPageError(tabId, "https://site.example/watch", "net::ERR_ABORTED")
+        vm.onSpaRouteChanged(tabId, "https://site.example/next")
+
+        assertEquals("", vm.uiState.value.currentUrl)
+        assertEquals("", vm.uiState.value.currentTitle)
+        assertNull(vm.uiState.value.errorMessage)
+        assertFalse(vm.uiState.value.isLoading)
+        assertFalse(vm.uiState.value.canGoBack)
+    }
+
+    @Test
     fun viewModel_retriesProactiveProbeOnceWhenLaterCandidateAddsAuthHeaders() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)
