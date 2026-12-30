@@ -33,10 +33,9 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.model.HttpUrlNormalizer
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.StreamUrlParser
-import java.net.URI
-import java.util.Locale
 
 @Composable
 internal fun NetworkBrowserHeroCard(
@@ -274,7 +273,7 @@ private fun RecentNetworkStreamRow(
         StreamUrlParser.detectFormatBadge(item.uriString)?.label
     }
     val host = remember(item.uriString) {
-        extractDisplayHost(item.uriString)
+        HttpUrlNormalizer.extractHost(item.uriString)
     }
     val timeText = remember(item.lastPlayedTimestamp) {
         item.lastPlayedTimestamp.takeIf { it > 0L }?.let(::formatMediaDateTime)
@@ -439,8 +438,3 @@ private fun RecentBrowserHistoryRow(
         )
     }
 }
-
-private fun extractDisplayHost(url: String): String =
-    runCatching {
-        URI(url).host?.lowercase(Locale.ROOT).orEmpty()
-    }.getOrDefault("")
