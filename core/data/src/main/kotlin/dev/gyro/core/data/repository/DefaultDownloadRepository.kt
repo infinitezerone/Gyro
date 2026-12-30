@@ -195,8 +195,11 @@ class DefaultDownloadRepository @Inject constructor(
         replaceExisting: Boolean,
     ): DownloadTask {
         val trimmedUrl = url.trim()
-        require(StreamUrlParser.isHlsPlaylistUrl(trimmedUrl)) {
-            "Only HTTP(S) HLS .m3u8 URLs are supported"
+        require(
+            trimmedUrl.startsWith("http://", ignoreCase = true) ||
+                trimmedUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            "Only HTTP(S) HLS URLs are supported"
         }
         val sanitized = DownloadHeaderCodec.sanitize(headers)
         val plain = sanitized.filterKeys { !DownloadHeaderCodec.isSensitive(it) }
@@ -216,6 +219,7 @@ class DefaultDownloadRepository @Inject constructor(
             requestHeadersJson = DownloadHeaderCodec.encode(plain),
             credentialHeadersCipher = credentialCipher,
             hlsVariantUrl = sidecarVariant,
+            forceHls = true,
             replaceExisting = replaceExisting,
         )
     }
@@ -229,6 +233,7 @@ class DefaultDownloadRepository @Inject constructor(
         requestHeadersJson: String?,
         credentialHeadersCipher: String?,
         hlsVariantUrl: String? = null,
+        forceHls: Boolean = false,
         replaceExisting: Boolean = false,
     ): DownloadTask = withContext(ioDispatcher) {
         require(path.isNotBlank()) { "Download path must not be blank" }
@@ -240,8 +245,11 @@ class DefaultDownloadRepository @Inject constructor(
                 File(downloadsRoot, existing.id).deleteRecursively()
             } else {
                 if (existing.status == DownloadStatus.FAILED.name) {
+                    val existingDir = File(downloadsRoot, existing.id)
                     if (hlsVariantUrl != null) {
-                        hlsEngine.saveSelectedVariant(File(downloadsRoot, existing.id), hlsVariantUrl)
+                        hlsEngine.saveSelectedVariant(existingDir, hlsVariantUrl)
+                    } else if (forceHls) {
+                        File(existingDir, "hls").mkdirs()
                     }
                     dao.requeue(existing.id, clock.nowEpochMs())
                     taskSignal.trySend(Unit)
@@ -253,8 +261,11 @@ class DefaultDownloadRepository @Inject constructor(
         }
         val now = clock.nowEpochMs()
         val id = UUID.randomUUID().toString()
+        val taskDir = File(downloadsRoot, id)
         if (hlsVariantUrl != null) {
-            hlsEngine.saveSelectedVariant(File(downloadsRoot, id), hlsVariantUrl)
+            hlsEngine.saveSelectedVariant(taskDir, hlsVariantUrl)
+        } else if (forceHls) {
+            File(taskDir, "hls").mkdirs()
         }
         val entity = DownloadTaskEntity(
             id = id,
@@ -627,8 +638,12 @@ class DefaultDownloadRepository @Inject constructor(
         }
     }
 
-    private fun isHlsTask(task: DownloadTaskEntity): Boolean =
-        task.sourceType == DownloadSourceKind.HTTP_URL.name && StreamUrlParser.isHlsPlaylistUrl(task.path)
+    private fun isHlsTask(task: DownloadTaskEntity): Boolean {
+        if (task.sourceType != DownloadSourceKind.HTTP_URL.name) return false
+        if (StreamUrlParser.isHlsPlaylistUrl(task.path)) return true
+        val taskDir = File(downloadsRoot, task.id)
+        return hlsEngine.readSelectedVariant(taskDir) != null || File(taskDir, "hls").isDirectory
+    }
 
     private suspend fun ensureEnoughSpace(expectedTotalBytes: Long, alreadyDownloadedBytes: Long) {
         if (expectedTotalBytes <= 0L) return

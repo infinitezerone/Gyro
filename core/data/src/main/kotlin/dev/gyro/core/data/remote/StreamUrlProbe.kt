@@ -93,7 +93,7 @@ class DefaultStreamUrlProber @Inject constructor(
     ): Response {
         val headRequest = buildRequest(url, headers, useGetRangeFallback = false)
         val headResponse = probeClient.newCall(headRequest).awaitResponse()
-        return if (headResponse.code == HTTP_METHOD_NOT_ALLOWED || headResponse.code == HTTP_NOT_IMPLEMENTED) {
+        return if (headResponse.code in HEAD_FALLBACK_STATUS_CODES) {
             headResponse.close()
             val getRequest = buildRequest(url, headers, useGetRangeFallback = true)
             probeClient.newCall(getRequest).awaitResponse()
@@ -189,7 +189,15 @@ class DefaultStreamUrlProber @Inject constructor(
     private companion object {
         const val PROBE_TIMEOUT_SECONDS = 4L
         const val PROBE_CALL_TIMEOUT_SECONDS = 5L
+        const val HTTP_BAD_REQUEST = 400
+        const val HTTP_FORBIDDEN = 403
         const val HTTP_METHOD_NOT_ALLOWED = 405
         const val HTTP_NOT_IMPLEMENTED = 501
+        val HEAD_FALLBACK_STATUS_CODES = setOf(
+            HTTP_BAD_REQUEST,
+            HTTP_FORBIDDEN,
+            HTTP_METHOD_NOT_ALLOWED,
+            HTTP_NOT_IMPLEMENTED,
+        )
     }
 }

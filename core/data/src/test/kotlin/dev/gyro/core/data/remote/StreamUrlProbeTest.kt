@@ -70,12 +70,55 @@ class StreamUrlProbeTest {
     }
 
     @Test
+    fun probe_head403_fallsBackToGetRangeAndSucceeds() = runTest {
+        server.enqueue(MockResponse().setResponseCode(403))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Type", "video/mp4")
+                .setHeader("Content-Range", "bytes 0-0/1024")
+                .setBody("x"),
+        )
+
+        val result = prober.probe(server.url("/signed/video.mp4").toString())
+
+        assertEquals(StreamProbeResult.Ok, result)
+        assertEquals("HEAD", server.takeRequest().method)
+        val fallback = server.takeRequest()
+        assertEquals("GET", fallback.method)
+        assertEquals("bytes=0-0", fallback.getHeader("Range"))
+    }
+
+    @Test
+    fun probe_head400_fallsBackToGetRangeAndReturnsMetadata() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Type", "video/mp4")
+                .setHeader("Content-Range", "bytes 0-0/4096")
+                .setBody("x"),
+        )
+
+        val meta = prober.probeMetadata(server.url("/oss/signed.mp4").toString())
+
+        assertEquals(StreamMetadataProbe("video/mp4", 4096L), meta)
+        assertEquals("HEAD", server.takeRequest().method)
+        val fallback = server.takeRequest()
+        assertEquals("GET", fallback.method)
+        assertEquals("bytes=0-0", fallback.getHeader("Range"))
+    }
+
+    @Test
     fun probe_httpError_returnsHttpErrorCode() = runTest {
+        server.enqueue(MockResponse().setResponseCode(403))
         server.enqueue(MockResponse().setResponseCode(403))
 
         val result = prober.probe(server.url("/private/stream").toString())
 
         assertEquals(StreamProbeResult.HttpError(403), result)
+        assertEquals("HEAD", server.takeRequest().method)
+        assertEquals("GET", server.takeRequest().method)
     }
 
     @Test

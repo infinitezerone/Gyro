@@ -15,7 +15,7 @@ class MediaSnifferAccumulator(
 ) {
     private val itemsByKey = LinkedHashMap<String, SniffedMediaItem>()
     private val pendingSegmentsByDir = LinkedHashMap<String, Int>()
-    private val seenSegmentUrls = HashSet<String>()
+    private val seenSegmentUrls = LinkedHashSet<String>()
 
     fun ingest(resource: RawNetworkResource): Boolean {
         val kind = classify(resource, minDirectVideoBytes) ?: return false
@@ -75,11 +75,25 @@ class MediaSnifferAccumulator(
     }
 
     private fun ingestSegment(url: String): Boolean {
-        if (!seenSegmentUrls.add(url)) return false
+        val segKey = canonicalKey(url)
+        if (segKey.isEmpty() || segKey in seenSegmentUrls) return false
+        if (seenSegmentUrls.size >= MAX_SEEN_SEGMENT_URLS) {
+            val oldest = seenSegmentUrls.iterator()
+            if (oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            }
+        }
+        seenSegmentUrls.add(segKey)
         val segDir = parentDirectory(url) ?: return false
-        val matchingKey = itemsByKey.entries.firstOrNull { (_, item) ->
-            item.kind == SniffedMediaKind.HLS_PLAYLIST && matchesPlaylistDir(item.url, segDir)
-        }?.key
+        val matchingKey = itemsByKey.entries
+            .mapNotNull { (key, item) ->
+                if (item.kind != SniffedMediaKind.HLS_PLAYLIST) return@mapNotNull null
+                val dir = parentDirectory(item.url) ?: return@mapNotNull null
+                if (segDir == dir || segDir.startsWith(dir)) key to dir.length else null
+            }
+            .maxByOrNull { it.second }
+            ?.first
         if (matchingKey != null) {
             val current = itemsByKey[matchingKey] ?: return false
             itemsByKey[matchingKey] = current.copy(segmentCount = current.segmentCount + 1)
@@ -95,7 +109,7 @@ class MediaSnifferAccumulator(
         val iterator = pendingSegmentsByDir.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            if (entry.key == playlistDir || entry.key.startsWith(playlistDir)) {
+            if (isPendingDirForPlaylist(entry.key, playlistDir)) {
                 total += entry.value
                 iterator.remove()
             }
@@ -103,13 +117,22 @@ class MediaSnifferAccumulator(
         return total
     }
 
-    private fun matchesPlaylistDir(playlistUrl: String, segDir: String): Boolean {
-        val playlistDir = parentDirectory(playlistUrl) ?: return false
-        return segDir == playlistDir || segDir.startsWith(playlistDir)
+    private fun isPendingDirForPlaylist(pendingDir: String, playlistDir: String): Boolean {
+        if (pendingDir == playlistDir) return true
+        if (!pendingDir.startsWith(playlistDir)) return false
+        val hasLongerPlaylist = itemsByKey.values.any { item ->
+            if (item.kind != SniffedMediaKind.HLS_PLAYLIST) return@any false
+            val dir = parentDirectory(item.url) ?: return@any false
+            dir.length > playlistDir.length && (pendingDir == dir || pendingDir.startsWith(dir))
+        }
+        if (hasLongerPlaylist) return false
+        val relative = pendingDir.removePrefix(playlistDir).trimEnd('/')
+        return relative.isNotEmpty() && !relative.contains('/')
     }
 
     companion object {
         const val DEFAULT_MIN_DIRECT_VIDEO_BYTES: Long = 100L * 1024L
+        private const val MAX_SEEN_SEGMENT_URLS = 2_000
 
         private val ALLOWED_SCHEMES = setOf("http", "https")
         private val PLAYLIST_MIMES = setOf(
@@ -137,15 +160,13 @@ class MediaSnifferAccumulator(
         private val DASH_EXTENSIONS = setOf(".mpd")
         private val SEGMENT_EXTENSIONS = setOf(".ts", ".m4s")
         private val VIDEO_EXTENSIONS = setOf(".mp4", ".mkv", ".webm", ".flv", ".mov", ".m4v", ".avi")
-        private val AD_URL_MARKERS = listOf(
+        private val AD_HOSTS = setOf(
             "doubleclick.net",
             "googlesyndication.com",
             "googleadservices.com",
-            "adservice.google.",
-            "/pagead/",
-            "/ads/",
-            "analytics",
         )
+        private val AD_HOST_PREFIXES = listOf("adservice.google.")
+        private val AD_PATH_SEGMENTS = setOf("pagead", "ads", "analytics")
 
         fun classify(
             resource: RawNetworkResource,
@@ -155,11 +176,17 @@ class MediaSnifferAccumulator(
             val scheme = url.substringBefore("://", missingDelimiterValue = "").lowercase(Locale.ROOT)
             if (scheme !in ALLOWED_SCHEMES || isAdUrl(url)) return null
 
-            val mime = resource.mimeType?.cleanMime()
-            if (mime != null && isNoiseMime(mime)) return null
-
             val ext = extractExtension(url)
             if (ext in NOISE_EXTENSIONS) return null
+
+            val mime = resource.mimeType?.cleanMime()
+            if (mime != null && isNoiseMime(mime)) {
+                // CDNs frequently serve valid .m3u8/.m3u/.mpd manifests as text/plain.
+                val fallbackKind = if (mime == "text/plain") classifyByExtension(ext) else null
+                return fallbackKind?.takeIf {
+                    it == SniffedMediaKind.HLS_PLAYLIST || it == SniffedMediaKind.DASH_MANIFEST
+                }
+            }
 
             val kind = classifyByMime(mime) ?: classifyByExtension(ext) ?: return null
             if (kind == SniffedMediaKind.DIRECT_VIDEO && isTooSmallVideo(resource.contentLengthBytes, minDirectVideoBytes)) {
@@ -193,8 +220,19 @@ class MediaSnifferAccumulator(
         }
 
         private fun isAdUrl(url: String): Boolean {
-            val lower = url.lowercase(Locale.ROOT)
-            return AD_URL_MARKERS.any { lower.contains(it) }
+            val (host, path) = runCatching {
+                val uri = URI(url)
+                uri.host?.lowercase(Locale.ROOT).orEmpty() to uri.rawPath.orEmpty().lowercase(Locale.ROOT)
+            }.getOrElse {
+                val withoutScheme = url.substringAfter("://", "").lowercase(Locale.ROOT)
+                val h = withoutScheme.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+                val p = "/" + withoutScheme.substringAfter('/', "").substringBefore('?').substringBefore('#')
+                h to p
+            }
+            if (AD_HOSTS.any { host == it || host.endsWith(".$it") }) return true
+            if (AD_HOST_PREFIXES.any { host.startsWith(it) }) return true
+            if (host == "analytics" || host.startsWith("analytics.") || host.contains(".analytics.")) return true
+            return path.split('/').any { it in AD_PATH_SEGMENTS }
         }
 
         private fun isTooSmallVideo(contentLengthBytes: Long, minBytes: Long): Boolean =
@@ -215,16 +253,22 @@ class MediaSnifferAccumulator(
             return clean.substring(0, slash + 1)
         }
 
-        private fun canonicalKey(url: String): String =
-            runCatching {
-                val uri = URI(url)
-                val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
-                val portPart = if (uri.port > 0) ":${uri.port}" else ""
+        fun canonicalKey(url: String): String {
+            val trimmed = url.trim().substringBefore('#')
+            if (trimmed.isEmpty()) return ""
+            return runCatching {
+                val uri = URI(trimmed)
                 val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+                if (scheme.isEmpty() || host.isEmpty()) return@runCatching trimmed
+                val port = uri.port
+                val isDefaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+                val portPart = if (port > 0 && !isDefaultPort) ":$port" else ""
                 val rawPath = uri.rawPath.orEmpty()
                 val query = uri.rawQuery?.let { "?$it" }.orEmpty()
                 "$scheme://$host$portPart$rawPath$query"
-            }.getOrDefault(url)
+            }.getOrDefault(trimmed)
+        }
 
         private fun resolveTitle(resource: RawNetworkResource): String =
             resource.pageTitle?.trim()?.takeIf { it.isNotEmpty() }
@@ -235,14 +279,23 @@ class MediaSnifferAccumulator(
             incoming: Map<String, String>,
         ): Map<String, String> {
             if (incoming.isEmpty()) return existing
-            val merged = LinkedHashMap<String, String>(existing)
-            incoming.forEach { (key, value) ->
-                val cleanKey = key.trim()
-                val cleanValue = value.trim()
-                if (cleanKey.isNotEmpty() && cleanValue.isNotEmpty()) {
-                    merged[cleanKey] = cleanValue
+            val merged = LinkedHashMap<String, String>()
+            val keysByLower = HashMap<String, String>()
+
+            fun putHeader(rawKey: String, rawValue: String) {
+                val cleanKey = rawKey.trim()
+                val cleanValue = rawValue.trim()
+                if (cleanKey.isEmpty() || cleanValue.isEmpty()) return
+                val lower = cleanKey.lowercase(Locale.ROOT)
+                keysByLower[lower]?.let { previousKey ->
+                    if (previousKey != cleanKey) merged.remove(previousKey)
                 }
+                keysByLower[lower] = cleanKey
+                merged[cleanKey] = cleanValue
             }
+
+            existing.forEach { (key, value) -> putHeader(key, value) }
+            incoming.forEach { (key, value) -> putHeader(key, value) }
             return merged
         }
 

@@ -61,13 +61,13 @@ class DefaultBrowserHistoryRepositoryTest {
         assertEquals(
             listOf(
                 BrowserHistoryEntry(
-                    url = "http://Media.LOCAL/index.html",
+                    url = "http://media.local/index.html",
                     title = "media.local",
                     host = "media.local",
                     visitedAtMs = 15_000L,
                 ),
                 BrowserHistoryEntry(
-                    url = "HTTPS://WWW.Example.COM:8443/watch?v=1",
+                    url = "https://www.example.com:8443/watch?v=1",
                     title = "Sample Video",
                     host = "www.example.com",
                     visitedAtMs = 10_000L,
@@ -75,6 +75,81 @@ class DefaultBrowserHistoryRepositoryTest {
             ),
             entries,
         )
+    }
+
+    @Test
+    fun recordVisit_deduplicatesNormalizedUrlsAndPreservesQuery() = runTest(testDispatcher) {
+        val dao = FakeBrowserHistoryDao()
+        val clock = FakeGyroClock(initialEpochMs = 1_000L)
+        val repo = DefaultBrowserHistoryRepository(dao, clock, testDispatcher)
+
+        repo.recordVisit("https://Example.COM", "Home")
+        clock.advanceBy(1_000L)
+        repo.recordVisit("https://example.com/", "Home Slash")
+        clock.advanceBy(1_000L)
+        repo.recordVisit("https://example.com:443/#section", "Home Fragment")
+        clock.advanceBy(1_000L)
+        repo.recordVisit("http://plain.example:80/video?token=AbC#t=12", "Query Token")
+        clock.advanceBy(1_000L)
+        repo.recordVisit("http://plain.example/video?token=XyZ", "Other Token")
+
+        val entries = repo.observeHistory().first()
+        assertEquals(
+            listOf(
+                BrowserHistoryEntry(
+                    url = "http://plain.example/video?token=XyZ",
+                    title = "Other Token",
+                    host = "plain.example",
+                    visitedAtMs = 5_000L,
+                ),
+                BrowserHistoryEntry(
+                    url = "http://plain.example/video?token=AbC",
+                    title = "Query Token",
+                    host = "plain.example",
+                    visitedAtMs = 4_000L,
+                ),
+                BrowserHistoryEntry(
+                    url = "https://example.com/",
+                    title = "Home Fragment",
+                    host = "example.com",
+                    visitedAtMs = 3_000L,
+                ),
+            ),
+            entries,
+        )
+
+        repo.deleteByUrl("https://EXAMPLE.com:443/#other")
+        assertEquals(2, repo.observeHistory().first().size)
+    }
+
+    @Test
+    fun deleteByUrl_deletesBothNormalizedAndLegacyRawKeys() = runTest(testDispatcher) {
+        val dao = FakeBrowserHistoryDao()
+        val clock = FakeGyroClock(initialEpochMs = 1_000L)
+        val repo = DefaultBrowserHistoryRepository(dao, clock, testDispatcher)
+
+        // Legacy row saved before URL normalization added a trailing slash.
+        dao.upsert(
+            BrowserHistoryEntity(
+                url = "https://legacy.example",
+                title = "Legacy Home",
+                host = "legacy.example",
+                visitedAtMs = 1_000L,
+            ),
+        )
+        // Normalized row sharing the same canonical form.
+        dao.upsert(
+            BrowserHistoryEntity(
+                url = "https://legacy.example/",
+                title = "Normalized Home",
+                host = "legacy.example",
+                visitedAtMs = 2_000L,
+            ),
+        )
+
+        // Deleting by the legacy row's exact raw URL removes both the legacy row and its normalized twin.
+        repo.deleteByUrl("https://legacy.example")
+        assertTrue(repo.observeHistory().first().isEmpty())
     }
 
     @Test

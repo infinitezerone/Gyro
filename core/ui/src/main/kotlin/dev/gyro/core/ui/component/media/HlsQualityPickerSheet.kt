@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,8 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
-import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroOptionItem
+import dev.gyro.core.designsystem.component.settings.GyroRadioRow
+import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.HlsResolvedVariant
@@ -71,6 +75,7 @@ fun HlsQualityPickerSheet(
     onSelectVariant: (HlsResolvedVariant) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -99,24 +104,49 @@ fun HlsQualityPickerSheet(
             )
         }
     }
-    GyroOptionBottomSheet(
+    GyroBottomSheet(
         title = stringResource(R.string.download_hls_quality_title),
-        options = options,
-        dismissOnSelect = false,
-        onSelect = { index ->
-            if (hasExtra && index == visibleVariants.size) {
-                showAll = !showAll
-            } else {
-                visibleVariants.getOrNull(index)?.let(onSelectVariant)
-            }
-        },
-        onDismiss = onDismiss,
+        subtitle = subtitle?.takeIf { it.isNotBlank() },
+        onDismissRequest = onDismiss,
         modifier = modifier,
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            GyroSettingsGroup {
+                options.forEachIndexed { index, option ->
+                    if (index > 0) GyroGroupDivider()
+                    GyroRadioRow(
+                        title = option.title,
+                        subtitle = option.subtitle,
+                        selected = option.selected,
+                        enabled = option.enabled,
+                        onClick = {
+                            if (hasExtra && index == visibleVariants.size) {
+                                showAll = !showAll
+                            } else {
+                                visibleVariants.getOrNull(index)?.let(onSelectVariant)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
-private fun collapseHlsDownloadVariants(variants: List<HlsResolvedVariant>): List<HlsResolvedVariant> {
-    val seen = mutableSetOf<Triple<String, Int?, String?>>()
+private data class HlsVariantDedupKey(
+    val resolution: String,
+    val fps: Int?,
+    val videoCodec: String?,
+    val audioLabel: String?,
+)
+
+internal fun collapseHlsDownloadVariants(variants: List<HlsResolvedVariant>): List<HlsResolvedVariant> {
+    val seen = mutableSetOf<HlsVariantDedupKey>()
     return buildList {
         for (item in variants) {
             val res = item.variant.resolutionLabel
@@ -125,7 +155,8 @@ private fun collapseHlsDownloadVariants(variants: List<HlsResolvedVariant>): Lis
                 continue
             }
             val fps = item.variant.frameRate?.takeIf { it > 0.0 }?.let { round(it).toInt() }
-            if (seen.add(Triple(res, fps, item.variant.videoCodecLabel))) {
+            val audio = item.audioLabel?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
+            if (seen.add(HlsVariantDedupKey(res, fps, item.variant.videoCodecLabel, audio))) {
                 add(item)
             }
         }

@@ -500,6 +500,48 @@ class DefaultDownloadRepositoryTest {
     }
 
     @Test
+    fun enqueueHlsUrl_acceptsM3uAndExtensionlessHttpUrls() = runBlocking {
+        val m3uUrl = "https://cdn.example.test/video/playlist.m3u?token=1"
+        val m3uTask = repository.enqueueHlsUrl(
+            url = m3uUrl,
+            variantUrl = null,
+            displayName = "M3U HLS",
+            estimatedBytes = 10_000L,
+        )
+        val m3uTaskDir = File(File(filesDir, "offline_downloads"), m3uTask.id)
+        assertEquals(m3uUrl, m3uTask.path)
+        assertTrue(File(m3uTaskDir, "hls").isDirectory)
+
+        val extensionlessUrl = "https://cdn.example.test/api/stream?id=42"
+        val extTask = repository.enqueueHlsUrl(
+            url = extensionlessUrl,
+            variantUrl = "https://cdn.example.test/api/stream?id=42&q=1080p",
+            displayName = "Extless HLS",
+            estimatedBytes = 20_000L,
+        )
+        val extTaskDir = File(File(filesDir, "offline_downloads"), extTask.id)
+        assertEquals(extensionlessUrl, extTask.path)
+        assertEquals(
+            "https://cdn.example.test/api/stream?id=42&q=1080p",
+            hlsEngine.readSelectedVariant(extTaskDir),
+        )
+    }
+
+    @Test
+    fun enqueueHlsUrl_rejectsNonHttpScheme() = runBlocking {
+        val result = runCatching {
+            repository.enqueueHlsUrl(
+                url = "file:///sdcard/master.m3u8",
+                variantUrl = null,
+                displayName = "Local",
+                estimatedBytes = 100L,
+            )
+        }
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun exportToPublicDownloads_rejectsMultiFileHlsManifest() = runBlocking {
         val taskDir = File(File(filesDir, "offline_downloads"), "hls-task").apply { mkdirs() }
         val manifestFile = File(taskDir, "index.m3u8").apply { writeText("#EXTM3U\n#EXT-X-ENDLIST\n") }

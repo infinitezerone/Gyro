@@ -148,4 +148,230 @@ class MediaSnifferEngineTest {
         assertEquals("4K", items[2].resolutionLabel)
         assertEquals(mapOf("User-Agent" to "DesktopUA", "Cookie" to "auth=xyz"), items[2].headers)
     }
+
+    @Test
+    fun canonicalKey_normalizesCaseDefaultPortsAndFragmentWhilePreservingQuery() {
+        assertEquals(
+            "https://cdn.example.com/vod/master.m3u8?token=AbC&exp=123",
+            MediaSnifferAccumulator.canonicalKey(
+                "HTTPS://CDN.EXAMPLE.COM:443/vod/master.m3u8?token=AbC&exp=123#segment=2",
+            ),
+        )
+        assertEquals(
+            "http://cdn.example.com/live/index.m3u8?sig=xyz",
+            MediaSnifferAccumulator.canonicalKey(
+                "HTTP://CDN.Example.Com:80/live/index.m3u8?sig=xyz#t=10",
+            ),
+        )
+        assertEquals(
+            "http://cdn.example.com:8080/live/index.m3u8?sig=xyz",
+            MediaSnifferAccumulator.canonicalKey(
+                "HTTP://cdn.example.com:8080/live/index.m3u8?sig=xyz#frag",
+            ),
+        )
+        assertEquals(
+            "https://cdn.example.com:8443/live/index.m3u8",
+            MediaSnifferAccumulator.canonicalKey(
+                "https://cdn.example.com:8443/live/index.m3u8",
+            ),
+        )
+        assertEquals(
+            "",
+            MediaSnifferAccumulator.canonicalKey("   "),
+        )
+    }
+
+    @Test
+    fun deduplicatesDefaultPortAndFragmentButKeepsDistinctQueryTokensSeparate() {
+        val acc = MediaSnifferAccumulator()
+        assertTrue(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://CDN.EXAMPLE.COM:443/vod/master.m3u8?token=aaa#one",
+                    pageUrl = "https://site.example.com/watch",
+                ),
+            ),
+        )
+        assertFalse(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://cdn.example.com/vod/master.m3u8?token=aaa#two",
+                    pageUrl = "https://site.example.com/watch",
+                ),
+            ),
+        )
+        assertTrue(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://cdn.example.com/vod/master.m3u8?token=bbb",
+                    pageUrl = "https://site.example.com/watch",
+                ),
+            ),
+        )
+        assertEquals(2, acc.snapshot().size)
+    }
+
+    @Test
+    fun acceptsTextPlainManifestsAndFiltersOtherTextPlain() {
+        val page = "https://site.example.com/watch"
+        assertEquals(
+            SniffedMediaKind.HLS_PLAYLIST,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/index.m3u8", page, mimeType = "text/plain; charset=utf-8"),
+            ),
+        )
+        assertEquals(
+            SniffedMediaKind.HLS_PLAYLIST,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/list.m3u", page, mimeType = "text/plain"),
+            ),
+        )
+        assertEquals(
+            SniffedMediaKind.DASH_MANIFEST,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/stream.mpd", page, mimeType = "text/plain"),
+            ),
+        )
+        assertNull(
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/video.mp4", page, mimeType = "text/plain"),
+            ),
+        )
+        assertNull(
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/robots.txt", page, mimeType = "text/plain"),
+            ),
+        )
+    }
+
+    @Test
+    fun mergesHeadersCaseInsensitivelyAcrossDuplicateIngests() {
+        val acc = MediaSnifferAccumulator()
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/index.m3u8",
+                pageUrl = "https://site.example.com",
+                headers = mapOf("referer" to "https://old.example/", "user-agent" to "UA1"),
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/index.m3u8",
+                pageUrl = "https://site.example.com",
+                headers = mapOf("Referer" to "https://new.example/", "Cookie" to "sid=9"),
+            ),
+        )
+
+        val headers = acc.snapshot().single().headers
+        assertEquals(3, headers.size)
+        assertEquals("https://new.example/", headers["Referer"])
+        assertEquals("UA1", headers["user-agent"])
+        assertEquals("sid=9", headers["Cookie"])
+        assertNull(headers["referer"])
+    }
+
+    @Test
+    fun assignsSegmentsToLongestMatchingPlaylistPrefix() {
+        val acc = MediaSnifferAccumulator()
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/hls/master.m3u8",
+                pageUrl = "https://site.example.com/watch",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/hls/video2/index.m3u8",
+                pageUrl = "https://site.example.com/watch",
+            ),
+        )
+        acc.ingest(
+            RawNetworkResource(
+                url = "https://cdn.example.com/hls/video2/seg01.ts",
+                pageUrl = "https://site.example.com/watch",
+                mimeType = "video/mp2t",
+            ),
+        )
+        // Duplicate segment with fragment/default port is ignored.
+        assertFalse(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "HTTPS://CDN.EXAMPLE.COM:443/hls/video2/seg01.ts#retry",
+                    pageUrl = "https://site.example.com/watch",
+                    mimeType = "video/mp2t",
+                ),
+            ),
+        )
+
+        val items = acc.snapshot().associateBy { it.url }
+        assertEquals(0, items["https://cdn.example.com/hls/master.m3u8"]?.segmentCount)
+        assertEquals(1, items["https://cdn.example.com/hls/video2/index.m3u8"]?.segmentCount)
+    }
+
+    @Test
+    fun adFilterUsesHostAndPathSegmentBoundaries() {
+        val page = "https://site.example.com/watch"
+        assertEquals(
+            SniffedMediaKind.DIRECT_VIDEO,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/courses/data-analytics-101.mp4", page, contentLengthBytes = 5_000_000L),
+            ),
+        )
+        assertEquals(
+            SniffedMediaKind.DIRECT_VIDEO,
+            MediaSnifferAccumulator.classify(
+                RawNetworkResource("https://cdn.example.com/downloads/trailer.mp4", page, contentLengthBytes = 5_000_000L),
+            ),
+        )
+        val blocked = listOf(
+            "https://pubads.g.doubleclick.net/gampad/video.mp4",
+            "https://analytics.example.com/pixel.mp4",
+            "https://cdn.example.com/analytics/event.mp4",
+            "https://cdn.example.com/pagead/preroll.mp4",
+            "https://cdn.example.com/ads/promo.mp4",
+        )
+        for (url in blocked) {
+            assertNull(
+                "Expected ad blocked: $url",
+                MediaSnifferAccumulator.classify(RawNetworkResource(url, page, contentLengthBytes = 5_000_000L)),
+            )
+        }
+    }
+
+    @Test
+    fun consumePendingSegments_isolatesDeeperSiblingSubdirectory() {
+        val acc = MediaSnifferAccumulator()
+        // Pending segment sits two levels deep under /vod/ (belongs to video2).
+        assertFalse(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://cdn.example.com/vod/video2/720p/seg01.ts",
+                    pageUrl = "https://site.example.com/watch",
+                    mimeType = "video/mp2t",
+                ),
+            ),
+        )
+        // Parent /vod/master.m3u8 must NOT sweep /vod/video2/720p/.
+        assertTrue(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://cdn.example.com/vod/master.m3u8",
+                    pageUrl = "https://site.example.com/watch",
+                ),
+            ),
+        )
+        // When /vod/video2/master.m3u8 arrives, it cleanly folds its own 720p pending segment.
+        assertTrue(
+            acc.ingest(
+                RawNetworkResource(
+                    url = "https://cdn.example.com/vod/video2/master.m3u8",
+                    pageUrl = "https://site.example.com/watch",
+                ),
+            ),
+        )
+
+        val items = acc.snapshot().associateBy { it.url }
+        assertEquals(0, items["https://cdn.example.com/vod/master.m3u8"]?.segmentCount)
+        assertEquals(1, items["https://cdn.example.com/vod/video2/master.m3u8"]?.segmentCount)
+    }
 }

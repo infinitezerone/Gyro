@@ -39,12 +39,12 @@ class DefaultBrowserHistoryRepository @Inject constructor(
     override suspend fun recordVisit(url: String, title: String) {
         val trimmedUrl = url.trim()
         if (trimmedUrl.isEmpty()) return
-        val host = extractHttpHost(trimmedUrl) ?: return
-        val effectiveTitle = title.trim().ifBlank { host }
+        val normalized = normalizeHttpUrl(trimmedUrl) ?: return
+        val effectiveTitle = title.trim().ifBlank { normalized.host }
         val entry = BrowserHistoryEntity(
-            url = trimmedUrl,
+            url = normalized.url,
             title = effectiveTitle,
-            host = host,
+            host = normalized.host,
             visitedAtMs = clock.nowEpochMs(),
         )
         withContext(ioDispatcher) {
@@ -55,8 +55,14 @@ class DefaultBrowserHistoryRepository @Inject constructor(
     override suspend fun deleteByUrl(url: String) {
         val trimmedUrl = url.trim()
         if (trimmedUrl.isEmpty()) return
+        val normalizedUrl = normalizeHttpUrl(trimmedUrl)?.url
         withContext(ioDispatcher) {
-            dao.deleteByUrl(trimmedUrl)
+            if (normalizedUrl != null) {
+                dao.deleteByUrl(normalizedUrl)
+            }
+            if (normalizedUrl != trimmedUrl) {
+                dao.deleteByUrl(trimmedUrl)
+            }
         }
     }
 
@@ -67,12 +73,28 @@ class DefaultBrowserHistoryRepository @Inject constructor(
     }
 }
 
-private fun extractHttpHost(url: String): String? {
-    val parsed = runCatching { URI(url) }.getOrNull() ?: return null
+private data class NormalizedHttpUrl(
+    val url: String,
+    val host: String,
+)
+
+private fun normalizeHttpUrl(rawUrl: String): NormalizedHttpUrl? {
+    val parsed = runCatching { URI(rawUrl) }.getOrNull() ?: return null
     val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return null
     if (scheme != "http" && scheme != "https") return null
-    val host = parsed.host?.takeIf { it.isNotBlank() } ?: return null
-    return host.lowercase(Locale.ROOT)
+    val host = parsed.host?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT) ?: return null
+    val port = parsed.port
+    val portPart = when {
+        port == -1 -> ""
+        scheme == "http" && port == 80 -> ""
+        scheme == "https" && port == 443 -> ""
+        else -> ":$port"
+    }
+    val userInfoPart = parsed.rawUserInfo?.let { "$it@" }.orEmpty()
+    val pathPart = parsed.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
+    val queryPart = parsed.rawQuery?.let { "?$it" }.orEmpty()
+    val normalized = "$scheme://$userInfoPart$host$portPart$pathPart$queryPart"
+    return NormalizedHttpUrl(url = normalized, host = host)
 }
 
 private fun escapeLike(raw: String): String = raw
