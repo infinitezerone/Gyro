@@ -352,6 +352,27 @@ class DomainUseCasesTest {
     }
 
     @Test
+    fun testSavePlaybackProgressUseCase_skipsOverwriteOnFailedPreOpenNetworkStream() = runCaseTest {
+        val useCase = SavePlaybackProgressUseCase(engine, historyRepo)
+        val uri = TestUri("https://cdn.example.com/video.mp4")
+
+        historyRepo.saveProgress(uri, positionMs = 401_609L, durationMs = 978_048L, title = "Stream")
+        runCurrent()
+
+        engine.load(uri, startPositionMs = 0L, displayTitle = "Stream")
+        runCurrent()
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR, error = -13)
+        runCurrent()
+
+        useCase()
+        runCurrent()
+
+        val progress = historyRepo.getProgress(uri)
+        assertEquals(401_609L, progress?.positionMs)
+        assertEquals(978_048L, progress?.durationMs)
+    }
+
+    @Test
     fun testSaveAndLoadMediaUseCase_persistsAndBackfillsVideoDimensionsAndHdr() = runCaseTest {
         val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val uri = TestUri("gyrosmb://nas/movies/dune.mkv")

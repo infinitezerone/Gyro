@@ -203,7 +203,7 @@ class DefaultPlaybackHistoryRepositoryTest {
             advanceUntilIdle()
             assertEquals(headers, repo.getProgress(uri)?.httpHeaders)
 
-            // 显式传入 emptyMap() 时清空已存请求头
+            // 显式传入 emptyMap() 时清空已存请求头，且不得抹掉已有有效播放进度
             repo.saveProgress(
                 uri = uri,
                 positionMs = 0L,
@@ -213,6 +213,18 @@ class DefaultPlaybackHistoryRepositoryTest {
             )
             advanceUntilIdle()
             assertEquals(emptyMap<String, String>(), repo.getProgress(uri)?.httpHeaders)
+            assertEquals(15_000L, repo.getProgress(uri)?.positionMs)
+            assertEquals(60_000L, repo.getProgress(uri)?.durationMs)
+
+            // 未传请求头且进度 <2s 时跳过覆写，保护已有网络流断点
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 0L,
+                durationMs = 60_000L,
+                title = "Live",
+            )
+            advanceUntilIdle()
+            assertEquals(15_000L, repo.getProgress(uri)?.positionMs)
         } finally {
             repoScope.cancel()
         }

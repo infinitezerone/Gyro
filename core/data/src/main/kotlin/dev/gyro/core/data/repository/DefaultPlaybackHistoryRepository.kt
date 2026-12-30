@@ -271,39 +271,29 @@ class DefaultPlaybackHistoryRepository private constructor(
         writeChannel.trySend {
             if (isWriteStale(uriStr, seq, capturedClearEpoch)) return@trySend
             val identity = resolveIdentityOrLegacy(uriStr)
-            val existing = if (videoWidth <= 0 || videoHeight <= 0 || httpHeaders == null) {
-                dao.getByIdentity(identity)
-            } else {
-                null
-            }
+            val isNetwork = PlaybackProgress.isNetworkStreamUri(uriStr)
+            val shouldLoadExisting = videoWidth <= 0 ||
+                videoHeight <= 0 ||
+                httpHeaders == null ||
+                (isNetwork && positionMs < MIN_RESUME_POSITION_MS)
+            val existing = if (shouldLoadExisting) dao.getByIdentity(identity) else null
             val legacy = dao.getByUri(uriStr)?.takeIf { it.identity != identity }
             val preserved = existing ?: legacy
-            // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
-            val effectiveWidth = if (videoWidth > 0 && videoHeight > 0) videoWidth else (preserved?.videoWidth ?: 0)
-            val effectiveHeight = if (videoWidth > 0 && videoHeight > 0) videoHeight else (preserved?.videoHeight ?: 0)
-            val effectiveIsHdr = if (videoWidth > 0 && videoHeight > 0) isHdr else (preserved?.isHdr ?: isHdr)
-            val effectiveHeadersRaw = httpHeaders?.let { cipher.encryptPrefixed(CustomHttpHeaders.serialize(it)) }
-                ?: preserved?.httpHeadersRaw.orEmpty()
+            val preserveExistingPosition = shouldPreserveNetworkPosition(isNetwork, positionMs, preserved)
+            if (preserveExistingPosition && httpHeaders == null) return@trySend
             dao.upsert(
-                PlaybackHistoryEntity(
-                    uriString = uriStr,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    updatedAt = System.currentTimeMillis(),
-                    title = title,
-                    videoWidth = effectiveWidth,
-                    videoHeight = effectiveHeight,
-                    isHdr = effectiveIsHdr,
-                    subtitleDelaySec = perFileState?.subtitleDelaySec,
-                    audioDelaySec = perFileState?.audioDelaySec,
-                    audioTrackId = perFileState?.audioTrackId,
-                    subtitleTrackId = perFileState?.subtitleTrackId,
-                    secondarySubtitleTrackId = perFileState?.secondarySubtitleTrackId,
-                    externalSubtitlesRaw = perFileState?.externalSubtitles
-                        ?.takeIf { it.isNotEmpty() }
-                        ?.let(PersistedExternalSubtitle::serialize),
-                    httpHeadersRaw = effectiveHeadersRaw,
+                buildMergedHistoryEntity(
+                    uriStr = uriStr,
                     identity = identity,
+                    positionMs = if (preserveExistingPosition) checkNotNull(preserved).positionMs else positionMs,
+                    durationMs = resolveMergedDurationMs(preserveExistingPosition, durationMs, preserved),
+                    title = title,
+                    perFileState = perFileState,
+                    videoWidth = videoWidth,
+                    videoHeight = videoHeight,
+                    isHdr = isHdr,
+                    httpHeaders = httpHeaders,
+                    preserved = preserved,
                 )
             )
             // A pre-identity local row (identity was its uriString) is folded into the new
@@ -314,6 +304,67 @@ class DefaultPlaybackHistoryRepository private constructor(
                 pruneUnreferencedExternalSubtitles()
             }
         }
+    }
+
+    private fun shouldPreserveNetworkPosition(
+        isNetwork: Boolean,
+        positionMs: Long,
+        preserved: PlaybackHistoryEntity?,
+    ): Boolean = isNetwork &&
+        positionMs < MIN_RESUME_POSITION_MS &&
+        preserved != null &&
+        preserved.positionMs >= MIN_RESUME_POSITION_MS
+
+    private fun resolveMergedDurationMs(
+        preserveExistingPosition: Boolean,
+        durationMs: Long,
+        preserved: PlaybackHistoryEntity?,
+    ): Long = if (preserveExistingPosition && durationMs <= 0L && preserved != null) {
+        preserved.durationMs
+    } else {
+        durationMs
+    }
+
+    private fun buildMergedHistoryEntity(
+        uriStr: String,
+        identity: String,
+        positionMs: Long,
+        durationMs: Long,
+        title: String,
+        perFileState: PerFilePlaybackState?,
+        videoWidth: Int,
+        videoHeight: Int,
+        isHdr: Boolean,
+        httpHeaders: Map<String, String>?,
+        preserved: PlaybackHistoryEntity?,
+    ): PlaybackHistoryEntity {
+        val hasDimensions = videoWidth > 0 && videoHeight > 0
+        // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
+        val effectiveWidth = if (hasDimensions) videoWidth else (preserved?.videoWidth ?: 0)
+        val effectiveHeight = if (hasDimensions) videoHeight else (preserved?.videoHeight ?: 0)
+        val effectiveIsHdr = if (hasDimensions) isHdr else (preserved?.isHdr ?: isHdr)
+        val effectiveHeadersRaw = httpHeaders?.let { cipher.encryptPrefixed(CustomHttpHeaders.serialize(it)) }
+            ?: preserved?.httpHeadersRaw.orEmpty()
+        return PlaybackHistoryEntity(
+            uriString = uriStr,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            updatedAt = System.currentTimeMillis(),
+            title = title,
+            videoWidth = effectiveWidth,
+            videoHeight = effectiveHeight,
+            isHdr = effectiveIsHdr,
+            subtitleDelaySec = perFileState?.subtitleDelaySec,
+            audioDelaySec = perFileState?.audioDelaySec,
+            audioTrackId = perFileState?.audioTrackId,
+            subtitleTrackId = perFileState?.subtitleTrackId,
+            secondarySubtitleTrackId = perFileState?.secondarySubtitleTrackId,
+            externalSubtitlesRaw = perFileState?.externalSubtitles
+                ?.takeIf { it.isNotEmpty() }
+                ?.let(PersistedExternalSubtitle::serialize),
+            httpHeadersRaw = effectiveHeadersRaw,
+            identity = identity,
+        )
     }
 
     private companion object {
