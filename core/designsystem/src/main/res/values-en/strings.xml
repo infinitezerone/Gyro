@@ -1274,7 +1274,7 @@
     <string name="browser_desktop_mode_desc">Request desktop page layout</string>
     <string name="browser_new_tab">New tab</string>
     <string name="browser_tabs">Tabs</string>
-    <string name="browser_tabs_count_fmt">%1$d / %2$d</string>
+    <string name="browser_tabs_count_fmt">%1$d tabs</string>
     <string name="browser_close_tab">Close tab</string>
     <string name="browser_close_all_tabs">Close all</string>
     <string name="browser_open_history">History</string>
@@ -1286,6 +1286,9 @@
     <string name="browser_start_empty_desc">Detects HLS and MP4 streams as you browse. Toggle desktop site from the bottom menu.</string>
     <string name="browser_error_title">Couldn\'t load page</string>
     <string name="browser_error_home">Home</string>
+    <string name="browser_error_render_crashed">The page renderer crashed; retry to reload</string>
+    <string name="browser_error_ssl_certificate">SSL certificate verification failed; connection blocked</string>
+    <string name="browser_direct_download_detected">Download link captured in Sniffed Media</string>
     <string name="browser_sniffer_title">Detected media</string>
     <string name="browser_sniffer_pill_label">Media</string>
     <string name="browser_sniffer_count_fmt">%1$d found</string>
@@ -1388,6 +1391,12 @@
     <string name="browser_settings_adblock_desc">Block common web ad and video ad-network domains</string>
     <string name="browser_settings_block_3p_cookies">Block third-party cookies</string>
     <string name="browser_settings_block_3p_cookies_desc">Limit cross-site tracking; turn off if embedded players break</string>
+    <string name="browser_settings_block_mixed_content">Block mixed content</string>
+    <string name="browser_settings_block_mixed_content_desc">Block HTTP resources on HTTPS pages; may break legacy streams</string>
+    <string name="browser_settings_auto_darkening">Auto dark web pages</string>
+    <string name="browser_settings_auto_darkening_desc">Apply algorithmic darkening to light pages</string>
+    <string name="browser_settings_intercept_direct_media">Capture direct media links</string>
+    <string name="browser_settings_intercept_direct_media_desc">Open Sniffed Media sheet when tapping .mp4 or .m3u8 links</string>
     <string name="browser_settings_blocked_hosts">Blocked sniffer domains</string>
     <string name="browser_settings_blocked_hosts_count_fmt">%1$d blocked</string>
     <string name="browser_settings_blocked_hosts_empty">No blocked domains</string>

@@ -184,6 +184,18 @@ class BrowserViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setBrowserBlockThirdPartyCookies(enabled) }
     }
 
+    fun setBlockMixedContent(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserBlockMixedContent(enabled) }
+    }
+
+    fun setAutoDarkening(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserAutoDarkening(enabled) }
+    }
+
+    fun setInterceptDirectMedia(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setBrowserInterceptDirectMedia(enabled) }
+    }
+
     fun blockSnifferHost(host: String) {
         val clean = host.trim().lowercase(java.util.Locale.ROOT).removePrefix("www.")
         if (clean.isEmpty()) return
@@ -540,6 +552,23 @@ class BrowserViewModel @Inject constructor(
         updateTabAndProject(tabId) { tab -> tab.copy(url = url.ifBlank { tab.url }) }
     }
 
+    fun onRenderProcessGone(tabId: String, url: String, description: String) {
+        if (isBlankUrl(url) && isTabOnStartPage(tabId)) return
+        updateRuntime(tabId) {
+            it.copy(isLoading = false, progress = 100, errorMessage = description.trim())
+        }
+        updateTabAndProject(tabId) { tab ->
+            tab.copy(url = url.ifBlank { tab.url }, canGoBack = false, canGoForward = false)
+        }
+    }
+
+    fun onDirectDownload(tabId: String, resource: RawNetworkResource) {
+        onRawMediaCandidate(tabId, resource)
+        viewModelScope.launch {
+            _events.emit(BrowserUiEvent.DirectDownloadCaptured)
+        }
+    }
+
     fun onPageFinished(
         tabId: String,
         url: String,
@@ -560,6 +589,22 @@ class BrowserViewModel @Inject constructor(
             )
         }
         persistSession()
+    }
+
+    fun onHistoryUpdated(
+        tabId: String,
+        url: String,
+        canGoBack: Boolean,
+        canGoForward: Boolean,
+    ) {
+        if (isBlankUrl(url) || isTabOnStartPage(tabId)) return
+        updateTabAndProject(tabId) { tab ->
+            tab.copy(
+                url = url.ifBlank { tab.url },
+                canGoBack = canGoBack,
+                canGoForward = canGoForward,
+            )
+        }
     }
 
     fun onPageCommitted(tabId: String, url: String, title: String) {
@@ -755,5 +800,8 @@ private fun UserSettings.toBrowserPreferences(): BrowserPreferencesState =
         restoreSession = browserRestoreSession,
         adBlockEnabled = browserAdBlockEnabled,
         blockThirdPartyCookies = browserBlockThirdPartyCookies,
+        blockMixedContent = browserBlockMixedContent,
+        autoDarkening = browserAutoDarkening,
+        interceptDirectMedia = browserInterceptDirectMedia,
         snifferBlockedHosts = browserSnifferBlockedHosts,
     )

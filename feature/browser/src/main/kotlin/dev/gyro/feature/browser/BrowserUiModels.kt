@@ -36,7 +36,11 @@ data class BrowserUiState(
     val findQuery: String = "",
     val findActiveMatch: Int = 0,
     val findMatchCount: Int = 0,
-)
+) {
+    /** Explicit Start Page mode derived from the active tab URL. */
+    val isStartPage: Boolean
+        get() = currentUrl.isBlank()
+}
 
 sealed interface BrowserUiEvent {
     data object DownloadQueued : BrowserUiEvent
@@ -46,6 +50,7 @@ sealed interface BrowserUiEvent {
     data class BatchDownloadResult(val queued: Int, val skipped: Int) : BrowserUiEvent
     data class BookmarkToggled(val added: Boolean) : BrowserUiEvent
     data class HostBlocked(val host: String) : BrowserUiEvent
+    data object DirectDownloadCaptured : BrowserUiEvent
 }
 
 internal data class TabUserAgentState(
@@ -72,5 +77,8 @@ data class BrowserPreferencesState(
     val restoreSession: Boolean = false,
     val adBlockEnabled: Boolean = true,
     val blockThirdPartyCookies: Boolean = true,
+    val blockMixedContent: Boolean = false,
+    val autoDarkening: Boolean = false,
+    val interceptDirectMedia: Boolean = true,
     val snifferBlockedHosts: Set<String> = emptySet(),
 )

@@ -298,6 +298,15 @@ interface SettingsRepository {
     suspend fun setBrowserBlockThirdPartyCookies(enabled: Boolean): UserSettings =
         updateSettings { it.copy(browserBlockThirdPartyCookies = enabled) }
 
+    suspend fun setBrowserBlockMixedContent(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserBlockMixedContent = enabled) }
+
+    suspend fun setBrowserAutoDarkening(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserAutoDarkening = enabled) }
+
+    suspend fun setBrowserInterceptDirectMedia(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(browserInterceptDirectMedia = enabled) }
+
     suspend fun blockSnifferHost(host: String): UserSettings {
         val clean = host.trim().lowercase(java.util.Locale.ROOT).removePrefix("www.")
         if (clean.isEmpty()) return currentSettings ?: UserSettings()

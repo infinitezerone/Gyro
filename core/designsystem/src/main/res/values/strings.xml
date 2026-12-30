@@ -1282,7 +1282,7 @@
     <string name="browser_desktop_mode_desc">请求桌面版网页布局</string>
     <string name="browser_new_tab">新建标签页</string>
     <string name="browser_tabs">标签页</string>
-    <string name="browser_tabs_count_fmt">%1$d / %2$d</string>
+    <string name="browser_tabs_count_fmt">%1$d 个标签页</string>
     <string name="browser_close_tab">关闭标签页</string>
     <string name="browser_close_all_tabs">全部关闭</string>
     <string name="browser_open_history">浏览历史</string>
@@ -1294,6 +1294,9 @@
     <string name="browser_start_empty_desc">浏览网页时自动识别 HLS 与 MP4 视频，可在右下角菜单切换桌面版网站。</string>
     <string name="browser_error_title">网页加载失败</string>
     <string name="browser_error_home">返回首页</string>
+    <string name="browser_error_render_crashed">网页渲染进程异常退出，可重试恢复</string>
+    <string name="browser_error_ssl_certificate">安全证书验证失败，已阻止不安全连接</string>
+    <string name="browser_direct_download_detected">已捕获下载直链，可在嗅探列表播放或下载</string>
     <string name="browser_sniffer_title">嗅探到的媒体</string>
     <string name="browser_sniffer_pill_label">嗅探</string>
     <string name="browser_sniffer_count_fmt">%1$d 个资源</string>
@@ -1396,6 +1399,12 @@
     <string name="browser_settings_adblock_desc">拦截常见网页广告与视频贴片域名</string>
     <string name="browser_settings_block_3p_cookies">阻止第三方 Cookie</string>
     <string name="browser_settings_block_3p_cookies_desc">限制跨站追踪，部分嵌入式播放器异常时可关闭</string>
+    <string name="browser_settings_block_mixed_content">阻止混合内容</string>
+    <string name="browser_settings_block_mixed_content_desc">禁止 HTTPS 网页加载 HTTP 资源，部分老站可能无法播放</string>
+    <string name="browser_settings_auto_darkening">网页自动暗色</string>
+    <string name="browser_settings_auto_darkening_desc">为未适配暗色模式的网页启用智能反色</string>
+    <string name="browser_settings_intercept_direct_media">直链视频自动弹面板</string>
+    <string name="browser_settings_intercept_direct_media_desc">点击 .mp4 / .m3u8 等直链时直接弹出嗅探面板</string>
     <string name="browser_settings_blocked_hosts">已屏蔽的嗅探域名</string>
     <string name="browser_settings_blocked_hosts_count_fmt">%1$d 个</string>
     <string name="browser_settings_blocked_hosts_empty">暂无屏蔽的域名</string>

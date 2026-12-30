@@ -257,11 +257,7 @@ private fun BrowserTabsGridDarkPreview() {
     GyroTheme(darkTheme = true) {
         PreviewSheetBackdrop(
             title = stringResource(R.string.browser_tabs),
-            subtitle = stringResource(
-                R.string.browser_tabs_count_fmt,
-                previewTabs.size,
-                BrowserTabManager.MAX_TABS,
-            ),
+            subtitle = stringResource(R.string.browser_tabs_count_fmt, previewTabs.size),
         ) {
             BrowserTabsSheetContent(
                 tabs = previewTabs,

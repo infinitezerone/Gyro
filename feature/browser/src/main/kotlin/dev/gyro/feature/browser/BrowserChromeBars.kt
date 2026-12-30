@@ -391,7 +391,7 @@ internal fun BrowserBottomToolbar(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = GyroIcons.Movie,
+                            imageVector = GyroIcons.Radar,
                             contentDescription = stringResource(R.string.browser_sniffer_fab_desc),
                             tint = GyroColors.OnPrimary,
                             modifier = Modifier.size(16.dp),
@@ -409,7 +409,7 @@ internal fun BrowserBottomToolbar(
         } else {
             IconButton(onClick = onOpenSnifferSheet, enabled = canOpenSniffer) {
                 Icon(
-                    imageVector = GyroIcons.Movie,
+                    imageVector = GyroIcons.Radar,
                     contentDescription = stringResource(R.string.browser_sniffer_fab_desc),
                     tint = if (canOpenSniffer) GyroColors.TextPrimary else GyroColors.TextMuted,
                     modifier = Modifier.size(20.dp),

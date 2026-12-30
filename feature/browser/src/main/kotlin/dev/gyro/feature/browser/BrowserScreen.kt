@@ -122,6 +122,7 @@ fun BrowserRoute(
             viewModel.retainedTabManager = it
         }
     }
+    var activeWebView by remember(tabManager) { mutableStateOf<WebView?>(null) }
     val tabCallbacks = remember(viewModel) {
         object : BrowserTabCallbacks {
             override fun onPageStarted(tabId: String, url: String) {
@@ -142,6 +143,13 @@ fun BrowserRoute(
             override fun onPageCommitted(tabId: String, url: String, title: String) =
                 viewModel.onPageCommitted(tabId, url, title)
 
+            override fun onHistoryUpdated(
+                tabId: String,
+                url: String,
+                canGoBack: Boolean,
+                canGoForward: Boolean,
+            ) = viewModel.onHistoryUpdated(tabId, url, canGoBack, canGoForward)
+
             override fun onProgressChanged(tabId: String, progress: Int) =
                 viewModel.onProgressChanged(tabId, progress)
 
@@ -150,6 +158,36 @@ fun BrowserRoute(
 
             override fun onPageError(tabId: String, url: String, description: String) =
                 viewModel.onPageError(tabId, url, description)
+
+            override fun onSslError(tabId: String, url: String) =
+                viewModel.onPageError(tabId, url, resources.getString(R.string.browser_error_ssl_certificate))
+
+            override fun onRenderProcessGone(tabId: String, url: String, didCrash: Boolean) {
+                if (tabId == viewModel.uiState.value.activeTabId) {
+                    activeWebView = null
+                }
+                viewModel.onRenderProcessGone(
+                    tabId = tabId,
+                    url = url,
+                    description = resources.getString(R.string.browser_error_render_crashed),
+                )
+            }
+
+            override fun onDirectDownload(tabId: String, resource: RawNetworkResource) =
+                viewModel.onDirectDownload(tabId, resource)
+
+            override fun onOpenNewTabRequested(url: String) {
+                val createdId = viewModel.createTab(url)
+                if (createdId == null) {
+                    val fallbackId = viewModel.uiState.value.activeTabId ?: return
+                    val normalized = tabManager.loadUrl(
+                        fallbackId,
+                        url,
+                        viewModel.preferences.value.searchEngine,
+                    )
+                    viewModel.onUrlSubmitted(fallbackId, normalized)
+                }
+            }
 
             override fun onMediaCandidate(tabId: String, resource: RawNetworkResource) =
                 viewModel.onRawMediaCandidate(tabId, resource)
@@ -232,6 +270,13 @@ fun BrowserRoute(
                     message = resources.getString(R.string.browser_sniffer_host_blocked_fmt, event.host),
                     kind = SnackbarKind.CONFIRM,
                 )
+                BrowserUiEvent.DirectDownloadCaptured -> {
+                    activeSheet = BrowserActiveSheet.SNIFFER
+                    snackbarHostState.showTransient(
+                        message = resources.getString(R.string.browser_direct_download_detected),
+                        kind = SnackbarKind.CONFIRM,
+                    )
+                }
             }
         }
     }
@@ -240,11 +285,25 @@ fun BrowserRoute(
         tabManager,
         preferences.adBlockEnabled,
         preferences.blockThirdPartyCookies,
+        preferences.restoreSession,
+        preferences.blockMixedContent,
+        preferences.autoDarkening,
+        preferences.interceptDirectMedia,
     ) {
         tabManager.updatePrivacySettings(
             adBlockEnabled = preferences.adBlockEnabled,
             blockThirdPartyCookies = preferences.blockThirdPartyCookies,
+            restoreSession = preferences.restoreSession,
+            blockMixedContent = preferences.blockMixedContent,
+            autoDarkening = preferences.autoDarkening,
+            interceptDirectMedia = preferences.interceptDirectMedia,
         )
+    }
+
+    LaunchedEffect(tabManager, uiState.tabs, preferences.restoreSession) {
+        if (uiState.tabs.isNotEmpty()) {
+            tabManager.prunePersistedStates(uiState.tabs.mapTo(HashSet()) { it.id })
+        }
     }
 
     DisposableEffect(tabManager, context, tabCallbacks) {
@@ -279,34 +338,24 @@ fun BrowserRoute(
     ) {
         isChromeHidden = false
     }
-    var activeWebView by remember(tabManager) { mutableStateOf<WebView?>(null) }
-    LaunchedEffect(tabManager, activeTabId) {
-        activeWebView = if (activeTabId == null) {
-            null
-        } else {
-            val summary = uiState.tabs.firstOrNull { it.id == activeTabId }
-            tabManager.updatePrivacySettings(
-                adBlockEnabled = preferences.adBlockEnabled,
-                blockThirdPartyCookies = preferences.blockThirdPartyCookies,
-            )
-            val created = tabManager.ensureTab(
-                tabId = activeTabId,
-                initialUrl = summary?.url,
-                isDesktopMode = summary?.isDesktopMode == true,
-                userAgentPreset = uiState.userAgentPreset,
-                customUserAgent = uiState.customUserAgent,
-            )
-            tabManager.activateTab(activeTabId) ?: created
-        }
-    }
-
-    LaunchedEffect(pendingUrl, activeTabId, activeWebView) {
-        val target = pendingUrl?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val id = activeTabId ?: return@LaunchedEffect
-        if (activeWebView == null) return@LaunchedEffect
-        onConsumePendingUrl()
-        val normalized = tabManager.loadUrl(id, target, preferences.searchEngine)
-        viewModel.onUrlSubmitted(id, normalized)
+    fun ensureLiveWebView(tabId: String): WebView {
+        val summary = uiState.tabs.firstOrNull { it.id == tabId }
+        tabManager.updatePrivacySettings(
+            adBlockEnabled = preferences.adBlockEnabled,
+            blockThirdPartyCookies = preferences.blockThirdPartyCookies,
+            restoreSession = preferences.restoreSession,
+            blockMixedContent = preferences.blockMixedContent,
+            autoDarkening = preferences.autoDarkening,
+            interceptDirectMedia = preferences.interceptDirectMedia,
+        )
+        val created = tabManager.ensureTab(
+            tabId = tabId,
+            initialUrl = summary?.url,
+            isDesktopMode = summary?.isDesktopMode == true,
+            userAgentPreset = uiState.userAgentPreset,
+            customUserAgent = uiState.customUserAgent,
+        )
+        return (tabManager.activateTab(tabId) ?: created).also { activeWebView = it }
     }
 
     fun exitOmniboxEditing(restoreUrl: Boolean) {
@@ -323,6 +372,55 @@ fun BrowserRoute(
             tabManager.clearFind(id)
             viewModel.clearFindState(id)
         }
+    }
+
+    fun exitBrowser() {
+        activeSheet = null
+        closeFindBar()
+        exitOmniboxEditing(restoreUrl = false)
+        if (!preferences.restoreSession) {
+            tabManager.clearPersistedStates()
+            viewModel.clearSessionForExit()
+        }
+        viewModel.retainedTabManager?.disposeAll()
+        viewModel.retainedTabManager = null
+        onBack()
+    }
+
+    fun openUrlInTab(tabId: String, rawUrl: String) {
+        val wv = ensureLiveWebView(tabId)
+        activeWebView = wv
+        val normalized = tabManager.loadUrl(tabId, rawUrl, preferences.searchEngine)
+        viewModel.onUrlSubmitted(tabId, normalized)
+    }
+
+    fun goHomeInTab(tabId: String) {
+        closeFindBar()
+        exitOmniboxEditing(restoreUrl = false)
+        tabManager.goHome(tabId)
+        activeWebView = null
+        viewModel.navigateHome(tabId)
+    }
+
+    fun navigateBackInTab(tabId: String) {
+        if (!tabManager.goBack(tabId)) {
+            goHomeInTab(tabId)
+        }
+    }
+
+    LaunchedEffect(tabManager, activeTabId, uiState.isStartPage) {
+        activeWebView = if (activeTabId == null || uiState.isStartPage) {
+            null
+        } else {
+            ensureLiveWebView(activeTabId)
+        }
+    }
+
+    LaunchedEffect(pendingUrl, activeTabId) {
+        val target = pendingUrl?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val id = activeTabId ?: return@LaunchedEffect
+        onConsumePendingUrl()
+        openUrlInTab(id, target)
     }
 
     fun copyToClipboard(url: String) {
@@ -346,19 +444,15 @@ fun BrowserRoute(
         runCatching { context.startActivity(Intent.createChooser(intent, null)) }
     }
 
-    fun exitBrowser() {
-        activeSheet = null
-        closeFindBar()
-        exitOmniboxEditing(restoreUrl = false)
-        if (!preferences.restoreSession) {
-            viewModel.clearSessionForExit()
-        }
-        viewModel.retainedTabManager?.disposeAll()
-        viewModel.retainedTabManager = null
-        onBack()
-    }
+    val shouldInterceptBack = customFullscreenView != null ||
+        uiState.hlsPicker != null ||
+        activeSheet != null ||
+        showClearSiteDataConfirm ||
+        isFindBarVisible ||
+        isOmniboxEditing ||
+        (activeTabId != null && !uiState.isStartPage)
 
-    BackHandler {
+    BackHandler(enabled = shouldInterceptBack) {
         when {
             customFullscreenView != null -> tabManager.hideCustomView()
             uiState.hlsPicker != null -> viewModel.dismissHlsPicker()
@@ -366,12 +460,7 @@ fun BrowserRoute(
             showClearSiteDataConfirm -> showClearSiteDataConfirm = false
             isFindBarVisible -> closeFindBar()
             isOmniboxEditing -> exitOmniboxEditing(restoreUrl = true)
-            activeTabId != null && uiState.currentUrl.isNotBlank() && tabManager.goBack(activeTabId) -> Unit
-            activeTabId != null && uiState.currentUrl.isNotBlank() -> {
-                tabManager.goHome(activeTabId)
-                viewModel.navigateHome(activeTabId)
-            }
-            else -> exitBrowser()
+            activeTabId != null && !uiState.isStartPage -> navigateBackInTab(activeTabId)
         }
     }
 
@@ -385,7 +474,10 @@ fun BrowserRoute(
             recentVisits = recentVisits,
             bookmarks = bookmarkItems,
             activeWebView = activeWebView,
-            onBackClick = { activeTabId?.let(tabManager::goBack) },
+            onBackClick = {
+                val id = activeTabId ?: return@BrowserScreen
+                if (!uiState.isStartPage) navigateBackInTab(id)
+            },
             onForwardClick = { activeTabId?.let(tabManager::goForward) },
             onRefreshOrStopClick = {
                 val id = activeTabId ?: return@BrowserScreen
@@ -397,8 +489,7 @@ fun BrowserRoute(
             onAddressSubmit = {
                 val id = activeTabId ?: return@BrowserScreen
                 exitOmniboxEditing(restoreUrl = false)
-                val normalized = tabManager.loadUrl(id, uiState.addressBarText, preferences.searchEngine)
-                viewModel.onUrlSubmitted(id, normalized)
+                openUrlInTab(id, uiState.addressBarText)
             },
             onFocusOmnibox = {
                 closeFindBar()
@@ -409,8 +500,7 @@ fun BrowserRoute(
             onOpenUrl = { url ->
                 val id = activeTabId ?: return@BrowserScreen
                 exitOmniboxEditing(restoreUrl = false)
-                val normalized = tabManager.loadUrl(id, url, preferences.searchEngine)
-                viewModel.onUrlSubmitted(id, normalized)
+                openUrlInTab(id, url)
             },
             onDeleteBookmark = viewModel::deleteBookmark,
             onOpenHistory = onOpenHistory?.let { cb ->
@@ -423,15 +513,12 @@ fun BrowserRoute(
                 val id = activeTabId ?: return@BrowserScreen
                 val target = uiState.currentUrl
                 if (target.isNotBlank()) {
-                    viewModel.onUrlSubmitted(id, tabManager.loadUrl(id, target, preferences.searchEngine))
+                    openUrlInTab(id, target)
                 }
             },
             onGoHome = {
                 val id = activeTabId ?: return@BrowserScreen
-                closeFindBar()
-                exitOmniboxEditing(restoreUrl = false)
-                tabManager.goHome(id)
-                viewModel.navigateHome(id)
+                goHomeInTab(id)
             },
             onFindQueryChange = { query ->
                 activeTabId?.let { id ->
@@ -456,8 +543,7 @@ fun BrowserRoute(
                 consumedClipboardText = url.trim()
                 val id = activeTabId ?: return@BrowserScreen
                 exitOmniboxEditing(restoreUrl = false)
-                val normalized = tabManager.loadUrl(id, url, preferences.searchEngine)
-                viewModel.onUrlSubmitted(id, normalized)
+                openUrlInTab(id, url)
             },
         )
 
@@ -502,6 +588,7 @@ fun BrowserRoute(
             onCloseAllTabs = {
                 closeFindBar()
                 exitOmniboxEditing(restoreUrl = false)
+                tabManager.clearPersistedStates()
                 tabManager.disposeAll()
                 viewModel.closeAllTabs()
                 activeSheet = null
@@ -521,10 +608,7 @@ fun BrowserRoute(
             onGoHome = {
                 activeSheet = null
                 val id = activeTabId ?: return@BrowserMenuSheet
-                closeFindBar()
-                exitOmniboxEditing(restoreUrl = false)
-                tabManager.goHome(id)
-                viewModel.navigateHome(id)
+                goHomeInTab(id)
             },
             onToggleBookmark = {
                 activeSheet = null
@@ -578,6 +662,9 @@ fun BrowserRoute(
             onDesktopModeByDefaultChange = viewModel::setDesktopModeByDefault,
             onAdBlockChange = viewModel::setAdBlockEnabled,
             onBlockThirdPartyCookiesChange = viewModel::setBlockThirdPartyCookies,
+            onBlockMixedContentChange = viewModel::setBlockMixedContent,
+            onAutoDarkeningChange = viewModel::setAutoDarkening,
+            onInterceptDirectMediaChange = viewModel::setInterceptDirectMedia,
             onOpenBlockedHostsSheet = { activeSheet = BrowserActiveSheet.BLOCKED_HOSTS },
             onClearSiteData = {
                 activeSheet = null
@@ -718,7 +805,7 @@ internal fun BrowserScreen(
                         color = GyroColors.PanelDivider,
                     )
                     BrowserBottomToolbar(
-                        canGoBack = uiState.canGoBack,
+                        canGoBack = uiState.canGoBack || !isStartPage,
                         canGoForward = uiState.canGoForward,
                         canOpenSniffer = false,
                         sniffedCount = 0,
@@ -1084,7 +1171,7 @@ private fun BrowserBottomWebChrome(
             )
         }
         BrowserBottomToolbar(
-            canGoBack = uiState.canGoBack,
+            canGoBack = uiState.canGoBack || !uiState.isStartPage,
             canGoForward = uiState.canGoForward,
             canOpenSniffer = true,
             sniffedCount = uiState.sniffedItems.size,

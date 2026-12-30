@@ -53,6 +53,9 @@ internal fun BrowserSettingsSheet(
     onDesktopModeByDefaultChange: (Boolean) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
     onBlockThirdPartyCookiesChange: (Boolean) -> Unit,
+    onBlockMixedContentChange: (Boolean) -> Unit = {},
+    onAutoDarkeningChange: (Boolean) -> Unit = {},
+    onInterceptDirectMediaChange: (Boolean) -> Unit = {},
     onOpenBlockedHostsSheet: () -> Unit,
     onClearSiteData: () -> Unit,
     onDismiss: () -> Unit,
@@ -119,6 +122,22 @@ internal fun BrowserSettingsSheet(
                     checked = preferences.desktopModeByDefault,
                     onCheckedChange = onDesktopModeByDefaultChange,
                 )
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                GyroSwitchRow(
+                    title = stringResource(R.string.browser_settings_auto_darkening),
+                    subtitle = stringResource(R.string.browser_settings_auto_darkening_desc),
+                    icon = GyroIcons.Brightness,
+                    checked = preferences.autoDarkening,
+                    onCheckedChange = onAutoDarkeningChange,
+                )
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                GyroSwitchRow(
+                    title = stringResource(R.string.browser_settings_intercept_direct_media),
+                    subtitle = stringResource(R.string.browser_settings_intercept_direct_media_desc),
+                    icon = GyroIcons.Radar,
+                    checked = preferences.interceptDirectMedia,
+                    onCheckedChange = onInterceptDirectMediaChange,
+                )
             }
 
             SettingsSectionLabel(text = stringResource(R.string.browser_settings_section_privacy))
@@ -137,6 +156,14 @@ internal fun BrowserSettingsSheet(
                     icon = GyroIcons.Lock,
                     checked = preferences.blockThirdPartyCookies,
                     onCheckedChange = onBlockThirdPartyCookiesChange,
+                )
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                GyroSwitchRow(
+                    title = stringResource(R.string.browser_settings_block_mixed_content),
+                    subtitle = stringResource(R.string.browser_settings_block_mixed_content_desc),
+                    icon = GyroIcons.Lock,
+                    checked = preferences.blockMixedContent,
+                    onCheckedChange = onBlockMixedContentChange,
                 )
                 GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                 if (preferences.snifferBlockedHosts.isNotEmpty()) {

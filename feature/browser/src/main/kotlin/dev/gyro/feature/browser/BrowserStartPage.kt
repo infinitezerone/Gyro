@@ -420,7 +420,7 @@ private fun StartPageEmptyHintCard(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = GyroIcons.Movie,
+                    imageVector = GyroIcons.Radar,
                     contentDescription = null,
                     tint = GyroColors.PrimaryLight,
                     modifier = Modifier.size(20.dp),

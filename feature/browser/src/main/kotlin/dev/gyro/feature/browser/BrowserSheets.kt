@@ -106,7 +106,7 @@ internal fun SniffedMediaSheetContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GyroEmptyState(
-                icon = GyroIcons.Movie,
+                icon = GyroIcons.Radar,
                 title = stringResource(R.string.browser_sniffer_empty),
                 description = if (hasBlobVideo) {
                     stringResource(R.string.browser_sniffer_blob_hint)
@@ -632,11 +632,7 @@ internal fun BrowserTabsSheet(
 ) {
     GyroBottomSheet(
         title = stringResource(R.string.browser_tabs),
-        subtitle = stringResource(
-            R.string.browser_tabs_count_fmt,
-            tabs.size,
-            BrowserTabManager.MAX_TABS,
-        ),
+        subtitle = stringResource(R.string.browser_tabs_count_fmt, tabs.size),
         onDismissRequest = onDismiss,
         modifier = modifier,
     ) {
@@ -841,7 +837,7 @@ private fun BrowserTabGridCard(
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Icon(
-                                imageVector = GyroIcons.Movie,
+                                imageVector = GyroIcons.Radar,
                                 contentDescription = null,
                                 tint = GyroColors.OnPrimary,
                                 modifier = Modifier.size(10.dp),

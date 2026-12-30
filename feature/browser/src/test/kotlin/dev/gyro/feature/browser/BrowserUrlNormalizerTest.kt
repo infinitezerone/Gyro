@@ -757,6 +757,53 @@ class BrowserUrlNormalizerTest {
     }
 
     @Test
+    fun viewModel_updatesHistoryStateFromDoUpdateVisitedHistory() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val tabId = vm.createTab("https://site.example/start") ?: error("tabId")
+
+        vm.onHistoryUpdated(tabId, "https://site.example/episode/2", canGoBack = true, canGoForward = false)
+        assertEquals("https://site.example/episode/2", vm.uiState.value.currentUrl)
+        assertTrue(vm.uiState.value.canGoBack)
+        assertFalse(vm.uiState.value.canGoForward)
+
+        vm.navigateHome(tabId)
+        assertTrue(vm.uiState.value.isStartPage)
+        vm.onHistoryUpdated(tabId, "https://site.example/episode/3", canGoBack = true, canGoForward = false)
+        assertTrue(vm.uiState.value.isStartPage)
+        assertFalse(vm.uiState.value.canGoBack)
+    }
+
+    @Test
+    fun viewModel_handlesRenderCrashAndDirectDownloadEvents() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val tabId = vm.createTab("https://site.example/watch") ?: error("tabId")
+        val events = mutableListOf<BrowserUiEvent>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { events.add(it) }
+        }
+
+        vm.onRenderProcessGone(tabId, "https://site.example/watch", "renderer crashed")
+        assertEquals("https://site.example/watch", vm.uiState.value.currentUrl)
+        assertEquals("renderer crashed", vm.uiState.value.errorMessage)
+        assertFalse(vm.uiState.value.isLoading)
+        assertFalse(vm.uiState.value.canGoBack)
+
+        vm.onDirectDownload(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/direct.mp4",
+                pageUrl = "https://site.example/watch",
+                source = SniffedSource.INTERCEPT_REQUEST,
+                detectedAtMs = 10L,
+            ),
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.sniffedItems.any { it.url == "https://cdn.example/direct.mp4" })
+        assertTrue(events.contains(BrowserUiEvent.DirectDownloadCaptured))
+        job.cancel()
+    }
+
+    @Test
     fun viewModel_retriesProactiveProbeOnceWhenLaterCandidateAddsAuthHeaders() = runTest(testDispatcher) {
         val historyRepo = mockk<BrowserHistoryRepository>(relaxed = true)
         val downloadRepo = mockk<DownloadRepository>(relaxed = true)

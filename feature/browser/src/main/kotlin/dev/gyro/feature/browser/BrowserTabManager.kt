@@ -1,17 +1,27 @@
 package dev.gyro.feature.browser
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.MutableContextWrapper
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.net.http.SslError
+import android.os.Message
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -21,9 +31,11 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import dev.gyro.core.model.MediaSnifferAccumulator
 import dev.gyro.core.model.RawNetworkResource
+import dev.gyro.core.model.SniffedMediaKind
 import dev.gyro.core.model.SniffedSource
 import dev.gyro.core.ui.component.browser.BrowserFaviconCache
 import java.io.ByteArrayInputStream
@@ -38,9 +50,17 @@ internal interface BrowserTabCallbacks {
     fun onPageStarted(tabId: String, url: String)
     fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean)
     fun onPageCommitted(tabId: String, url: String, title: String)
+    fun onHistoryUpdated(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean) {}
     fun onProgressChanged(tabId: String, progress: Int)
     fun onTitleChanged(tabId: String, title: String)
     fun onPageError(tabId: String, url: String, description: String)
+    fun onSslError(tabId: String, url: String) {}
+    fun onRenderProcessGone(tabId: String, url: String, didCrash: Boolean) {}
+    fun onDirectDownload(
+        tabId: String,
+        resource: RawNetworkResource,
+    ) {}
+    fun onOpenNewTabRequested(url: String) {}
     fun onMediaCandidate(tabId: String, resource: RawNetworkResource)
     fun onBlobVideoDetected(tabId: String) {}
     fun onSpaRouteChanged(tabId: String, newUrl: String) {}
@@ -62,8 +82,11 @@ internal class ManagedBrowserTab(
     val currentPageUrl = AtomicReference("")
     val currentPageTitle = AtomicReference("")
     val currentUserAgent = AtomicReference(defaultUserAgent)
+    /** Monotonically incremented on every loadUrl/goHome so stale callbacks are discarded. */
+    @Volatile
+    var navigationEpoch: Long = 0L
     var chromeHidden = false
-    var pendingClearHistory = false
+    var lastUsedOrder = 0L
     var lastBackFromUrl = ""
     var lastBackAtMs = 0L
     var isDesktopMode: Boolean
@@ -84,11 +107,43 @@ internal class BrowserTabManager(
 ) {
     private val appContext: Context = context.applicationContext
     private val contextWrapper = MutableContextWrapper(appContext)
+    private val stateStorage = BrowserTabStateStorage(appContext)
     private var callbacks: BrowserTabCallbacks? = null
     private val tabs = LinkedHashMap<String, ManagedBrowserTab>()
+    private val hibernatedTabIds = HashSet<String>()
+    private val pendingPopupViews = LinkedHashSet<WebView>()
+    private var lruCounter = 0L
     private var activeTabId: String? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var disposed = false
+
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Suppress("DEPRECATION")
+        override fun onTrimMemory(level: Int) {
+            // Explicit match avoids Android's constant ordering pitfall where
+            // TRIM_MEMORY_RUNNING_CRITICAL (15) < TRIM_MEMORY_UI_HIDDEN (20) < BACKGROUND (40).
+            when (level) {
+                ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL,
+                ComponentCallbacks2.TRIM_MEMORY_COMPLETE ->
+                    hibernateBackgroundTabs(keepMaxBackground = 0)
+                ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW,
+                ComponentCallbacks2.TRIM_MEMORY_MODERATE,
+                ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ->
+                    hibernateBackgroundTabs(keepMaxBackground = 1)
+                ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE,
+                ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ->
+                    if (isMemoryTight()) hibernateOldestBackgroundTab()
+                else -> Unit
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() {
+            hibernateBackgroundTabs(keepMaxBackground = 0)
+        }
+    }
 
     @Volatile
     private var adBlockEnabled: Boolean = initialAdBlockEnabled
@@ -96,8 +151,21 @@ internal class BrowserTabManager(
     @Volatile
     private var blockThirdPartyCookies: Boolean = initialBlockThirdPartyCookies
 
+    @Volatile
+    private var persistHistoryStates: Boolean = false
+
+    @Volatile
+    private var blockMixedContent: Boolean = false
+
+    @Volatile
+    private var autoDarkening: Boolean = false
+
+    @Volatile
+    private var interceptDirectMedia: Boolean = true
+
     init {
         acquireServiceWorkerInterceptor(this)
+        runCatching { appContext.registerComponentCallbacks(memoryCallbacks) }
     }
 
     fun attachHost(hostContext: Context, callbacks: BrowserTabCallbacks) {
@@ -109,8 +177,25 @@ internal class BrowserTabManager(
     fun updatePrivacySettings(
         adBlockEnabled: Boolean,
         blockThirdPartyCookies: Boolean,
+        restoreSession: Boolean = persistHistoryStates,
+        blockMixedContent: Boolean = this.blockMixedContent,
+        autoDarkening: Boolean = this.autoDarkening,
+        interceptDirectMedia: Boolean = this.interceptDirectMedia,
     ) {
         this.adBlockEnabled = adBlockEnabled
+        this.interceptDirectMedia = interceptDirectMedia
+        val restoreChanged = this.persistHistoryStates != restoreSession
+        this.persistHistoryStates = restoreSession
+        if (restoreChanged && !restoreSession) {
+            stateStorage.clearAll()
+        }
+        val mixedChanged = this.blockMixedContent != blockMixedContent
+        this.blockMixedContent = blockMixedContent
+        val darkChanged = this.autoDarkening != autoDarkening
+        this.autoDarkening = autoDarkening
+        if (mixedChanged || darkChanged) {
+            tabs.values.forEach { managed -> applyWebViewSecuritySettings(managed.webView.settings) }
+        }
         val cookieChanged = this.blockThirdPartyCookies != blockThirdPartyCookies
         this.blockThirdPartyCookies = blockThirdPartyCookies
         if (cookieChanged) {
@@ -152,7 +237,13 @@ internal class BrowserTabManager(
         },
         customUserAgent: String = "",
     ): WebView {
-        tabs[tabId]?.let { return it.webView }
+        tabs[tabId]?.let { existing ->
+            existing.lastUsedOrder = ++lruCounter
+            return existing.webView
+        }
+        if (isMemoryTight()) {
+            hibernateOldestBackgroundTab()
+        }
         val webView = createConfiguredWebView()
         val defaultUa = webView.settings.userAgentString.orEmpty()
         val defaultMetadata = BrowserSnifferBridge.readUserAgentMetadata(webView)
@@ -169,11 +260,14 @@ internal class BrowserTabManager(
         webView.setFindListener { activeMatchOrdinal, numberOfMatches, isDoneCounting ->
             callbacks?.onFindResult(managed.id, activeMatchOrdinal, numberOfMatches, isDoneCounting)
         }
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
+            handleDirectDownload(managed, url, userAgent, contentDisposition, mimeType, contentLength)
+        }
         attachScrollListener(managed)
         BrowserSnifferBridge.installWebMessageListener(webView) { payload, sourceOrigin, isMainFrame ->
             if (payload.isRouteChanged) {
                 if (isMainFrame && isHttpUrl(payload.url)) {
-                    if (isShowingStartPage(managed)) return@installWebMessageListener
+                    if (isStaleCallback(managed)) return@installWebMessageListener
                     managed.currentPageUrl.set(payload.url)
                     callbacks?.onSpaRouteChanged(tabId, payload.url)
                 }
@@ -230,15 +324,32 @@ internal class BrowserTabManager(
             )
             managed.currentUserAgent.set(webView.settings.userAgentString.orEmpty())
         }
+        managed.lastUsedOrder = ++lruCounter
         tabs[tabId] = managed
-        if (!initialUrl.isNullOrBlank()) {
-            val normalized = normalizeBrowserInput(initialUrl)
-            if (isHttpUrl(normalized)) {
-                managed.currentPageUrl.set(normalized)
-                webView.loadUrl(normalized)
-            }
-        }
+        restoreOrLoadInitialUrl(managed, initialUrl)
         return webView
+    }
+
+    private fun restoreOrLoadInitialUrl(managed: ManagedBrowserTab, initialUrl: String?) {
+        if (initialUrl.isNullOrBlank()) return
+        val normalized = normalizeBrowserInput(initialUrl)
+        if (!isHttpUrl(normalized)) return
+        managed.navigationEpoch += 1L
+        managed.currentPageUrl.set(normalized)
+        val shouldRestore = persistHistoryStates || hibernatedTabIds.remove(managed.id)
+        val restored = shouldRestore && stateStorage.restoreWebViewState(managed.id, managed.webView)
+        if (restored) {
+            val restoredUrl = managed.webView.url?.takeUnless(::isBlankUrl) ?: normalized
+            managed.currentPageUrl.set(restoredUrl)
+            callbacks?.onHistoryUpdated(
+                tabId = managed.id,
+                url = restoredUrl,
+                canGoBack = managed.webView.canGoBack(),
+                canGoForward = managed.webView.canGoForward(),
+            )
+        } else {
+            managed.webView.loadUrl(normalized)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -312,15 +423,21 @@ internal class BrowserTabManager(
         setActiveServiceWorkerManager(this)
         if (tabId == activeTabId) return activeWebView()
         activeTabId?.let { previousId ->
-            tabs[previousId]?.webView?.onPause()
+            tabs[previousId]?.let { previous ->
+                saveTabStateIfEnabled(previous)
+                previous.webView.onPause()
+            }
         }
         activeTabId = tabId
-        val next = tabId?.let { tabs[it]?.webView }
+        val next = tabId?.let { id ->
+            tabs[id]?.also { it.lastUsedOrder = ++lruCounter }?.webView
+        }
         next?.onResume()
         return next
     }
 
     fun onHostPause() {
+        activeTabId?.let { id -> tabs[id]?.let(::saveTabStateIfEnabled) }
         activeWebView()?.onPause()
     }
 
@@ -337,7 +454,7 @@ internal class BrowserTabManager(
         if (normalized.isEmpty()) return ""
         val managed = tabs[tabId] ?: return normalized
         managed.chromeHidden = false
-        managed.pendingClearHistory = false
+        managed.navigationEpoch += 1L
         managed.lastBackFromUrl = ""
         managed.lastBackAtMs = 0L
         managed.currentPageUrl.set(normalized)
@@ -353,17 +470,24 @@ internal class BrowserTabManager(
         tabs[tabId]?.webView?.stopLoading()
     }
 
+    /**
+     * Returns [tabId] to the Start Page by bumping its navigation epoch and tearing down the live
+     * WebView instead of loading `about:blank`, avoiding blank-history entries and stale callbacks.
+     */
     fun goHome(tabId: String) {
-        val managed = tabs[tabId] ?: return
+        val managed = tabs.remove(tabId) ?: return
+        managed.navigationEpoch += 1L
         managed.chromeHidden = false
-        managed.pendingClearHistory = true
         managed.lastBackFromUrl = ""
         managed.lastBackAtMs = 0L
         managed.currentPageUrl.set("")
         managed.currentPageTitle.set("")
-        managed.webView.stopLoading()
-        managed.webView.loadUrl("about:blank")
-        managed.webView.clearHistory()
+        if (activeTabId == tabId) {
+            activeTabId = null
+        }
+        hibernatedTabIds.remove(tabId)
+        stateStorage.deleteTabState(tabId)
+        destroyWebView(managed.webView)
     }
 
     fun goBack(tabId: String): Boolean {
@@ -464,6 +588,8 @@ internal class BrowserTabManager(
     }
 
     fun clearAllSiteData(onDone: (() -> Unit)? = null) {
+        hibernatedTabIds.clear()
+        stateStorage.clearAll()
         runCatching { WebStorage.getInstance().deleteAllData() }
         tabs.values.forEach { managed ->
             runCatching { managed.webView.clearCache(true) }
@@ -487,22 +613,84 @@ internal class BrowserTabManager(
     }
 
     fun closeTab(tabId: String) {
-        val removed = tabs.remove(tabId) ?: return
+        hibernatedTabIds.remove(tabId)
+        val removed = tabs.remove(tabId) ?: run {
+            stateStorage.deleteTabState(tabId)
+            return
+        }
         if (activeTabId == tabId) {
             hideCustomView()
             activeTabId = null
         }
+        stateStorage.deleteTabState(tabId)
         destroyWebView(removed.webView)
+    }
+
+    fun prunePersistedStates(activeTabIds: Set<String>) {
+        hibernatedTabIds.retainAll(activeTabIds)
+        if (!persistHistoryStates && hibernatedTabIds.isEmpty()) {
+            stateStorage.clearAll()
+        } else {
+            val allowed = if (persistHistoryStates) activeTabIds else hibernatedTabIds.toSet()
+            stateStorage.pruneTo(allowed)
+        }
+    }
+
+    fun clearPersistedStates() {
+        hibernatedTabIds.clear()
+        stateStorage.clearAll()
+    }
+
+    private fun isMemoryTight(): Boolean = runCatching {
+        val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        val minHeadroom = maxOf(info.threshold * 2L, (info.totalMem * LOW_MEMORY_HEADROOM_RATIO).toLong())
+        info.lowMemory || info.availMem < minHeadroom
+    }.getOrDefault(false)
+
+    private fun hibernateOldestBackgroundTab() {
+        val candidate = tabs.values
+            .filter { it.id != activeTabId }
+            .minByOrNull { it.lastUsedOrder }
+            ?: return
+        hibernateTab(candidate)
+    }
+
+    private fun hibernateBackgroundTabs(keepMaxBackground: Int) {
+        val background = tabs.values
+            .filter { it.id != activeTabId }
+            .sortedBy { it.lastUsedOrder }
+        val toEvict = (background.size - keepMaxBackground).coerceAtLeast(0)
+        background.take(toEvict).forEach(::hibernateTab)
+    }
+
+    private fun hibernateTab(managed: ManagedBrowserTab) {
+        tabs.remove(managed.id) ?: return
+        if (!isShowingStartPage(managed)) {
+            stateStorage.saveWebViewState(managed.id, managed.webView)
+            hibernatedTabIds.add(managed.id)
+        }
+        destroyWebView(managed.webView)
+    }
+
+    private fun saveTabStateIfEnabled(managed: ManagedBrowserTab) {
+        if (!persistHistoryStates || isShowingStartPage(managed)) return
+        stateStorage.saveWebViewState(managed.id, managed.webView)
     }
 
     fun disposeAll() {
         hideCustomView()
         val all = tabs.values.toList()
+        val popups = pendingPopupViews.toList()
         tabs.clear()
+        pendingPopupViews.clear()
         activeTabId = null
+        popups.forEach(::destroyWebView)
         all.forEach { destroyWebView(it.webView) }
         if (!disposed) {
             disposed = true
+            runCatching { appContext.unregisterComponentCallbacks(memoryCallbacks) }
             releaseServiceWorkerInterceptor(this)
         }
     }
@@ -517,14 +705,19 @@ internal class BrowserTabManager(
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             builtInZoomControls = true
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
             allowFileAccess = false
             allowContentAccess = false
+        }
+        applyWebViewSecuritySettings(settings)
+        runCatching {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE)) {
+                WebSettingsCompat.setBackForwardCacheEnabled(settings, true)
+            }
         }
         try {
             val cookieManager = CookieManager.getInstance()
@@ -542,14 +735,24 @@ internal class BrowserTabManager(
                 request: WebResourceRequest?,
             ): Boolean {
                 val url = request?.url?.toString().orEmpty()
-                return !isHttpUrl(url)
+                if (!isHttpUrl(url)) return true
+                if (request?.isForMainFrame == true &&
+                    request.hasGesture() &&
+                    tryInterceptDirectMediaLink(managed, url)
+                ) {
+                    return true
+                }
+                return false
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = url.orEmpty()
-                if (isBlankUrl(safeUrl) || isShowingStartPage(managed)) return
+                if (isBlankUrl(safeUrl) || isStaleCallback(managed)) return
+                val capturedEpoch = managed.navigationEpoch
                 managed.currentPageUrl.set(safeUrl)
-                callbacks?.onPageStarted(managed.id, safeUrl)
+                if (capturedEpoch == managed.navigationEpoch) {
+                    callbacks?.onPageStarted(managed.id, safeUrl)
+                }
                 if (!managed.documentStartInstalled && view != null) {
                     BrowserSnifferBridge.injectFallbackScript(view)
                 }
@@ -557,23 +760,28 @@ internal class BrowserTabManager(
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 val safeUrl = url.orEmpty()
-                if (isHttpUrl(safeUrl) && !isShowingStartPage(managed)) {
+                if (isHttpUrl(safeUrl) && !isStaleCallback(managed)) {
                     managed.currentPageUrl.set(safeUrl)
                     val title = view?.title.orEmpty().ifBlank { managed.currentPageTitle.get() }
                     callbacks?.onPageCommitted(managed.id, safeUrl, title)
                 }
             }
 
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                val safeUrl = url.orEmpty()
+                if (isBlankUrl(safeUrl) || isStaleCallback(managed)) return
+                managed.currentPageUrl.set(safeUrl)
+                callbacks?.onHistoryUpdated(
+                    tabId = managed.id,
+                    url = safeUrl,
+                    canGoBack = view?.canGoBack() == true,
+                    canGoForward = view?.canGoForward() == true,
+                )
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 val safeUrl = url.orEmpty()
-                if (isBlankUrl(safeUrl)) {
-                    if (managed.pendingClearHistory) {
-                        managed.pendingClearHistory = false
-                        view?.clearHistory()
-                    }
-                    return
-                }
-                if (isShowingStartPage(managed)) return
+                if (isBlankUrl(safeUrl) || isStaleCallback(managed)) return
                 val title = view?.title.orEmpty().ifBlank { managed.currentPageTitle.get() }
                 val safeTitle = title.takeUnless(::isBlankUrl).orEmpty()
                 managed.currentPageUrl.set(safeUrl)
@@ -591,6 +799,7 @@ internal class BrowserTabManager(
                 if (isHttpUrl(safeUrl)) {
                     callbacks?.onPageCommitted(managed.id, safeUrl, safeTitle)
                 }
+                saveTabStateIfEnabled(managed)
             }
 
             override fun onReceivedError(
@@ -600,12 +809,65 @@ internal class BrowserTabManager(
             ) {
                 if (request?.isForMainFrame != true) return
                 val failedUrl = request.url?.toString().orEmpty()
-                if (failedUrl.isBlank() || isBlankUrl(failedUrl) || isShowingStartPage(managed)) return
+                if (failedUrl.isBlank() || isBlankUrl(failedUrl) || isStaleCallback(managed)) return
                 callbacks?.onPageError(
                     tabId = managed.id,
                     url = failedUrl,
                     description = error?.description?.toString().orEmpty(),
                 )
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?,
+            ) {
+                if (request?.isForMainFrame != true) return
+                val statusCode = errorResponse?.statusCode ?: return
+                if (statusCode < HTTP_ERROR_MIN_STATUS) return
+                val failedUrl = request.url?.toString().orEmpty()
+                if (failedUrl.isBlank() || isBlankUrl(failedUrl) || isStaleCallback(managed)) return
+                val reason = errorResponse.reasonPhrase.orEmpty().trim()
+                val description = if (reason.isNotEmpty()) "HTTP $statusCode $reason" else "HTTP $statusCode"
+                callbacks?.onPageError(
+                    tabId = managed.id,
+                    url = failedUrl,
+                    description = description,
+                )
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?,
+            ) {
+                handler?.cancel()
+                if (isStaleCallback(managed)) return
+                val failedUrl = error?.url.orEmpty().ifBlank { managed.currentPageUrl.get() }
+                if (failedUrl.isBlank() || isBlankUrl(failedUrl)) return
+                callbacks?.onSslError(tabId = managed.id, url = failedUrl)
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                val crashedUrl = managed.currentPageUrl.get()
+                if (tabs[managed.id] === managed) {
+                    tabs.remove(managed.id)
+                    if (activeTabId == managed.id) {
+                        hideCustomView()
+                        activeTabId = null
+                    }
+                }
+                stateStorage.deleteTabState(managed.id)
+                destroyWebView(managed.webView)
+                callbacks?.onRenderProcessGone(
+                    tabId = managed.id,
+                    url = crashedUrl,
+                    didCrash = detail?.didCrash() == true,
+                )
+                return true
             }
 
             override fun shouldInterceptRequest(
@@ -700,17 +962,20 @@ internal class BrowserTabManager(
     }
 
     private fun isShowingStartPage(managed: ManagedBrowserTab): Boolean =
-        managed.pendingClearHistory || managed.currentPageUrl.get().isEmpty()
+        managed.currentPageUrl.get().isEmpty()
+
+    private fun isStaleCallback(managed: ManagedBrowserTab): Boolean =
+        tabs[managed.id] !== managed || isShowingStartPage(managed)
 
     private fun createWebChromeClient(managed: ManagedBrowserTab): WebChromeClient =
         object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (isShowingStartPage(managed)) return
+                if (isStaleCallback(managed)) return
                 callbacks?.onProgressChanged(managed.id, newProgress.coerceIn(0, 100))
             }
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
-                if (isShowingStartPage(managed)) return
+                if (isStaleCallback(managed)) return
                 val safeTitle = title.orEmpty().trim()
                 if (safeTitle.isNotEmpty() && !isBlankUrl(safeTitle)) {
                     managed.currentPageTitle.set(safeTitle)
@@ -737,11 +1002,158 @@ internal class BrowserTabManager(
                 callbacks?.onShowCustomView(view, callback)
             }
 
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?,
+            ): Boolean = handleCreateWindow(managed, view, isUserGesture, resultMsg)
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                // Media-sniffing browser never grants camera, microphone, or DRM device access.
+                request?.deny()
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?,
+            ) {
+                callback?.invoke(origin, false, false)
+            }
+
             override fun onHideCustomView() {
                 customViewCallback = null
                 callbacks?.onHideCustomView()
             }
         }
+
+    private fun handleDirectDownload(
+        managed: ManagedBrowserTab,
+        url: String?,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        contentLength: Long,
+    ) {
+        val cleanUrl = url?.trim().orEmpty()
+        if (!isHttpUrl(cleanUrl) || isStaleCallback(managed)) return
+        val topPageUrl = managed.currentPageUrl.get()
+        val effectiveUa = userAgent?.takeIf { it.isNotBlank() } ?: managed.currentUserAgent.get()
+        val fileName = runCatching {
+            URLUtil.guessFileName(cleanUrl, contentDisposition, mimeType)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        val headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(
+            url = cleanUrl,
+            pageUrl = topPageUrl,
+            userAgent = effectiveUa,
+            sourceOrigin = "",
+            isMainFrame = true,
+        )
+        callbacks?.onDirectDownload(
+            tabId = managed.id,
+            resource = RawNetworkResource(
+                url = cleanUrl,
+                pageUrl = topPageUrl,
+                pageTitle = managed.currentPageTitle.get().takeIf { it.isNotBlank() } ?: fileName,
+                mimeType = mimeType?.takeIf { it.isNotBlank() },
+                contentLengthBytes = contentLength.takeIf { it > 0L } ?: 0L,
+                source = SniffedSource.INTERCEPT_REQUEST,
+                headers = headers,
+                detectedAtMs = System.currentTimeMillis(),
+                suggestedFileName = fileName,
+            ),
+        )
+    }
+
+    private fun applyWebViewSecuritySettings(settings: WebSettings) {
+        settings.mixedContentMode = if (blockMixedContent) {
+            WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        } else {
+            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        }
+        runCatching {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, autoDarkening)
+            }
+        }
+    }
+
+    private fun tryInterceptDirectMediaLink(
+        managed: ManagedBrowserTab,
+        url: String,
+    ): Boolean {
+        if (!interceptDirectMedia || isStaleCallback(managed)) return false
+        val topPageUrl = managed.currentPageUrl.get()
+        val candidate = RawNetworkResource(
+            url = url,
+            pageUrl = topPageUrl,
+            pageTitle = managed.currentPageTitle.get().takeIf { it.isNotBlank() },
+            source = SniffedSource.INTERCEPT_REQUEST,
+            headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(
+                url = url,
+                pageUrl = topPageUrl,
+                userAgent = managed.currentUserAgent.get(),
+                sourceOrigin = "",
+                isMainFrame = true,
+            ),
+            detectedAtMs = System.currentTimeMillis(),
+        )
+        val kind = MediaSnifferAccumulator.classify(candidate)
+        if (kind != SniffedMediaKind.DIRECT_VIDEO && kind != SniffedMediaKind.HLS_PLAYLIST) {
+            return false
+        }
+        callbacks?.onDirectDownload(tabId = managed.id, resource = candidate)
+        return true
+    }
+
+    private fun handleCreateWindow(
+        sourceManaged: ManagedBrowserTab,
+        sourceView: WebView?,
+        isUserGesture: Boolean,
+        resultMsg: Message?,
+    ): Boolean {
+        if (!isUserGesture || resultMsg == null) return false
+        val hitUrl = sourceView?.hitTestResult?.extra?.trim().orEmpty()
+        if (isHttpUrl(hitUrl)) {
+            if (!tryInterceptDirectMediaLink(sourceManaged, hitUrl)) {
+                callbacks?.onOpenNewTabRequested(hitUrl)
+            }
+            return false
+        }
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val tempWebView = WebView(contextWrapper)
+        pendingPopupViews.add(tempWebView)
+        val cleanup = Runnable { destroyPendingPopup(tempWebView) }
+        tempWebView.webViewClient = object : WebViewClient() {
+            private var handled = false
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val targetUrl = request?.url?.toString().orEmpty()
+                if (!handled && isHttpUrl(targetUrl)) {
+                    handled = true
+                    if (!tryInterceptDirectMediaLink(sourceManaged, targetUrl)) {
+                        callbacks?.onOpenNewTabRequested(targetUrl)
+                    }
+                }
+                tempWebView.removeCallbacks(cleanup)
+                tempWebView.post(cleanup)
+                return true
+            }
+        }
+        tempWebView.postDelayed(cleanup, POPUP_CLEANUP_DELAY_MS)
+        transport.webView = tempWebView
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    private fun destroyPendingPopup(webView: WebView) {
+        if (pendingPopupViews.remove(webView)) {
+            destroyWebView(webView)
+        }
+    }
 
     private fun destroyWebView(webView: WebView) {
         try {
@@ -758,7 +1170,11 @@ internal class BrowserTabManager(
     }
 
     companion object {
-        const val MAX_TABS = 8
+        /** Sanity ceiling against runaway popup loops; actual live WebViews scale by free RAM. */
+        const val MAX_TABS = 100
+        private const val LOW_MEMORY_HEADROOM_RATIO = 0.10
+        private const val HTTP_ERROR_MIN_STATUS = 400
+        private const val POPUP_CLEANUP_DELAY_MS = 5_000L
         private val swLock = Any()
         private var swRefCount = 0
         private var activeSwManager: WeakReference<BrowserTabManager>? = null
