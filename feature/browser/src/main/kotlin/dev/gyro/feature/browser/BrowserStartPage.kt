@@ -38,10 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
@@ -52,8 +50,7 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserHistoryEntry
-import java.util.Locale
-import kotlin.math.absoluteValue
+import dev.gyro.core.ui.component.browser.BrowserFavicon
 
 internal data class BrowserBookmarkItem(
     val url: String,
@@ -311,7 +308,7 @@ private fun BookmarkQuickCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            BrowserHostMonogram(
+            BrowserFavicon(
                 host = domain,
                 size = 34.dp,
             )
@@ -371,7 +368,7 @@ private fun RecentVisitCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            BrowserHostMonogram(
+            BrowserFavicon(
                 host = domain,
                 size = 34.dp,
             )
@@ -444,55 +441,6 @@ private fun StartPageEmptyHintCard(modifier: Modifier = Modifier) {
                     color = GyroColors.TextSecondary,
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun BrowserHostMonogram(
-    host: String,
-    modifier: Modifier = Modifier,
-    size: Dp = 36.dp,
-) {
-    val cleanHost = host.trim().removePrefix("www.")
-    val initial = cleanHost.firstOrNull { it.isLetterOrDigit() }
-        ?.uppercaseChar()
-        ?.toString()
-
-    val palette = listOf(
-        GyroColors.Primary to GyroColors.PrimaryLight,
-        GyroColors.AccentGreenStrong to GyroColors.AccentGreenStrong,
-        GyroColors.Secondary to GyroColors.Secondary,
-    )
-    val (bgBase, fgColor) = if (cleanHost.isEmpty()) {
-        GyroColors.PanelTrack to GyroColors.TextSecondary
-    } else {
-        palette[cleanHost.hashCode().absoluteValue % palette.size]
-    }
-    val bgColor = if (cleanHost.isEmpty()) bgBase else bgBase.copy(alpha = 0.14f)
-
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(bgColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (initial != null) {
-            Text(
-                text = initial.uppercase(Locale.ROOT),
-                style = GyroTypography.ItemTitle,
-                fontWeight = FontWeight.Bold,
-                color = fgColor,
-                maxLines = 1,
-            )
-        } else {
-            Icon(
-                imageVector = GyroIcons.Globe,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(size * 0.52f),
-            )
         }
     }
 }

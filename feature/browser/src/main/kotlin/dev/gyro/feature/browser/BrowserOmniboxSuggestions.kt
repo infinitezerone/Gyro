@@ -41,6 +41,7 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserHistoryEntry
+import dev.gyro.core.ui.component.browser.BrowserFavicon
 
 @Composable
 internal fun BrowserOmniboxSuggestionsPanel(
@@ -283,7 +284,7 @@ private fun SuggestionVisitRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BrowserHostMonogram(
+        BrowserFavicon(
             host = domain,
             size = 32.dp,
         )

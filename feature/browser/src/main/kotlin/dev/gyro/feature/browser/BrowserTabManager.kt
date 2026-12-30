@@ -25,6 +25,7 @@ import androidx.webkit.WebViewFeature
 import dev.gyro.core.model.MediaSnifferAccumulator
 import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.model.SniffedSource
+import dev.gyro.core.ui.component.browser.BrowserFaviconCache
 import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -707,6 +708,13 @@ internal class BrowserTabManager(
                 if (safeTitle.isNotEmpty() && !isBlankUrl(safeTitle)) {
                     managed.currentPageTitle.set(safeTitle)
                     callbacks?.onTitleChanged(managed.id, safeTitle)
+                }
+            }
+
+            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                val host = extractHost(managed.currentPageUrl.get())
+                if (host.isNotEmpty() && icon != null) {
+                    BrowserFaviconCache.saveAsync(appContext, host, icon)
                 }
             }
 

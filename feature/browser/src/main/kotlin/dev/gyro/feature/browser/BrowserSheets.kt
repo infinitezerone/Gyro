@@ -50,6 +50,7 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BrowserTabSummary
 import dev.gyro.core.model.SniffedMediaItem
 import dev.gyro.core.model.SniffedMediaKind
+import dev.gyro.core.ui.component.browser.BrowserFavicon
 
 @Composable
 internal fun SniffedMediaSheet(
@@ -767,7 +768,7 @@ private fun BrowserTabGridCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    BrowserHostMonogram(
+                    BrowserFavicon(
                         host = domain,
                         size = 28.dp,
                     )
