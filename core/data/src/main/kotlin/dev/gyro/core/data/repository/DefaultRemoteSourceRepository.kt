@@ -26,7 +26,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
 ) : RemoteSourceRepository {
 
     override fun observeSources(): Flow<List<RemoteSource>> = dao.observeAll()
-        .map { entities -> entities.mapNotNull { it.toModel() } }
+        .map { entities -> entities.mapNotNull { it.toSummaryModel() } }
         .flowOn(ioDispatcher)
 
     override suspend fun getSource(id: String): RemoteSource? = withContext(ioDispatcher) {
@@ -71,14 +71,21 @@ class DefaultRemoteSourceRepository @Inject constructor(
         dao.deleteById(id)
     }
 
-    private fun RemoteSourceEntity.toModel(): RemoteSource? {
+    /** 列表流用摘要模型：跳过 Keystore 解密，仅 [getSource] 单条读取时解密密码与自定义请求头。 */
+    private fun RemoteSourceEntity.toSummaryModel(): RemoteSource? =
+        toModelInternal(decryptCredentials = false)
+
+    private fun RemoteSourceEntity.toModel(): RemoteSource? =
+        toModelInternal(decryptCredentials = true)
+
+    private fun RemoteSourceEntity.toModelInternal(decryptCredentials: Boolean): RemoteSource? {
         val parsedType = runCatching { RemoteSourceType.valueOf(type) }.getOrNull() ?: return null
         val storedHasPassword = !isAnonymous && passwordCipher.isNotEmpty()
         val storedParams = RemoteSourceParamsCodec.decode(paramsJson)
             ?.takeIf { it.kind == parsedType }
             ?: RemoteSourceParams.defaultFor(parsedType)
-        // customHeaders 敏感，单独加密存列：读侧解密后回注到 params
-        val params = if (storedParams is RemoteSourceParams.WebDav) {
+        // customHeaders 敏感，单独加密存列：仅单条读取解密后回注到 params
+        val params = if (decryptCredentials && storedParams is RemoteSourceParams.WebDav) {
             storedParams.copy(customHeaders = cipher.decryptPrefixed(customHeaders))
         } else {
             storedParams
@@ -90,7 +97,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
             host = host,
             port = port,
             username = username,
-            password = if (storedHasPassword) cipher.decrypt(passwordCipher) else "",
+            password = if (decryptCredentials && storedHasPassword) cipher.decrypt(passwordCipher) else "",
             isAnonymous = isAnonymous,
             params = params,
             createdAtEpochMs = createdAtEpochMs,

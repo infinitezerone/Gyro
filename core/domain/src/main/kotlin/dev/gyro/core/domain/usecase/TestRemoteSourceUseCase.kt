@@ -5,6 +5,7 @@ import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.model.RemoteOperationException
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceParams
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
@@ -21,9 +22,21 @@ class TestRemoteSourceUseCase @Inject constructor(
         source: RemoteSource,
         preserveExistingPassword: Boolean = false,
     ) {
-        val resolvedSource = if (preserveExistingPassword && !source.isAnonymous && source.id.isNotBlank()) {
-            val savedPassword = repository.getSource(source.id)?.password.orEmpty()
-            source.copy(password = savedPassword)
+        val resolvedSource = if (preserveExistingPassword && source.id.isNotBlank()) {
+            val saved = repository.getSource(source.id)
+            val resolvedPassword = if (!source.isAnonymous && saved != null) saved.password else source.password
+            val sourceParams = source.params
+            val savedParams = saved?.params
+            val resolvedParams = if (
+                sourceParams is RemoteSourceParams.WebDav &&
+                sourceParams.customHeaders.isEmpty() &&
+                savedParams is RemoteSourceParams.WebDav
+            ) {
+                sourceParams.copy(customHeaders = savedParams.customHeaders)
+            } else {
+                sourceParams
+            }
+            source.copy(password = resolvedPassword, params = resolvedParams)
         } else {
             source
         }

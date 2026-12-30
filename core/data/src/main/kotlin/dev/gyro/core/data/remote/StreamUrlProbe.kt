@@ -49,13 +49,15 @@ class DefaultStreamUrlProber @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamUrlProber {
 
-    private val probeClient: OkHttpClient = baseHttpClient.newBuilder()
-        .connectTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .callTimeout(PROBE_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val probeClient: OkHttpClient by lazy {
+        baseHttpClient.newBuilder()
+            .connectTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(PROBE_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
 
     override suspend fun probe(
         url: String,
