@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
@@ -67,11 +68,19 @@ data class HomeFabMenuAction(
 )
 
 @Immutable
+private data class FabIconVisual(
+    val icon: ImageVector,
+    val tint: Color,
+    val contentDescription: String,
+)
+
+@Immutable
 data class HomeBottomChromeSpec(
     val tab: HomeTab,
     val fabIcon: ImageVector,
     val fabContentDescription: String,
     val onFabClick: () -> Unit,
+    val fabContentColor: Color = Color.Unspecified,
     val hidden: Boolean = false,
     val fabMenuActions: List<HomeFabMenuAction> = emptyList(),
 )
@@ -146,6 +155,11 @@ fun HomeBottomChromeOverlay(
                 )
                 if (displaySpec != null) {
                     val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
+                    val resolvedFabColor = if (displaySpec.fabContentColor != Color.Unspecified) {
+                        displaySpec.fabContentColor
+                    } else {
+                        GyroColors.Primary
+                    }
                     val isExpressive = LocalGyroExpressive.current
                     var fabMenuExpanded by remember { mutableStateOf(false) }
                     LaunchedEffect(displayTab) {
@@ -169,7 +183,12 @@ fun HomeBottomChromeOverlay(
                             border = null,
                         ) {
                             AnimatedContent(
-                                targetState = displaySpec.fabIcon,
+                                targetState = FabIconVisual(
+                                    icon = displaySpec.fabIcon,
+                                    tint = resolvedFabColor,
+                                    contentDescription = displaySpec.fabContentDescription,
+                                ),
+                                contentKey = { it.icon },
                                 transitionSpec = {
                                     val enter = if (isExpressive) {
                                         fadeIn(animationSpec = tween(durationMillis = 150)) +
@@ -185,11 +204,11 @@ fun HomeBottomChromeOverlay(
                                 },
                                 contentAlignment = Alignment.Center,
                                 label = "home_fab_icon",
-                            ) { icon ->
+                            ) { visual ->
                                 Icon(
-                                    imageVector = icon,
-                                    contentDescription = displaySpec.fabContentDescription,
-                                    tint = GyroColors.Primary,
+                                    imageVector = visual.icon,
+                                    contentDescription = visual.contentDescription,
+                                    tint = visual.tint,
                                     modifier = Modifier.size(26.dp),
                                 )
                             }
@@ -235,6 +254,7 @@ fun HomeScaffold(
     fabIcon: ImageVector,
     fabContentDescription: String,
     onFabClick: () -> Unit,
+    fabContentColor: Color = Color.Unspecified,
     fabMenuActions: List<HomeFabMenuAction> = emptyList(),
     onOpenDownloads: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
@@ -264,6 +284,7 @@ fun HomeScaffold(
                     fabIcon = fabIcon,
                     fabContentDescription = fabContentDescription,
                     onFabClick = onFabClick,
+                    fabContentColor = fabContentColor,
                     hidden = hideBottomChrome,
                     fabMenuActions = fabMenuActions,
                 ),
@@ -321,6 +342,11 @@ fun HomeScaffold(
         floatingActionButton = if (externalBottomHost == null && !hideBottomChrome) {
             {
                 val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
+                val resolvedFabColor = if (fabContentColor != Color.Unspecified) {
+                    fabContentColor
+                } else {
+                    GyroColors.Primary
+                }
                 Box(
                     modifier = Modifier.size(60.dp),
                     contentAlignment = Alignment.Center,
@@ -332,7 +358,7 @@ fun HomeScaffold(
                         size = 60.dp,
                         iconSize = 26.dp,
                         containerColor = baseContainer,
-                        contentColor = GyroColors.Primary,
+                        contentColor = resolvedFabColor,
                         border = null,
                     )
                 }

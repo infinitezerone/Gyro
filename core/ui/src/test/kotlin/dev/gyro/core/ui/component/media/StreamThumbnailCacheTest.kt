@@ -8,23 +8,24 @@ import org.junit.Test
 class StreamThumbnailCacheTest {
 
     @Test
-    fun cacheFileName_isDeterministicAndTrimmed() {
+    fun cacheKey_isDeterministicAndStripsQueryAndFragment() {
         val url = "https://cdn.example.com/live/cctv1/index.m3u8"
-        val padded = "  $url  "
+        val withNoise = "  $url?token=abc#player  "
 
-        val first = StreamThumbnailCache.cacheFileName(url)
-        val second = StreamThumbnailCache.cacheFileName(padded)
+        val first = StreamThumbnailCache.cacheKey(url)
+        val second = StreamThumbnailCache.cacheKey(withNoise)
 
         assertEquals(first, second)
-        assertTrue(first.endsWith(".jpg"))
-        assertEquals(68, first.length) // 64 hex chars + ".jpg"
+        assertTrue(first.startsWith("stream_poster_"))
+        assertEquals("stream_poster_".length + 64, first.length)
     }
 
     @Test
-    fun cacheFileName_differsForDifferentStreams() {
-        val a = StreamThumbnailCache.cacheFileName("https://cdn.example.com/a.m3u8")
-        val b = StreamThumbnailCache.cacheFileName("https://cdn.example.com/b.m3u8")
+    fun cacheKey_differsForDifferentStreamsAndBlankInputIsEmpty() {
+        val a = StreamThumbnailCache.cacheKey("https://cdn.example.com/a.m3u8")
+        val b = StreamThumbnailCache.cacheKey("https://cdn.example.com/b.m3u8")
 
         assertNotEquals(a, b)
+        assertEquals("", StreamThumbnailCache.cacheKey("   "))
     }
 }

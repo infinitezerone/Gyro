@@ -4,12 +4,14 @@ import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 import dev.gyro.core.data.media.LocalMediaStreamProber
 import dev.gyro.core.data.repository.CrashLogStore
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.data.thumbnail.ThumbnailLoaderInstaller
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.model.LocalMediaStreamInfo
 import dev.gyro.core.ui.LocalMediaStreamProbeHost
 import dev.gyro.core.ui.MediaStreamProbeCacheEntry
 import dev.gyro.core.ui.MediaStreamProbeClient
+import dev.gyro.core.ui.RemoteThumbnailLoaderHost
 import dev.gyro.core.ui.VideoThumbnailLoaderHost
 import dev.gyro.player.di.NativeFrameExtractorInstaller
 import javax.inject.Inject
@@ -31,6 +33,7 @@ class GyroApplication : Application() {
         CrashLogStore.install(this)
         thumbnailLoaderInstaller.install()
         VideoThumbnailLoaderHost.install(VideoThumbnailLoader::get)
+        RemoteThumbnailLoaderHost.install(RemoteThumbnailLoader::get)
         nativeFrameExtractorInstaller.install()
         LocalMediaStreamProber.install(localMediaStreamProber)
         LocalMediaStreamProbeHost.install(

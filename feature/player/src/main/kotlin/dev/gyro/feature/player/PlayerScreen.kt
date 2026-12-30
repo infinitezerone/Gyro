@@ -558,15 +558,6 @@ fun PlayerScreen(
         verticalSwipeMode = gestureConfig.verticalSwipeMode,
     )
 
-    NetworkStreamThumbnailCaptureEffect(
-        context = context,
-        activeUri = activeUri,
-        surfaceView = surfaceViewRef,
-        isPlaying = isPlaying,
-        videoWidth = videoDimensions.width,
-        videoHeight = videoDimensions.height,
-    )
-
     val rawGestureModifier = rememberPlayerGestureModifier(
         context = context,
         windowLayout = windowLayout,

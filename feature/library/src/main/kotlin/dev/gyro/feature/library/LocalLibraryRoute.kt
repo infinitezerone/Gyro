@@ -26,6 +26,7 @@ import dev.gyro.core.designsystem.component.chrome.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.component.platform.rememberMediaPermissionController
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.VideoMediaItem
@@ -126,6 +127,7 @@ fun LocalLibraryRoute(
         collapseProgressProvider = collapseProgressProvider,
         fabIcon = GyroIcons.Play,
         fabContentDescription = stringResource(R.string.home_continue_watching),
+        fabContentColor = GyroColors.AccentGreenStrong,
         onFabClick = {
             val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
             val firstLocalVideo = readyFeed?.rawVideos?.firstOrNull()

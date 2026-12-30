@@ -42,6 +42,7 @@ import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.ui.VideoThumbnail
+import dev.gyro.core.ui.component.media.StreamThumbnailImage
 import dev.gyro.core.ui.component.history.HistoryBucketHeader
 import dev.gyro.core.ui.component.history.extractHistoryHost
 import dev.gyro.core.ui.component.history.formatHistoryItemTime
@@ -267,24 +268,30 @@ private fun RecentRecordRow(
         showDivider = showDivider,
     ) {
         if (record.isRemotePlayback) {
-            // 远程/网络流没有 MediaStore 缩略图：主色占位 + 来源图标。
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(GyroColors.Primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (RemoteUri.type(record.uriString) == RemoteSourceType.SMB) {
-                        GyroIcons.FolderOpen
-                    } else {
-                        GyroIcons.Globe
-                    },
-                    contentDescription = null,
-                    tint = GyroColors.Primary,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
+            StreamThumbnailImage(
+                uriString = record.uriString,
+                modifier = Modifier.fillMaxSize(),
+                fallback = {
+                    // 远程/网络流没有 MediaStore 缩略图且尚未截屏缓存时：主色占位 + 来源图标。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(GyroColors.Primary.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (RemoteUri.type(record.uriString) == RemoteSourceType.SMB) {
+                                GyroIcons.FolderOpen
+                            } else {
+                                GyroIcons.Globe
+                            },
+                            contentDescription = null,
+                            tint = GyroColors.Primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                },
+            )
         } else {
             VideoThumbnail(
                 uri = remember(record.uriString) { record.uriString.toUri() },

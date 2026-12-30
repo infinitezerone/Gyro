@@ -1,12 +1,7 @@
 package dev.gyro.feature.player
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Handler
-import android.os.HandlerThread
-import android.view.PixelCopy
-import android.view.SurfaceView
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,17 +11,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.core.graphics.createBitmap
 import coil3.request.ImageRequest
 import dev.gyro.core.common.toUri
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
-import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.ui.component.media.StreamThumbnailCache
-import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Keeps the vertical pager and the session's current index in sync in both directions.
@@ -122,91 +112,3 @@ internal fun PlayerNeighborPosterPrefetch(
         }
     }
 }
-
-/**
- * Captures one thumbnail frame per played network stream via [PixelCopy] on a background
- * [HandlerThread] directly into a 480px-wide bitmap, avoiding mpv readback locks and 4K copies.
- */
-@Composable
-internal fun NetworkStreamThumbnailCaptureEffect(
-    context: Context,
-    activeUri: Uri?,
-    surfaceView: SurfaceView?,
-    isPlaying: Boolean,
-    videoWidth: Int,
-    videoHeight: Int,
-) {
-    val uriString = activeUri?.toString().orEmpty()
-    val isNetworkStream = remember(uriString) {
-        uriString.isNotEmpty() && PlaybackProgress.isNetworkStreamUri(uriString)
-    }
-    var attemptedForUri by remember(uriString) { mutableStateOf(false) }
-
-    LaunchedEffect(uriString, isNetworkStream, surfaceView, isPlaying, videoWidth, videoHeight, attemptedForUri) {
-        val targetSurface = surfaceView ?: return@LaunchedEffect
-        val hasVideoFrame = videoWidth > 0 && videoHeight > 0
-        if (!isNetworkStream || !isPlaying || attemptedForUri || !hasVideoFrame) {
-            return@LaunchedEffect
-        }
-        if (StreamThumbnailCache.hasCached(context, uriString)) {
-            attemptedForUri = true
-            return@LaunchedEffect
-        }
-        // Wait past initial black/loading frames before capturing a single cover frame.
-        delay(STREAM_THUMB_CAPTURE_DELAY_MS)
-        if (StreamThumbnailCache.hasCached(context, uriString)) {
-            attemptedForUri = true
-            return@LaunchedEffect
-        }
-        attemptedForUri = true
-        val frame = captureSurfaceThumbnail(targetSurface, videoWidth, videoHeight) ?: return@LaunchedEffect
-        StreamThumbnailCache.saveAsync(context, uriString, frame)
-    }
-}
-
-private suspend fun captureSurfaceThumbnail(
-    surfaceView: SurfaceView,
-    videoWidth: Int,
-    videoHeight: Int,
-): Bitmap? {
-    val surface = surfaceView.holder.surface ?: return null
-    if (!surface.isValid || surfaceView.width <= 0 || surfaceView.height <= 0) return null
-    val aspect = videoWidth.toFloat() / videoHeight.toFloat()
-    val targetW = STREAM_THUMB_MAX_WIDTH_PX
-    val targetH = (targetW / aspect).toInt().coerceAtLeast(1)
-    val bitmap = runCatching { createBitmap(targetW, targetH) }.getOrNull() ?: return null
-    val thread = HandlerThread("gyro-pixelcopy-thumb").apply { start() }
-    val handler = Handler(thread.looper)
-    return try {
-        val resultCode = suspendCancellableCoroutine<Int> { cont ->
-            cont.invokeOnCancellation { thread.quitSafely() }
-            runCatching {
-                PixelCopy.request(
-                    surfaceView,
-                    bitmap,
-                    { code ->
-                        thread.quitSafely()
-                        if (cont.isActive) cont.resume(code)
-                    },
-                    handler,
-                )
-            }.onFailure {
-                thread.quitSafely()
-                if (cont.isActive) cont.resume(PixelCopy.ERROR_UNKNOWN)
-            }
-        }
-        if (resultCode == PixelCopy.SUCCESS) {
-            bitmap
-        } else {
-            bitmap.recycle()
-            null
-        }
-    } catch (_: Throwable) {
-        thread.quitSafely()
-        if (!bitmap.isRecycled) bitmap.recycle()
-        null
-    }
-}
-
-private const val STREAM_THUMB_CAPTURE_DELAY_MS = 3_000L
-private const val STREAM_THUMB_MAX_WIDTH_PX = 480

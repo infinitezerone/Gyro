@@ -58,6 +58,22 @@ object VideoThumbnailLoaderHost {
         provider?.invoke(context) ?: SingletonImageLoader.get(context)
 }
 
+/**
+ * Registry that lets `:app` supply the network-enabled Coil 3 [ImageLoader] without coupling
+ * `:core:ui` to `:core:data`. Falls back to [SingletonImageLoader] in previews and isolated tests.
+ */
+object RemoteThumbnailLoaderHost {
+    @Volatile
+    private var provider: ((Context) -> ImageLoader)? = null
+
+    fun install(loaderProvider: (Context) -> ImageLoader) {
+        provider = loaderProvider
+    }
+
+    fun get(context: Context): ImageLoader =
+        provider?.invoke(context) ?: SingletonImageLoader.get(context)
+}
+
 private const val VIDEO_FRAME_PERCENT = 0.1
 private const val AMBIENT_GRID_SIZE = 8
 private const val AMBIENT_EDGE_SPAN = 3

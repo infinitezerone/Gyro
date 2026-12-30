@@ -1,63 +1,49 @@
 package dev.gyro.core.ui.component.media
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import java.io.File
-import java.io.FileOutputStream
+import coil3.compose.rememberAsyncImagePainter
+import coil3.memory.MemoryCache
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import dev.gyro.core.ui.PortraitAwareThumbnailImage
+import dev.gyro.core.ui.RemoteThumbnailLoaderHost
 import java.security.MessageDigest
-import java.util.concurrent.Executors
-import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * Local-only disk + memory thumbnail cache for network streams that were actually played.
- *
- * Captures one frame during playback without making extra network requests or coupling
- * `VideoThumbnailLoader` to a network fetcher. Files live under [CACHE_DIR_NAME] inside `cacheDir`
- * so `ThumbnailCacheBucketProvider` measures and clears them together with other thumbnails.
+ * Coordinates Coil 3 poster prefetching and cache lookups for network streams via
+ * [RemoteThumbnailLoaderHost], sharing the global OkHttp pool and Coil memory/disk caches.
  */
 object StreamThumbnailCache {
-    /** Must stay aligned with `ThumbnailCacheBucketProvider.claimedCacheSubdirs`. */
-    const val CACHE_DIR_NAME = "stream_thumbnails"
     private const val MAX_WIDTH_PX = 480
-    private const val JPEG_QUALITY = 78
-    private const val MAX_MEMORY_ENTRIES = 32
-    private const val MAX_DISK_FILES = 64
+    private const val MAX_HEIGHT_PX = 480
+    private val FORWARDED_HEADERS = arrayOf("User-Agent", "Referer", "Cookie")
 
-    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "gyro-stream-thumb-io").apply { isDaemon = true }
-    }
-    private val memoryCache = LruCache<String, ImageBitmap>(MAX_MEMORY_ENTRIES)
     private val _revision = MutableStateFlow(0)
     internal val revision: StateFlow<Int> = _revision.asStateFlow()
 
-    internal fun normalizeKey(uriString: String): String = uriString.trim()
+    internal fun normalizeKey(uriString: String): String =
+        uriString.trim().substringBefore('#').substringBefore('?')
 
-    internal fun cacheFileName(uriString: String): String {
+    internal fun cacheKey(uriString: String): String {
         val normalized = normalizeKey(uriString)
+        if (normalized.isEmpty()) return ""
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(normalized.toByteArray(Charsets.UTF_8))
+            .digest("v2:$normalized".toByteArray(Charsets.UTF_8))
         val hex = buildString(digest.size * 2) {
             for (byte in digest) {
                 val value = byte.toInt() and 0xFF
@@ -65,157 +51,127 @@ object StreamThumbnailCache {
                 append("0123456789abcdef"[value and 0x0F])
             }
         }
-        return "$hex.jpg"
+        return "stream_poster_$hex"
     }
 
-    fun getMemoryCached(uriString: String): ImageBitmap? {
-        val key = normalizeKey(uriString)
-        if (key.isEmpty()) return null
-        return memoryCache.get(key)
-    }
-
-    /** Checks memory or disk cache without decoding the image. */
-    suspend fun hasCached(context: Context, uriString: String): Boolean {
-        val key = normalizeKey(uriString)
+    fun hasMemoryCached(context: Context, uriString: String): Boolean {
+        val key = cacheKey(uriString)
         if (key.isEmpty()) return false
-        if (memoryCache.get(key) != null) return true
-        val appContext = context.applicationContext
-        return suspendCancellableCoroutine { cont ->
-            ioExecutor.execute {
-                val file = File(File(appContext.cacheDir, CACHE_DIR_NAME), cacheFileName(key))
-                val exists = file.isFile && file.length() > 0L
-                if (cont.isActive) {
-                    cont.resume(exists)
-                }
-            }
-        }
+        return RemoteThumbnailLoaderHost.get(context).memoryCache?.get(MemoryCache.Key(key)) != null
     }
 
     /**
-     * Scales [source] to at most [MAX_WIDTH_PX] wide, saves it as a small JPEG, updates the memory
-     * cache, and recycles [source] once done so callers do not leak large native frame bitmaps.
+     * Prefetches [posterUrl] through Coil 3's [RemoteThumbnailLoaderHost] with anti-hotlink
+     * [headers] and stores it under the normalized [streamUri] cache key.
      */
-    fun saveAsync(context: Context, uriString: String, source: Bitmap) {
-        val key = normalizeKey(uriString)
-        if (key.isEmpty() || source.isRecycled || source.width <= 0 || source.height <= 0) {
-            if (!source.isRecycled) source.recycle()
-            return
-        }
-        val appContext = context.applicationContext
-        ioExecutor.execute {
-            var scaled: Bitmap? = null
-            try {
-                scaled = downscale(source)
-                val dir = File(appContext.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
-                val target = File(dir, cacheFileName(key))
-                val temp = File(dir, "${target.name}.tmp")
-                FileOutputStream(temp).use { out ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                    out.flush()
-                }
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
-                memoryCache.put(key, scaled.asImageBitmap())
-                _revision.update { it + 1 }
-                pruneOldestFiles(dir)
-            } catch (_: Throwable) {
-                if (scaled != null && scaled !== source && !scaled.isRecycled) {
-                    scaled.recycle()
-                }
-            } finally {
-                if (scaled !== source && !source.isRecycled) {
-                    source.recycle()
-                }
+    fun cacheFromUrlAsync(
+        context: Context,
+        streamUri: String,
+        posterUrl: String,
+        headers: Map<String, String> = emptyMap(),
+    ) {
+        val key = cacheKey(streamUri)
+        val cleanPosterUrl = posterUrl.trim()
+        if (key.isEmpty() || !isHttpUrl(cleanPosterUrl)) return
+        val loader = RemoteThumbnailLoaderHost.get(context)
+        if (loader.memoryCache?.get(MemoryCache.Key(key)) != null) return
+        val request = ImageRequest.Builder(context.applicationContext)
+            .data(cleanPosterUrl)
+            .memoryCacheKey(key)
+            .diskCacheKey(key)
+            .size(MAX_WIDTH_PX, MAX_HEIGHT_PX)
+            .httpHeaders(buildPosterHeaders(headers))
+            .listener(
+                onSuccess = { _, _ ->
+                    _revision.update { it + 1 }
+                },
+            )
+            .build()
+        loader.enqueue(request)
+    }
+
+    internal fun buildPosterHeaders(headers: Map<String, String>): NetworkHeaders {
+        if (headers.isEmpty()) return NetworkHeaders.EMPTY
+        val builder = NetworkHeaders.Builder()
+        for (targetName in FORWARDED_HEADERS) {
+            val value = headers.entries.firstOrNull {
+                it.key.equals(targetName, ignoreCase = true)
+            }?.value?.trim()
+            if (!value.isNullOrEmpty()) {
+                builder.set(targetName, value)
             }
         }
+        return builder.build()
     }
 
-    suspend fun load(context: Context, uriString: String): ImageBitmap? {
-        val key = normalizeKey(uriString)
-        if (key.isEmpty()) return null
-        memoryCache.get(key)?.let { return it }
-        val appContext = context.applicationContext
-        return suspendCancellableCoroutine { cont ->
-            ioExecutor.execute {
-                val file = File(File(appContext.cacheDir, CACHE_DIR_NAME), cacheFileName(key))
-                val loaded = if (file.isFile && file.length() > 0L) {
-                    runCatching { BitmapFactory.decodeFile(file.absolutePath) }
-                        .getOrNull()
-                        ?.asImageBitmap()
-                        ?.also { memoryCache.put(key, it) }
-                } else {
-                    null
-                }
-                if (cont.isActive) {
-                    cont.resume(loaded)
-                }
-            }
-        }
-    }
+    internal fun isHttpUrl(url: String): Boolean =
+        url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("https://", ignoreCase = true)
 
-    private fun downscale(source: Bitmap): Bitmap {
-        val width = source.width
-        val height = source.height
-        if (width <= MAX_WIDTH_PX) {
-            return source.copy(Bitmap.Config.RGB_565, false) ?: source
-        }
-        val scale = MAX_WIDTH_PX.toFloat() / width.toFloat()
-        val targetW = MAX_WIDTH_PX
-        val targetH = (height * scale).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, targetW, targetH, true)
-    }
-
-    private fun pruneOldestFiles(dir: File) {
-        val files = dir.listFiles { file -> file.isFile && file.name.endsWith(".jpg") } ?: return
-        if (files.size <= MAX_DISK_FILES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_DISK_FILES)
-            .forEach { runCatching { it.delete() } }
-    }
+    internal const val REQUEST_WIDTH_PX = MAX_WIDTH_PX
+    internal const val REQUEST_HEIGHT_PX = MAX_HEIGHT_PX
 }
 
 /**
- * Displays a cached playback frame for [uriString], or [fallback] when no frame has been captured yet.
+ * Displays a poster image for [uriString] using Coil 3's [RemoteThumbnailLoaderHost] and
+ * [PortraitAwareThumbnailImage], falling back to [fallback] when unavailable.
  */
 @Composable
 fun StreamThumbnailImage(
     uriString: String,
-    fallback: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    posterUrl: String? = null,
+    headers: Map<String, String> = emptyMap(),
+    fallback: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val key = remember(uriString) { StreamThumbnailCache.normalizeKey(uriString) }
+    val imageLoader = remember(context) { RemoteThumbnailLoaderHost.get(context) }
+    val key = remember(uriString) { StreamThumbnailCache.cacheKey(uriString) }
+    val normalizedUri = remember(uriString) { StreamThumbnailCache.normalizeKey(uriString) }
     val revision by StreamThumbnailCache.revision.collectAsState()
-    var thumbnail by remember(key) {
-        mutableStateOf(StreamThumbnailCache.getMemoryCached(key))
-    }
 
-    LaunchedEffect(key, revision) {
-        if (key.isEmpty()) {
-            thumbnail = null
-            return@LaunchedEffect
-        }
-        val cached = StreamThumbnailCache.getMemoryCached(key)
-        if (cached != null) {
-            thumbnail = cached
-        } else if (thumbnail == null) {
-            thumbnail = StreamThumbnailCache.load(context, key)
-        }
-    }
-
-    val loaded = thumbnail
-    Box(modifier = modifier) {
-        if (loaded != null) {
-            Image(
-                bitmap = loaded,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+    if (key.isEmpty()) {
+        Box(modifier = modifier) {
             fallback()
         }
+        return
+    }
+
+    val cleanPosterUrl = posterUrl?.trim().orEmpty()
+    val hasDirectPoster = StreamThumbnailCache.isHttpUrl(cleanPosterUrl)
+    val request = if (hasDirectPoster) {
+        remember(context, cleanPosterUrl, key, headers) {
+            ImageRequest.Builder(context)
+                .data(cleanPosterUrl)
+                .memoryCacheKey(key)
+                .diskCacheKey(key)
+                .placeholderMemoryCacheKey(key)
+                .size(StreamThumbnailCache.REQUEST_WIDTH_PX, StreamThumbnailCache.REQUEST_HEIGHT_PX)
+                .httpHeaders(StreamThumbnailCache.buildPosterHeaders(headers))
+                .crossfade(true)
+                .build()
+        }
+    } else {
+        remember(context, normalizedUri, key, revision) {
+            ImageRequest.Builder(context)
+                .data(normalizedUri)
+                .memoryCacheKey(key)
+                .diskCacheKey(key)
+                .placeholderMemoryCacheKey(key)
+                .networkCachePolicy(CachePolicy.DISABLED)
+                .diskCachePolicy(CachePolicy.READ_ONLY)
+                .size(StreamThumbnailCache.REQUEST_WIDTH_PX, StreamThumbnailCache.REQUEST_HEIGHT_PX)
+                .crossfade(true)
+                .build()
+        }
+    }
+
+    Box(modifier = modifier) {
+        fallback()
+        PortraitAwareThumbnailImage(
+            painter = rememberAsyncImagePainter(model = request, imageLoader = imageLoader),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

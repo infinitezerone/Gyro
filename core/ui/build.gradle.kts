@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":core:designsystem"))
 
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.core)
     implementation(libs.coil.video)
 
     implementation(libs.androidx.compose.ui)
