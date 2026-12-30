@@ -105,6 +105,20 @@ class AddMaterialIconTest(unittest.TestCase):
         self.assertIn("val Danmaku: ImageVector", updated_icons)
         self.assertIn('"ic_danmaku",', updated_icons)
         self.assertIn("Res.Danmaku,", updated_icons)
+        self.assertTrue(updated_icons.rstrip().endswith("    )\n}"))
+
+        # Regression guard: consecutive icon registrations must preserve closing newline.
+        second_icons = gen.register_in_gyro_icons(
+            icons_source=updated_icons,
+            symbol="radar",
+            kotlin_name="Radar",
+            drawable_name="ic_radar",
+            wght=500,
+            fill=1,
+            auto_mirrored=False,
+        )
+        self.assertIn("Res.Radar,", second_icons)
+        self.assertTrue(second_icons.rstrip().endswith("    )\n}"))
 
         updated_test = gen.update_gyro_icons_test(
             test_source=SAMPLE_GYRO_ICONS_TEST,

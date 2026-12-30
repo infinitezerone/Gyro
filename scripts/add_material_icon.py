@@ -288,7 +288,7 @@ def register_in_gyro_icons(
     if not updated.rstrip().endswith(ids_anchor):
         raise ValueError("Could not locate allDrawableIds closing anchor in GyroIcons.kt.")
     idx = updated.rfind(ids_anchor)
-    updated = updated[:idx] + f"        Res.{kotlin_name},\n    )" + updated[idx + len(ids_anchor) - 1 :]
+    updated = updated[:idx] + f"        Res.{kotlin_name},\n    )\n" + updated[idx + len(ids_anchor) - 1 :]
     return updated
 
 
