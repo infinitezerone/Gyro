@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.SearchScope
 import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.navigation.isHomeDestination
@@ -91,6 +93,18 @@ class GyroAppState(
         val url = pendingBrowserUrl
         pendingBrowserUrl = null
         return url
+    }
+
+    /**
+     * Opens [Screen.Search] while avoiding consecutive duplicate pushes on rapid double-taps.
+     */
+    fun openSearch(
+        initialFolder: FolderId? = null,
+        scope: SearchScope = SearchScope.LOCAL,
+    ) {
+        val target = Screen.Search(initialFolder = initialFolder, scope = scope)
+        if (currentScreen == target) return
+        backStack.add(target)
     }
 
     /**

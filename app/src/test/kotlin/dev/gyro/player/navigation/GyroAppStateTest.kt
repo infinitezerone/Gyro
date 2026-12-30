@@ -4,6 +4,7 @@ import android.net.TestUri
 import android.net.Uri
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import dev.gyro.core.model.SearchScope
 import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.navigation.UriSerializer
@@ -276,6 +277,19 @@ class GyroAppStateTest {
         assertEquals(
             listOf(Screen.Local, Screen.History(HistoryTab.BROWSER)),
             playbackHistoryStack.toList(),
+        )
+    }
+
+    @Test
+    fun openSearch_avoidsConsecutiveDuplicate() {
+        val backStack = NavBackStack<NavKey>(Screen.Local)
+        val appState = GyroAppState(backStack, testScope)
+
+        appState.openSearch(scope = SearchScope.LOCAL)
+        appState.openSearch(scope = SearchScope.LOCAL)
+        assertEquals(
+            listOf(Screen.Local, Screen.Search(scope = SearchScope.LOCAL)),
+            backStack.toList(),
         )
     }
 }

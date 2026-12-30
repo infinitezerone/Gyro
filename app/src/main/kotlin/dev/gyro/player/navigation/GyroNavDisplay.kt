@@ -298,7 +298,7 @@ fun GyroNavDisplay(
                         appState.openHomeDetail(Screen.FolderManagement, isTwoPane)
                     },
                     onOpenSearch = {
-                        appState.backStack.add(Screen.Search(scope = SearchScope.LOCAL))
+                        appState.openSearch(scope = SearchScope.LOCAL)
                     },
                     onOpenLocalPlaylists = {
                         appState.openHomeDetail(Screen.LocalPlaylists, isTwoPane)
@@ -406,7 +406,7 @@ fun GyroNavDisplay(
                         appState.navigateToSettings()
                     },
                     onOpenSearch = {
-                        appState.backStack.add(Screen.Search(scope = SearchScope.PLAYLIST))
+                        appState.openSearch(scope = SearchScope.PLAYLIST)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -424,7 +424,7 @@ fun GyroNavDisplay(
                     },
                     onOpenUri = { uri -> launchUri(uri) },
                     onOpenSearch = { folderId ->
-                        appState.backStack.add(Screen.Search(folderId))
+                        appState.openSearch(initialFolder = folderId)
                     },
                     viewModel = hiltViewModel<FolderDetailViewModel, FolderDetailViewModel.Factory>(
                         key = folderDetailRoute.folderId?.value ?: "__all_videos__",
