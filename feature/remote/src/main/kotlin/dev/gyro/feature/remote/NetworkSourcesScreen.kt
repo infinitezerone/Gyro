@@ -112,6 +112,7 @@ fun NetworkSourcesScreen(
     favoriteFolders: List<FavoriteNode>,
     onOpenRemoteSource: (String) -> Unit,
     onEditRemoteSource: (String?) -> Unit,
+    onAddRemoteSourceOfType: (RemoteSourceType) -> Unit = { onEditRemoteSource(null) },
     onDeleteRemoteSource: (String) -> Unit,
     onPlayNetworkStream: (Uri) -> Unit,
     onAddFavorite: (String, String, String) -> Unit,
@@ -288,14 +289,11 @@ fun NetworkSourcesScreen(
             )
         }
 
-        item(key = "network_browser_hero") {
-            NetworkBrowserHeroCard(onOpenBrowser = onOpenBrowser)
-        }
-
         val hasLocalSources = remoteSources.any { it.isLocalAddress }
         item(key = "network_servers_header") {
             NetworkSectionHeader(
                 title = stringResource(R.string.home_network_group),
+                topPadding = 8.dp,
                 count = filteredSources.size,
                 badgeText = if (!isLanAvailable && hasLocalSources) {
                     stringResource(R.string.remote_status_lan_required)
@@ -320,8 +318,8 @@ fun NetworkSourcesScreen(
         if (remoteSources.isEmpty()) {
             if (!isLoadingSources) {
                 item(key = "network_servers_empty") {
-                    NetworkEmptyServersCard(
-                        onClick = { onEditRemoteSource(null) },
+                    NetworkProtocolEmptyCard(
+                        onAddType = onAddRemoteSourceOfType,
                     )
                 }
             }
@@ -336,18 +334,24 @@ fun NetworkSourcesScreen(
                     onLongClick = { sourceActionTarget = it },
                 )
             }
+            item(key = "network_protocol_quick_add") {
+                NetworkProtocolQuickAddRow(
+                    onAddType = onAddRemoteSourceOfType,
+                )
+            }
         }
 
         if (!isLoadingSources && recentNetworkStreams.isNotEmpty()) {
             item(key = "network_recent_streams_header") {
                 NetworkSectionHeader(
                     title = stringResource(R.string.network_recent_streams_title),
+                    topPadding = 14.dp,
                     actionText = stringResource(R.string.network_section_see_all),
                     onActionClick = onOpenHistory,
                 )
             }
             item(key = "network_recent_streams_card") {
-                RecentNetworkStreamsCard(
+                RecentNetworkStreamsCarousel(
                     items = recentNetworkStreams,
                     onPlayItem = { entry ->
                         // 请求头由播放器起播时通过 getProgress(uri) 单条按需解密。
@@ -437,7 +441,7 @@ private fun RemoteSourceGroupRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (source.type == RemoteSourceType.SMB) GyroIcons.FolderOpen else GyroIcons.Globe,
+                imageVector = remoteSourceIcon(source.type),
                 contentDescription = null,
                 tint = GyroColors.PrimaryLight,
                 modifier = Modifier.size(20.dp),

@@ -58,6 +58,13 @@ private val previewStreams = listOf(
         lastPlayedTimestamp = 1_766_990_000_000L,
         title = "4K HDR Sample",
     ),
+    PlaybackProgress(
+        uriString = "https://archive.example.org/movies/trailer.mkv",
+        positionMs = 45_000L,
+        durationMs = 180_000L,
+        lastPlayedTimestamp = 1_766_980_000_000L,
+        title = "Open Movie Trailer",
+    ),
 )
 
 @Preview(name = "Network Hub Empty Dark", showBackground = true, widthDp = 412, heightDp = 915)

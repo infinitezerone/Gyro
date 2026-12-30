@@ -49,6 +49,7 @@ fun HomeTopBar(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSearch: () -> Unit = {},
+    onOpenBrowser: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onAddRemoteSource: () -> Unit = {},
@@ -151,12 +152,24 @@ fun HomeTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    // 网络 Tab 不设搜索入口：远程内容的搜索放在 RemoteBrowser 的「当前目录」里。
+                    // 网络 Tab 无全库搜索，空位放「浏览采集」入口，与本地/播单页保持 2 图标平衡。
                     if (showSearch) {
                         GyroFloatingTopBarActionButton(
                             onClick = { if (!isSelectionMode) onOpenSearch() },
                             icon = GyroIcons.Search,
                             contentDescription = stringResource(R.string.action_search),
+                            tint = GyroColors.TextPrimary.copy(alpha = normalProgress),
+                            elevationProgress = normalProgress,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                        )
+                    } else {
+                        GyroFloatingTopBarActionButton(
+                            onClick = { if (!isSelectionMode) onOpenBrowser() },
+                            icon = GyroIcons.Globe,
+                            contentDescription = stringResource(R.string.browser_title),
                             tint = GyroColors.TextPrimary.copy(alpha = normalProgress),
                             elevationProgress = normalProgress,
                             modifier = Modifier.graphicsLayer {

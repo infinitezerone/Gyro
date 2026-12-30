@@ -337,6 +337,12 @@ fun GyroNavDisplay(
                     onEditRemoteSource = { sourceId ->
                         appState.openHomeDetail(Screen.RemoteSourceEditor(sourceId), isTwoPane)
                     },
+                    onEditRemoteSourceWithType = { type ->
+                        appState.openHomeDetail(
+                            Screen.RemoteSourceEditor(sourceId = null, initialType = type),
+                            isTwoPane,
+                        )
+                    },
                     onOpenBrowser = {
                         appState.openHomeDetail(Screen.Browser(), isTwoPane)
                     },

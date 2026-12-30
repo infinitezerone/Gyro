@@ -21,6 +21,7 @@ import dev.gyro.core.designsystem.component.chrome.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.HomeScaffold
 import dev.gyro.core.ui.HomeTab
@@ -37,6 +38,7 @@ fun NetworkSourcesRoute(
     onSelectTab: (HomeTab) -> Unit,
     onOpenRemoteSource: (String) -> Unit,
     onEditRemoteSource: (String?) -> Unit,
+    onEditRemoteSourceWithType: (RemoteSourceType?) -> Unit = { onEditRemoteSource(null) },
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -113,6 +115,7 @@ fun NetworkSourcesRoute(
         onOpenHistory = onOpenHistory,
         onOpenDownloads = onOpenDownloads,
         onOpenSearch = {},
+        onOpenBrowser = onOpenBrowser,
         onAddRemoteSource = { onEditRemoteSource(null) },
         onOpenSettings = onOpenSettings,
         collapseProgressProvider = collapseProgressProvider,
@@ -140,6 +143,7 @@ fun NetworkSourcesRoute(
                 )
             },
             onEditRemoteSource = onEditRemoteSource,
+            onAddRemoteSourceOfType = { type -> onEditRemoteSourceWithType(type) },
             onOpenBrowser = onOpenBrowser,
             onOpenHistory = onOpenNetworkHistory,
             recentNetworkStreams = hubSnapshot.recentNetworkStreams,

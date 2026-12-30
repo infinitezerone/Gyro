@@ -1243,7 +1243,7 @@
     <string name="player_scope_global">全局默认</string>
 
     <!-- Built-in browser & media sniffer -->
-    <string name="browser_title">浏览器</string>
+    <string name="browser_title">浏览采集</string>
     <string name="browser_open_action">浏览网页并嗅探媒体资源</string>
     <string name="browser_url_hint">输入网址或搜索内容</string>
     <string name="browser_clear_url">清除输入</string>
@@ -1350,7 +1350,7 @@
     <string name="browser_home">主页</string>
     <string name="browser_menu_settings">设置</string>
     <string name="browser_menu_exit">退出</string>
-    <string name="browser_settings_title">浏览器设置</string>
+    <string name="browser_settings_title">浏览采集设置</string>
     <string name="browser_settings_bottom_bar">底部地址栏</string>
     <string name="browser_settings_bottom_bar_desc">将地址栏固定在屏幕底部，便于单手操作</string>
     <string name="browser_settings_immersive">沉浸浏览</string>
