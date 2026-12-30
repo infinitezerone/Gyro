@@ -97,15 +97,16 @@ flowchart TB
 <!-- GENERATED:NAV_ROUTES:START -->
 | Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |
 |---|---|---|---|
-| `Screen.Local` | — | Home list | `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `LocalPlaylists`, `Player`, `Search`, `Settings` |
+| `Screen.Local` | — | Home list | `Downloads`, `FolderDetail`, `FolderManagement`, `History`, `LocalPlaylists`, `Player`, `Settings` |
 | `Screen.Network` | — | Home list | `Browser`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Settings` |
-| `Screen.Playlist` | — | Home list | `CollectionDetail`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `Search`, `Settings` |
-| `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |
-| `Screen.History` | `val initialTab: HistoryTab = HistoryTab.PLAYBACK` | Home detail | `Browser`, `FolderDetail`, `Player`, `RemoteBrowser` |
-| `Screen.Browser` | `val initialUrl: String? = null` | Home detail | `History`, `Player` |
+| `Screen.Playlist` | — | Home list | `CollectionDetail`, `Downloads`, `History`, `Player`, `RemoteBrowser`, `Settings` |
+| `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Player`, `RemoteSourceEditor` |
+| `Screen.History` | `val initialFilter: HistoryPlaybackFilter = HistoryPlaybackFilter.ALL` | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
+| `Screen.BrowserHistory` | — | Home detail | — |
+| `Screen.Browser` | `val initialUrl: String? = null` | Home detail | `Player` |
 | `Screen.LocalPlaylists` | — | Home detail | `CollectionDetail`, `Player` |
-| `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
-| `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Downloads`, `Player`, `RemoteBrowser` |
+| `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player` |
+| `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.Settings` | — | Settings list | `About`, `AudioSettings`, `BackupRestore`, `DanmakuSettings`, `DebugMenu`, `Downloads`, `FolderManagement`, `GestureSettings`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
