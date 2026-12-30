@@ -241,14 +241,10 @@ class NetworkSourcesViewModelTest {
     }
 
     @Test
-    fun networkViewModeAndSortOrder_persistViaSettingsRepository() = runTest(testDispatcher) {
+    fun networkSortOrder_persistsViaSettingsRepository() = runTest(testDispatcher) {
         val settingsState = MutableStateFlow(UserSettings())
         val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns settingsState
-            io.mockk.coEvery { setNetworkSourceViewMode(any()) } coAnswers {
-                settingsState.value = settingsState.value.copy(networkSourceViewMode = firstArg())
-                settingsState.value
-            }
             io.mockk.coEvery { setNetworkSourceSortOrder(any()) } coAnswers {
                 settingsState.value = settingsState.value.copy(networkSourceSortOrder = firstArg())
                 settingsState.value
@@ -256,22 +252,17 @@ class NetworkSourcesViewModelTest {
         }
         val vm = createNetworkViewModel(settingsRepository = settingsRepo)
 
-        var latestViewMode: NetworkSourceViewMode? = null
         var latestSortOrder: NetworkSourceSortOrder? = null
-        val modeJob = launch { vm.viewMode.collect { latestViewMode = it } }
         val sortJob = launch { vm.sortOrder.collect { latestSortOrder = it } }
         advanceUntilIdle()
 
-        vm.setViewMode(NetworkSourceViewMode.LIST)
         vm.setSortOrder(NetworkSourceSortOrder(NetworkSourceSortField.HOST, isAscending = false))
         advanceUntilIdle()
 
-        assertEquals(NetworkSourceViewMode.LIST, latestViewMode)
         assertEquals(
             NetworkSourceSortOrder(NetworkSourceSortField.HOST, isAscending = false),
             latestSortOrder,
         )
-        modeJob.cancel()
         sortJob.cancel()
     }
 

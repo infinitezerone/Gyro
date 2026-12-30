@@ -156,17 +156,6 @@ class NetworkSourcesViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
-    val viewMode: StateFlow<NetworkSourceViewMode> = settingsRepository.settings
-        .map { NetworkSourceViewMode.fromSettingsValue(it.networkSourceViewMode) }
-        .distinctUntilChanged()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = settingsRepository.currentSettings
-                ?.let { NetworkSourceViewMode.fromSettingsValue(it.networkSourceViewMode) }
-                ?: NetworkSourceViewMode.GRID,
-        )
-
     val sortOrder: StateFlow<NetworkSourceSortOrder> = settingsRepository.settings
         .map { NetworkSourceSortOrder.fromSettingsValue(it.networkSourceSortOrder) }
         .distinctUntilChanged()
@@ -177,10 +166,6 @@ class NetworkSourcesViewModel @Inject constructor(
                 ?.let { NetworkSourceSortOrder.fromSettingsValue(it.networkSourceSortOrder) }
                 ?: NetworkSourceSortOrder(),
         )
-
-    fun setViewMode(mode: NetworkSourceViewMode) {
-        viewModelScope.launch { settingsRepository.setNetworkSourceViewMode(mode.toSettingsValue()) }
-    }
 
     fun setSortOrder(order: NetworkSourceSortOrder) {
         viewModelScope.launch { settingsRepository.setNetworkSourceSortOrder(order.toSettingsValue()) }

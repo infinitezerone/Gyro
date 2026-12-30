@@ -56,7 +56,6 @@ fun NetworkSourcesRoute(
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
     val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
     val isLanAvailable by viewModel.isLanAvailable.collectAsStateWithLifecycle()
-    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
@@ -106,17 +105,9 @@ fun NetworkSourcesRoute(
     }
 
     val listState = rememberLazyListState()
-    val gridState = rememberLazyListState()
-    val listCollapseState = rememberCollapseProgress(listState)
-    val gridCollapseState = rememberCollapseProgress(gridState)
-    val collapseProgressProvider: () -> Float = remember(viewMode, listCollapseState, gridCollapseState) {
-        {
-            if (viewMode == NetworkSourceViewMode.GRID) {
-                gridCollapseState.value
-            } else {
-                listCollapseState.value
-            }
-        }
+    val collapseState = rememberCollapseProgress(listState)
+    val collapseProgressProvider: () -> Float = remember(collapseState) {
+        { collapseState.value }
     }
 
     HomeScaffold(
@@ -194,11 +185,8 @@ fun NetworkSourcesRoute(
             onOpenStreamDialog = { showStreamDialog = true },
             onDismissStreamDialog = { showStreamDialog = false },
             listState = listState,
-            gridState = gridState,
             collapseProgressProvider = collapseProgressProvider,
-            viewMode = viewMode,
             sortOrder = sortOrder,
-            onSelectViewMode = viewModel::setViewMode,
             onSelectSortOrder = viewModel::setSortOrder,
             contentPadding = contentPadding,
         )
