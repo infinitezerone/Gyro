@@ -36,6 +36,7 @@ import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.HttpUrlNormalizer
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.ui.component.browser.BrowserFavicon
 
 @Composable
 internal fun NetworkBrowserHeroCard(
@@ -389,6 +390,9 @@ private fun RecentBrowserHistoryRow(
         listOfNotNull(entry.host.takeIf { it.isNotBlank() }, timeText).joinToString(" · ")
     }
 
+    val host = remember(entry.host, entry.url) {
+        entry.host.ifBlank { HttpUrlNormalizer.extractHost(entry.url) }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -397,20 +401,10 @@ private fun RecentBrowserHistoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(GyroColors.Primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = GyroIcons.Globe,
-                contentDescription = null,
-                tint = GyroColors.PrimaryLight,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        BrowserFavicon(
+            host = host,
+            size = 40.dp,
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
