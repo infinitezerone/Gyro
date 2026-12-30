@@ -45,6 +45,7 @@ fun NetworkSourcesRoute(
     onPlayPlaylistWithHeaders: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
     modifier: Modifier = Modifier,
     onOpenBrowser: () -> Unit = {},
+    onOpenNetworkHistory: () -> Unit = onOpenHistory,
     selectedRemoteSourceId: String? = null,
 ) {
     val hubSnapshot by viewModel.hubSnapshot.collectAsStateWithLifecycle()
@@ -140,7 +141,7 @@ fun NetworkSourcesRoute(
             },
             onEditRemoteSource = onEditRemoteSource,
             onOpenBrowser = onOpenBrowser,
-            onOpenHistory = onOpenHistory,
+            onOpenHistory = onOpenNetworkHistory,
             recentNetworkStreams = hubSnapshot.recentNetworkStreams,
             onDeleteRemoteSource = viewModel::deleteRemoteSource,
             onRefreshRemoteSources = viewModel::refreshRemoteSources,

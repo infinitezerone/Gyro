@@ -40,6 +40,7 @@ import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.navigation.HistoryPlaybackFilter
 import dev.gyro.core.navigation.HistoryTab
 import dev.gyro.core.navigation.Screen
 import dev.gyro.core.model.SearchScope
@@ -342,6 +343,12 @@ fun GyroNavDisplay(
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History(), isTwoPane)
                     },
+                    onOpenNetworkHistory = {
+                        appState.openHomeDetail(
+                            Screen.History(initialFilter = HistoryPlaybackFilter.REMOTE),
+                            isTwoPane,
+                        )
+                    },
                     onOpenDownloads = {
                         appState.openHomeDetail(Screen.Downloads, isTwoPane)
                     },
@@ -511,6 +518,11 @@ fun GyroNavDisplay(
                     initialTab = when (historyRoute.initialTab) {
                         HistoryTab.PLAYBACK -> HistoryPageTab.PLAYBACK
                         HistoryTab.BROWSER -> HistoryPageTab.BROWSER
+                    },
+                    initialFilter = when (historyRoute.initialFilter) {
+                        HistoryPlaybackFilter.ALL -> dev.gyro.feature.history.RecentFilter.ALL
+                        HistoryPlaybackFilter.LOCAL -> dev.gyro.feature.history.RecentFilter.LOCAL
+                        HistoryPlaybackFilter.REMOTE -> dev.gyro.feature.history.RecentFilter.REMOTE
                     },
                     onBack = { appState.popBack() },
                     onPlayVideo = { item, currentList -> launchVideo(item, currentList) },

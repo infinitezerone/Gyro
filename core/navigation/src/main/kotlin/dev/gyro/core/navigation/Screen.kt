@@ -38,6 +38,14 @@ enum class HistoryTab {
     BROWSER,
 }
 
+/** Initial filter chip for the playback tab of [Screen.History]. */
+@Serializable
+enum class HistoryPlaybackFilter {
+    ALL,
+    LOCAL,
+    REMOTE,
+}
+
 /**
  * Gyro 全局类型安全页面路由定义 (Navigation 3)
  */
@@ -133,6 +141,7 @@ sealed interface Screen : NavKey {
     @Serializable
     data class History(
         val initialTab: HistoryTab = HistoryTab.PLAYBACK,
+        val initialFilter: HistoryPlaybackFilter = HistoryPlaybackFilter.ALL,
     ) : Screen
 
     /** Offline download center (queue, progress and completed files). */

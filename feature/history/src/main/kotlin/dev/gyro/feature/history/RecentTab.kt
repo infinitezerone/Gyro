@@ -65,11 +65,12 @@ fun RecentTab(
     onOpenFolder: ((PlaybackProgress) -> Unit)? = null,
     onViewDetails: ((PlaybackProgress) -> Unit)? = null,
     offlineUris: Set<String> = emptySet(),
+    initialFilter: RecentFilter = RecentFilter.ALL,
     nowMs: Long = System.currentTimeMillis(),
 ) {
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
-    var filter by rememberSaveable { mutableStateOf(RecentFilter.ALL) }
+    var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     var actionTarget by remember { mutableStateOf<PlaybackProgress?>(null) }
 
     val filtered = remember(history, filter) {

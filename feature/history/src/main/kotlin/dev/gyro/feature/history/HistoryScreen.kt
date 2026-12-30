@@ -79,6 +79,7 @@ fun HistoryScreen(
     onOpenUri: (PlaybackProgress) -> Unit,
     modifier: Modifier = Modifier,
     initialTab: HistoryPageTab = HistoryPageTab.PLAYBACK,
+    initialFilter: RecentFilter = RecentFilter.ALL,
     onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
     onOpenUriFromStart: (PlaybackProgress) -> Unit = onOpenUri,
     onOpenFolder: (FolderId) -> Unit = {},
@@ -264,6 +265,7 @@ fun HistoryScreen(
                     RecentTab(
                         history = history,
                         offlineUris = offlineUris,
+                        initialFilter = initialFilter,
                         onPlayItem = { record -> launchRecord(record, fromStart = false) },
                         onPlayFromStart = { record -> launchRecord(record, fromStart = true) },
                         onDeleteItem = { record ->
