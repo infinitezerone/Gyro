@@ -14,6 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -24,9 +25,9 @@ class DefaultRemoteSourceRepository @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RemoteSourceRepository {
 
-    override fun observeSources(): Flow<List<RemoteSource>> = dao.observeAll().map { entities ->
-        entities.mapNotNull { it.toModel() }
-    }
+    override fun observeSources(): Flow<List<RemoteSource>> = dao.observeAll()
+        .map { entities -> entities.mapNotNull { it.toModel() } }
+        .flowOn(ioDispatcher)
 
     override suspend fun getSource(id: String): RemoteSource? = withContext(ioDispatcher) {
         dao.getById(id)?.toModel()

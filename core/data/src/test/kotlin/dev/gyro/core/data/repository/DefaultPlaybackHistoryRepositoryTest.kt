@@ -65,6 +65,7 @@ class DefaultPlaybackHistoryRepositoryTest {
                 private val delegate = FakePlaybackHistoryDao()
 
                 override fun observeRecentHistory(limit: Int) = delegate.observeRecentHistory(limit)
+                override fun observeRecentNetworkHistory(limit: Int) = delegate.observeRecentNetworkHistory(limit)
                 override fun observeAllHistory() = delegate.observeAllHistory()
                 override suspend fun getByUri(uriString: String) = delegate.getByUri(uriString)
                 override suspend fun getByIdentity(identity: String) = delegate.getByIdentity(identity)

@@ -12,6 +12,13 @@ interface BrowserHistoryRepository {
 
     fun observeHistory(): Flow<List<BrowserHistoryEntry>>
 
+    fun observeRecent(limit: Int): Flow<List<BrowserHistoryEntry>> =
+        observeHistory().let { flow ->
+            kotlinx.coroutines.flow.flow {
+                flow.collect { entries -> emit(entries.take(limit)) }
+            }
+        }
+
     fun searchHistory(query: String): Flow<List<BrowserHistoryEntry>>
 
     suspend fun recordVisit(url: String, title: String)

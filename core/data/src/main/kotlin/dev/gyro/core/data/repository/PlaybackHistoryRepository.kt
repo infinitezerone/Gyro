@@ -21,6 +21,23 @@ interface PlaybackHistoryRepository {
     val recentHistory: Flow<List<PlaybackProgress>>
 
     /**
+     * Cold view of persisted network-stream history ordered by updatedAt descending, bounded to
+     * [limit] rows so callers such as the Network tab avoid decrypting unrelated local history.
+     */
+    fun observeRecentNetworkHistory(limit: Int): Flow<List<PlaybackProgress>> =
+        recentHistory.let { flow ->
+            kotlinx.coroutines.flow.flow {
+                flow.collect { entries ->
+                    emit(
+                        entries
+                            .filter { PlaybackProgress.isNetworkStreamUri(it.uriString) }
+                            .take(limit),
+                    )
+                }
+            }
+        }
+
+    /**
      * Persists a resume point asynchronously on the application scope so teardown callers do not
      * need an active UI coroutine scope. [perFileState] carries the file's A/V sync, speed and
      * A-B loop adjustments alongside the position; pass null when there is nothing to remember.

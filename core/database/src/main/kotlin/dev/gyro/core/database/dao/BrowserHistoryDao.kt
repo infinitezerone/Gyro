@@ -12,6 +12,9 @@ interface BrowserHistoryDao {
     @Query("SELECT * FROM browser_history ORDER BY visitedAtMs DESC")
     fun observeAll(): Flow<List<BrowserHistoryEntity>>
 
+    @Query("SELECT * FROM browser_history ORDER BY visitedAtMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<BrowserHistoryEntity>>
+
     @Query(
         "SELECT * FROM browser_history " +
             "WHERE title LIKE '%' || :query || '%' ESCAPE '\\' " +

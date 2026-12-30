@@ -12,6 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -26,6 +27,13 @@ class DefaultBrowserHistoryRepository @Inject constructor(
         dao.observeAll()
             .map { entities -> entities.map { it.toModel() } }
             .distinctUntilChanged()
+            .flowOn(ioDispatcher)
+
+    override fun observeRecent(limit: Int): Flow<List<BrowserHistoryEntry>> =
+        dao.observeRecent(limit.coerceAtLeast(0))
+            .map { entities -> entities.map { it.toModel() } }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override fun searchHistory(query: String): Flow<List<BrowserHistoryEntry>> {
         val trimmed = query.trim()
@@ -33,6 +41,7 @@ class DefaultBrowserHistoryRepository @Inject constructor(
         return dao.search(escapeLike(trimmed))
             .map { entities -> entities.map { it.toModel() } }
             .distinctUntilChanged()
+            .flowOn(ioDispatcher)
     }
 
     override suspend fun recordVisit(url: String, title: String) {

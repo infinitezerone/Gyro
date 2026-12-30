@@ -31,6 +31,9 @@ interface FavoriteNodeDao {
     @Query("SELECT * FROM favorite_nodes")
     fun observeAll(): Flow<List<FavoriteNodeEntity>>
 
+    @Query("SELECT * FROM favorite_nodes WHERE isFolder = 1 ORDER BY createdAtEpochMs ASC")
+    fun observeFolders(): Flow<List<FavoriteNodeEntity>>
+
     @Query("SELECT * FROM favorite_nodes ORDER BY isFolder DESC, createdAtEpochMs ASC")
     suspend fun getAll(): List<FavoriteNodeEntity>
 

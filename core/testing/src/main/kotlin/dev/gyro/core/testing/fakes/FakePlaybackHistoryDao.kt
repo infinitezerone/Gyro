@@ -2,9 +2,11 @@ package dev.gyro.core.testing.fakes
 
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
+import dev.gyro.core.model.PlaybackProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -20,6 +22,11 @@ class FakePlaybackHistoryDao : PlaybackHistoryDao {
     }
 
     override fun observeRecentHistory(limit: Int): Flow<List<PlaybackHistoryEntity>> = _historyFlow.asStateFlow()
+
+    override fun observeRecentNetworkHistory(limit: Int): Flow<List<PlaybackHistoryEntity>> =
+        _historyFlow.map { list ->
+            list.filter { PlaybackProgress.isNetworkStreamUri(it.uriString) }.take(limit)
+        }
 
     override fun observeAllHistory(): Flow<List<PlaybackHistoryEntity>> = _historyFlow.asStateFlow()
 

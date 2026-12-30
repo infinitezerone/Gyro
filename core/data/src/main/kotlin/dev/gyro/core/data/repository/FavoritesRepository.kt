@@ -15,6 +15,14 @@ interface FavoritesRepository {
     /** 全树节点；供概览计数与「移动到」目标选择用。 */
     fun observeAll(): Flow<List<FavoriteNode>>
 
+    /** 仅观察文件夹节点（按创建时间升序），避免普通收藏项变更触发消费方重组。 */
+    fun observeFolders(): Flow<List<FavoriteNode>> =
+        observeAll().let { flow ->
+            kotlinx.coroutines.flow.flow {
+                flow.collect { nodes -> emit(nodes.filter { it.isFolder }) }
+            }
+        }
+
     suspend fun getNode(id: String): FavoriteNode?
 
     suspend fun createFolder(parentId: String?, title: String): FavoriteNode

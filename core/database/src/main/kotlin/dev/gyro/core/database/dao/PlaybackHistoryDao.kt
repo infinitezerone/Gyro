@@ -13,6 +13,27 @@ interface PlaybackHistoryDao {
     @Query("SELECT * FROM playback_history ORDER BY updatedAt DESC LIMIT :limit")
     fun observeRecentHistory(limit: Int = 100): Flow<List<PlaybackHistoryEntity>>
 
+    /**
+     * Keep prefixes aligned with `PlaybackProgress.isNetworkStreamUri` and `RemoteUri.SCHEME_OPENLIST`.
+     */
+    @Query(
+        "SELECT * FROM playback_history " +
+            "WHERE LOWER(uriString) LIKE 'http://%' " +
+            "OR LOWER(uriString) LIKE 'https://%' " +
+            "OR LOWER(uriString) LIKE 'rtsp://%' " +
+            "OR LOWER(uriString) LIKE 'rtmp://%' " +
+            "OR LOWER(uriString) LIKE 'rtmps://%' " +
+            "OR LOWER(uriString) LIKE 'mms://%' " +
+            "OR LOWER(uriString) LIKE 'mmsh://%' " +
+            "OR LOWER(uriString) LIKE 'ftp://%' " +
+            "OR LOWER(uriString) LIKE 'srt://%' " +
+            "OR LOWER(uriString) LIKE 'udp://%' " +
+            "OR LOWER(uriString) LIKE 'rtp://%' " +
+            "OR LOWER(uriString) LIKE 'gyroopenlist://%' " +
+            "ORDER BY updatedAt DESC LIMIT :limit"
+    )
+    fun observeRecentNetworkHistory(limit: Int): Flow<List<PlaybackHistoryEntity>>
+
     @Query("SELECT * FROM playback_history ORDER BY updatedAt DESC")
     fun observeAllHistory(): Flow<List<PlaybackHistoryEntity>>
 

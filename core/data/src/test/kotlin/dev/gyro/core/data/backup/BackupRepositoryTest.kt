@@ -544,6 +544,12 @@ class BackupRepositoryTest {
     private class InMemoryHistoryDao : PlaybackHistoryDao {
         val rows = linkedMapOf<String, PlaybackHistoryEntity>()
         override fun observeRecentHistory(limit: Int) = MutableStateFlow(rows.values.take(limit))
+        override fun observeRecentNetworkHistory(limit: Int) =
+            MutableStateFlow(
+                rows.values
+                    .filter { dev.gyro.core.model.PlaybackProgress.isNetworkStreamUri(it.uriString) }
+                    .take(limit),
+            )
         override fun observeAllHistory() = MutableStateFlow(rows.values.toList())
         override suspend fun getByUri(uriString: String) = rows.values.firstOrNull { it.uriString == uriString }
         override suspend fun getByIdentity(identity: String) = rows[identity]
@@ -577,6 +583,9 @@ class BackupRepositoryTest {
         override fun observeChildren(parentId: String?) = MutableStateFlow(rows.values.filter { it.parentId == parentId })
         override suspend fun getChildren(parentId: String?) = rows.values.filter { it.parentId == parentId }
         override fun observeAll() = MutableStateFlow(rows.values.toList())
+        override fun observeFolders() = MutableStateFlow(
+            rows.values.filter { it.isFolder }.sortedBy { it.createdAtEpochMs },
+        )
         override suspend fun getAll() = rows.values.toList()
         override suspend fun findByUri(parentId: String?, targetUri: String) =
             rows.values.firstOrNull { it.parentId == parentId && it.targetUri == targetUri }

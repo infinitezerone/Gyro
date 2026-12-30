@@ -12,7 +12,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -24,13 +26,25 @@ class DefaultFavoritesRepository @Inject constructor(
 ) : FavoritesRepository {
 
     override fun observeChildren(parentId: String?): Flow<List<FavoriteNode>> =
-        dao.observeChildren(parentId).map { list -> list.map { it.toModel() } }
+        dao.observeChildren(parentId)
+            .map { list -> list.map { it.toModel() } }
+            .flowOn(ioDispatcher)
 
     override fun observeNode(id: String): Flow<FavoriteNode?> =
-        dao.observeById(id).map { it?.toModel() }
+        dao.observeById(id)
+            .map { it?.toModel() }
+            .flowOn(ioDispatcher)
 
     override fun observeAll(): Flow<List<FavoriteNode>> =
-        dao.observeAll().map { list -> list.map { it.toModel() } }
+        dao.observeAll()
+            .map { list -> list.map { it.toModel() } }
+            .flowOn(ioDispatcher)
+
+    override fun observeFolders(): Flow<List<FavoriteNode>> =
+        dao.observeFolders()
+            .map { list -> list.map { it.toModel() } }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
 
     override suspend fun getNode(id: String): FavoriteNode? = withContext(ioDispatcher) {
         dao.getById(id)?.toModel()

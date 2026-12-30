@@ -234,6 +234,9 @@ class DefaultBrowserHistoryRepositoryTest {
         override fun observeAll(): Flow<List<BrowserHistoryEntity>> =
             rows.map { map -> map.values.sortedByDescending { it.visitedAtMs } }
 
+        override fun observeRecent(limit: Int): Flow<List<BrowserHistoryEntity>> =
+            observeAll().map { list -> list.take(limit) }
+
         override fun search(query: String): Flow<List<BrowserHistoryEntity>> {
             lastQueries += query
             val literal = unescapeLike(query).lowercase()

@@ -2,6 +2,8 @@ package dev.gyro.core.data.repository
 
 import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
+import dev.gyro.core.common.dispatcher.Dispatcher
+import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
 import dev.gyro.core.data.identity.MediaIdentityResolver
@@ -11,14 +13,17 @@ import dev.gyro.core.model.PersistedExternalSubtitle
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.network.RemoteCredentialsCipher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.ContinuationInterceptor
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -29,13 +34,33 @@ import javax.inject.Singleton
  * Default implementation of [PlaybackHistoryRepository] backed by Room as the SSOT.
  */
 @Singleton
-class DefaultPlaybackHistoryRepository @Inject constructor(
+class DefaultPlaybackHistoryRepository private constructor(
     private val dao: PlaybackHistoryDao,
     @ApplicationScope private val appScope: CoroutineScope,
     private val cipher: RemoteCredentialsCipher,
-    private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
-    private val identityResolver: MediaIdentityResolver? = null,
+    private val ioDispatcher: CoroutineDispatcher?,
+    private val externalSubtitleStore: ExternalSubtitleStore,
+    private val identityResolver: MediaIdentityResolver?,
+    @Suppress("UnusedPrivateProperty") marker: Unit,
 ) : PlaybackHistoryRepository {
+
+    @Inject
+    constructor(
+        dao: PlaybackHistoryDao,
+        @ApplicationScope appScope: CoroutineScope,
+        cipher: RemoteCredentialsCipher,
+        @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
+        externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
+        identityResolver: MediaIdentityResolver? = null,
+    ) : this(
+        dao = dao,
+        appScope = appScope,
+        cipher = cipher,
+        ioDispatcher = ioDispatcher,
+        externalSubtitleStore = externalSubtitleStore,
+        identityResolver = identityResolver,
+        marker = Unit,
+    )
 
     /** 供不注入 Keystore 的 JVM 单元测试直接构造。 */
     constructor(
@@ -43,7 +68,15 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         appScope: CoroutineScope,
         externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
         identityResolver: MediaIdentityResolver? = null,
-    ) : this(dao, appScope, PassThroughRemoteCredentialsCipher, externalSubtitleStore, identityResolver)
+    ) : this(
+        dao = dao,
+        appScope = appScope,
+        cipher = PassThroughRemoteCredentialsCipher,
+        ioDispatcher = appScope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher,
+        externalSubtitleStore = externalSubtitleStore,
+        identityResolver = identityResolver,
+        marker = Unit,
+    )
 
     private val writesSinceTrim = AtomicInteger(0)
     private val writeMutex = Mutex()
@@ -82,11 +115,19 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                 }
             }
             .distinctUntilChanged()
+            .let { if (ioDispatcher != null) it.flowOn(ioDispatcher) else it }
 
     override val recentHistory: Flow<List<PlaybackProgress>> =
         dao.observeRecentHistory(MAX_ENTRIES)
             .map { entities -> entities.map { it.toDecryptedModel() } }
             .distinctUntilChanged()
+            .let { if (ioDispatcher != null) it.flowOn(ioDispatcher) else it }
+
+    override fun observeRecentNetworkHistory(limit: Int): Flow<List<PlaybackProgress>> =
+        dao.observeRecentNetworkHistory(limit.coerceAtLeast(0))
+            .map { entities -> entities.map { it.toDecryptedModel() } }
+            .distinctUntilChanged()
+            .let { if (ioDispatcher != null) it.flowOn(ioDispatcher) else it }
 
     override suspend fun getProgress(uri: Uri): PlaybackProgress? {
         val uriStr = uri.toString()
