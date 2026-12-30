@@ -1,6 +1,7 @@
 package dev.gyro.feature.remote
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -255,6 +256,8 @@ fun NetworkSourcesScreen(
 
     val pullToRefreshState = rememberPullToRefreshState()
     val canPullRefresh = !isLoadingSources && remoteSources.isNotEmpty()
+    val itemFadeInSpec = remember { tween<Float>(durationMillis = 180) }
+    val itemFadeOutSpec = remember { tween<Float>(durationMillis = 120) }
 
     PullToRefreshBox(
         isRefreshing = isRefreshingRemoteSources,
@@ -324,12 +327,23 @@ fun NetworkSourcesScreen(
         if (remoteSources.isEmpty()) {
             if (isLoadingSources) {
                 item(key = "network_servers_loading") {
-                    NetworkServersLoadingCard()
+                    NetworkServersLoadingCard(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            placementSpec = null,
+                            fadeOutSpec = itemFadeOutSpec,
+                        ),
+                    )
                 }
             } else {
                 item(key = "network_servers_empty") {
                     NetworkEmptyServersCard(
                         onClick = { onEditRemoteSource(null) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            placementSpec = null,
+                            fadeOutSpec = itemFadeOutSpec,
+                        ),
                     )
                 }
             }
@@ -342,16 +356,26 @@ fun NetworkSourcesScreen(
                     selectedRemoteSourceId = selectedRemoteSourceId,
                     onOpen = onOpenRemoteSource,
                     onLongClick = { sourceActionTarget = it },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = itemFadeInSpec,
+                        placementSpec = null,
+                        fadeOutSpec = itemFadeOutSpec,
+                    ),
                 )
             }
         }
 
-        if (recentNetworkStreams.isNotEmpty()) {
+        if (!isLoadingSources && recentNetworkStreams.isNotEmpty()) {
             item(key = "network_recent_streams_header") {
                 NetworkSectionHeader(
                     title = stringResource(R.string.network_recent_streams_title),
                     actionText = stringResource(R.string.network_section_see_all),
                     onActionClick = onOpenHistory,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = itemFadeInSpec,
+                        placementSpec = null,
+                        fadeOutSpec = itemFadeOutSpec,
+                    ),
                 )
             }
             item(key = "network_recent_streams_card") {
@@ -361,22 +385,37 @@ fun NetworkSourcesScreen(
                         // 请求头由播放器起播时通过 getProgress(uri) 单条按需解密。
                         onPlayNetworkStream(entry.uriString.toUri())
                     },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = itemFadeInSpec,
+                        placementSpec = null,
+                        fadeOutSpec = itemFadeOutSpec,
+                    ),
                 )
             }
         }
 
-        if (recentBrowserHistory.isNotEmpty()) {
+        if (!isLoadingSources && recentBrowserHistory.isNotEmpty()) {
             item(key = "network_recent_browser_header") {
                 NetworkSectionHeader(
                     title = stringResource(R.string.network_recent_browser_title),
                     actionText = stringResource(R.string.network_section_see_all),
                     onActionClick = onOpenBrowserHistory,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = itemFadeInSpec,
+                        placementSpec = null,
+                        fadeOutSpec = itemFadeOutSpec,
+                    ),
                 )
             }
             item(key = "network_recent_browser_card") {
                 RecentBrowserHistoryCard(
                     entries = recentBrowserHistory,
                     onOpenUrl = onOpenBrowserUrl,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = itemFadeInSpec,
+                        placementSpec = null,
+                        fadeOutSpec = itemFadeOutSpec,
+                    ),
                 )
             }
         }

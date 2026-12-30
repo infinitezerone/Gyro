@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -58,6 +59,14 @@ sealed interface NetworkSourcesUiEvent {
 
 data class RemoteSourcesSnapshot(
     val items: List<RemoteSource> = emptyList(),
+    val isLoaded: Boolean = false,
+)
+
+/** 首页「网络」Tab 三块主要数据的原子快照：首帧等三路查询齐备后一起切换，避免下方区块先后跳出。 */
+data class NetworkHubSnapshot(
+    val remoteSources: List<RemoteSource> = emptyList(),
+    val recentNetworkStreams: List<PlaybackProgress> = emptyList(),
+    val recentBrowserHistory: List<BrowserHistoryEntry> = emptyList(),
     val isLoaded: Boolean = false,
 )
 
@@ -112,9 +121,28 @@ class NetworkSourcesViewModel @Inject constructor(
     private val _isResolvingStream = MutableStateFlow(false)
     val isResolvingStream: StateFlow<Boolean> = _isResolvingStream.asStateFlow()
 
+    val hubSnapshot: StateFlow<NetworkHubSnapshot> =
+        combine(
+            remoteSourceRepository.observeSources(),
+            playbackHistoryRepository.observeRecentNetworkHistory(MAX_RECENT_HUB_ITEMS),
+            browserHistoryRepository.observeRecent(MAX_RECENT_HUB_ITEMS),
+        ) { sources, streams, visits ->
+            NetworkHubSnapshot(
+                remoteSources = sources,
+                recentNetworkStreams = streams,
+                recentBrowserHistory = visits,
+                isLoaded = true,
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = NetworkHubSnapshot(),
+        )
+
     val remoteSourcesSnapshot: StateFlow<RemoteSourcesSnapshot> =
-        remoteSourceRepository.observeSources()
-            .map { RemoteSourcesSnapshot(items = it, isLoaded = true) }
+        hubSnapshot
+            .map { RemoteSourcesSnapshot(items = it.remoteSources, isLoaded = it.isLoaded) }
+            .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -122,8 +150,8 @@ class NetworkSourcesViewModel @Inject constructor(
             )
 
     val remoteSources: StateFlow<List<RemoteSource>> =
-        remoteSourcesSnapshot
-            .map { it.items }
+        hubSnapshot
+            .map { it.remoteSources }
             .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,
@@ -141,7 +169,9 @@ class NetworkSourcesViewModel @Inject constructor(
             )
 
     val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
-        playbackHistoryRepository.observeRecentNetworkHistory(MAX_RECENT_HUB_ITEMS)
+        hubSnapshot
+            .map { it.recentNetworkStreams }
+            .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -149,7 +179,9 @@ class NetworkSourcesViewModel @Inject constructor(
             )
 
     val recentBrowserHistory: StateFlow<List<BrowserHistoryEntry>> =
-        browserHistoryRepository.observeRecent(MAX_RECENT_HUB_ITEMS)
+        hubSnapshot
+            .map { it.recentBrowserHistory }
+            .distinctUntilChanged()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -185,7 +217,7 @@ class NetworkSourcesViewModel @Inject constructor(
     fun refreshRemoteSources(includeLocal: Boolean = true) {
         viewModelScope.launch {
             if (_isRefreshingRemoteSources.value) return@launch
-            val targets = remoteSourcesSnapshot.value.items.filter { includeLocal || !it.isLocalAddress }
+            val targets = hubSnapshot.value.remoteSources.filter { includeLocal || !it.isLocalAddress }
             if (targets.isEmpty()) return@launch
             _isRefreshingRemoteSources.value = true
             try {

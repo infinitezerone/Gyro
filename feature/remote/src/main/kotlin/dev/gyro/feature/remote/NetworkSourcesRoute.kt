@@ -49,9 +49,7 @@ fun NetworkSourcesRoute(
     onOpenBrowserHistory: () -> Unit = onOpenHistory,
     selectedRemoteSourceId: String? = null,
 ) {
-    val remoteSourcesSnapshot by viewModel.remoteSourcesSnapshot.collectAsStateWithLifecycle()
-    val recentNetworkStreams by viewModel.recentNetworkStreams.collectAsStateWithLifecycle()
-    val recentBrowserHistory by viewModel.recentBrowserHistory.collectAsStateWithLifecycle()
+    val hubSnapshot by viewModel.hubSnapshot.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
     val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
@@ -125,8 +123,8 @@ fun NetworkSourcesRoute(
         modifier = modifier,
     ) { contentPadding ->
         NetworkSourcesScreen(
-            remoteSources = remoteSourcesSnapshot.items,
-            isLoadingSources = !remoteSourcesSnapshot.isLoaded,
+            remoteSources = hubSnapshot.remoteSources,
+            isLoadingSources = !hubSnapshot.isLoaded,
             remoteConnectionStatuses = remoteConnectionStatuses,
             isRefreshingRemoteSources = isRefreshingRemoteSources,
             isLanAvailable = isLanAvailable,
@@ -147,8 +145,8 @@ fun NetworkSourcesRoute(
             onOpenBrowserUrl = onOpenBrowserUrl,
             onOpenHistory = onOpenHistory,
             onOpenBrowserHistory = onOpenBrowserHistory,
-            recentNetworkStreams = recentNetworkStreams,
-            recentBrowserHistory = recentBrowserHistory,
+            recentNetworkStreams = hubSnapshot.recentNetworkStreams,
+            recentBrowserHistory = hubSnapshot.recentBrowserHistory,
             onDeleteRemoteSource = viewModel::deleteRemoteSource,
             onRefreshRemoteSources = viewModel::refreshRemoteSources,
             onTestRemoteSource = viewModel::testRemoteSource,

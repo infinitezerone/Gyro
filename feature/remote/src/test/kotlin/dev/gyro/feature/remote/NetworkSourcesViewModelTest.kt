@@ -393,4 +393,52 @@ class NetworkSourcesViewModelTest {
         assertEquals(listOf(NetworkSourcesUiEvent.RemoteSourceDeleted), received)
         job.cancel()
     }
+
+    @Test
+    fun hubSnapshot_waitsForAllStreamsBeforeMarkingLoaded() = runTest(testDispatcher) {
+        val sourcesFlow = kotlinx.coroutines.flow.MutableSharedFlow<List<RemoteSource>>(replay = 0)
+        val browserFlow = kotlinx.coroutines.flow.MutableSharedFlow<List<BrowserHistoryEntry>>(replay = 0)
+        val remoteRepo = mockk<RemoteSourceRepository>(relaxed = true) {
+            every { observeSources() } returns sourcesFlow
+        }
+        val browserRepo = mockk<BrowserHistoryRepository>(relaxed = true) {
+            every { observeRecent(any()) } returns browserFlow
+        }
+        val vm = createNetworkViewModel(
+            remoteSourceRepository = remoteRepo,
+            browserHistoryRepository = browserRepo,
+        )
+
+        val snapshots = mutableListOf<NetworkHubSnapshot>()
+        val job = launch { vm.hubSnapshot.collect { snapshots += it } }
+        advanceUntilIdle()
+
+        assertFalse(snapshots.last().isLoaded)
+
+        val source = RemoteSource(
+            id = "s1",
+            type = RemoteSourceType.WEBDAV,
+            name = "NAS",
+            host = "192.168.1.2",
+            port = 80,
+        )
+        sourcesFlow.emit(listOf(source))
+        advanceUntilIdle()
+        // 浏览记录尚未到达，不应提前把页面切成已加载
+        assertFalse(snapshots.last().isLoaded)
+
+        val visit = BrowserHistoryEntry(
+            url = "https://example.com",
+            title = "Example",
+            host = "example.com",
+            visitedAtMs = 1_000L,
+        )
+        browserFlow.emit(listOf(visit))
+        advanceUntilIdle()
+
+        assertTrue(snapshots.last().isLoaded)
+        assertEquals(listOf(source), snapshots.last().remoteSources)
+        assertEquals(listOf(visit), snapshots.last().recentBrowserHistory)
+        job.cancel()
+    }
 }
