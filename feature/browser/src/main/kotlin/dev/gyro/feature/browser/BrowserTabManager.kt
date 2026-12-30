@@ -62,6 +62,7 @@ internal interface BrowserTabCallbacks {
     ) {}
     fun onOpenNewTabRequested(url: String) {}
     fun onMediaCandidate(tabId: String, resource: RawNetworkResource)
+    fun onPagePosterDetected(tabId: String, pageUrl: String, posterUrl: String) {}
     fun onBlobVideoDetected(tabId: String) {}
     fun onSpaRouteChanged(tabId: String, newUrl: String) {}
     fun onFindResult(tabId: String, activeMatchOrdinal: Int, numberOfMatches: Int, isDoneCounting: Boolean) {}
@@ -81,6 +82,7 @@ internal class ManagedBrowserTab(
 ) {
     val currentPageUrl = AtomicReference("")
     val currentPageTitle = AtomicReference("")
+    val currentPagePosterUrl = AtomicReference("")
     val currentUserAgent = AtomicReference(defaultUserAgent)
     /** Monotonically incremented on every loadUrl/goHome so stale callbacks are discarded. */
     @Volatile
@@ -264,54 +266,7 @@ internal class BrowserTabManager(
             handleDirectDownload(managed, url, userAgent, contentDisposition, mimeType, contentLength)
         }
         attachScrollListener(managed)
-        BrowserSnifferBridge.installWebMessageListener(webView) { payload, sourceOrigin, isMainFrame ->
-            if (payload.isRouteChanged) {
-                if (isMainFrame && isHttpUrl(payload.url)) {
-                    if (isStaleCallback(managed)) return@installWebMessageListener
-                    managed.currentPageUrl.set(payload.url)
-                    callbacks?.onSpaRouteChanged(tabId, payload.url)
-                }
-                return@installWebMessageListener
-            }
-            if (payload.isBlobHint) {
-                callbacks?.onBlobVideoDetected(tabId)
-                return@installWebMessageListener
-            }
-            val topPageUrl = managed.currentPageUrl.get()
-            val effectivePageUrl = if (!isMainFrame && isHttpUrl(sourceOrigin)) {
-                sourceOrigin.trim().trimEnd('/')
-            } else {
-                topPageUrl
-            }
-            val pageTitle = if (isMainFrame) {
-                managed.currentPageTitle.get().takeIf { it.isNotBlank() }
-            } else {
-                null
-            }
-            val ua = managed.currentUserAgent.get()
-            callbacks?.onMediaCandidate(
-                tabId = tabId,
-                resource = RawNetworkResource(
-                    url = payload.url,
-                    pageUrl = effectivePageUrl,
-                    pageTitle = pageTitle,
-                    mimeType = payload.mimeType,
-                    contentLengthBytes = payload.contentLengthBytes,
-                    durationMs = payload.durationMs,
-                    resolutionLabel = payload.resolutionLabel,
-                    source = payload.source,
-                    headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(
-                        url = payload.url,
-                        pageUrl = topPageUrl,
-                        userAgent = ua,
-                        sourceOrigin = sourceOrigin,
-                        isMainFrame = isMainFrame,
-                    ),
-                    detectedAtMs = System.currentTimeMillis(),
-                    suggestedFileName = payload.suggestedFileName,
-                ),
-            )
-        }
+        installSnifferListener(managed)
         webView.webViewClient = createWebViewClient(managed)
         webView.webChromeClient = createWebChromeClient(managed)
         if (userAgentPreset != BrowserUserAgentPreset.DEFAULT) {
@@ -349,6 +304,72 @@ internal class BrowserTabManager(
             )
         } else {
             managed.webView.loadUrl(normalized)
+        }
+    }
+
+    private fun installSnifferListener(managed: ManagedBrowserTab) {
+        val tabId = managed.id
+        BrowserSnifferBridge.installWebMessageListener(managed.webView) { payload, sourceOrigin, isMainFrame ->
+            if (payload.isRouteChanged) {
+                if (isMainFrame && isHttpUrl(payload.url)) {
+                    if (isStaleCallback(managed)) return@installWebMessageListener
+                    managed.currentPageUrl.set(payload.url)
+                    managed.currentPagePosterUrl.set("")
+                    callbacks?.onSpaRouteChanged(tabId, payload.url)
+                }
+                return@installWebMessageListener
+            }
+            if (payload.isPagePoster) {
+                if (isMainFrame && !isStaleCallback(managed)) {
+                    val cleanPoster = payload.posterUrl?.trim().orEmpty()
+                    if (isHttpUrl(cleanPoster)) {
+                        managed.currentPagePosterUrl.set(cleanPoster)
+                        callbacks?.onPagePosterDetected(tabId, managed.currentPageUrl.get(), cleanPoster)
+                    }
+                }
+                return@installWebMessageListener
+            }
+            if (payload.isBlobHint) {
+                callbacks?.onBlobVideoDetected(tabId)
+                return@installWebMessageListener
+            }
+            val topPageUrl = managed.currentPageUrl.get()
+            val effectivePageUrl = if (!isMainFrame && isHttpUrl(sourceOrigin)) {
+                sourceOrigin.trim().trimEnd('/')
+            } else {
+                topPageUrl
+            }
+            val pageTitle = if (isMainFrame) {
+                managed.currentPageTitle.get().takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            val pagePoster = payload.posterUrl?.takeIf { it.isNotBlank() }
+                ?: managed.currentPagePosterUrl.get().takeIf { it.isNotBlank() }
+            val ua = managed.currentUserAgent.get()
+            callbacks?.onMediaCandidate(
+                tabId = tabId,
+                resource = RawNetworkResource(
+                    url = payload.url,
+                    pageUrl = effectivePageUrl,
+                    pageTitle = pageTitle,
+                    mimeType = payload.mimeType,
+                    contentLengthBytes = payload.contentLengthBytes,
+                    durationMs = payload.durationMs,
+                    resolutionLabel = payload.resolutionLabel,
+                    source = payload.source,
+                    headers = BrowserSnifferBridge.captureAntiHotlinkHeaders(
+                        url = payload.url,
+                        pageUrl = topPageUrl,
+                        userAgent = ua,
+                        sourceOrigin = sourceOrigin,
+                        isMainFrame = isMainFrame,
+                    ),
+                    detectedAtMs = System.currentTimeMillis(),
+                    suggestedFileName = payload.suggestedFileName,
+                    posterUrl = pagePoster,
+                ),
+            )
         }
     }
 
@@ -458,6 +479,7 @@ internal class BrowserTabManager(
         managed.lastBackFromUrl = ""
         managed.lastBackAtMs = 0L
         managed.currentPageUrl.set(normalized)
+        managed.currentPagePosterUrl.set("")
         managed.webView.loadUrl(normalized)
         return normalized
     }
@@ -482,6 +504,7 @@ internal class BrowserTabManager(
         managed.lastBackAtMs = 0L
         managed.currentPageUrl.set("")
         managed.currentPageTitle.set("")
+        managed.currentPagePosterUrl.set("")
         if (activeTabId == tabId) {
             activeTabId = null
         }
@@ -750,6 +773,7 @@ internal class BrowserTabManager(
                 if (isBlankUrl(safeUrl) || isStaleCallback(managed)) return
                 val capturedEpoch = managed.navigationEpoch
                 managed.currentPageUrl.set(safeUrl)
+                managed.currentPagePosterUrl.set("")
                 if (capturedEpoch == managed.navigationEpoch) {
                     callbacks?.onPageStarted(managed.id, safeUrl)
                 }
@@ -944,6 +968,7 @@ internal class BrowserTabManager(
         if (MediaSnifferAccumulator.classify(probe) == null) return
 
         val pageTitle = managed.currentPageTitle.get().takeIf { it.isNotBlank() }
+        val pagePoster = managed.currentPagePosterUrl.get().takeIf { it.isNotBlank() }
         val ua = managed.currentUserAgent.get()
         val antiHotlink = BrowserSnifferBridge.captureAntiHotlinkHeaders(reqUrl, pageUrl, ua)
         // Keep real request headers (e.g. iframe Referer/Origin/Cookie/UA) and only fill missing ones.
@@ -957,6 +982,7 @@ internal class BrowserTabManager(
                 pageTitle = pageTitle,
                 headers = mergedHeaders,
                 detectedAtMs = System.currentTimeMillis(),
+                posterUrl = pagePoster,
             ),
         )
     }
@@ -1061,6 +1087,7 @@ internal class BrowserTabManager(
                 headers = headers,
                 detectedAtMs = System.currentTimeMillis(),
                 suggestedFileName = fileName,
+                posterUrl = managed.currentPagePosterUrl.get().takeIf { it.isNotBlank() },
             ),
         )
     }
@@ -1097,6 +1124,7 @@ internal class BrowserTabManager(
                 isMainFrame = true,
             ),
             detectedAtMs = System.currentTimeMillis(),
+            posterUrl = managed.currentPagePosterUrl.get().takeIf { it.isNotBlank() },
         )
         val kind = MediaSnifferAccumulator.classify(candidate)
         if (kind != SniffedMediaKind.DIRECT_VIDEO && kind != SniffedMediaKind.HLS_PLAYLIST) {

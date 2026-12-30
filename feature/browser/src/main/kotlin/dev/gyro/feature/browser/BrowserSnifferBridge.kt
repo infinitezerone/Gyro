@@ -34,8 +34,10 @@ internal data class SnifferJsPayload(
     val resolutionLabel: String? = null,
     val source: SniffedSource = SniffedSource.DOM_VIDEO,
     val suggestedFileName: String? = null,
+    val posterUrl: String? = null,
     val isBlobHint: Boolean = false,
     val isRouteChanged: Boolean = false,
+    val isPagePoster: Boolean = false,
 )
 
 /**
@@ -105,6 +107,45 @@ internal object BrowserSnifferBridge {
     } catch (e) {}
   }
 
+  var lastPosterUrl = '';
+
+  function findPagePoster() {
+    try {
+      var videos = document.querySelectorAll ? document.querySelectorAll('video[poster]') : [];
+      for (var i = 0; i < videos.length; i++) {
+        var p = videos[i].getAttribute('poster') || videos[i].poster || '';
+        var absV = toAbsUrl(p);
+        if (absV && (absV.indexOf('http://') === 0 || absV.indexOf('https://') === 0)) return absV;
+      }
+      var metas = [
+        'meta[property="og:image"]',
+        'meta[name="og:image"]',
+        'meta[name="twitter:image"]',
+        'meta[property="twitter:image"]',
+        'link[rel="image_src"]'
+      ];
+      for (var m = 0; m < metas.length; m++) {
+        var el = document.querySelector ? document.querySelector(metas[m]) : null;
+        if (!el) continue;
+        var val = el.getAttribute('content') || el.getAttribute('href') || '';
+        var absM = toAbsUrl(val);
+        if (absM && (absM.indexOf('http://') === 0 || absM.indexOf('https://') === 0)) return absM;
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function emitPagePoster() {
+    try {
+      if (window !== window.top) return;
+      var p = findPagePoster();
+      if (p && p !== lastPosterUrl) {
+        lastPosterUrl = p;
+        postRaw({ source: 'PAGE_POSTER', url: p });
+      }
+    } catch (e) {}
+  }
+
   function postCandidate(payload) {
     try {
       if (!payload || !payload.url) return;
@@ -118,6 +159,10 @@ internal object BrowserSnifferBridge {
       var abs = toAbsUrl(payload.url);
       if (!abs || (abs.indexOf('http://') !== 0 && abs.indexOf('https://') !== 0)) return;
       payload.url = abs;
+      if (!payload.posterUrl) {
+        var pagePoster = findPagePoster();
+        if (pagePoster) payload.posterUrl = pagePoster;
+      }
       postRaw(payload);
     } catch (e) {}
   }
@@ -303,13 +348,18 @@ internal object BrowserSnifferBridge {
       if (el.loop && el.muted && dur > 0 && dur < 10000) return;
       var w = el.videoWidth || 0;
       var h = el.videoHeight || 0;
+      var rawPoster = el.getAttribute('poster') || el.poster || '';
+      var posterAbs = rawPoster ? toAbsUrl(rawPoster) : '';
+      var poster = (posterAbs && (posterAbs.indexOf('http://') === 0 || posterAbs.indexOf('https://') === 0))
+        ? posterAbs : (findPagePoster() || null);
       if (src) {
         postCandidate({
           source: 'DOM_VIDEO',
           url: src,
           durationMs: dur,
           width: w,
-          height: h
+          height: h,
+          posterUrl: poster
         });
       }
       var sources = el.querySelectorAll ? el.querySelectorAll('source[src]') : [];
@@ -327,7 +377,8 @@ internal object BrowserSnifferBridge {
           mimeType: s.getAttribute('type') || null,
           durationMs: dur,
           width: sw,
-          height: sh
+          height: sh,
+          posterUrl: poster
         });
       }
     } catch (e) {}
@@ -356,13 +407,16 @@ internal object BrowserSnifferBridge {
     var target = document.documentElement || document;
     if (!target || typeof MutationObserver !== 'function') return;
     scanDom(document);
+    emitPagePoster();
     var observer = new MutationObserver(function(mutations) {
       for (var i = 0; i < mutations.length; i++) {
         var m = mutations[i];
         if (m.type === 'attributes' && m.target) {
           var tag = (m.target.tagName || '').toLowerCase();
-          if (tag === 'video') inspectVideo(m.target);
-          else if (tag === 'source') {
+          if (tag === 'video') {
+            inspectVideo(m.target);
+            emitPagePoster();
+          } else if (tag === 'source') {
             var s = m.target.getAttribute('src') || '';
             if (s) postCandidate({ source: 'DOM_VIDEO', url: s, mimeType: m.target.getAttribute('type') || null });
           }
@@ -371,8 +425,10 @@ internal object BrowserSnifferBridge {
             var node = m.addedNodes[j];
             if (!node || node.nodeType !== 1) continue;
             var nTag = (node.tagName || '').toLowerCase();
-            if (nTag === 'video') inspectVideo(node);
-            else if (nTag === 'source') {
+            if (nTag === 'video') {
+              inspectVideo(node);
+              emitPagePoster();
+            } else if (nTag === 'source') {
               var srcAttr = node.getAttribute('src') || '';
               if (srcAttr) postCandidate({ source: 'DOM_VIDEO', url: srcAttr, mimeType: node.getAttribute('type') || null });
             } else {
@@ -382,7 +438,7 @@ internal object BrowserSnifferBridge {
         }
       }
     });
-    observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'poster'] });
 
     document.addEventListener('loadedmetadata', function(e) {
       if (e && e.target && (e.target.tagName || '').toLowerCase() === 'video') inspectVideo(e.target);
@@ -401,6 +457,7 @@ internal object BrowserSnifferBridge {
           var nextKey = (window.location.origin || '') + (window.location.pathname || '');
           if (nextKey && nextKey !== lastRouteKey) {
             lastRouteKey = nextKey;
+            lastPosterUrl = '';
             postRaw({ source: 'SPA_ROUTE', url: window.location.href });
           }
         } catch (e) {}
@@ -715,6 +772,9 @@ internal object BrowserSnifferBridge {
         if (rawSource == "SPA_ROUTE" && isHttpUrl(url)) {
             return SnifferJsPayload(url = url, isRouteChanged = true)
         }
+        if (rawSource == "PAGE_POSTER" && isHttpUrl(url)) {
+            return SnifferJsPayload(url = url, posterUrl = url, isPagePoster = true)
+        }
         if (rawSource == "DOM_BLOB" && url.startsWith("blob:", ignoreCase = true)) {
             return SnifferJsPayload(url = url, source = SniffedSource.DOM_VIDEO, isBlobHint = true)
         }
@@ -731,6 +791,7 @@ internal object BrowserSnifferBridge {
         val resolution = parseResolutionLabel(obj)
         val suggestedName = parseContentDispositionFilename(obj.stringOrNull("contentDisposition"))
             ?: obj.stringOrNull("suggestedFileName")?.trim()?.takeIf { it.isNotEmpty() }
+        val posterUrl = obj.stringOrNull("posterUrl")?.trim()?.takeIf(::isHttpUrl)
         return SnifferJsPayload(
             url = url,
             mimeType = mime,
@@ -739,6 +800,7 @@ internal object BrowserSnifferBridge {
             resolutionLabel = resolution,
             source = source,
             suggestedFileName = suggestedName,
+            posterUrl = posterUrl,
         )
     }
 

@@ -32,6 +32,7 @@ internal data class SnifferUpdate(
 internal class TabSnifferData {
     val accumulator = MediaSnifferAccumulator()
     val pageTitles = LinkedHashMap<String, String>()
+    val pagePosters = LinkedHashMap<String, String>()
     val probeStates = LinkedHashMap<String, ProbeAttemptState>()
     val probeJobs = mutableListOf<Job>()
     val enrichedMeta = LinkedHashMap<String, SniffedEnrichment>()
@@ -44,7 +45,10 @@ internal class TabSnifferData {
     fun resetSniffer(clearTitles: Boolean) {
         cancelProbes()
         accumulator.clear()
-        if (clearTitles) pageTitles.clear()
+        if (clearTitles) {
+            pageTitles.clear()
+            pagePosters.clear()
+        }
         probeStates.clear()
         enrichedMeta.clear()
         cachedHlsProbes.clear()
@@ -301,6 +305,19 @@ internal class BrowserSnifferState {
         }
     }
 
+    fun recordPagePoster(tabId: String, pageUrl: String, rawPosterUrl: String): SnifferUpdate? {
+        val pageKey = normalizePageKey(pageUrl.trim())
+        val cleanPoster = rawPosterUrl.trim()
+        if (pageKey.isEmpty() || !isHttpUrl(cleanPoster)) return null
+        return synchronized(lock) {
+            val data = tabs[tabId] ?: return@synchronized null
+            if (data.pagePosters[pageKey] == cleanPoster) return@synchronized null
+            data.pagePosters[pageKey] = cleanPoster
+            if (data.accumulator.snapshot().isEmpty()) return@synchronized null
+            buildUpdateLocked(data)
+        }
+    }
+
     private fun recordSuppressedChildrenLocked(
         data: TabSnifferData,
         parentKey: String,
@@ -384,15 +401,23 @@ internal class BrowserSnifferState {
                 MediaSnifferAccumulator.canonicalKey(item.url) in data.suppressedChildren
             }
         }
-        if (visible.isEmpty() || (data.pageTitles.isEmpty() && data.enrichedMeta.isEmpty())) {
+        if (visible.isEmpty() ||
+            (data.pageTitles.isEmpty() && data.pagePosters.isEmpty() && data.enrichedMeta.isEmpty())
+        ) {
             return visible
         }
         return visible.map { item ->
-            val candidateTitle = data.pageTitles[normalizePageKey(item.sourcePageUrl)]
+            val pageKey = normalizePageKey(item.sourcePageUrl)
+            val candidateTitle = data.pageTitles[pageKey]
             val resolvedTitle = if (candidateTitle != null && isFallbackTitle(item)) candidateTitle else item.title
+            val resolvedPoster = item.posterUrl?.takeIf { it.isNotBlank() } ?: data.pagePosters[pageKey]
             val enrichment = data.enrichedMeta[MediaSnifferAccumulator.canonicalKey(item.url)]
             if (enrichment == null) {
-                if (resolvedTitle != item.title) item.copy(title = resolvedTitle) else item
+                if (resolvedTitle != item.title || resolvedPoster != item.posterUrl) {
+                    item.copy(title = resolvedTitle, posterUrl = resolvedPoster)
+                } else {
+                    item
+                }
             } else {
                 item.copy(
                     title = resolvedTitle,
@@ -400,6 +425,7 @@ internal class BrowserSnifferState {
                     contentLengthBytes = maxKnownBytes(item.contentLengthBytes, enrichment.contentLengthBytes),
                     durationMs = if (item.durationMs > 0L) item.durationMs else enrichment.durationMs,
                     resolutionLabel = item.resolutionLabel?.takeIf { it.isNotBlank() } ?: enrichment.resolutionLabel,
+                    posterUrl = resolvedPoster,
                 )
             }
         }

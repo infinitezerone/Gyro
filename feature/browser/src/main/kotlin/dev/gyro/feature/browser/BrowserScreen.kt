@@ -68,6 +68,7 @@ import dev.gyro.core.model.BrowserHistoryEntry
 import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.ui.component.media.HlsQualityPickerSheet
 import dev.gyro.core.ui.component.media.HlsQualityProbingSheet
+import dev.gyro.core.ui.component.media.StreamThumbnailCache
 import kotlinx.coroutines.launch
 
 private enum class BrowserActiveSheet {
@@ -191,6 +192,9 @@ fun BrowserRoute(
 
             override fun onMediaCandidate(tabId: String, resource: RawNetworkResource) =
                 viewModel.onRawMediaCandidate(tabId, resource)
+
+            override fun onPagePosterDetected(tabId: String, pageUrl: String, posterUrl: String) =
+                viewModel.onPagePosterDetected(tabId, pageUrl, posterUrl)
 
             override fun onBlobVideoDetected(tabId: String) =
                 viewModel.onBlobVideoDetected(tabId)
@@ -554,12 +558,33 @@ fun BrowserRoute(
 
     val currentUaLabel = uiState.userAgentPreset.displayLabelOrNull()
 
+    LaunchedEffect(activeSheet, uiState.sniffedItems) {
+        if (activeSheet != BrowserActiveSheet.SNIFFER) return@LaunchedEffect
+        for (item in uiState.sniffedItems) {
+            val poster = item.posterUrl?.takeIf { it.isNotBlank() } ?: continue
+            StreamThumbnailCache.cacheFromUrlAsync(
+                context = context,
+                streamUri = item.url,
+                posterUrl = poster,
+                headers = item.headers,
+            )
+        }
+    }
+
     when (activeSheet) {
         BrowserActiveSheet.SNIFFER -> SniffedMediaSheet(
             items = uiState.sniffedItems,
             hlsVariantCounts = uiState.hlsVariantCounts,
             hasBlobVideo = uiState.hasBlobVideo,
             onPlay = { item ->
+                item.posterUrl?.takeIf { it.isNotBlank() }?.let { poster ->
+                    StreamThumbnailCache.cacheFromUrlAsync(
+                        context = context,
+                        streamUri = item.url,
+                        posterUrl = poster,
+                        headers = item.headers,
+                    )
+                }
                 activeSheet = null
                 onPlayMedia(item.url, item.title.ifBlank { item.url }, item.headers)
             },

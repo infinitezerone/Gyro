@@ -29,6 +29,7 @@ data class RawNetworkResource(
     val headers: Map<String, String> = emptyMap(),
     val detectedAtMs: Long = 0L,
     val suggestedFileName: String? = null,
+    val posterUrl: String? = null,
 )
 
 /**
@@ -46,6 +47,7 @@ data class SniffedMediaItem(
     val headers: Map<String, String> = emptyMap(),
     val segmentCount: Int = 0,
     val detectedAtMs: Long = 0L,
+    val posterUrl: String? = null,
 )
 
 /**

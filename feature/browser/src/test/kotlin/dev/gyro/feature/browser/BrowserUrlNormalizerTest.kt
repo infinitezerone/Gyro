@@ -1570,4 +1570,51 @@ class BrowserUrlNormalizerTest {
         advanceUntilIdle()
         assertEquals("https://yandex.com/search/?text=gyro+video", vmSearch.uiState.value.currentUrl)
     }
+
+    @Test
+    fun parseJsPayload_parsesPosterUrlAndPagePosterEvent() {
+        val candidate = BrowserSnifferBridge.parseJsPayload(
+            """{"source":"DOM_VIDEO","url":"https://cdn.example/v.mp4","posterUrl":"https://cdn.example/poster.jpg"}""",
+        )
+        assertNotNull(candidate)
+        assertFalse(candidate!!.isPagePoster)
+        assertEquals("https://cdn.example/poster.jpg", candidate.posterUrl)
+
+        val pagePoster = BrowserSnifferBridge.parseJsPayload(
+            """{"source":"PAGE_POSTER","url":"https://cdn.example/og.jpg"}""",
+        )
+        assertNotNull(pagePoster)
+        assertTrue(pagePoster!!.isPagePoster)
+        assertEquals("https://cdn.example/og.jpg", pagePoster.posterUrl)
+    }
+
+    @Test
+    fun viewModel_onPagePosterDetectedBackfillsExistingSniffedItems() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        vm.ensureInitialTab("https://site.example/watch/ep1")
+        advanceUntilIdle()
+        val tabId = vm.uiState.value.activeTabId!!
+
+        vm.onRawMediaCandidate(
+            tabId,
+            RawNetworkResource(
+                url = "https://cdn.example/ep1/video.mp4",
+                pageUrl = "https://site.example/watch/ep1",
+                mimeType = "video/mp4",
+            ),
+        )
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.sniffedItems.single().posterUrl)
+
+        vm.onPagePosterDetected(
+            tabId = tabId,
+            pageUrl = "https://site.example/watch/ep1",
+            posterUrl = "https://cdn.example/ep1/cover.jpg",
+        )
+        advanceUntilIdle()
+        assertEquals(
+            "https://cdn.example/ep1/cover.jpg",
+            vm.uiState.value.sniffedItems.single().posterUrl,
+        )
+    }
 }

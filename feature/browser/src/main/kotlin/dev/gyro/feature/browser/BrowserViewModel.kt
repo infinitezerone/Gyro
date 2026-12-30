@@ -654,6 +654,11 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
+    fun onPagePosterDetected(tabId: String, pageUrl: String, posterUrl: String) {
+        val update = snifferState.recordPagePoster(tabId, pageUrl, posterUrl) ?: return
+        applySnifferUpdate(tabId, update)
+    }
+
     fun downloadSniffedItem(item: SniffedMediaItem) {
         downloadCoordinator.downloadItem(_uiState.value.activeTabId, item)
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +53,8 @@ import dev.gyro.core.model.BrowserTabSummary
 import dev.gyro.core.model.SniffedMediaItem
 import dev.gyro.core.model.SniffedMediaKind
 import dev.gyro.core.ui.component.browser.BrowserFavicon
+import dev.gyro.core.ui.component.media.StreamThumbnailCache
+import dev.gyro.core.ui.component.media.StreamThumbnailImage
 
 @Composable
 internal fun SniffedMediaSheet(
@@ -391,6 +395,42 @@ private fun SniffedSecondaryToggleRow(
 }
 
 @Composable
+private fun SniffedMediaPosterThumb(
+    uriString: String,
+    posterUrl: String?,
+    headers: Map<String, String>,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .width(88.dp)
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(GyroColors.PanelTrack),
+    ) {
+        StreamThumbnailImage(
+            uriString = uriString,
+            posterUrl = posterUrl,
+            headers = headers,
+            modifier = Modifier.fillMaxSize(),
+            fallback = {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.Play,
+                        contentDescription = null,
+                        tint = GyroColors.TextMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
 private fun SniffedMediaCard(
     item: SniffedMediaItem,
     onPlay: () -> Unit,
@@ -442,7 +482,10 @@ private fun SniffedMediaCard(
     } else {
         formatDisplayDomain(item.url)
     }
+    val context = LocalContext.current
     val isDash = item.kind == SniffedMediaKind.DASH_MANIFEST
+    val hasPosterCover = !item.posterUrl.isNullOrBlank() ||
+        StreamThumbnailCache.hasMemoryCached(context, item.url)
 
     Surface(
         modifier = modifier
@@ -495,6 +538,13 @@ private fun SniffedMediaCard(
                             )
                         }
                     }
+                }
+                if (hasPosterCover) {
+                    SniffedMediaPosterThumb(
+                        uriString = item.url,
+                        posterUrl = item.posterUrl,
+                        headers = item.headers,
+                    )
                 }
                 Text(
                     text = item.title.ifBlank { formatDisplayDomain(item.url) },

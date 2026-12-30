@@ -31,6 +31,7 @@ class MediaSnifferAccumulator(
         val existing = itemsByKey[key]
         val title = resolveTitle(resource)
         val mergedHeaders = mergeHeaders(existing?.headers.orEmpty(), resource.headers)
+        val cleanPoster = resource.posterUrl?.trim()?.takeIf { it.isNotBlank() }
         if (existing != null) {
             val updated = existing.copy(
                 title = existing.title.ifBlank { title },
@@ -39,6 +40,7 @@ class MediaSnifferAccumulator(
                 durationMs = maxKnown(existing.durationMs, resource.durationMs),
                 resolutionLabel = resource.resolutionLabel?.takeIf { it.isNotBlank() } ?: existing.resolutionLabel,
                 headers = mergedHeaders,
+                posterUrl = existing.posterUrl?.takeIf { it.isNotBlank() } ?: cleanPoster,
             )
             if (updated == existing) return false
             itemsByKey[key] = updated
@@ -61,6 +63,7 @@ class MediaSnifferAccumulator(
             headers = mergedHeaders,
             segmentCount = foldedSegments,
             detectedAtMs = resource.detectedAtMs,
+            posterUrl = cleanPoster,
         )
         return true
     }
