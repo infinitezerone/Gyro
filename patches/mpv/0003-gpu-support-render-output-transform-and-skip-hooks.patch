@@ -151,9 +151,9 @@ index 6e6e39b3f0..a83ca37bfc 100644
 +    }
 +}
 +
- double gl_video_scale_ambient_lux(float lmin, float lmax,
-                                   float rmin, float rmax, double lux)
+ bool gpu_get_auto_param(const struct mp_image *mpi, struct bstr name, double *out)
  {
+     const struct mp_image_params *params = &mpi->params;
 diff --git a/video/out/gpu/utils.h b/video/out/gpu/utils.h
 index 0599dbe30d..a89f2ed09d 100644
 --- a/video/out/gpu/utils.h
@@ -165,8 +165,8 @@ index 0599dbe30d..a89f2ed09d 100644
 +void gl_transform_rect_to_ndc(struct gl_transform *t,
 +                              const struct mp_rect *rc, bool flip);
 +
- double gl_video_scale_ambient_lux(float lmin, float lmax,
-                                   float rmin, float rmax, double lux);
+ // Get automatic parameter value for user shaders
+ bool gpu_get_auto_param(const struct mp_image *mpi, struct bstr name, double *out);
  
 diff --git a/video/out/gpu/video.c b/video/out/gpu/video.c
 index 6122e51422..ba70078d9d 100644
