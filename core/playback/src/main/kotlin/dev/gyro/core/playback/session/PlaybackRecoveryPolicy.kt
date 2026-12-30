@@ -1,7 +1,9 @@
 package dev.gyro.core.playback.session
 
+import dev.gyro.core.playback.model.NetworkErrorKind
 import dev.gyro.core.playback.model.PlaybackFailureReason
 import dev.gyro.engine.model.PlaybackFact
+import java.util.Locale
 
 /**
  * The single rule book that says what a playback fact means for recovery.
@@ -50,13 +52,14 @@ class PlaybackRecoveryPolicy {
     }
 
     /**
-     * mpv reported `end-file(reason=error)`.
+     * mpv reported `end-file(reason=error)` or a fatal curl stream error.
      *
      * Frame-level hardware decode failures are handled inside mpv by `hwdec-software-fallback`,
-     * whereas `end-file(error)` is opaque across network timeouts, HTTP errors, demux failures, and
-     * corrupt streams. Never downgrade hwdec from here: only mid-stream drops after the file
-     * already opened (`afterFileLoaded`) and without an unretryable format error (`-12`/`-17`)
-     * warrant a network reconnect; pre-open failures (401/403/404/connect timeout) fail at once.
+     * whereas `end-file(error)` covers network timeouts, TLS errors, HTTP errors, demux failures,
+     * and corrupt streams. Never downgrade hwdec from here. Transient network failures retry up to
+     * budget: mid-stream drops after the file loaded, plus pre-open TLS/timeout errors (which
+     * commonly occur on rapid reconnects to signed CDNs). Permanent auth/404/format errors fail
+     * immediately.
      */
     private fun decideEndFileError(
         detail: String?,
@@ -65,17 +68,64 @@ class PlaybackRecoveryPolicy {
         budget: RecoveryBudget,
         isNetworkSource: Boolean,
     ): Action {
+        val rawDetail = detail?.takeIf { it.isNotBlank() } ?: REASON_PLAYBACK_FAILED
+        if (mpvErrorCode in UNRETRYABLE_MPV_ERRORS) {
+            return Action.Fail(PlaybackFailureReason.UnsupportedFormat(rawDetail))
+        }
+
+        val networkKind = if (isNetworkSource) classifyNetworkError(rawDetail) else null
+        val isTransientNetworkError = networkKind == NetworkErrorKind.SSL ||
+            networkKind == NetworkErrorKind.TIMEOUT
+        val isPermanentNetworkError = networkKind == NetworkErrorKind.AUTH_OR_FORBIDDEN ||
+            networkKind == NetworkErrorKind.NOT_FOUND
         val retryable = isNetworkSource &&
-            afterFileLoaded &&
-            mpvErrorCode !in UNRETRYABLE_MPV_ERRORS
+            !isPermanentNetworkError &&
+            (afterFileLoaded || isTransientNetworkError)
+
         if (retryable && budget.trySpendNetworkRetry()) {
             return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
         }
         return Action.Fail(
-            PlaybackFailureReason.DemuxError(
-                detail?.takeIf { it.isNotBlank() } ?: REASON_PLAYBACK_FAILED
-            )
+            if (networkKind != null) {
+                PlaybackFailureReason.NetworkError(
+                    kind = networkKind,
+                    detail = sanitizeNetworkDetail(rawDetail),
+                )
+            } else {
+                PlaybackFailureReason.DemuxError(rawDetail)
+            }
         )
+    }
+
+    private fun classifyNetworkError(detail: String): NetworkErrorKind? {
+        val lowered = detail.lowercase(Locale.ROOT)
+        return when {
+            lowered.contains("ssl") || lowered.contains("tls") -> NetworkErrorKind.SSL
+            lowered.contains("timeout") || lowered.contains("timed out") -> NetworkErrorKind.TIMEOUT
+            lowered.contains("401") ||
+                lowered.contains("403") ||
+                lowered.contains("unauthorized") ||
+                lowered.contains("forbidden") -> NetworkErrorKind.AUTH_OR_FORBIDDEN
+            lowered.contains("404") || lowered.contains("not found") -> NetworkErrorKind.NOT_FOUND
+            lowered.contains("could not resolve") ||
+                lowered.contains("couldn't connect") ||
+                lowered.contains("connection reset") ||
+                lowered.contains("connection refused") ||
+                lowered.contains("transfer failed") ||
+                lowered.contains("network") -> NetworkErrorKind.CONNECTION
+            else -> null
+        }
+    }
+
+    private fun sanitizeNetworkDetail(raw: String): String {
+        val beforeTarget = raw
+            .substringBefore("; mpv failed")
+            .substringBefore(", target=")
+            .removePrefix("mpv stream error (")
+            .removePrefix("error:")
+            .removePrefix("transfer failed:")
+            .trim()
+        return beforeTarget.take(MAX_DETAIL_LENGTH)
     }
 
     private companion object {
@@ -84,5 +134,6 @@ class PlaybackRecoveryPolicy {
         const val MPV_ERROR_UNSUPPORTED = -17
         val UNRETRYABLE_MPV_ERRORS = setOf(MPV_ERROR_UNKNOWN_FORMAT, MPV_ERROR_UNSUPPORTED)
         const val REASON_PLAYBACK_FAILED = "mpv failed to load or play the media"
+        const val MAX_DETAIL_LENGTH = 80
     }
 }

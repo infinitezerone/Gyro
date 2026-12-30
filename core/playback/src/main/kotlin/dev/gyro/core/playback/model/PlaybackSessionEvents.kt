@@ -12,8 +12,22 @@ enum class PlaybackTriggerSource {
     RESTORE_FROM_BACKGROUND,
 }
 
+/** Fine-grained network failure categories surfaced to the player error overlay. */
+enum class NetworkErrorKind {
+    SSL,
+    TIMEOUT,
+    CONNECTION,
+    AUTH_OR_FORBIDDEN,
+    NOT_FOUND,
+}
+
 /** Classified reason for a terminal playback failure surfaced by the session layer. */
 sealed interface PlaybackFailureReason {
+    data class NetworkError(
+        val kind: NetworkErrorKind,
+        val detail: String = "",
+    ) : PlaybackFailureReason
+    data class UnsupportedFormat(val message: String) : PlaybackFailureReason
     data class DemuxError(val message: String) : PlaybackFailureReason
     data class FileNotFound(val uri: Uri) : PlaybackFailureReason
     data class PermissionDenied(val uri: Uri) : PlaybackFailureReason

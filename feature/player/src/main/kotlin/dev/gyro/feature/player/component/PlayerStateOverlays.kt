@@ -59,6 +59,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.chrome.GyroSnackbarHost
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.playback.model.NetworkErrorKind
 import dev.gyro.core.playback.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -75,6 +76,64 @@ import kotlinx.coroutines.isActive
  * buffering spinner. They take no engine state - the caller decides when they apply - so a
  * playback-state change never pulls the player layout into recomposition on their behalf.
  */
+private data class PlaybackErrorDisplay(
+    val titleRes: Int,
+    val descriptionRes: Int,
+    val technicalDetail: String? = null,
+)
+
+private fun resolvePlaybackErrorDisplay(reason: PlaybackFailureReason?): PlaybackErrorDisplay =
+    when (reason) {
+        is PlaybackFailureReason.NetworkError -> when (reason.kind) {
+            NetworkErrorKind.SSL -> PlaybackErrorDisplay(
+                titleRes = R.string.player_error_network_ssl_title,
+                descriptionRes = R.string.player_error_network_ssl_desc,
+                technicalDetail = reason.detail.takeIf { it.isNotBlank() },
+            )
+            NetworkErrorKind.TIMEOUT -> PlaybackErrorDisplay(
+                titleRes = R.string.player_error_network_timeout_title,
+                descriptionRes = R.string.player_error_network_timeout_desc,
+                technicalDetail = reason.detail.takeIf { it.isNotBlank() },
+            )
+            NetworkErrorKind.CONNECTION -> PlaybackErrorDisplay(
+                titleRes = R.string.player_error_network_conn_title,
+                descriptionRes = R.string.player_error_network_conn_desc,
+                technicalDetail = reason.detail.takeIf { it.isNotBlank() },
+            )
+            NetworkErrorKind.AUTH_OR_FORBIDDEN -> PlaybackErrorDisplay(
+                titleRes = R.string.player_error_network_auth_title,
+                descriptionRes = R.string.player_error_network_auth_desc,
+                technicalDetail = reason.detail.takeIf { it.isNotBlank() },
+            )
+            NetworkErrorKind.NOT_FOUND -> PlaybackErrorDisplay(
+                titleRes = R.string.player_error_network_not_found_title,
+                descriptionRes = R.string.player_error_network_not_found_desc,
+                technicalDetail = reason.detail.takeIf { it.isNotBlank() },
+            )
+        }
+        is PlaybackFailureReason.UnsupportedFormat -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_format_title,
+            descriptionRes = R.string.player_error_format_desc,
+        )
+        is PlaybackFailureReason.FileNotFound -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_title,
+            descriptionRes = R.string.player_error_file_not_found,
+        )
+        is PlaybackFailureReason.PermissionDenied -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_title,
+            descriptionRes = R.string.player_error_permission_denied,
+        )
+        is PlaybackFailureReason.DemuxError -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_title,
+            descriptionRes = R.string.player_error_desc,
+        )
+        PlaybackFailureReason.Unknown,
+        null -> PlaybackErrorDisplay(
+            titleRes = R.string.player_error_title,
+            descriptionRes = R.string.player_error_unknown_desc,
+        )
+    }
+
 @Composable
 fun PlayerPlaybackErrorCard(
     error: Throwable,
@@ -89,13 +148,7 @@ fun PlayerPlaybackErrorCard(
     // part of the composable's inputs, so switching to a different error does not reuse stale content.
     @Suppress("UNUSED_EXPRESSION")
     error
-    val descriptionRes = when (failureReason) {
-        is PlaybackFailureReason.FileNotFound -> R.string.player_error_file_not_found
-        is PlaybackFailureReason.PermissionDenied -> R.string.player_error_permission_denied
-        is PlaybackFailureReason.DemuxError,
-        PlaybackFailureReason.Unknown,
-        null -> R.string.player_error_desc
-    }
+    val display = resolvePlaybackErrorDisplay(failureReason)
     // Plain Box, not Material3 Surface: Surface attaches an empty pointerInput node that blocks
     // touches underneath. Only the buttons below should consume taps; text/card area stays through.
     val cardShape = RoundedCornerShape(24.dp)
@@ -129,7 +182,7 @@ fun PlayerPlaybackErrorCard(
             }
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = stringResource(R.string.player_error_title),
+                text = stringResource(display.titleRes),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
@@ -137,12 +190,25 @@ fun PlayerPlaybackErrorCard(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = stringResource(descriptionRes),
+                text = stringResource(display.descriptionRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
                 lineHeight = 19.sp,
             )
+            display.technicalDetail?.let { detail ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = Color.White.copy(alpha = 0.44f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(modifier = Modifier.height(20.dp))
             // Stacked hierarchy keeps every button roomy on narrow portrait screens:
             // primary retry spans full width, secondary actions share a balanced row underneath.
@@ -369,7 +435,8 @@ internal fun shouldOfferSoftwareRetry(
 ): Boolean {
     if (!hasActiveUri) return false
     if (failureReason is PlaybackFailureReason.FileNotFound ||
-        failureReason is PlaybackFailureReason.PermissionDenied
+        failureReason is PlaybackFailureReason.PermissionDenied ||
+        failureReason is PlaybackFailureReason.NetworkError
     ) {
         return false
     }

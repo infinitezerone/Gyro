@@ -903,9 +903,10 @@ fn emit_stream_error(env: &mut JNIEnv, detail: &str, epoch: i64) {
     }
 }
 
-/// Detects fatal `libcurl` stream transfer failures emitted through `MPV_EVENT_LOG_MESSAGE`.
-/// With `keep-open=yes`, mpv may translate a mid-stream curl failure into `eof-reached=true`
-/// instead of `MPV_EVENT_END_FILE(reason=error)`.
+/// Detects fatal `libcurl` stream errors emitted through `MPV_EVENT_LOG_MESSAGE`.
+/// Covers both mid-stream `transfer failed:` (which mpv may surface as `eof-reached=true` under
+/// `keep-open=yes`) and pre-open `error:` lines (which precede `END_FILE(reason=error, error=-13)`
+/// without carrying the underlying TLS/HTTP detail).
 pub(crate) fn extract_stream_error(prefix: &str, level: &str, text: &str) -> Option<String> {
     if prefix != "curl" {
         return None;
@@ -914,7 +915,7 @@ pub(crate) fn extract_stream_error(prefix: &str, level: &str, text: &str) -> Opt
         return None;
     }
     let trimmed = text.trim();
-    if trimmed.starts_with("transfer failed:") {
+    if trimmed.starts_with("transfer failed:") || trimmed.starts_with("error:") {
         Some(trimmed.to_string())
     } else {
         None
@@ -1002,6 +1003,10 @@ mod tests {
             extract_stream_error("curl", "fatal", "transfer failed: Timeout was reached")
                 .as_deref(),
             Some("transfer failed: Timeout was reached")
+        );
+        assert_eq!(
+            extract_stream_error("curl", "error", "error: SSL connect error").as_deref(),
+            Some("error: SSL connect error")
         );
         assert_eq!(
             extract_stream_error("curl", "warn", "transfer failed: SSL connect error"),

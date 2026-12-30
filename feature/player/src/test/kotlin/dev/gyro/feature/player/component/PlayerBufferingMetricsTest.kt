@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.component
 
 import android.net.TestUri
+import dev.gyro.core.playback.model.NetworkErrorKind
 import dev.gyro.core.playback.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import org.junit.Assert.assertEquals
@@ -51,10 +52,32 @@ class PlayerBufferingMetricsTest {
         assertTrue(
             shouldOfferSoftwareRetry(
                 hasActiveUri = true,
+                failureReason = PlaybackFailureReason.UnsupportedFormat("unknown format"),
+                hwdecCurrent = "mediacodec",
+                hwdecRequested = "mediacodec",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            )
+        )
+        assertTrue(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
                 failureReason = PlaybackFailureReason.Unknown,
                 hwdecCurrent = "none",
                 hwdecRequested = "mediacodec-copy",
                 defaultHwdecMode = HwdecMode.HARDWARE_COPY,
+            )
+        )
+    }
+
+    @Test
+    fun `shouldOfferSoftwareRetry hides switch for network errors`() {
+        assertFalse(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.NetworkError(NetworkErrorKind.SSL, "SSL connect error"),
+                hwdecCurrent = "mediacodec",
+                hwdecRequested = "mediacodec",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
             )
         )
     }

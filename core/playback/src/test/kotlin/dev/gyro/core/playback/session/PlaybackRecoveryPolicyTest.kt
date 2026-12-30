@@ -1,5 +1,6 @@
 package dev.gyro.core.playback.session
 
+import dev.gyro.core.playback.model.NetworkErrorKind
 import dev.gyro.core.playback.model.PlaybackFailureReason
 import dev.gyro.engine.model.PlaybackFact
 import org.junit.Assert.assertEquals
@@ -50,7 +51,7 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `network source fails immediately on pre-open end-file error without retrying`() {
+    fun `network source fails immediately on pre-open auth error without retrying`() {
         val preOpen = PlaybackFact.EndFileError(
             decoderInUse = "",
             detail = "HTTP 403",
@@ -59,7 +60,26 @@ class PlaybackRecoveryPolicyTest {
         )
         val action = decide(preOpen, isNetworkSource = true)
         assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
-        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+        val reason = (action as PlaybackRecoveryPolicy.Action.Fail).reason
+        assertEquals(PlaybackFailureReason.NetworkError(NetworkErrorKind.AUTH_OR_FORBIDDEN, "HTTP 403"), reason)
+    }
+
+    @Test
+    fun `network source retries pre-open SSL error up to budget then fails with NetworkError SSL`() {
+        val sslFailure = PlaybackFact.EndFileError(
+            decoderInUse = "",
+            detail = "error: SSL connect error; mpv failed to load or play media (reason=4, error=-13, target=https://x)",
+            afterFileLoaded = false,
+            mpvErrorCode = -13,
+        )
+        assertTrue(decide(sslFailure, isNetworkSource = true) is PlaybackRecoveryPolicy.Action.RetryAfterDelay)
+        assertTrue(decide(sslFailure, isNetworkSource = true) is PlaybackRecoveryPolicy.Action.RetryAfterDelay)
+        val exhausted = decide(sslFailure, isNetworkSource = true)
+        assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
+        assertEquals(
+            PlaybackFailureReason.NetworkError(NetworkErrorKind.SSL, "SSL connect error"),
+            (exhausted as PlaybackRecoveryPolicy.Action.Fail).reason,
+        )
     }
 
     @Test
@@ -74,7 +94,7 @@ class PlaybackRecoveryPolicyTest {
             )
             val action = policy.decide(unsupported, freshBudget, isNetworkSource = true)
             assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
-            assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+            assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.UnsupportedFormat)
         }
     }
 

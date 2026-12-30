@@ -494,4 +494,34 @@ class PlaybackLifecycleControllerTest {
         assertEquals(0, fact.mpvErrorCode)
         assertTrue(fact.detail.orEmpty().contains("SSL connect error"))
     }
+
+    @Test
+    fun preOpenStreamError_isAttachedToSubsequentEndFileError() {
+        val facts = mutableListOf<dev.gyro.engine.model.PlaybackFact>()
+        val preOpenController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            onFact = { facts.add(it) },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Submitting("https://cdn.example/video.mp4"),
+                playbackState = PlaybackState.BUFFERING,
+                isPlaying = true,
+            )
+        }
+
+        preOpenController.onEvent(MpvEvent.StreamError("error: SSL connect error"))
+        assertTrue(facts.isEmpty())
+
+        preOpenController.onEvent(
+            MpvEvent.EndFile(reason = MpvNativeBridge.EndReason.ERROR, error = -13),
+        )
+        val fact = facts.single() as dev.gyro.engine.model.PlaybackFact.EndFileError
+        assertFalse(fact.afterFileLoaded)
+        assertEquals(-13, fact.mpvErrorCode)
+        assertTrue(fact.detail.orEmpty().contains("SSL connect error"))
+    }
 }

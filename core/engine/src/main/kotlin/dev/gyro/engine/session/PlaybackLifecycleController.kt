@@ -67,6 +67,9 @@ open class PlaybackLifecycleController(
     @Volatile
     private var diagnosticsObserved: Boolean = false
 
+    @Volatile
+    private var lastStreamError: String? = null
+
     private val bufferingLock = Any()
     private var isPausedForCache: Boolean = false
     private var isSeeking: Boolean = false
@@ -188,6 +191,7 @@ open class PlaybackLifecycleController(
     private fun onFileLoaded() {
         SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
         clearBufferingFlags()
+        lastStreamError = null
         cumulativeVoDropped = 0L
         lastRawVoDrop = 0L
         cumulativeDecDropped = 0L
@@ -234,9 +238,12 @@ open class PlaybackLifecycleController(
                 clearBufferingFlags()
                 val wasLoaded = store.current.session is SessionPhase.Loaded
                 val target = currentSessionTarget(store.current.session)
+                val streamDetail = lastStreamError
+                lastStreamError = null
+                val detailPrefix = streamDetail?.takeIf { it.isNotBlank() }?.let { "$it; " }.orEmpty()
                 val cause = MpvLoadException(
                     reason = event.reason,
-                    message = "mpv failed to load or play media (reason=${event.reason}, error=${event.error}, target=$target)",
+                    message = "${detailPrefix}mpv failed to load or play media (reason=${event.reason}, error=${event.error}, target=$target)",
                 )
                 val error = PlaybackErrorClassifier.fromMpvEndFileError(
                     cause = cause,
@@ -264,6 +271,7 @@ open class PlaybackLifecycleController(
     }
 
     private fun handleStreamError(detail: String) {
+        lastStreamError = detail.trim().takeIf { it.isNotEmpty() }
         val current = store.current
         if (current.session !is SessionPhase.Loaded || current.playbackState == PlaybackState.ERROR) {
             return
@@ -581,6 +589,7 @@ open class PlaybackLifecycleController(
     }
 
     internal fun onLoadStarted() {
+        lastStreamError = null
         clearBufferingFlags()
     }
 
@@ -678,6 +687,7 @@ open class PlaybackLifecycleController(
         requestedHwdec = null
         frameStepSuppressUntilMs = 0L
         diagnosticsObserved = false
+        lastStreamError = null
         release()
     }
 
