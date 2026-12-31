@@ -4,6 +4,12 @@ import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.rememberPlayerWindowLayout
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,6 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -317,13 +327,27 @@ fun BoxScope.PlayerControlsOverlay(
         }
 
         // 4. 底部控制栏（统一下半区：左锁屏 / 右截图、全宽进度条、底部两端时间、底部核心操作行）
+        var wasFastForwardOnlyBar by remember { mutableStateOf(false) }
         if (showBottomBar && !scrubState.isPreciseSeeking) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .testTag("player_bottom_bar")
-            ) {
-                PlayerBottomBar(
+            wasFastForwardOnlyBar = showFastForwardProgressBar && !isVisible && !isScrubbing && !isDoubleTapSeeking
+        }
+        AnimatedVisibility(
+            visible = showBottomBar && !scrubState.isPreciseSeeking,
+            enter = if (showFastForwardProgressBar && !isVisible) {
+                fadeIn(animationSpec = tween(durationMillis = 150))
+            } else {
+                EnterTransition.None
+            },
+            exit = if (wasFastForwardOnlyBar) {
+                fadeOut(animationSpec = tween(durationMillis = 300))
+            } else {
+                ExitTransition.None
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .testTag("player_bottom_bar"),
+        ) {
+            PlayerBottomBar(
                     // Scrubbing collapses the bar's lock/screenshot and transport rows, exactly as if
                     // the controls had been hidden. Keying this off the overlay alone meant a bar drag
                     // kept every button on screen while a screen swipe (same scrub state, controls
@@ -372,7 +396,6 @@ fun BoxScope.PlayerControlsOverlay(
                         onPausePlayback()
                     }
                 )
-            }
         }
 
         // 5. YouTube 风格精准选帧胶片微调面板（一整排连续可横向滚动的缩略图胶卷，上滑后常驻保持）

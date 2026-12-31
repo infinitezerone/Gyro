@@ -9,16 +9,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.SkipRange
@@ -105,6 +110,12 @@ fun PlayerScrubBar(
     if (fastForwardSpeed != null) {
         lastSpeedLabel = "${PlaybackSpeed.format(fastForwardSpeed).removeSuffix(".0")}x"
     }
+    var lastPillWasFastForward by remember { mutableStateOf(false) }
+    if (isDeltaActive) {
+        lastPillWasFastForward = false
+    } else if (isFastForwardActive) {
+        lastPillWasFastForward = true
+    }
     val deltaLabel = if (lastDeltaSeconds >= 0) "+$lastDeltaSeconds" else "$lastDeltaSeconds"
     val pillLabel = if (isDeltaActive) deltaLabel else lastSpeedLabel
 
@@ -124,7 +135,8 @@ fun PlayerScrubBar(
     )
     val thumbWidth by animateDpAsState(
         targetValue = when {
-            isPillActive -> if (pillLabel.length >= 4) 48.dp else 40.dp
+            isDeltaActive -> if (deltaLabel.length >= 4) 48.dp else 40.dp
+            isFastForwardActive -> if (lastSpeedLabel.length >= 4) 56.dp else 48.dp
             isExpanded -> 14.dp
             else -> 10.dp
         },
@@ -413,9 +425,10 @@ fun PlayerScrubBar(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (pillTextAlpha > 0.01f) {
-                        Box(
+                        Row(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = pillLabel,
@@ -429,6 +442,14 @@ fun PlayerScrubBar(
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
                             )
+                            if (lastPillWasFastForward) {
+                                Icon(
+                                    imageVector = GyroIcons.FastForward,
+                                    contentDescription = null,
+                                    tint = Color(0xFF111111).copy(alpha = pillTextAlpha),
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -166,6 +166,7 @@ internal fun rememberPlayerGestureModifier(
         onFastForwardStart = { targetSpeed ->
             if (isPlaying) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                playerState.showControls = false
                 priorSpeedBeforeBoost = speed
                 viewModel.setSpeed(targetSpeed)
                 playerState.gestureHud.begin(GestureHudState.Speed(targetSpeed))
