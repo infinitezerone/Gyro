@@ -111,6 +111,18 @@ class HookGateDispatchTest(unittest.TestCase):
                             rust.assert_not_called()
                             android.assert_called_once()
 
+    def test_android_pre_push_checks_compiles_all_unit_tests(self) -> None:
+        with mock.patch.object(ppc, "run_streaming") as streaming:
+            ppc.run_android_pre_push_checks()
+            streaming.assert_called_once()
+            cmd = streaming.call_args[0][0]
+            self.assertIn("detekt", cmd)
+            self.assertIn("compileDebugUnitTestKotlin", cmd)
+            self.assertIn(":core:model:compileTestKotlin", cmd)
+            self.assertIn(":app:compileStandardDebugUnitTestKotlin", cmd)
+            self.assertIn(":app:lintStandardDebug", cmd)
+            self.assertIn(":app:lintAiDebug", cmd)
+
     def test_fmt_failure_blocks_hook(self) -> None:
         stdin = (
             "refs/heads/topic aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "

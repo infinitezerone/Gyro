@@ -231,10 +231,18 @@ def run_rust_checks() -> None:
 
 
 def run_android_pre_push_checks() -> None:
-    """Runs the default Android pre-push gate: Detekt plus both flavor Lint variants."""
+    """Runs the default Android pre-push gate: Detekt, unit-test compilation, and both flavor Lint variants."""
     run_streaming(
-        [gradlew_path(), "detekt", ":app:lintStandardDebug", ":app:lintAiDebug"],
-        "Android Detekt and Lint",
+        [
+            gradlew_path(),
+            "detekt",
+            "compileDebugUnitTestKotlin",
+            ":core:model:compileTestKotlin",
+            ":app:compileStandardDebugUnitTestKotlin",
+            ":app:lintStandardDebug",
+            ":app:lintAiDebug",
+        ],
+        "Android Detekt, unit-test compilation, and Lint",
     )
 
 
