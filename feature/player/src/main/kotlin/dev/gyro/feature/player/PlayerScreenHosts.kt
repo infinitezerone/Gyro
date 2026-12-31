@@ -233,7 +233,6 @@ internal fun BoxScope.PlayerControlsHost(
     overlayActions: PlayerOverlayActions,
     subtitleEnabled: Boolean,
     danmakuEnabled: Boolean = false,
-    danmakuConfigured: Boolean = false,
     abLoopASeconds: Double,
     abLoopBSeconds: Double,
     chapters: List<ChapterInfo>,
@@ -256,8 +255,7 @@ internal fun BoxScope.PlayerControlsHost(
     editions: List<EditionInfo> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
-    val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
-    val showDanmakuButton = danmakuEnabled || danmakuConfigured || danmakuState.items.isNotEmpty()
+    val showDanmakuButton = danmakuEnabled
     val resolvedMediaUri by viewModel.resolvedMediaUri.collectAsStateWithLifecycle()
     val peekFilmstripThumbnail: (Long) -> Bitmap? = remember(viewModel, resolvedMediaUri) {
         { timeMs: Long -> viewModel.peekFilmstripThumbnail(timeMs) }

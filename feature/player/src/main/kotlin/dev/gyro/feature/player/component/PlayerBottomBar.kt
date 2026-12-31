@@ -463,17 +463,16 @@ fun PlayerBottomBar(
                     Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
                 }
 
-                // 弹幕快开钮（按需出现：单击切换弹幕显隐，长按打开弹幕面板）
+                // 弹幕入口（仅在弹幕开启时显示；单击直接打开弹幕设置面板）
                 if (showDanmakuButton) {
                     GyroCircleActionButton(
-                        onClick = onToggleDanmaku,
-                        onLongClick = { onOpenSheetTab(PlayerSheetRoute.DANMAKU) },
+                        onClick = { onOpenSheetTab(PlayerSheetRoute.DANMAKU) },
                         icon = GyroIcons.Danmaku,
                         contentDescription = stringResource(R.string.hub_group_danmaku),
                         size = actionSize,
                         iconSize = actionIconSize,
                         containerColor = Color.Transparent,
-                        contentColor = if (danmakuEnabled) Color.White else Color.White.copy(alpha = 0.45f),
+                        contentColor = Color.White,
                         border = null,
                         hasDiffuseShadow = false,
                     )

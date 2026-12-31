@@ -874,7 +874,6 @@ fun PlayerScreen(
                 overlayActions = overlayActions,
                 subtitleEnabled = subtitleEnabled,
                 danmakuEnabled = liveSettings.danmakuEnabled,
-                danmakuConfigured = liveSettings.danmakuConfig.isConfigured,
                 abLoopASeconds = uiState.snapshot.abLoopASeconds,
                 abLoopBSeconds = uiState.snapshot.abLoopBSeconds,
                 chapters = chapters,
