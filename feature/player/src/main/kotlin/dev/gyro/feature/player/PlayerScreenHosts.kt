@@ -287,22 +287,22 @@ internal fun BoxScope.PlayerControlsHost(
     val doubleTapToken = doubleTapHud?.token ?: 0L
     val speedHud = playerState.gestureHud.current as? GestureHudState.Speed
     val fastForwardSpeed = speedHud?.speed
-    var showFastForwardBar by remember { mutableStateOf(false) }
-    var showFastForwardPill by remember { mutableStateOf(false) }
+    var fastForwardBarDismissed by remember(fastForwardSpeed) { mutableStateOf(false) }
+    var fastForwardPillDismissed by remember(fastForwardSpeed) { mutableStateOf(false) }
+    var holdBarForReleaseShrink by remember { mutableStateOf(false) }
+    val showFastForwardBar = (fastForwardSpeed != null && !fastForwardBarDismissed) || holdBarForReleaseShrink
+    val showFastForwardPill = fastForwardSpeed != null && !fastForwardPillDismissed
     LaunchedEffect(fastForwardSpeed) {
         if (fastForwardSpeed != null) {
-            showFastForwardBar = true
-            showFastForwardPill = true
+            holdBarForReleaseShrink = true
             delay(1600L)
-            showFastForwardPill = false
+            fastForwardPillDismissed = true
             delay(320L)
-            showFastForwardBar = false
-        } else {
-            showFastForwardPill = false
-            if (showFastForwardBar) {
-                delay(280L)
-                showFastForwardBar = false
-            }
+            holdBarForReleaseShrink = false
+            fastForwardBarDismissed = true
+        } else if (holdBarForReleaseShrink) {
+            delay(280L)
+            holdBarForReleaseShrink = false
         }
     }
     PlayerControlsOverlay(

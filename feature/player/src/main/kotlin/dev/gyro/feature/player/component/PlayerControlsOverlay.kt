@@ -200,7 +200,8 @@ fun BoxScope.PlayerControlsOverlay(
                 )
             }
 
-            if (showBottomBar && !isPreciseSeeking) {
+            val showBottomScrim = (isVisible || isScrubbing || isDoubleTapSeeking) && !isPreciseSeeking
+            if (showBottomScrim) {
                 // 底部向上淡出暗角
                 Box(
                     modifier = Modifier
