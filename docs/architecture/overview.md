@@ -8,15 +8,15 @@
 
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
-| `:app` | App Shell | 23 | 5,299 | 8 | `GyroNavDisplay.kt (983)` ⚠ |
+| `:app` | App Shell | 23 | 5,302 | 8 | `GyroNavDisplay.kt (986)` ⚠ |
 | `:feature:library` | Feature | 9 | 3,053 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
-| `:feature:remote` | Feature | 13 | 6,714 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
+| `:feature:remote` | Feature | 13 | 6,751 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
 | `:feature:history` | Feature | 6 | 993 | 3 | `RecentTab.kt (344)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 8 | 3,783 | 2 | `DownloadsScreen.kt (1556)` ⚠ |
 | `:feature:browser` | Feature | 22 | 9,458 | 2 | `BrowserTabManager.kt (1279)` ⚠ |
-| `:feature:player` | Feature | 103 | 27,864 | 59 | `PlayerViewModel.kt (1420)` ⚠ |
+| `:feature:player` | Feature | 103 | 27,853 | 59 | `PlayerViewModel.kt (1420)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,371 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 846 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
 | `:core:playback` | Domain & Engine | 29 | 4,191 | 11 | `MediaLoadOrchestrator.kt (645)` |
@@ -35,7 +35,7 @@
 | `:core:model` | Foundation | 59 | 6,472 | 33 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 848 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **682** | **157,319** | **292** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **682** | **157,348** | **292** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
