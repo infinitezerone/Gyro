@@ -118,7 +118,7 @@ internal fun BrowserSettingsSheet(
                 GyroSwitchRow(
                     title = stringResource(R.string.browser_settings_desktop_default),
                     subtitle = stringResource(R.string.browser_settings_desktop_default_desc),
-                    icon = GyroIcons.FitScreen,
+                    icon = GyroIcons.DesktopWindows,
                     checked = preferences.desktopModeByDefault,
                     onCheckedChange = onDesktopModeByDefaultChange,
                 )

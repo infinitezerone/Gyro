@@ -49,13 +49,13 @@ class GyroIconsTest {
 
     @Test
     fun iconSetMatchesDrawableXmlFiles() {
-        assertEquals(86, GyroIcons.allDrawableNames.size)
+        assertEquals(87, GyroIcons.allDrawableNames.size)
         assertEquals(
             "图标资源名必须唯一",
             GyroIcons.allDrawableNames.size,
             GyroIcons.allDrawableNames.distinct().size,
         )
-        assertEquals(86, GyroIcons.allDrawableIds.size)
+        assertEquals(87, GyroIcons.allDrawableIds.size)
         assertEquals(
             "图标资源 ID 必须唯一",
             GyroIcons.allDrawableIds.size,
@@ -73,7 +73,7 @@ class GyroIconsTest {
     @Test
     fun allXmlDrawablesFollowMaterialSymbolsContract() {
         val files = listIconXmlFiles()
-        assertEquals(86, files.size)
+        assertEquals(87, files.size)
 
         files.forEach { file ->
             val raw = file.readText()

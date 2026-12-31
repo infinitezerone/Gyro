@@ -123,7 +123,7 @@ internal fun BrowserMenuSheetContent(
                 modifier = Modifier.weight(1f),
             )
             MenuActionTile(
-                icon = GyroIcons.FitScreen,
+                icon = GyroIcons.DesktopWindows,
                 label = stringResource(R.string.browser_menu_desktop),
                 enabled = true,
                 active = isDesktopMode,
