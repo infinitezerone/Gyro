@@ -105,6 +105,8 @@ fun BoxScope.PlayerControlsOverlay(
     doubleTapPreviewMs: Long? = null,
     doubleTapDeltaSeconds: Int? = null,
     doubleTapToken: Long = 0L,
+    fastForwardSpeed: Float? = null,
+    showFastForwardProgressBar: Boolean = false,
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     showDanmakuButton: Boolean = false,
@@ -158,7 +160,7 @@ fun BoxScope.PlayerControlsOverlay(
     val showOrientationToggle = windowLayout.showOrientationToggle
     val isScrubbing = scrubState.isActive
     val isDoubleTapSeeking = doubleTapPreviewMs != null
-    val isTransientSeeking = isScrubbing || isDoubleTapSeeking
+    val isTransientSeeking = isScrubbing || isDoubleTapSeeking || showFastForwardProgressBar
     val isPreciseSeeking = scrubState.isPreciseSeeking
     val showOtherControls = isVisible && !isTransientSeeking && !isPreciseSeeking
     val showBottomBar = isVisible || isTransientSeeking
@@ -330,6 +332,7 @@ fun BoxScope.PlayerControlsOverlay(
                     previewPosMs = doubleTapPreviewMs,
                     seekDeltaSeconds = doubleTapDeltaSeconds,
                     seekDeltaToken = doubleTapToken,
+                    fastForwardSpeed = fastForwardSpeed,
                     isLandscape = isLandscape,
                     landscapeHorizontalInset = landscapeHorizontalInset,
                     isPlaying = isPlaying,

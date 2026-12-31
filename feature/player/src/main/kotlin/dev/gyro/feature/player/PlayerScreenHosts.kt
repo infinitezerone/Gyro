@@ -66,6 +66,7 @@ import dev.gyro.feature.player.component.sheet.panels.SleepTimerCustomWheelSheet
 import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerInitialMinutes
 import dev.gyro.feature.player.gesture.GestureHudState
 import dev.gyro.feature.player.gesture.PlayerZoomState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -284,6 +285,18 @@ internal fun BoxScope.PlayerControlsHost(
         if (it.side == DoubleTapSide.LEFT) -it.seconds else it.seconds
     }
     val doubleTapToken = doubleTapHud?.token ?: 0L
+    val speedHud = playerState.gestureHud.current as? GestureHudState.Speed
+    val fastForwardSpeed = speedHud?.speed
+    var showFastForwardBar by remember { mutableStateOf(false) }
+    LaunchedEffect(fastForwardSpeed) {
+        if (fastForwardSpeed != null) {
+            showFastForwardBar = true
+            delay(1800L)
+            showFastForwardBar = false
+        } else {
+            showFastForwardBar = false
+        }
+    }
     PlayerControlsOverlay(
         isVisible = playerState.showControls,
         isLocked = playerState.isLocked,
@@ -299,6 +312,8 @@ internal fun BoxScope.PlayerControlsHost(
         doubleTapPreviewMs = doubleTapPreviewMs,
         doubleTapDeltaSeconds = doubleTapDeltaSeconds,
         doubleTapToken = doubleTapToken,
+        fastForwardSpeed = fastForwardSpeed,
+        showFastForwardProgressBar = showFastForwardBar,
         isEnded = isEnded,
         subtitleEnabled = subtitleEnabled,
         showDanmakuButton = showDanmakuButton,

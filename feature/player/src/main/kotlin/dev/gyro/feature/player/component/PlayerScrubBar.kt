@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.SkipRange
 import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_COMMIT_FACTOR
 import dev.gyro.feature.player.gesture.ScrubVerticalPolicy
@@ -87,17 +88,25 @@ fun PlayerScrubBar(
     onDismiss: () -> Unit = {},
     seekDeltaSeconds: Int? = null,
     seekDeltaToken: Long = 0L,
+    fastForwardSpeed: Float? = null,
 ) {
     val isHoveredOrScrubbing = scrubState.isActive
     val isPreciseSeeking = scrubState.isPreciseSeeking
     val isDeltaActive = seekDeltaSeconds != null
-    val isExpanded = isHoveredOrScrubbing || isPreciseSeeking || isDeltaActive
+    val isFastForwardActive = !isDeltaActive && fastForwardSpeed != null
+    val isPillActive = isDeltaActive || isFastForwardActive
+    val isExpanded = isHoveredOrScrubbing || isPreciseSeeking || isPillActive
 
     var lastDeltaSeconds by remember { mutableIntStateOf(0) }
     if (seekDeltaSeconds != null) {
         lastDeltaSeconds = seekDeltaSeconds
     }
+    var lastSpeedLabel by remember { mutableStateOf("") }
+    if (fastForwardSpeed != null) {
+        lastSpeedLabel = "${PlaybackSpeed.format(fastForwardSpeed).removeSuffix(".0")}x"
+    }
     val deltaLabel = if (lastDeltaSeconds >= 0) "+$lastDeltaSeconds" else "$lastDeltaSeconds"
+    val pillLabel = if (isDeltaActive) deltaLabel else lastSpeedLabel
 
     val barHeight by animateDpAsState(
         targetValue = if (isExpanded) 5.5.dp else 3.5.dp,
@@ -106,7 +115,7 @@ fun PlayerScrubBar(
     )
     val thumbHeight by animateDpAsState(
         targetValue = when {
-            isDeltaActive -> 22.dp
+            isPillActive -> 22.dp
             isExpanded -> 14.dp
             else -> 10.dp
         },
@@ -115,7 +124,7 @@ fun PlayerScrubBar(
     )
     val thumbWidth by animateDpAsState(
         targetValue = when {
-            isDeltaActive -> if (deltaLabel.length >= 4) 48.dp else 40.dp
+            isPillActive -> if (pillLabel.length >= 4) 48.dp else 40.dp
             isExpanded -> 14.dp
             else -> 10.dp
         },
@@ -140,10 +149,10 @@ fun PlayerScrubBar(
         ),
         label = "thumbPulseScale"
     )
-    val deltaTextAlpha by animateFloatAsState(
-        targetValue = if (isDeltaActive) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isDeltaActive) 140 else 90),
-        label = "deltaTextAlpha"
+    val pillTextAlpha by animateFloatAsState(
+        targetValue = if (isPillActive) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isPillActive) 140 else 90),
+        label = "pillTextAlpha"
     )
 
     val chapterFractions = remember(chapters, durationMs) {
@@ -403,19 +412,19 @@ fun PlayerScrubBar(
                     shadowElevation = 3.dp,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (deltaTextAlpha > 0.01f) {
+                    if (pillTextAlpha > 0.01f) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = deltaLabel,
+                                text = pillLabel,
                                 maxLines = 1,
                                 softWrap = false,
                                 style = TextStyle(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF111111).copy(alpha = deltaTextAlpha),
+                                    color = Color(0xFF111111).copy(alpha = pillTextAlpha),
                                     fontFeatureSettings = "tnum",
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),

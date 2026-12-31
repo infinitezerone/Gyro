@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
 import dev.gyro.core.model.PlayerGestureConfig
@@ -75,6 +77,7 @@ internal fun rememberPlayerGestureModifier(
 ): Modifier {
     var resetJob by remember { mutableStateOf<Job?>(null) }
     var priorSpeedBeforeBoost by remember { mutableStateOf<Float?>(null) }
+    val haptic = LocalHapticFeedback.current
 
     // Reset zoom state on orientation change and when returning from PiP so portrait pan offsets
     // don't displace video in landscape and exited PiP returns to the default resting view.
@@ -162,6 +165,7 @@ internal fun rememberPlayerGestureModifier(
         },
         onFastForwardStart = { targetSpeed ->
             if (isPlaying) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 priorSpeedBeforeBoost = speed
                 viewModel.setSpeed(targetSpeed)
                 playerState.gestureHud.begin(GestureHudState.Speed(targetSpeed))

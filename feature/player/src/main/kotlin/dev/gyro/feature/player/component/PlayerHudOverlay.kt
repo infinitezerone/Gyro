@@ -82,7 +82,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroPlayer
-import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -238,42 +237,6 @@ fun BoxScope.PlayerHudOverlay(
                     )
                 }
                 else -> Unit
-            }
-        }
-
-        // 2. Top-Center Speed Boost Capsule (Long-press 2.0x)
-        AnimatedVisibility(
-            visible = hudState is GestureHudState.Speed,
-            enter = fadeIn(animationSpec = tween(150)) + slideInVertically(animationSpec = tween(150)) { -it / 2 },
-            exit = fadeOut(animationSpec = tween(300)) + slideOutVertically(animationSpec = tween(300)) { -it / 2 },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .displayCutoutPadding()
-                .statusBarsPadding()
-                .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
-        ) {
-            val speedState = hudState as? GestureHudState.Speed
-            if (speedState != null) {
-                val speedLabel = PlaybackSpeed.format(speedState.speed).removeSuffix(".0")
-                Box(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .exteriorPillShadow()
-                        .clip(CircleShape)
-                        .background(GyroPlayer.Tokens.hudFill)
-                        .border(0.5.dp, GyroPlayer.Tokens.hudBorder, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.hud_speed_indicator, speedLabel),
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    )
-                }
             }
         }
     }
