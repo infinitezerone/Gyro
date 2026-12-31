@@ -1,0 +1,939 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "scripts/sync_feature_catalog.py",
+  "modules": [
+    ":app",
+    ":baselineprofile",
+    ":core:ai-runtime",
+    ":core:aisubtitle",
+    ":core:common",
+    ":core:data",
+    ":core:database",
+    ":core:datastore",
+    ":core:designsystem",
+    ":core:domain",
+    ":core:engine",
+    ":core:engine-api",
+    ":core:model",
+    ":core:navigation",
+    ":core:network",
+    ":core:playback",
+    ":core:testing",
+    ":core:ui",
+    ":feature:browser",
+    ":feature:downloads",
+    ":feature:history",
+    ":feature:library",
+    ":feature:player",
+    ":feature:playlist",
+    ":feature:remote",
+    ":feature:search",
+    ":feature:settings",
+    "crates/gyro-engine"
+  ],
+  "screens": [
+    "About",
+    "AiSubtitleSettings",
+    "AudioSettings",
+    "BackupRestore",
+    "Browser",
+    "BrowserHistory",
+    "CollectionDetail",
+    "DanmakuSettings",
+    "DebugMenu",
+    "Diagnostics",
+    "Downloads",
+    "FolderDetail",
+    "FolderManagement",
+    "GestureSettings",
+    "History",
+    "Local",
+    "LocalPlaylists",
+    "MpvConfigEditor",
+    "Network",
+    "OnlineSubtitleSources",
+    "Player",
+    "Playlist",
+    "RemoteBrowser",
+    "RemoteSourceEditor",
+    "Search",
+    "Settings",
+    "StorageManagement",
+    "SubtitleFonts",
+    "SubtitleSettings",
+    "VideoRenderingSettings"
+  ],
+  "userSettingsFields": [
+    {
+      "name": "themeMode",
+      "type": "ThemeMode"
+    },
+    {
+      "name": "dynamicColor",
+      "type": "Boolean"
+    },
+    {
+      "name": "expressiveUi",
+      "type": "Boolean"
+    },
+    {
+      "name": "autoResume",
+      "type": "Boolean"
+    },
+    {
+      "name": "autoPip",
+      "type": "Boolean"
+    },
+    {
+      "name": "playbackOrientation",
+      "type": "String"
+    },
+    {
+      "name": "backgroundAudio",
+      "type": "Boolean"
+    },
+    {
+      "name": "screenshotIncludeSubtitles",
+      "type": "Boolean"
+    },
+    {
+      "name": "seekStepSeconds",
+      "type": "Int"
+    },
+    {
+      "name": "defaultHwdec",
+      "type": "String"
+    },
+    {
+      "name": "hdrOutputMode",
+      "type": "String"
+    },
+    {
+      "name": "toneMappingAlgorithm",
+      "type": "String"
+    },
+    {
+      "name": "gamutMappingMode",
+      "type": "String"
+    },
+    {
+      "name": "inverseToneMapping",
+      "type": "Boolean"
+    },
+    {
+      "name": "highQualityRendering",
+      "type": "Boolean"
+    },
+    {
+      "name": "ambientMode",
+      "type": "Boolean"
+    },
+    {
+      "name": "interpolation",
+      "type": "Boolean"
+    },
+    {
+      "name": "renderBackend",
+      "type": "String"
+    },
+    {
+      "name": "audioPassthrough",
+      "type": "Boolean"
+    },
+    {
+      "name": "stereoDownmix",
+      "type": "Boolean"
+    },
+    {
+      "name": "audioNormalizeDownmix",
+      "type": "Boolean"
+    },
+    {
+      "name": "dialogueBoost",
+      "type": "Boolean"
+    },
+    {
+      "name": "headphoneCrossfeed",
+      "type": "Boolean"
+    },
+    {
+      "name": "audioChannelMode",
+      "type": "String"
+    },
+    {
+      "name": "equalizerGains",
+      "type": "List<Double>"
+    },
+    {
+      "name": "preferredAudioLanguages",
+      "type": "String"
+    },
+    {
+      "name": "subAutoLoad",
+      "type": "Boolean"
+    },
+    {
+      "name": "preferredSubtitleLanguages",
+      "type": "String"
+    },
+    {
+      "name": "subtitleScale",
+      "type": "Double"
+    },
+    {
+      "name": "subtitlePositionPercent",
+      "type": "Long"
+    },
+    {
+      "name": "secondarySubtitlePositionPercent",
+      "type": "Long"
+    },
+    {
+      "name": "subAssOverrideMode",
+      "type": "String"
+    },
+    {
+      "name": "subtitleCodepage",
+      "type": "String"
+    },
+    {
+      "name": "subtitleColor",
+      "type": "String"
+    },
+    {
+      "name": "subtitleBorderSize",
+      "type": "Double"
+    },
+    {
+      "name": "subtitleBackColor",
+      "type": "String"
+    },
+    {
+      "name": "subtitleFontFamily",
+      "type": "String"
+    },
+    {
+      "name": "debandStrength",
+      "type": "String"
+    },
+    {
+      "name": "deinterlace",
+      "type": "Boolean"
+    },
+    {
+      "name": "nightMode",
+      "type": "Boolean"
+    },
+    {
+      "name": "gesturesEnabled",
+      "type": "Boolean"
+    },
+    {
+      "name": "gestureConfig",
+      "type": "PlayerGestureConfig"
+    },
+    {
+      "name": "skipIntroSeconds",
+      "type": "Int"
+    },
+    {
+      "name": "skipOutroSeconds",
+      "type": "Int"
+    },
+    {
+      "name": "autoSkipIntroOutro",
+      "type": "Boolean"
+    },
+    {
+      "name": "playlistRepeatMode",
+      "type": "String"
+    },
+    {
+      "name": "hiddenFolders",
+      "type": "Set<FolderId>"
+    },
+    {
+      "name": "recentSearchQueries",
+      "type": "List<String>"
+    },
+    {
+      "name": "onlineSubtitleSources",
+      "type": "Map<String"
+    },
+    {
+      "name": "customOnlineSubtitleSources",
+      "type": "List<CustomOnlineSubtitleSource>"
+    },
+    {
+      "name": "subtitleStylePresets",
+      "type": "List<SubtitleStylePreset>"
+    },
+    {
+      "name": "aiSubtitle",
+      "type": "AiSubtitleSettings"
+    },
+    {
+      "name": "localFolderViewMode",
+      "type": "String"
+    },
+    {
+      "name": "localFolderSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "folderDetailViewMode",
+      "type": "String"
+    },
+    {
+      "name": "folderDetailSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "networkSourceViewMode",
+      "type": "String"
+    },
+    {
+      "name": "networkSourceSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "remoteBrowserViewMode",
+      "type": "String"
+    },
+    {
+      "name": "remoteBrowserSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "playlistViewMode",
+      "type": "String"
+    },
+    {
+      "name": "playlistSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "collectionDetailViewMode",
+      "type": "String"
+    },
+    {
+      "name": "collectionDetailSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "subtitleFontsSortOrder",
+      "type": "String"
+    },
+    {
+      "name": "danmakuEnabled",
+      "type": "Boolean"
+    },
+    {
+      "name": "danmakuConfig",
+      "type": "DanmakuConfig"
+    },
+    {
+      "name": "danmakuDisplay",
+      "type": "DanmakuDisplaySettings"
+    },
+    {
+      "name": "downloadWifiOnly",
+      "type": "Boolean"
+    },
+    {
+      "name": "downloadAutoResume",
+      "type": "Boolean"
+    },
+    {
+      "name": "downloadMaxConcurrentTasks",
+      "type": "Int"
+    },
+    {
+      "name": "downloadSpeedLimitKbps",
+      "type": "Int"
+    },
+    {
+      "name": "browserBottomAddressBar",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserImmersiveScrollHide",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserSearchEngine",
+      "type": "String"
+    },
+    {
+      "name": "browserDesktopModeByDefault",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserRestoreSession",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserAdBlockEnabled",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserBlockThirdPartyCookies",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserBlockMixedContent",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserAutoDarkening",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserInterceptDirectMedia",
+      "type": "Boolean"
+    },
+    {
+      "name": "browserSnifferBlockedHosts",
+      "type": "Set<String>"
+    },
+    {
+      "name": "verboseLogging",
+      "type": "Boolean"
+    },
+    {
+      "name": "developerOptionsEnabled",
+      "type": "Boolean"
+    }
+  ],
+  "fragmentStringFiles": [
+    "core/designsystem/src/main/res/values/strings_ab_loop.xml",
+    "core/designsystem/src/main/res/values/strings_cache.xml",
+    "core/designsystem/src/main/res/values/strings_deinterlace.xml",
+    "core/designsystem/src/main/res/values/strings_folder_management.xml",
+    "core/designsystem/src/main/res/values/strings_history_actions.xml",
+    "core/designsystem/src/main/res/values/strings_media_details.xml",
+    "core/designsystem/src/main/res/values/strings_network_stream.xml",
+    "core/designsystem/src/main/res/values/strings_openlist.xml",
+    "core/designsystem/src/main/res/values/strings_playback_orientation.xml",
+    "core/designsystem/src/main/res/values/strings_player_buffering.xml",
+    "core/designsystem/src/main/res/values/strings_playlist_validation.xml",
+    "core/designsystem/src/main/res/values/strings_rendering_polish.xml",
+    "core/designsystem/src/main/res/values/strings_settings_reorg.xml"
+  ],
+  "componentsByModule": {
+    ":app": [
+      {
+        "name": "MainActivityViewModel",
+        "path": "app/src/main/kotlin/dev/gyro/player/MainActivityViewModel.kt"
+      }
+    ],
+    ":core:aisubtitle": [
+      {
+        "name": "AiSubtitleSessionController",
+        "path": "core/aisubtitle/src/main/kotlin/dev/gyro/core/aisubtitle/AiSubtitleSessionController.kt"
+      },
+      {
+        "name": "OnDeviceHyMt3TranslationEngine",
+        "path": "core/aisubtitle/src/main/kotlin/dev/gyro/core/aisubtitle/OnDeviceHyMt3TranslationEngine.kt"
+      }
+    ],
+    ":core:data": [
+      {
+        "name": "AiSubtitleModelManager",
+        "path": "core/data/src/main/kotlin/dev/gyro/core/data/repository/AiSubtitleModelManager.kt"
+      },
+      {
+        "name": "HlsDownloadEngine",
+        "path": "core/data/src/main/kotlin/dev/gyro/core/data/download/HlsDownloadEngine.kt"
+      }
+    ],
+    ":core:designsystem": [
+      {
+        "name": "GyroBottomSheet",
+        "path": "core/designsystem/src/main/kotlin/dev/gyro/core/designsystem/component/overlay/GyroBottomSheet.kt"
+      },
+      {
+        "name": "GyroSnackbarManager",
+        "path": "core/designsystem/src/main/kotlin/dev/gyro/core/designsystem/component/chrome/GyroSnackbarManager.kt"
+      }
+    ],
+    ":core:engine": [
+      {
+        "name": "AbLoopController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/session/AbLoopController.kt"
+      },
+      {
+        "name": "AudioEffectsController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/audio/AudioEffectsController.kt"
+      },
+      {
+        "name": "AudioFocusController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/audio/AudioFocusController.kt"
+      },
+      {
+        "name": "GyroAudioFocusManager",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/audio/GyroAudioFocusManager.kt"
+      },
+      {
+        "name": "GyroPlayerEngine",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/GyroPlayerEngine.kt"
+      },
+      {
+        "name": "MediaLoadCoordinator",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/session/MediaLoadCoordinator.kt"
+      },
+      {
+        "name": "PlaybackLifecycleController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/session/PlaybackLifecycleController.kt"
+      },
+      {
+        "name": "PlaybackTimelineController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/session/PlaybackTimelineController.kt"
+      },
+      {
+        "name": "ShaderController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/video/ShaderController.kt"
+      },
+      {
+        "name": "ShaderManager",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/video/ShaderManager.kt"
+      },
+      {
+        "name": "SyncTuningController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/tuning/SyncTuningController.kt"
+      },
+      {
+        "name": "TrackAndChapterManager",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/tracks/TrackAndChapterManager.kt"
+      },
+      {
+        "name": "VideoEffectsController",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/video/VideoEffectsController.kt"
+      },
+      {
+        "name": "VideoGeometryCoordinator",
+        "path": "core/engine/src/main/kotlin/dev/gyro/engine/video/VideoGeometryCoordinator.kt"
+      }
+    ],
+    ":core:engine-api": [
+      {
+        "name": "AudioController",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/controller/AudioController.kt"
+      },
+      {
+        "name": "GeometryController",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/controller/GeometryController.kt"
+      },
+      {
+        "name": "PlayerEngine",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/PlayerEngine.kt"
+      },
+      {
+        "name": "RenderController",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/controller/RenderController.kt"
+      },
+      {
+        "name": "TrackController",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/controller/TrackController.kt"
+      },
+      {
+        "name": "TuningController",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/controller/TuningController.kt"
+      },
+      {
+        "name": "VideoController",
+        "path": "core/engine-api/src/main/kotlin/dev/gyro/engine/api/controller/VideoController.kt"
+      }
+    ],
+    ":core:model": [
+      {
+        "name": "MediaSnifferEngine",
+        "path": "core/model/src/main/kotlin/dev/gyro/core/model/MediaSnifferEngine.kt"
+      }
+    ],
+    ":core:navigation": [
+      {
+        "name": "Screen",
+        "path": "core/navigation/src/main/kotlin/dev/gyro/core/navigation/Screen.kt"
+      }
+    ],
+    ":core:playback": [
+      {
+        "name": "CastController",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/cast/CastController.kt"
+      },
+      {
+        "name": "DefaultCastController",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/cast/DefaultCastController.kt"
+      },
+      {
+        "name": "QueueController",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/session/QueueController.kt"
+      },
+      {
+        "name": "SessionDownloadCoordinator",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/session/SessionDownloadCoordinator.kt"
+      },
+      {
+        "name": "SessionLifecycleCoordinator",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/session/SessionLifecycleCoordinator.kt"
+      },
+      {
+        "name": "SessionSkipController",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/session/SessionSkipController.kt"
+      },
+      {
+        "name": "SessionSkipCoordinator",
+        "path": "core/playback/src/main/kotlin/dev/gyro/core/playback/session/SessionSkipCoordinator.kt"
+      }
+    ],
+    ":core:ui": [
+      {
+        "name": "HlsQualityPickerSheet",
+        "path": "core/ui/src/main/kotlin/dev/gyro/core/ui/component/media/HlsQualityPickerSheet.kt"
+      },
+      {
+        "name": "SubtitleFontPickerSheet",
+        "path": "core/ui/src/main/kotlin/dev/gyro/core/ui/component/overlay/SubtitleFontPickerSheet.kt"
+      }
+    ],
+    ":feature:browser": [
+      {
+        "name": "BrowserHistoryScreen",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserHistoryScreen.kt"
+      },
+      {
+        "name": "BrowserHistoryViewModel",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserHistoryViewModel.kt"
+      },
+      {
+        "name": "BrowserMediaDownloadCoordinator",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserMediaDownloadCoordinator.kt"
+      },
+      {
+        "name": "BrowserMenuSheet",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserMenuSheet.kt"
+      },
+      {
+        "name": "BrowserScreen",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserScreen.kt"
+      },
+      {
+        "name": "BrowserSettingsSheet",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserSettingsSheet.kt"
+      },
+      {
+        "name": "BrowserTabManager",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserTabManager.kt"
+      },
+      {
+        "name": "BrowserUserAgentSheet",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserUserAgentSheet.kt"
+      },
+      {
+        "name": "BrowserViewModel",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserViewModel.kt"
+      }
+    ],
+    ":feature:downloads": [
+      {
+        "name": "DownloadSettingsSheet",
+        "path": "feature/downloads/src/main/kotlin/dev/gyro/feature/downloads/DownloadSettingsSheet.kt"
+      },
+      {
+        "name": "DownloadsScreen",
+        "path": "feature/downloads/src/main/kotlin/dev/gyro/feature/downloads/DownloadsScreen.kt"
+      },
+      {
+        "name": "DownloadsViewModel",
+        "path": "feature/downloads/src/main/kotlin/dev/gyro/feature/downloads/DownloadsViewModel.kt"
+      }
+    ],
+    ":feature:history": [
+      {
+        "name": "HistoryScreen",
+        "path": "feature/history/src/main/kotlin/dev/gyro/feature/history/HistoryScreen.kt"
+      },
+      {
+        "name": "HistoryViewModel",
+        "path": "feature/history/src/main/kotlin/dev/gyro/feature/history/HistoryViewModel.kt"
+      }
+    ],
+    ":feature:library": [
+      {
+        "name": "FolderDetailScreen",
+        "path": "feature/library/src/main/kotlin/dev/gyro/feature/library/FolderDetailScreen.kt"
+      },
+      {
+        "name": "FolderDetailViewModel",
+        "path": "feature/library/src/main/kotlin/dev/gyro/feature/library/FolderDetailViewModel.kt"
+      },
+      {
+        "name": "LocalLibraryScreen",
+        "path": "feature/library/src/main/kotlin/dev/gyro/feature/library/LocalLibraryScreen.kt"
+      },
+      {
+        "name": "LocalLibraryViewModel",
+        "path": "feature/library/src/main/kotlin/dev/gyro/feature/library/LocalLibraryViewModel.kt"
+      },
+      {
+        "name": "LocalPlaylistsScreen",
+        "path": "feature/library/src/main/kotlin/dev/gyro/feature/library/LocalPlaylistsScreen.kt"
+      }
+    ],
+    ":feature:player": [
+      {
+        "name": "AiSubtitleAppearanceSheet",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/AiSubtitleAppearanceSheet.kt"
+      },
+      {
+        "name": "AiSubtitlePanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/AiSubtitlePanel.kt"
+      },
+      {
+        "name": "AudioSettingsPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/AudioSettingsPanel.kt"
+      },
+      {
+        "name": "CastDevicePickerSheet",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/CastDevicePickerSheet.kt"
+      },
+      {
+        "name": "ContentFrameRateController",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/surface/ContentFrameRateController.kt"
+      },
+      {
+        "name": "DanmakuCoordinator",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/DanmakuCoordinator.kt"
+      },
+      {
+        "name": "DanmakuPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/DanmakuPanel.kt"
+      },
+      {
+        "name": "GalleryTimeController",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/GalleryTimeController.kt"
+      },
+      {
+        "name": "MediaInfoStatsPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/MediaInfoStatsPanel.kt"
+      },
+      {
+        "name": "OnlineSubtitleCoordinator",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/OnlineSubtitleCoordinator.kt"
+      },
+      {
+        "name": "OnlineSubtitleSearchPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/OnlineSubtitleSearchPanel.kt"
+      },
+      {
+        "name": "PlayerChaptersSheet",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/PlayerChaptersSheet.kt"
+      },
+      {
+        "name": "PlayerPlaylistSheet",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/PlayerPlaylistSheet.kt"
+      },
+      {
+        "name": "PlayerScreen",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerScreen.kt"
+      },
+      {
+        "name": "PlayerScreenshotController",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerScreenshotController.kt"
+      },
+      {
+        "name": "PlayerSettingsSheet",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/PlayerSettingsSheet.kt"
+      },
+      {
+        "name": "PlayerViewModel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerViewModel.kt"
+      },
+      {
+        "name": "PlaylistChaptersPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/PlaylistChaptersPanel.kt"
+      },
+      {
+        "name": "PreciseSeekingPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/PreciseSeekingPanel.kt"
+      },
+      {
+        "name": "QualitySettingsPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/QualitySettingsPanel.kt"
+      },
+      {
+        "name": "ScrubSeekCoordinator",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/ScrubSeekCoordinator.kt"
+      },
+      {
+        "name": "SettingsHubPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/SettingsHubPanel.kt"
+      },
+      {
+        "name": "SleepTimerPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/SleepTimerPanel.kt"
+      },
+      {
+        "name": "SpeedSettingsPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/SpeedSettingsPanel.kt"
+      },
+      {
+        "name": "SubtitleSettingsPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/SubtitleSettingsPanel.kt"
+      },
+      {
+        "name": "VideoSettingsPanel",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/VideoSettingsPanel.kt"
+      }
+    ],
+    ":feature:playlist": [
+      {
+        "name": "CollectionDetailScreen",
+        "path": "feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/CollectionDetailScreen.kt"
+      },
+      {
+        "name": "CollectionDetailViewModel",
+        "path": "feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/CollectionDetailViewModel.kt"
+      },
+      {
+        "name": "FavoritesViewModel",
+        "path": "feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/FavoritesViewModel.kt"
+      },
+      {
+        "name": "PlaylistScreen",
+        "path": "feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/PlaylistScreen.kt"
+      }
+    ],
+    ":feature:remote": [
+      {
+        "name": "NetworkSourcesScreen",
+        "path": "feature/remote/src/main/kotlin/dev/gyro/feature/remote/NetworkSourcesScreen.kt"
+      },
+      {
+        "name": "NetworkSourcesViewModel",
+        "path": "feature/remote/src/main/kotlin/dev/gyro/feature/remote/NetworkSourcesViewModel.kt"
+      },
+      {
+        "name": "RemoteBrowserScreen",
+        "path": "feature/remote/src/main/kotlin/dev/gyro/feature/remote/RemoteBrowserScreen.kt"
+      },
+      {
+        "name": "RemoteBrowserViewModel",
+        "path": "feature/remote/src/main/kotlin/dev/gyro/feature/remote/RemoteBrowserViewModel.kt"
+      },
+      {
+        "name": "RemoteSourceEditorScreen",
+        "path": "feature/remote/src/main/kotlin/dev/gyro/feature/remote/RemoteSourceEditorScreen.kt"
+      },
+      {
+        "name": "RemoteSourceEditorViewModel",
+        "path": "feature/remote/src/main/kotlin/dev/gyro/feature/remote/RemoteSourceEditorViewModel.kt"
+      }
+    ],
+    ":feature:search": [
+      {
+        "name": "SearchScreen",
+        "path": "feature/search/src/main/kotlin/dev/gyro/feature/search/SearchScreen.kt"
+      },
+      {
+        "name": "SearchViewModel",
+        "path": "feature/search/src/main/kotlin/dev/gyro/feature/search/SearchViewModel.kt"
+      }
+    ],
+    ":feature:settings": [
+      {
+        "name": "AboutScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/AboutScreen.kt"
+      },
+      {
+        "name": "AiSubtitleSettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/subtitle/AiSubtitleSettingsScreen.kt"
+      },
+      {
+        "name": "AudioSettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/AudioSettingsScreen.kt"
+      },
+      {
+        "name": "BackupRestoreScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/backup/BackupRestoreScreen.kt"
+      },
+      {
+        "name": "BackupRestoreViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/backup/BackupRestoreViewModel.kt"
+      },
+      {
+        "name": "DanmakuSettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/DanmakuSettingsScreen.kt"
+      },
+      {
+        "name": "DebugMenuScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/DebugMenuScreen.kt"
+      },
+      {
+        "name": "DiagnosticsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/diagnostics/DiagnosticsScreen.kt"
+      },
+      {
+        "name": "DiagnosticsViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/diagnostics/DiagnosticsViewModel.kt"
+      },
+      {
+        "name": "FolderManagementScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/folders/FolderManagementScreen.kt"
+      },
+      {
+        "name": "FolderManagementViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/folders/FolderManagementViewModel.kt"
+      },
+      {
+        "name": "GestureSettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/gestures/GestureSettingsScreen.kt"
+      },
+      {
+        "name": "GestureSettingsViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/gestures/GestureSettingsViewModel.kt"
+      },
+      {
+        "name": "MpvConfigEditorScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/mpv/MpvConfigEditorScreen.kt"
+      },
+      {
+        "name": "MpvConfigEditorViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/mpv/MpvConfigEditorViewModel.kt"
+      },
+      {
+        "name": "OnlineSubtitleSourcesScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/subtitle/OnlineSubtitleSourcesScreen.kt"
+      },
+      {
+        "name": "SettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/SettingsScreen.kt"
+      },
+      {
+        "name": "SettingsViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/SettingsViewModel.kt"
+      },
+      {
+        "name": "StorageManagementScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/storage/StorageManagementScreen.kt"
+      },
+      {
+        "name": "StorageManagementViewModel",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/storage/StorageManagementViewModel.kt"
+      },
+      {
+        "name": "SubtitleFontsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/SubtitleFontsScreen.kt"
+      },
+      {
+        "name": "SubtitleSettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/SubtitleSettingsScreen.kt"
+      },
+      {
+        "name": "VideoRenderingSettingsScreen",
+        "path": "feature/settings/src/main/kotlin/dev/gyro/feature/settings/VideoRenderingSettingsScreen.kt"
+      }
+    ]
+  }
+}

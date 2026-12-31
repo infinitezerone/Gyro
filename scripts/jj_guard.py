@@ -127,6 +127,22 @@ def check_architecture_diagrams() -> bool:
     return True
 
 
+def check_feature_catalog() -> bool:
+    """Runs sync_feature_catalog.py --check to prevent catalog/index drift."""
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "sync_feature_catalog.py"), "--check"],
+        cwd=REPO_ROOT,
+    )
+    if proc.returncode != 0:
+        print(
+            "FAIL: Feature catalog or generated index is out of sync. "
+            "Run: python scripts/sync_feature_catalog.py --write",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
 def touches_android_sources(paths: list[str]) -> bool:
     """Returns True if any changed path affects Kotlin/Android/Gradle sources."""
     return pre_push_checks.touches_android_sources(paths)
@@ -260,6 +276,8 @@ def cmd_commit(args: argparse.Namespace) -> int:
         return 1
     if not args.skip_diagrams and not check_architecture_diagrams():
         return 1
+    if not check_feature_catalog():
+        return 1
     warn_parent_overlap(changed)
 
     if not args.skip_quick_checks and not args.dry_run:
@@ -287,6 +305,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     paths = list_all_tracked_files() if args.all else list_changed_files(args.rev)
     ok = check_files_hygiene(paths)
     if not check_architecture_diagrams():
+        ok = False
+    if not check_feature_catalog():
         ok = False
     if not check_commit_range(args.rev):
         ok = False
