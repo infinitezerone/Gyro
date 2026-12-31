@@ -1,6 +1,5 @@
 package dev.gyro.feature.player.component.sheet.panels
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +48,7 @@ import coil3.request.crossfade
 import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.isDownloadablePlaybackItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -91,6 +91,7 @@ internal fun PlaylistPanelContent(
         val context = LocalContext.current
         val localThumbnailLoader = remember(context) { VideoThumbnailLoader.get(context) }
         val remoteThumbnailLoader = remember(context) { RemoteThumbnailLoader.get(context) }
+        val notificationPermissionRequester = rememberNotificationPermissionRequester()
 
         LazyColumn(
             state = listState,
@@ -340,11 +341,7 @@ internal fun PlaylistPanelContent(
                         IconButton(
                             onClick = {
                                 downloadPlaylistItem(index)
-                                Toast.makeText(
-                                    context,
-                                    R.string.download_queued_message,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                notificationPermissionRequester.requestIfNeeded()
                             },
                             modifier = Modifier.size(44.dp),
                         ) {

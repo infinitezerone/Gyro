@@ -1,6 +1,5 @@
 package dev.gyro.feature.player.component.sheet.panels
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,7 +83,6 @@ internal fun SettingsHubPanelContent(
 
         val onDownloadCurrentVideo = callbacks.onDownloadCurrentVideo
         if (state.canDownloadCurrentVideo && onDownloadCurrentVideo != null) {
-            val context = LocalContext.current
             val notificationPermissionRequester = rememberNotificationPermissionRequester()
             GyroSettingsGroup {
                 GyroNavigationRow(
@@ -94,7 +91,6 @@ internal fun SettingsHubPanelContent(
                     onClick = {
                         onDownloadCurrentVideo()
                         notificationPermissionRequester.requestIfNeeded()
-                        Toast.makeText(context, R.string.download_queued_message, Toast.LENGTH_SHORT).show()
                     },
                 )
             }
