@@ -713,6 +713,10 @@
         "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/panels/OnlineSubtitleSearchPanel.kt"
       },
       {
+        "name": "PlayerAiSubtitleCoordinator",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerAiSubtitleCoordinator.kt"
+      },
+      {
         "name": "PlayerChaptersSheet",
         "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/PlayerChaptersSheet.kt"
       },

@@ -159,11 +159,11 @@ internal fun rememberPlayerFilePickers(
                 )
                 showNoticeState.value(
                     when (result) {
-                        is PlayerViewModel.EmbeddedSubtitleExportResult.Success -> resources.getString(
+                        is EmbeddedSubtitleExportResult.Success -> resources.getString(
                             dev.gyro.core.designsystem.R.string.sub_export_success_fmt,
                             result.cueCount,
                         )
-                        PlayerViewModel.EmbeddedSubtitleExportResult.Failed -> resources.getString(
+                        EmbeddedSubtitleExportResult.Failed -> resources.getString(
                             dev.gyro.core.designsystem.R.string.sub_export_failed,
                         )
                     },

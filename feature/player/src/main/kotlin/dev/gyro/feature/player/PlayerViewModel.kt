@@ -57,18 +57,14 @@ import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
-import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
-import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.engine.model.ResizeMode
-import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,9 +73,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -354,8 +347,6 @@ class PlayerViewModel @Inject constructor(
     val hlsDownloadPicker: StateFlow<PlayerHlsDownloadPicker?> get() = downloadCoordinator.hlsDownloadPicker
 
     val settings: StateFlow<UserSettings> = settingsDelegate.settingsFlow(viewModelScope)
-    val aiSubtitleState: StateFlow<AiSubtitleSessionState> =
-        aiSubtitleController?.state ?: MutableStateFlow(AiSubtitleSessionState.Idle)
     val gestureConfig: StateFlow<PlayerGestureConfig> = settingsDelegate.gestureConfigFlow(settings, viewModelScope)
 
     val playlistProgress: StateFlow<Map<String, PlaybackProgress>> =
@@ -405,16 +396,23 @@ class PlayerViewModel @Inject constructor(
     )
     val danmakuState: StateFlow<DanmakuUiState> get() = danmakuCoordinator.state
 
-    private val aiSubtitleModelVersion: StateFlow<Int> =
-        aiSubtitleController?.let { controller ->
-            combine(
-                controller.modelStates,
-                controller.translationModelStates,
-                controller.sileroVadInstalled,
-            ) { asr, tr, vadInstalled ->
-                (asr.hashCode() * 31 + tr.hashCode()) * 31 + vadInstalled.hashCode()
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-        } ?: MutableStateFlow(0)
+    private val aiSubtitleCoordinator = PlayerAiSubtitleCoordinator(
+        session = session,
+        settingsRepository = settingsDelegate.settingsRepository,
+        settings = settings,
+        aiSubtitleController = aiSubtitleController,
+        aiSubtitlesEnabled = appEdition.aiSubtitlesEnabled,
+        mediaTitleProvider = { _mediaInfo.value?.title },
+        scope = viewModelScope,
+        owner = this,
+    )
+    val aiSubtitleState: StateFlow<AiSubtitleSessionState> get() = aiSubtitleCoordinator.state
+
+    private val embeddedSubtitleExporter = PlayerEmbeddedSubtitleExporter(
+        session = session,
+        mediaTitleProvider = { _mediaInfo.value?.title.orEmpty() },
+        ioDispatcher = ioDispatcher,
+    )
 
     /** 面板状态持有者：按面板拆分投影，UI 只采集当前可见面板对应的 flow。 */
     private val sheetStateHolder = PlayerSheetStateHolder(
@@ -427,21 +425,17 @@ class PlayerViewModel @Inject constructor(
         subtitleFolderCoverage = subtitleFolderCoverage,
         subtitleFonts = subtitleFonts,
         aiSubtitleState = aiSubtitleState,
-        textTranslationState = aiSubtitleController?.textTranslationState
-            ?: MutableStateFlow(dev.gyro.core.aisubtitle.TextSubtitleTranslationState.Idle),
+        textTranslationState = aiSubtitleCoordinator.textTranslationState,
         onlineSubtitleState = onlineSubtitleState,
         danmakuState = danmakuState,
         timeline = timeline,
         sleepTimerState = sleepTimerUiState,
         mpvVersion = bundledMpvVersion,
         aiSubtitlesAvailable = appEdition.aiSubtitlesEnabled,
-        isAiSubtitleConfigured = { aiSettings -> aiSubtitleController?.isConfigured(aiSettings) == true },
-        isAiTextTranslationConfigured = { aiSettings -> aiSubtitleController?.isTranslationConfigured(aiSettings) == true },
-        isAiTranslationLocal = { aiSettings ->
-            aiSubtitleController?.resolveTextTranslationEngine(aiSettings)?.backendKind ==
-                dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL
-        },
-        aiSubtitleModelVersion = aiSubtitleModelVersion,
+        isAiSubtitleConfigured = aiSubtitleCoordinator::isConfigured,
+        isAiTextTranslationConfigured = aiSubtitleCoordinator::isTranslationConfigured,
+        isAiTranslationLocal = aiSubtitleCoordinator::isTranslationLocal,
+        aiSubtitleModelVersion = aiSubtitleCoordinator.modelVersion,
     )
 
     val sheetStates: PlayerSheetPanelStates get() = sheetStateHolder.states
@@ -456,316 +450,46 @@ class PlayerViewModel @Inject constructor(
     fun switchRenderBackendToGpu() = persistSetting { setRenderBackend(RenderBackendMode.GPU) }
 
     init {
-        if (appEdition.aiSubtitlesEnabled && aiSubtitleController != null) {
-            viewModelScope.launch {
-                session.currentUri
-                    .drop(1)
-                    .collect {
-                        aiSubtitleController.cancelTextSubtitleTranslation()
-                    }
-            }
-            @OptIn(ExperimentalCoroutinesApi::class)
-            viewModelScope.launch {
-                val playbackGate = AiSubtitlePlaybackGate()
-                var lastDispatchedActive = false
-                settings
-                    .map { it.aiSubtitle }
-                    .distinctUntilChanged()
-                    .flatMapLatest { aiSettings ->
-                        // Avoid collecting high-frequency timePosMs when AI subtitles are disabled.
-                        if (!aiSettings.enabled) {
-                            combine(
-                                session.currentUri,
-                                session.state.map { snapshot ->
-                                    AiSubtitleIdleState(
-                                        mediaTitle = snapshot.mediaTitle,
-                                        audioTrackIndex = snapshot.tracks.firstOrNull {
-                                            it.type == TrackType.AUDIO && it.isSelected
-                                        }?.id,
-                                        hasTracks = snapshot.tracks.isNotEmpty(),
-                                        playbackState = snapshot.playbackState,
-                                    )
-                                }.distinctUntilChanged(),
-                            ) { uri, idle ->
-                                AiSubtitleSyncInput(
-                                    mediaUri = uri?.toString(),
-                                    mediaTitle = idle.mediaTitle,
-                                    audioTrackIndex = idle.audioTrackIndex,
-                                    hasTracks = idle.hasTracks,
-                                    positionMs = session.timePosMs.value,
-                                    playbackState = idle.playbackState,
-                                    settings = aiSettings,
-                                )
-                            }
-                        } else {
-                            combine(
-                                session.currentUri,
-                                session.state,
-                                session.timePosMs,
-                            ) { uri, snapshot, timePosMs ->
-                                AiSubtitleSyncInput(
-                                    mediaUri = uri?.toString(),
-                                    mediaTitle = snapshot.mediaTitle,
-                                    audioTrackIndex = snapshot.tracks.firstOrNull {
-                                        it.type == TrackType.AUDIO && it.isSelected
-                                    }?.id,
-                                    hasTracks = snapshot.tracks.isNotEmpty(),
-                                    positionMs = timePosMs,
-                                    playbackState = snapshot.playbackState,
-                                    settings = aiSettings,
-                                )
-                            }
-                        }
-                    }
-                    .collect { input ->
-                    val currentUri = input.mediaUri
-                    if (input.playbackState == PlaybackState.ENDED) {
-                        playbackGate.onUpdate(currentUri, input.playbackState, input.hasTracks)
-                        lastDispatchedActive = false
-                        aiSubtitleController.pause()
-                        return@collect
-                    }
-                    val isActivePlayback = playbackGate.onUpdate(
-                        uri = currentUri,
-                        playbackState = input.playbackState,
-                        hasTracks = input.hasTracks,
-                    )
-                    val shouldSync = isActivePlayback ||
-                        lastDispatchedActive ||
-                        !input.settings.enabled ||
-                        input.playbackState == PlaybackState.IDLE ||
-                        input.playbackState == PlaybackState.ERROR ||
-                        currentUri.isNullOrBlank()
-                    if (shouldSync) {
-                        lastDispatchedActive = isActivePlayback && input.settings.enabled
-                        aiSubtitleController.syncPlayback(
-                            mediaUri = currentUri,
-                            audioTrackIndex = input.audioTrackIndex,
-                            positionMs = input.positionMs,
-                            isActivePlayback = isActivePlayback,
-                            settings = input.settings,
-                            owner = this@PlayerViewModel,
-                        )
-                    }
-                }
-            }
-        }
+        aiSubtitleCoordinator.startSync()
     }
-
-    private data class AiSubtitleIdleState(
-        val mediaTitle: String,
-        val audioTrackIndex: Int?,
-        val hasTracks: Boolean,
-        val playbackState: PlaybackState,
-    )
-
-    private data class AiSubtitleSyncInput(
-        val mediaUri: String?,
-        val mediaTitle: String?,
-        val audioTrackIndex: Int?,
-        val hasTracks: Boolean,
-        val positionMs: Long,
-        val playbackState: PlaybackState,
-        val settings: dev.gyro.core.model.AiSubtitleSettings,
-    )
 
     override fun onCleared() {
-        aiSubtitleController?.cancelTextSubtitleTranslation()
-        aiSubtitleController?.stop(owner = this)
+        aiSubtitleCoordinator.release()
     }
 
-    fun translateSelectedSubtitleTrack() {
-        val controller = aiSubtitleController?.takeIf { appEdition.aiSubtitlesEnabled } ?: return
-        val startUri = session.currentUri.value ?: return
-        val tracks = session.state.value.tracks
-        val primaryTrack = tracks.firstOrNull {
-            it.type == TrackType.SUBTITLE && it.isSelected && it.subtitleKind != SubtitleTrackKind.BITMAP
-        } ?: return
+    fun translateSelectedSubtitleTrack() = aiSubtitleCoordinator.translateSelectedSubtitleTrack()
 
-        val externalFile = resolveReadableExternalSubtitleFile(primaryTrack)
-        val embeddedOrdinal = if (externalFile == null) findEmbeddedTextSubtitleOrdinal(tracks, primaryTrack.id) else -1
-        if (externalFile == null && embeddedOrdinal < 0) return
+    fun cancelTextSubtitleTranslation() = aiSubtitleCoordinator.cancelTextSubtitleTranslation()
 
-        val trackTitle = primaryTrack.title?.takeIf { it.isNotBlank() }
-            ?: primaryTrack.lang?.uppercase()
-            ?: "Sub #${primaryTrack.id}"
-        val preferAss = externalFile == null && primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED
-        val mediaTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
-            ?: session.state.value.mediaTitle.takeIf { it.isNotBlank() }
-
-        controller.startTextSubtitleTranslation(
-            sourceFile = externalFile,
-            extractEmbedded = if (externalFile == null) {
-                { outFile -> session.extractSubtitleTrackToSrt(startUri, embeddedOrdinal, outFile.absolutePath) }
-            } else {
-                null
-            },
-            sourceFormatHint = externalFile?.extension ?: if (preferAss) "ass" else "srt",
-            trackTitle = trackTitle,
-            settings = settings.value.aiSubtitle,
-            mediaTitle = mediaTitle,
-            preferAssExtraction = preferAss,
-            onCompleted = { outputFile, displayTitle ->
-                if (session.currentUri.value == startUri) {
-                    session.addExternalSubtitle(Uri.fromFile(outputFile), displayTitle = displayTitle)
-                }
-            },
-        )
-    }
-
-    private fun resolveReadableExternalSubtitleFile(track: dev.gyro.engine.model.TrackInfo): File? =
-        track.externalFilename
-            ?.takeIf { track.isExternal && it.isNotBlank() }
-            ?.let(::File)
-            ?.takeIf { it.isFile && it.canRead() }
-
-    private fun findEmbeddedTextSubtitleOrdinal(
-        tracks: List<dev.gyro.engine.model.TrackInfo>,
-        trackId: Int,
-    ): Int = tracks.filter {
-        it.type == TrackType.SUBTITLE && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
-    }.indexOfFirst { it.id == trackId }
-
-    fun cancelTextSubtitleTranslation() {
-        aiSubtitleController?.cancelTextSubtitleTranslation()
-    }
-
-    fun setAiSubtitleEnabled(enabled: Boolean) {
-        if (!appEdition.aiSubtitlesEnabled) return
-        viewModelScope.launch {
-            settingsDelegate.settingsRepository.setAiSubtitleEnabled(enabled)
-        }
-    }
+    fun setAiSubtitleEnabled(enabled: Boolean) = aiSubtitleCoordinator.setEnabled(enabled)
 
     fun setAiSubtitleOverlayVisible(visible: Boolean) {
-        updateAiSubtitleOverlay { it.copy(visible = visible) }
+        aiSubtitleCoordinator.updateOverlay { it.copy(visible = visible) }
     }
 
     fun updateAiSubtitleOverlay(
         transform: (dev.gyro.core.model.AiSubtitleOverlaySettings) -> dev.gyro.core.model.AiSubtitleOverlaySettings,
-    ) {
-        if (!appEdition.aiSubtitlesEnabled) return
-        viewModelScope.launch {
-            settingsDelegate.settingsRepository.updateAiSubtitleSettings { current ->
-                current.copy(overlay = transform(current.overlay))
-            }
-        }
-    }
+    ) = aiSubtitleCoordinator.updateOverlay(transform)
 
     fun setAiSubtitleAnchorFraction(fraction: Float?) {
-        updateAiSubtitleOverlay { it.copy(anchorFraction = fraction?.coerceIn(0f, 1f)) }
+        aiSubtitleCoordinator.updateOverlay { it.copy(anchorFraction = fraction?.coerceIn(0f, 1f)) }
     }
 
-    fun setAiSubtitleShowBilingual(show: Boolean) {
-        if (!appEdition.aiSubtitlesEnabled) return
-        viewModelScope.launch {
-            settingsDelegate.settingsRepository.updateAiSubtitleSettings { it.copy(showBilingual = show) }
-        }
-    }
+    fun setAiSubtitleShowBilingual(show: Boolean) = aiSubtitleCoordinator.setShowBilingual(show)
 
     suspend fun exportAiSubtitlesToExternalTrack(
         cacheDir: File,
         mediaTitle: String,
-    ): Boolean {
-        val srt = aiSubtitleController?.exportSrt(
-            bilingual = settings.value.aiSubtitle.showBilingual,
-        ).orEmpty()
-        if (srt.isBlank()) return false
+    ): Boolean = aiSubtitleCoordinator.exportToExternalTrack(cacheDir, mediaTitle)
 
-        val safeName = mediaTitle
-            .trim()
-            .ifBlank { "ai_subtitles" }
-            .replace(Regex("""[\\/:*?"<>|]+"""), "_")
-            .take(64)
-        val outDir = File(cacheDir, "ai_subtitles").apply { mkdirs() }
-        val tempFile = File(outDir, "$safeName.ai.srt")
-        return try {
-            tempFile.writeText(srt, Charsets.UTF_8)
-            session.addExternalSubtitle(Uri.fromFile(tempFile))
-        } finally {
-            runCatching { tempFile.delete() }
-        }
-    }
-
-    sealed interface EmbeddedSubtitleExportResult {
-        data class Success(val cueCount: Int) : EmbeddedSubtitleExportResult
-        data object Failed : EmbeddedSubtitleExportResult
-    }
-
-    fun suggestEmbeddedSubtitleExportFilename(preferAss: Boolean): String {
-        val snapshot = session.state.value
-        val primaryTrack = snapshot.tracks.firstOrNull {
-            it.type == TrackType.SUBTITLE && it.isSelected && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
-        }
-        val mediaTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
-            ?: snapshot.mediaTitle
-        val ext = if (preferAss && primaryTrack?.subtitleKind == SubtitleTrackKind.TEXT_STYLED) {
-            "ass"
-        } else {
-            "srt"
-        }
-        return buildEmbeddedSubtitleExportFilename(
-            mediaTitle = mediaTitle,
-            trackLang = primaryTrack?.lang,
-            trackTitle = primaryTrack?.title,
-            extension = ext,
-        )
-    }
+    fun suggestEmbeddedSubtitleExportFilename(preferAss: Boolean): String =
+        embeddedSubtitleExporter.suggestFilename(preferAss)
 
     suspend fun exportEmbeddedSubtitleToUri(
         context: android.content.Context,
         targetUri: Uri,
         preferAss: Boolean,
-    ): EmbeddedSubtitleExportResult {
-        val startUri = session.currentUri.value ?: return EmbeddedSubtitleExportResult.Failed
-        if (startUri.scheme?.lowercase() !in setOf(null, "file", "content")) {
-            return EmbeddedSubtitleExportResult.Failed
-        }
-        val tracks = session.state.value.tracks
-        val primaryTrack = tracks.firstOrNull {
-            it.type == TrackType.SUBTITLE && it.isSelected && !it.isExternal && it.subtitleKind != SubtitleTrackKind.BITMAP
-        } ?: return EmbeddedSubtitleExportResult.Failed
-
-        val embeddedOrdinal = findEmbeddedTextSubtitleOrdinal(tracks, primaryTrack.id)
-        if (embeddedOrdinal < 0) return EmbeddedSubtitleExportResult.Failed
-
-        val ext = if (preferAss && primaryTrack.subtitleKind == SubtitleTrackKind.TEXT_STYLED) "ass" else "srt"
-        val block: suspend () -> EmbeddedSubtitleExportResult = {
-            writeExtractedSubtitleToUri(context, startUri, embeddedOrdinal, ext, targetUri)
-        }
-        return if (ioDispatcher != null) {
-            kotlinx.coroutines.withContext(ioDispatcher) { block() }
-        } else {
-            block()
-        }
-    }
-
-    private suspend fun writeExtractedSubtitleToUri(
-        context: android.content.Context,
-        startUri: Uri,
-        embeddedOrdinal: Int,
-        ext: String,
-        targetUri: Uri,
-    ): EmbeddedSubtitleExportResult {
-        val exportDir = File(context.cacheDir, "sub_export").apply { mkdirs() }
-        val tempFile = File(exportDir, "export_${System.currentTimeMillis()}.$ext")
-        return try {
-            val cueCount = session.extractSubtitleTrackToSrt(startUri, embeddedOrdinal, tempFile.absolutePath)
-            if (cueCount <= 0 || !tempFile.isFile || tempFile.length() == 0L) {
-                EmbeddedSubtitleExportResult.Failed
-            } else {
-                val copied = context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
-                    tempFile.inputStream().use { input -> input.copyTo(out) }
-                    true
-                } ?: false
-                if (copied) EmbeddedSubtitleExportResult.Success(cueCount) else EmbeddedSubtitleExportResult.Failed
-            }
-        } catch (_: Throwable) {
-            EmbeddedSubtitleExportResult.Failed
-        } finally {
-            runCatching { tempFile.delete() }
-        }
-    }
+    ): EmbeddedSubtitleExportResult = embeddedSubtitleExporter.exportToUri(context, targetUri, preferAss)
 
     fun saveSkipCalibration(intro: SkipRange?, outro: SkipRange?) =
         session.skip.saveCalibration(intro, outro)
@@ -978,20 +702,17 @@ class PlayerViewModel @Inject constructor(
     fun pause() = session.pause()
 
     fun setScrubbing(active: Boolean) {
-        aiSubtitleController?.setScrubbing(active)
+        aiSubtitleCoordinator.setScrubbing(active)
     }
 
     fun seekTo(positionMs: Long) {
         session.seekTo(positionMs)
-        aiSubtitleController?.onSeek(positionMs)
+        aiSubtitleCoordinator.onSeek(positionMs)
     }
 
     fun seekRelative(deltaMs: Long) {
         session.seekRelative(deltaMs)
-        aiSubtitleController?.let { controller ->
-            val targetMs = (session.timePosMs.value + deltaMs).coerceAtLeast(0L)
-            controller.onSeek(targetMs)
-        }
+        aiSubtitleCoordinator.onSeekRelative(deltaMs)
     }
     fun frameStep(forward: Boolean) = session.frameStep(forward)
     fun setSpeed(speed: Float) = session.setSpeed(speed)
@@ -1005,13 +726,8 @@ class PlayerViewModel @Inject constructor(
     fun selectEdition(id: Int) = session.selectEdition(id)
     fun seekToChapter(index: Int) {
         session.seekToChapter(index)
-        aiSubtitleController?.let { controller ->
-            val chapterTimeMs = playbackUiState.value.snapshot.chapters.getOrNull(index)?.timeMs
-            if (chapterTimeMs != null) {
-                controller.onSeek(chapterTimeMs)
-            } else {
-                controller.setScrubbing(true)
-            }
+        aiSubtitleCoordinator.onSeekToChapter {
+            playbackUiState.value.snapshot.chapters.getOrNull(index)?.timeMs
         }
     }
 
@@ -1237,66 +953,5 @@ class PlayerViewModel @Inject constructor(
             session.setHwdec(HwdecMode.HARDWARE_COPY)
             onAutoSwitchedToHwPlus()
         }
-    }
-}
-
-/**
- * 过滤切集瞬间的陈旧 READY 状态与尚无 track-list 的过渡帧，
- * 避免 AI 字幕会话在切集时被连续拆建多次。
- */
-internal class AiSubtitlePlaybackGate {
-    private var lastUri: String? = null
-    private var readyUri: String? = null
-
-    fun onUpdate(
-        uri: String?,
-        playbackState: PlaybackState,
-        hasTracks: Boolean,
-    ): Boolean {
-        if (uri.isNullOrBlank() ||
-            playbackState == PlaybackState.IDLE ||
-            playbackState == PlaybackState.ERROR ||
-            playbackState == PlaybackState.ENDED
-        ) {
-            readyUri = null
-            lastUri = uri
-            return false
-        }
-
-        if (uri != lastUri) {
-            lastUri = uri
-            readyUri = null
-            return false
-        }
-
-        if (readyUri != uri && playbackState == PlaybackState.READY && hasTracks) {
-            readyUri = uri
-        }
-        return readyUri != null && readyUri == uri
-    }
-}
-
-internal fun buildEmbeddedSubtitleExportFilename(
-    mediaTitle: String,
-    trackLang: String?,
-    trackTitle: String?,
-    extension: String,
-): String {
-    val sanitizedBase = SubtitleQueryParser.stripVideoExtension(mediaTitle)
-        .replace(Regex("""[\\/:*?"<>|]+"""), "_")
-        .trim()
-        .ifBlank { "subtitle" }
-        .take(64)
-    val rawSuffix = trackLang?.trim()?.takeIf { it.isNotBlank() }?.lowercase()
-        ?: trackTitle?.trim()?.takeIf { it.isNotBlank() }?.take(24)
-    val sanitizedSuffix = rawSuffix
-        ?.replace(Regex("""[\\/:*?"<>|]+"""), "_")
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
-    val cleanExt = extension.trimStart('.').ifBlank { "srt" }
-    return if (sanitizedSuffix != null) {
-        "$sanitizedBase.$sanitizedSuffix.$cleanExt"
-    } else {
-        "$sanitizedBase.$cleanExt"
     }
 }
