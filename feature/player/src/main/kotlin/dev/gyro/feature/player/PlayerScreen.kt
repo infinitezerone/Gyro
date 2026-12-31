@@ -936,6 +936,7 @@ fun PlayerScreen(
                 componentActivity?.moveTaskToBack(true)
             },
             onCast = handleCast,
+            onScreenshot = overlayActions.onScreenshot,
         )
 
         // 7b. Skip Intro / Outro floating capsule & auto-skip undo pill

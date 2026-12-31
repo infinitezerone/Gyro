@@ -432,6 +432,12 @@ private fun FooterActionsCard(
             onCheckedChange = callbacks.onToggleBackgroundAudio,
         )
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        GyroNavigationRow(
+            title = stringResource(R.string.cd_screenshot),
+            icon = GyroIcons.Screenshot,
+            onClick = callbacks.onScreenshot,
+        )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         ScreenshotIncludeSubtitlesSwitchRow(
             checked = state.screenshotIncludeSubtitles,
             onCheckedChange = callbacks.onToggleScreenshotIncludeSubtitles,

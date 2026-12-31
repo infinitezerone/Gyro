@@ -76,6 +76,7 @@ class PlayerSheetCallbacks(
     val onSelectEdition: (Int) -> Unit = {},
     val onToggleStatsOverlay: (Boolean) -> Unit = {},
     val onToggleBackgroundAudio: (Boolean) -> Unit = {},
+    val onScreenshot: () -> Unit = {},
     val onToggleScreenshotIncludeSubtitles: (Boolean) -> Unit = {},
     val onAddExternalSubtitle: () -> Unit = {},
     val onExportEmbeddedSubtitle: (preferAss: Boolean) -> Unit = {},

@@ -228,20 +228,6 @@ fun PlayerBottomBar(
                             border = null,
                             hasDiffuseShadow = false
                         )
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        GyroCircleActionButton(
-                            onClick = onScreenshot,
-                            icon = GyroIcons.Screenshot,
-                            contentDescription = stringResource(R.string.cd_screenshot),
-                            size = actionSize,
-                            iconSize = 26.dp,
-                            containerColor = Color.Transparent,
-                            contentColor = Color.White,
-                            border = null,
-                            hasDiffuseShadow = false
-                        )
                     }
                 }
             }

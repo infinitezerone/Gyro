@@ -69,7 +69,7 @@ class PlayerLayoutContractTest {
         val backNode = composeRule.onNodeWithContentDescription(str(R.string.action_back)).fetchSemanticsNode()
         val moreNode = composeRule.onNodeWithContentDescription(str(R.string.cd_settings)).fetchSemanticsNode()
         val lockNode = composeRule.onNodeWithContentDescription(str(R.string.cd_lock)).fetchSemanticsNode()
-        val shotNode = composeRule.onNodeWithContentDescription(str(R.string.cd_screenshot)).fetchSemanticsNode()
+        composeRule.onNodeWithContentDescription(str(R.string.cd_screenshot)).assertDoesNotExist()
 
         val layout = resolvedLayout!!
         assertTrue("Expected portrait compact layout", !layout.isLandscape && !layout.isLargeScreen)
@@ -90,7 +90,7 @@ class PlayerLayoutContractTest {
             isLandscapeLayout = layout.isLandscape,
         )
         val containerSize = IntSize(rootBounds.width.roundToInt(), rootBounds.height.roundToInt())
-        listOf(backNode, moreNode, lockNode, shotNode).forEach { node ->
+        listOf(backNode, moreNode, lockNode).forEach { node ->
             assertTrue(
                 "Rendered control ${node.boundsInRoot} center must fall inside ControlsGestureGuard",
                 isInControlsBrightnessVolumeGuardZone(

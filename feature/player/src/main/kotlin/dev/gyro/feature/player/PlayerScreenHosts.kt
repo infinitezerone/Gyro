@@ -370,6 +370,7 @@ internal fun PlayerSheetMountHost(
     onEnterPip: () -> Unit,
     onEnterBackgroundPlayback: () -> Unit,
     onCast: () -> Unit,
+    onScreenshot: () -> Unit = {},
 ) {
     // Keep the sheet mounted until AnchoredSheetScaffold finishes sliding to Hidden so exit
     // springs and drag-dismiss settle cleanly without a second wrapper animation fighting them.
@@ -411,6 +412,13 @@ internal fun PlayerSheetMountHost(
             playerState.activeSheetTab = null
             mountedSheetTab = null
             onCast()
+        }
+    }
+    val handleScreenshot = remember(playerState, onScreenshot) {
+        {
+            playerState.activeSheetTab = null
+            mountedSheetTab = null
+            onScreenshot()
         }
     }
     val handleAddToCollection = remember(playerState, activeUri) {
@@ -474,6 +482,7 @@ internal fun PlayerSheetMountHost(
             onEnterPip = handleEnterPip,
             onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
             onCast = handleCast,
+            onScreenshot = handleScreenshot,
             onAddToCollection = handleAddToCollection,
             onOpenCustomSleepTimer = handleOpenCustomSleepTimer,
             onOpenGalleryMode = handleOpenGalleryMode,
