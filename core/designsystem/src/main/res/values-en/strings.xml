@@ -1392,4 +1392,129 @@
     <string name="browser_sniffer_host_blocked_fmt">Blocked %1$s</string>
     <string name="browser_sniffer_secondary_section_fmt">Other sources (%1$d)</string>
 
+    <!-- Ab Loop -->
+    <string name="ab_loop_title">A-B Loop</string>
+
+    <!-- Cache -->
+    <string name="settings_clear_cache_dialog_title">Clear cache</string>
+    <string name="settings_clear_cache_dialog_msg">Removes thumbnail, subtitle, and shader caches (%1$s). Your custom fonts, linked subtitles, library, and settings are kept.</string>
+    <string name="settings_clear_cache_confirm">Clear</string>
+    <string name="settings_clear_cache_empty">Cache is already empty</string>
+    <string name="settings_clear_cache_done">Freed %1$s of cache</string>
+
+    <string name="settings_storage_management">Storage &amp; cache</string>
+    <string name="storage_total_used_label">Managed app storage</string>
+    <string name="storage_total_breakdown_fmt">Cache %1$s · Saved %2$s</string>
+    <string name="storage_action_clear_all_cache_fmt">Clear all cache · %1$s</string>
+    <string name="storage_action_clear_short">Clear</string>
+    <string name="storage_section_temp_cache">Temporary cache (rebuilt as needed)</string>
+    <string name="storage_section_saved_resources">Saved resources</string>
+    <string name="storage_measuring">Calculating…</string>
+    <string name="storage_empty_value">0 B</string>
+    <string name="storage_count_size_fmt">%1$d items · %2$s</string>
+
+    <string name="storage_bucket_thumbnail_title">Thumbnail cache</string>
+    <string name="storage_bucket_thumbnail_subtitle">Video grid previews and artwork cache</string>
+    <string name="storage_bucket_subtitle_cache_title">Online &amp; remote subtitle cache</string>
+    <string name="storage_bucket_subtitle_cache_subtitle">Online search and SMB/WebDAV temporary subtitle cache</string>
+    <string name="storage_bucket_shader_cache_title">Shader compile cache</string>
+    <string name="storage_bucket_shader_cache_subtitle">Compiled mpv / libplacebo GPU shader cache</string>
+    <string name="storage_bucket_other_cache_title">Other cache</string>
+    <string name="storage_bucket_other_cache_subtitle">Remaining temporary files in the cache directory</string>
+
+    <string name="storage_bucket_external_subs_title">Linked external subtitles</string>
+    <string name="storage_bucket_external_subs_subtitle">App-private copies of manually picked subtitles</string>
+    <string name="storage_bucket_custom_shaders_title">Custom shaders</string>
+    <string name="storage_bucket_custom_shaders_subtitle">Imported .glsl post-processing shader files</string>
+
+    <string name="storage_clear_bucket_dialog_title">Clear %1$s</string>
+    <string name="storage_clear_cache_bucket_dialog_msg">Removes %1$s (%2$s). They will be regenerated automatically when needed.</string>
+    <string name="storage_clear_external_subs_dialog_msg">Removes all saved external subtitle copies (%1$s) and unlinks them from playback history. Continue?</string>
+    <string name="storage_clear_custom_shaders_dialog_msg">Deletes all imported custom GLSL shaders (%1$s) and disables active shaders. Continue?</string>
+    <string name="storage_clear_bucket_done">Cleared %1$s, freed %2$s</string>
+
+    <!-- Deinterlace -->
+    <string name="settings_deinterlace">Deinterlace</string>
+    <string name="settings_deinterlace_desc">Remove combing artifacts on interlaced video sources</string>
+
+    <!-- Folder Management -->
+    <string name="folders_added_section_title">Added Folders</string>
+    <string name="folders_added_section_hint">For external storage, hidden folders, and local subtitles</string>
+    <string name="folders_added_empty_desc">Tap to choose a folder to add</string>
+    <string name="folders_action_add">Add folder</string>
+    <string name="folders_adding_status">Scanning…</string>
+    <string name="folders_list_expand_fmt">Show all (%1$d)</string>
+    <string name="folders_list_collapse">Show less</string>
+    <string name="folders_excluded_section_title">Excluded Folders</string>
+    <string name="folders_excluded_empty_hint">Tap "Choose folders" or long-press any folder on Home to exclude it</string>
+    <string name="folders_action_pick_hidden">Choose folders</string>
+    <string name="folders_pick_hidden_title">Choose folders to exclude</string>
+    <string name="folders_pick_hidden_empty">No local folders available</string>
+
+    <!-- History Actions -->
+    <string name="action_open_containing_folder">Open folder</string>
+
+    <!-- Media Details -->
+    <string name="media_details_title">File Details</string>
+    <string name="media_details_path">Path</string>
+    <string name="media_details_modified_time">Modified</string>
+    <string name="media_details_copied">Copied</string>
+    <string name="media_details_source">Source</string>
+    <string name="media_details_link">Link</string>
+    <string name="media_details_last_played">Last played</string>
+    <string name="media_details_created_time">Created</string>
+    <string name="media_details_item_count">Items</string>
+    <string name="media_details_section_file">File Info</string>
+    <string name="media_details_section_task">Task &amp; File</string>
+    <string name="media_details_section_video">Video Stream</string>
+    <string name="media_details_section_audio">Audio Stream</string>
+    <string name="media_details_section_subtitles">Subtitles</string>
+    <string name="media_details_section_playback">Playback</string>
+    <string name="media_details_video_codec">Video codec</string>
+    <string name="media_details_frame_rate">Frame rate</string>
+    <string name="media_details_bitrate">Bitrate</string>
+    <string name="media_details_hdr">Dynamic range</string>
+    <string name="media_details_audio_tracks">Audio tracks</string>
+    <string name="media_details_audio_track_fmt">Audio %1$d</string>
+    <string name="media_details_subtitle_count">Embedded subtitles</string>
+    <string name="media_details_subtitle_count_fmt">%1$d tracks</string>
+    <string name="media_details_watch_progress">Watch progress</string>
+    <string name="media_details_watch_completed">Watched</string>
+    <string name="media_details_probing">Reading stream info…</string>
+
+    <!-- Network Stream -->
+    <string name="network_stream_sheet_title">Play Link</string>
+    <string name="network_stream_url_placeholder">Paste video URL or cURL</string>
+    <string name="network_stream_headers_label">Headers</string>
+    <string name="network_stream_play_and_favorite">Play &amp; Save</string>
+
+    <!-- Openlist -->
+    <string name="remote_base_path_placeholder_webdav">/ (optional, e.g. /dav)</string>
+    <string name="remote_base_path_placeholder_openlist">/ (optional, defaults to root)</string>
+
+    <!-- Playback Orientation -->
+    <string name="settings_playback_orientation">Playback orientation</string>
+    <string name="orientation_system">Follow system</string>
+    <string name="orientation_by_video">Match video aspect</string>
+    <string name="orientation_landscape">Auto landscape</string>
+
+    <!-- Player Buffering -->
+    <string name="player_buffering_connecting">Connecting…</string>
+    <string name="player_buffering_loading">Buffering…</string>
+
+    <!-- Playlist Validation -->
+    <string name="playlist_duplicate_name_error">A collection with this name already exists</string>
+
+    <!-- Rendering Polish -->
+    <string name="settings_rendering_quality_title">Rendering Quality</string>
+    <string name="settings_rendering_quality_standard">Balanced</string>
+    <string name="settings_rendering_quality_high">High Quality</string>
+    <string name="settings_rendering_quality_standard_desc">Lower power and heat for everyday playback</string>
+    <string name="settings_rendering_quality_high_desc">Better upscaling, downscaling, and chroma detail at higher GPU cost</string>
+
+    <!-- Settings Reorg -->
+    <string name="settings_group_appearance_language">Appearance &amp; Language</string>
+    <string name="settings_group_storage_advanced">Storage &amp; Advanced</string>
+    <string name="settings_group_audio_preferences">Track Preferences</string>
+    <string name="settings_group_audio_processing">Audio Processing</string>
 </resources>

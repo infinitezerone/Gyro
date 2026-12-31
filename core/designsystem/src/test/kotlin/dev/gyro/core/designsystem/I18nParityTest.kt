@@ -49,6 +49,7 @@ class I18nParityTest {
 
         val stringNodes = doc.getElementsByTagName("string")
 
+        val seenKeys = mutableSetOf<String>()
         val stringMap = linkedMapOf<String, String>()
         val duplicates = mutableListOf<String>()
         val emptyValues = mutableListOf<String>()
@@ -58,11 +59,12 @@ class I18nParityTest {
             if (node is Element) {
                 val name = node.getAttribute("name").trim()
                 val textContent = node.textContent?.trim() ?: ""
+                val translatable = node.getAttribute("translatable").trim()
 
                 if (name.isNotEmpty()) {
-                    if (stringMap.containsKey(name)) {
+                    if (!seenKeys.add(name)) {
                         duplicates.add(name)
-                    } else {
+                    } else if (!translatable.equals("false", ignoreCase = true)) {
                         stringMap[name] = textContent
                     }
                     if (textContent.isEmpty()) {

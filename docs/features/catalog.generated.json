@@ -405,21 +405,7 @@
       "type": "Boolean"
     }
   ],
-  "fragmentStringFiles": [
-    "core/designsystem/src/main/res/values/strings_ab_loop.xml",
-    "core/designsystem/src/main/res/values/strings_cache.xml",
-    "core/designsystem/src/main/res/values/strings_deinterlace.xml",
-    "core/designsystem/src/main/res/values/strings_folder_management.xml",
-    "core/designsystem/src/main/res/values/strings_history_actions.xml",
-    "core/designsystem/src/main/res/values/strings_media_details.xml",
-    "core/designsystem/src/main/res/values/strings_network_stream.xml",
-    "core/designsystem/src/main/res/values/strings_openlist.xml",
-    "core/designsystem/src/main/res/values/strings_playback_orientation.xml",
-    "core/designsystem/src/main/res/values/strings_player_buffering.xml",
-    "core/designsystem/src/main/res/values/strings_playlist_validation.xml",
-    "core/designsystem/src/main/res/values/strings_rendering_polish.xml",
-    "core/designsystem/src/main/res/values/strings_settings_reorg.xml"
-  ],
+  "fragmentStringFiles": [],
   "componentsByModule": {
     ":app": [
       {

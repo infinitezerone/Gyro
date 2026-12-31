@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="player_buffering_connecting">Connecting…</string>
-    <string name="player_buffering_loading">Buffering…</string>
-</resources>
