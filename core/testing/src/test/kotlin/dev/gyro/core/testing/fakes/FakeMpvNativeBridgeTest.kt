@@ -402,6 +402,7 @@ class FakeMpvNativeBridgeTest {
                     is MpvEvent.StringProperty -> fakeBridge.getPropertyString(event.name)
                     is MpvEvent.Lifecycle -> null
                     is MpvEvent.EndFile -> event.reason
+                    is MpvEvent.StreamError -> event.detail
                     is MpvEvent.Desync -> null
                     is MpvEvent.MissingSubtitleFont -> event.fontFamily
                 }
