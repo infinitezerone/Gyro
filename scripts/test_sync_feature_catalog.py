@@ -72,6 +72,11 @@ class SyncFeatureCatalogTest(unittest.TestCase):
             errors = sfc.validate_catalog(root)
             self.assertIn("Uncovered :feature:* module not mapped in catalog.json: :feature:beta", errors)
             self.assertIn("Uncovered Screen route not mapped in catalog.json: Beta", errors)
+            self.assertIn(
+                "Fragment strings file forbidden (merge into values*/strings.xml): "
+                "core/designsystem/src/main/res/values/strings_ab_loop.xml",
+                errors,
+            )
 
             generated = sfc.build_generated_index(root)
             self.assertEqual(generated["screens"], ["Alpha", "Beta"])
@@ -85,6 +90,7 @@ class SyncFeatureCatalogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._create_fixture_repo(root)
+            (root / "core/designsystem/src/main/res/values/strings_ab_loop.xml").unlink()
             catalog = {
                 "features": [
                     {

@@ -22,12 +22,14 @@ Names should tell you **what lives there and its role** without opening the file
 - **Do not bury new capabilities in giant files**: When adding an independent panel, dialog, or coordinator to a large file (`>800` lines), extract it into a focused sibling file named after the capability.
 - **Function names**: `verb + domain noun` (e.g. `setAbLoopA`, `clearAbLoop`, `observeDownloads`), matching the property/controller name.
 
-## 3. Keeping Feature Catalog in Sync
+## 3. Automated Guards & Feature Catalog
 
 When adding or renaming a `:feature:*` module, `Screen` route, top-level controller/engine/sheet/panel, or `UserSettings` feature toggle:
 - Run `python scripts/sync_feature_catalog.py --write` to regenerate `docs/features/catalog.generated.json`.
 - Update `docs/features/catalog.json` so every `:feature:*` module and `Screen` route is mapped under a feature entry (with concise `aliases` for common search terms).
-- Run `python scripts/sync_feature_catalog.py --check` before sealing.
+- Automated gates enforced in `scripts/jj_guard.py`, `scripts/pre_push_checks.py`, and CI (`ci.yml`):
+  - `python scripts/sync_feature_catalog.py --check` — bidirectional catalog coverage, fresh index, and **no `strings_*.xml` fragment files**.
+  - `python scripts/check_naming_standards.py --check` — no cross-module duplicate Kotlin filenames, no `*_polish`/`*_reorg`/`*_refactor`/`*_wip`/`*_tmp` files, and a **file-size ratchet** (`<=800` lines for new files; existing oversized files in `scripts/naming_standards_baseline.json` cannot grow).
 
 ## 4. Environment & Workflow
 

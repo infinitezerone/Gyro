@@ -344,6 +344,14 @@ def run_hook_gates(stdin_text: str) -> int:
 
     changed = changed_files_for_updates(updates)
     try:
+        run_streaming(
+            [sys.executable, str(SCRIPTS_DIR / "sync_feature_catalog.py"), "--check"],
+            "Feature catalog check",
+        )
+        run_streaming(
+            [sys.executable, str(SCRIPTS_DIR / "check_naming_standards.py"), "--check"],
+            "Naming standards check",
+        )
         run_rust_fmt()
         if touches_rust_sources(changed):
             run_rust_lint_and_tests()

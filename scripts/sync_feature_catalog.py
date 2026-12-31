@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -115,38 +116,51 @@ def _module_for_rel_path(rel_posix: str) -> str | None:
     return None
 
 
-def extract_role_components(root: Path = REPO_ROOT) -> dict[str, list[dict[str, str]]]:
-    by_module: dict[str, list[dict[str, str]]] = {}
-    for top in ("app", "core", "feature"):
+def _walk_pruned(root: Path, tops: tuple[str, ...] = ("app", "core", "feature")):
+    """Yields Path objects under top-level dirs while pruning build/ dirs."""
+    skip_dirs = {"build", ".cxx", ".gradle", "target", "__pycache__"}
+    for top in tops:
         top_dir = root / top
         if not top_dir.is_dir():
             continue
-        for kt in sorted(top_dir.rglob("*.kt")):
-            rel = kt.relative_to(root).as_posix()
-            if "/build/" in rel or "/src/test/" in rel or "/src/androidTest/" in rel:
-                continue
-            if not kt.name.endswith(ROLE_SUFFIXES):
-                continue
-            module = _module_for_rel_path(rel)
-            if module is None:
-                continue
-            by_module.setdefault(module, []).append(
-                {
-                    "name": kt.stem,
-                    "path": rel,
-                }
-            )
+        for dirpath, dirnames, filenames in os.walk(top_dir):
+            dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+            for fname in sorted(filenames):
+                yield Path(dirpath) / fname
+
+
+def extract_role_components(root: Path = REPO_ROOT) -> dict[str, list[dict[str, str]]]:
+    by_module: dict[str, list[dict[str, str]]] = {}
+    for kt in _walk_pruned(root):
+        if not kt.name.endswith(".kt"):
+            continue
+        rel = kt.relative_to(root).as_posix()
+        if "/src/test/" in rel or "/src/androidTest/" in rel:
+            continue
+        if not kt.name.endswith(ROLE_SUFFIXES):
+            continue
+        module = _module_for_rel_path(rel)
+        if module is None:
+            continue
+        by_module.setdefault(module, []).append(
+            {
+                "name": kt.stem,
+                "path": rel,
+            }
+        )
     return {k: sorted(v, key=lambda item: (item["name"], item["path"])) for k, v in sorted(by_module.items())}
 
 
 def extract_fragment_string_files(root: Path = REPO_ROOT) -> list[str]:
-    values_dir = root / DESIGN_VALUES_DIR
-    if not values_dir.is_dir():
-        return []
-    return sorted(
-        p.relative_to(root).as_posix()
-        for p in values_dir.glob("strings_*.xml")
-    )
+    found: set[str] = set()
+    for xml in _walk_pruned(root):
+        if not (xml.name.startswith("strings_") and xml.name.endswith(".xml")):
+            continue
+        rel = xml.relative_to(root).as_posix()
+        if "/src/main/res/values" not in rel:
+            continue
+        found.add(rel)
+    return sorted(found)
 
 
 def build_generated_index(root: Path = REPO_ROOT) -> dict:
@@ -207,6 +221,11 @@ def validate_catalog(root: Path = REPO_ROOT, generated: dict | None = None) -> l
 
     for sc in sorted(known_screens - covered_screens):
         errors.append(f"Uncovered Screen route not mapped in catalog.json: {sc}")
+
+    for frag in generated.get("fragmentStringFiles", []):
+        errors.append(
+            f"Fragment strings file forbidden (merge into values*/strings.xml): {frag}"
+        )
 
     gen_file = root / GENERATED_PATH
     expected_text = json.dumps(generated, ensure_ascii=False, indent=2) + "\n"

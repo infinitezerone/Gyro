@@ -143,6 +143,22 @@ def check_feature_catalog() -> bool:
     return True
 
 
+def check_naming_standards() -> bool:
+    """Runs check_naming_standards.py --check to enforce naming & file-size ratchet."""
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "check_naming_standards.py"), "--check"],
+        cwd=REPO_ROOT,
+    )
+    if proc.returncode != 0:
+        print(
+            "FAIL: Naming standards or file-size ratchet failed. "
+            "See scripts/check_naming_standards.py for details.",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
 def touches_android_sources(paths: list[str]) -> bool:
     """Returns True if any changed path affects Kotlin/Android/Gradle sources."""
     return pre_push_checks.touches_android_sources(paths)
@@ -278,6 +294,8 @@ def cmd_commit(args: argparse.Namespace) -> int:
         return 1
     if not check_feature_catalog():
         return 1
+    if not check_naming_standards():
+        return 1
     warn_parent_overlap(changed)
 
     if not args.skip_quick_checks and not args.dry_run:
@@ -307,6 +325,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     if not check_architecture_diagrams():
         ok = False
     if not check_feature_catalog():
+        ok = False
+    if not check_naming_standards():
         ok = False
     if not check_commit_range(args.rev):
         ok = False
