@@ -99,7 +99,7 @@ class BrowserViewModel @Inject constructor(
     private var initialTabEnsured = false
     private var isRestoring = false
     private var isAddressBarFocused = false
-    internal var retainedTabManager: BrowserTabManager? = null
+    internal var retainedTabPool: BrowserTabPool? = null
 
     init {
         viewModelScope.launch {
@@ -119,8 +119,8 @@ class BrowserViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        retainedTabManager?.disposeAll()
-        retainedTabManager = null
+        retainedTabPool?.disposeAll()
+        retainedTabPool = null
         super.onCleared()
     }
 
@@ -226,7 +226,7 @@ class BrowserViewModel @Inject constructor(
                 val searchEngine = BrowserSearchEngine.fromKey(settings.browserSearchEngine)
                 if (settings.browserRestoreSession) {
                     val saved = runCatching { browserSessionStore.loadSession() }.getOrNull()
-                    val savedTabs = saved?.tabs.orEmpty().take(BrowserTabManager.MAX_TABS)
+                    val savedTabs = saved?.tabs.orEmpty().take(BrowserTabPool.MAX_TABS)
                     if (savedTabs.isNotEmpty()) {
                         shouldPersistAfterRestore = restoreSessionTabs(
                             savedTabs = savedTabs,
@@ -256,7 +256,7 @@ class BrowserViewModel @Inject constructor(
         createTabInternal(initialUrl, persist = true)
 
     private fun createTabInternal(initialUrl: String?, persist: Boolean): String? {
-        if (_uiState.value.tabs.size >= BrowserTabManager.MAX_TABS) return null
+        if (_uiState.value.tabs.size >= BrowserTabPool.MAX_TABS) return null
         val tabId = UUID.randomUUID().toString()
         val prefs = preferences.value
         val startUrl = initialUrl?.let { normalizeBrowserInput(it, prefs.searchEngine) }.orEmpty()
@@ -337,7 +337,7 @@ class BrowserViewModel @Inject constructor(
             val active = summaries.first { it.id == activeId }
             when {
                 active.url.isBlank() -> onUrlSubmittedInternal(activeId, normalizedInitial, persist = false)
-                summaries.size < BrowserTabManager.MAX_TABS -> createTabInternal(normalizedInitial, persist = false)
+                summaries.size < BrowserTabPool.MAX_TABS -> createTabInternal(normalizedInitial, persist = false)
                 else -> onUrlSubmittedInternal(activeId, normalizedInitial, persist = false)
             }
             return true
@@ -399,8 +399,8 @@ class BrowserViewModel @Inject constructor(
 
     fun clearSessionForExit() {
         downloadCoordinator.dismissHlsPicker()
-        retainedTabManager?.disposeAll()
-        retainedTabManager = null
+        retainedTabPool?.disposeAll()
+        retainedTabPool = null
         snifferState.clearAll()
         runtimeByTab.clear()
         userAgentByTab.clear()

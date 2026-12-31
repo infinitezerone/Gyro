@@ -11,7 +11,6 @@
     "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserScreen.kt": 1212,
     "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserSheets.kt": 906,
     "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserSnifferBridge.kt": 845,
-    "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserTabManager.kt": 1279,
     "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserViewModel.kt": 812,
     "feature/downloads/src/main/kotlin/dev/gyro/feature/downloads/DownloadsItemCards.kt": 929,
     "feature/library/src/main/kotlin/dev/gyro/feature/library/LocalLibraryScreen.kt": 836,

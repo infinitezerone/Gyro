@@ -609,10 +609,6 @@
         "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserSettingsSheet.kt"
       },
       {
-        "name": "BrowserTabManager",
-        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserTabManager.kt"
-      },
-      {
         "name": "BrowserUserAgentSheet",
         "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserUserAgentSheet.kt"
       },

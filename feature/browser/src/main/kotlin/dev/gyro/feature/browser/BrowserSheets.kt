@@ -760,7 +760,7 @@ internal fun BrowserTabsSheetContent(
                 text = stringResource(R.string.browser_new_tab),
                 onClick = onNewTab,
                 icon = GyroIcons.Add,
-                enabled = tabs.size < BrowserTabManager.MAX_TABS,
+                enabled = tabs.size < BrowserTabPool.MAX_TABS,
                 height = 44.dp,
                 modifier = Modifier.weight(1f),
             )

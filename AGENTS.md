@@ -17,7 +17,7 @@ Names should tell you **what lives there and its role** without opening the file
 - **File suffix declares role**:
   - UI: `*Screen.kt`, `*Panel.kt`, `*Sheet.kt`, `*Bar.kt`, `*Dialog.kt`, `*Card.kt`, `*Preview.kt`
   - State & contracts: `*ViewModel.kt`, `*UiState.kt`, `*Contracts.kt`
-  - Logic & orchestration: `*Controller.kt`, `*Coordinator.kt`, `*Engine.kt`, `*Manager.kt`, `*Repository.kt`, `*UseCase.kt`
+  - Logic & orchestration: `*Controller.kt`, `*Coordinator.kt`, `*Engine.kt`, `*Store.kt`, `*Pool.kt`, `*Repository.kt`, `*UseCase.kt`, `*Monitor.kt` (avoid vague `*Manager`, `*Util`, `*Helper` catch-alls — split mixed responsibilities into focused roles instead)
 - **One canonical term per concept**: Reuse existing repo terms (e.g. `AbLoop`, not `AbRepeat`/`SegmentLoop`; `DialogueBoost`; `HeadphoneCrossfeed`; `AudioChannelMode`). Keep `TerminologyTest` green.
 - **Do not bury new capabilities in giant files**: When adding an independent panel, dialog, or coordinator to a large file (`>800` lines), extract it into a focused sibling file named after the capability.
 - **Function names**: `verb + domain noun` (e.g. `setAbLoopA`, `clearAbLoop`, `observeDownloads`), matching the property/controller name.

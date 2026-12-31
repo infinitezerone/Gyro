@@ -115,12 +115,12 @@ fun BrowserRoute(
     var customFullscreenView by remember { mutableStateOf<View?>(null) }
 
     val tabManager = remember(viewModel) {
-        viewModel.retainedTabManager ?: BrowserTabManager(
+        viewModel.retainedTabPool ?: BrowserTabPool(
             context = context.applicationContext,
             initialAdBlockEnabled = preferences.adBlockEnabled,
             initialBlockThirdPartyCookies = preferences.blockThirdPartyCookies,
         ).also {
-            viewModel.retainedTabManager = it
+            viewModel.retainedTabPool = it
         }
     }
     var activeWebView by remember(tabManager) { mutableStateOf<WebView?>(null) }
@@ -386,8 +386,8 @@ fun BrowserRoute(
             tabManager.clearPersistedStates()
             viewModel.clearSessionForExit()
         }
-        viewModel.retainedTabManager?.disposeAll()
-        viewModel.retainedTabManager = null
+        viewModel.retainedTabPool?.disposeAll()
+        viewModel.retainedTabPool = null
         onBack()
     }
 
