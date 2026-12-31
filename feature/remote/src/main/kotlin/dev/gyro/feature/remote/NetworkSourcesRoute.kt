@@ -22,6 +22,7 @@ import dev.gyro.core.designsystem.component.chrome.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.chrome.showTransient
 import dev.gyro.core.designsystem.component.platform.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.HomeScaffold
@@ -50,9 +51,11 @@ fun NetworkSourcesRoute(
     onOpenBrowser: () -> Unit = {},
     onOpenNetworkHistory: () -> Unit = onOpenHistory,
     selectedRemoteSourceId: String? = null,
+    onOpenUriFromStart: (PlaybackProgress) -> Unit = { onOpenSingleUri(it.uriString.toUri()) },
 ) {
     val hubSnapshot by viewModel.hubSnapshot.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
+    val testingSourceIds by viewModel.testingSourceIds.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
     val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
     val isLanAvailable by viewModel.isLanAvailable.collectAsStateWithLifecycle()
@@ -128,6 +131,7 @@ fun NetworkSourcesRoute(
             remoteSources = hubSnapshot.remoteSources,
             isLoadingSources = !hubSnapshot.isLoaded,
             remoteConnectionStatuses = remoteConnectionStatuses,
+            testingSourceIds = testingSourceIds,
             isRefreshingRemoteSources = isRefreshingRemoteSources,
             isLanAvailable = isLanAvailable,
             selectedRemoteSourceId = selectedRemoteSourceId,
@@ -154,12 +158,24 @@ fun NetworkSourcesRoute(
                 viewModel.recordNetworkStream(uri)
                 onOpenSingleUri(uri)
             },
-            onPlayRecentStreamFromStart = { record ->
-                viewModel.resetNetworkStreamProgress(record)
+            onPlayRecentStream = { record ->
                 onOpenSingleUri(record.uriString.toUri())
             },
+            onPlayRecentStreamFromStart = onOpenUriFromStart,
             onDeleteRecentStreamHistory = { record ->
                 viewModel.deleteNetworkStreamHistory(record.uriString.toUri())
+                coroutineScope.launch {
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.history_playback_removed),
+                    )
+                }
+            },
+            onLinkCopied = {
+                coroutineScope.launch {
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.history_browser_link_copied),
+                    )
+                }
             },
             onPlayNetworkStreamWithHeaders = { uri, headers ->
                 viewModel.recordNetworkStream(uri, headers)

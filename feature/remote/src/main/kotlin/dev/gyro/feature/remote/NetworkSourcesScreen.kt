@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.control.expressivePress
 import dev.gyro.core.designsystem.component.platform.setPlainText
 import dev.gyro.core.ui.component.media.FavoriteFolderOption
@@ -125,8 +128,10 @@ fun NetworkSourcesScreen(
     onAddRemoteSourceOfType: (RemoteSourceType) -> Unit = { onEditRemoteSource(null) },
     onDeleteRemoteSource: (String) -> Unit,
     onPlayNetworkStream: (Uri) -> Unit,
+    onPlayRecentStream: (PlaybackProgress) -> Unit = { onPlayNetworkStream(it.uriString.toUri()) },
     onPlayRecentStreamFromStart: (PlaybackProgress) -> Unit = { onPlayNetworkStream(it.uriString.toUri()) },
     onDeleteRecentStreamHistory: (PlaybackProgress) -> Unit = {},
+    onLinkCopied: () -> Unit = {},
     onAddFavorite: (String, String, String) -> Unit,
     onAddFavoriteToNewFolder: (String, String, String) -> Unit,
     contentPadding: PaddingValues,
@@ -135,6 +140,7 @@ fun NetworkSourcesScreen(
     onOpenHistory: () -> Unit = {},
     recentNetworkStreams: List<PlaybackProgress> = emptyList(),
     remoteConnectionStatuses: Map<String, RemoteConnectionStatus> = emptyMap(),
+    testingSourceIds: Set<String> = emptySet(),
     isLoadingSources: Boolean = false,
     isRefreshingRemoteSources: Boolean = false,
     isLanAvailable: Boolean = true,
@@ -302,6 +308,7 @@ fun NetworkSourcesScreen(
                         streamActionTarget = null
                         coroutineScope.launch {
                             clipboard.setPlainText(record.uriString)
+                            onLinkCopied()
                         }
                     },
                 ),
@@ -369,12 +376,18 @@ fun NetworkSourcesScreen(
             }
         },
     ) {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = GyroAdaptiveWidthDefaults.MediaListMaxWidth),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
         item(key = "network_large_title") {
             GyroLargePageHeader(
                 title = stringResource(R.string.home_tab_network),
@@ -399,10 +412,7 @@ fun NetworkSourcesScreen(
             item(key = "network_recent_streams_card") {
                 RecentNetworkStreamsCarousel(
                     items = recentNetworkStreams,
-                    onPlayItem = { entry ->
-                        // 请求头由播放器起播时通过 getProgress(uri) 单条按需解密。
-                        onPlayNetworkStream(entry.uriString.toUri())
-                    },
+                    onPlayItem = onPlayRecentStream,
                     onLongClickItem = { entry -> streamActionTarget = entry },
                 )
             }
@@ -454,6 +464,7 @@ fun NetworkSourcesScreen(
                 RemoteSourcesCard(
                     sources = filteredSources,
                     statuses = remoteConnectionStatuses,
+                    testingSourceIds = testingSourceIds,
                     isLanAvailable = isLanAvailable,
                     selectedRemoteSourceId = selectedRemoteSourceId,
                     onOpen = onOpenRemoteSource,
@@ -466,6 +477,7 @@ fun NetworkSourcesScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+        }
     }
 }
 
@@ -473,6 +485,7 @@ fun NetworkSourcesScreen(
 private fun RemoteSourcesCard(
     sources: List<RemoteSource>,
     statuses: Map<String, RemoteConnectionStatus>,
+    testingSourceIds: Set<String>,
     isLanAvailable: Boolean,
     selectedRemoteSourceId: String?,
     onOpen: (String) -> Unit,
@@ -491,6 +504,7 @@ private fun RemoteSourcesCard(
                 RemoteSourceGroupRow(
                     source = source,
                     status = statuses[source.id],
+                    isTesting = source.id in testingSourceIds,
                     isLanAvailable = isLanAvailable,
                     isSelected = selectedRemoteSourceId == source.id,
                     onOpen = { onOpen(source.id) },
@@ -513,6 +527,7 @@ private fun RemoteSourcesCard(
 private fun RemoteSourceGroupRow(
     source: RemoteSource,
     status: RemoteConnectionStatus?,
+    isTesting: Boolean,
     isLanAvailable: Boolean,
     isSelected: Boolean,
     onOpen: () -> Unit,
@@ -561,12 +576,20 @@ private fun RemoteSourceGroupRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(resolveStatusDotColor(status, needsLan)),
-                )
+                if (isTesting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 1.5.dp,
+                        color = GyroColors.PrimaryLight,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(resolveStatusDotColor(status, needsLan)),
+                    )
+                }
             }
             val protocolLabel = stringResource(remoteSourceLabelRes(source.type))
             val compactAddress = remember(source) { formatCompactSourceAddress(source) }

@@ -359,6 +359,9 @@ fun GyroNavDisplay(
                     onOpenSettings = {
                         appState.navigateToSettings()
                     },
+                    onOpenUriFromStart = { record ->
+                        launchPlaybackRecord(record, fromStart = true)
+                    },
                     onOpenSingleUri = { uri -> launchUri(uri) },
                     onOpenStreamWithHeaders = { uri, headers ->
                         launchUri(uri, httpHeaders = headers, httpHeadersExplicit = true)

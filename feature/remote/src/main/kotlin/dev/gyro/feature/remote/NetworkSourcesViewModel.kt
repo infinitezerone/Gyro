@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
@@ -116,6 +117,9 @@ class NetworkSourcesViewModel @Inject constructor(
 
     private val _isResolvingStream = MutableStateFlow(false)
     val isResolvingStream: StateFlow<Boolean> = _isResolvingStream.asStateFlow()
+
+    private val _testingSourceIds = MutableStateFlow<Set<String>>(emptySet())
+    val testingSourceIds: StateFlow<Set<String>> = _testingSourceIds.asStateFlow()
 
     val hubSnapshot: StateFlow<NetworkHubSnapshot> =
         combine(
@@ -233,15 +237,6 @@ class NetworkSourcesViewModel @Inject constructor(
         }
     }
 
-    fun resetNetworkStreamProgress(record: PlaybackProgress) {
-        playbackHistoryRepository.saveProgress(
-            uri = record.uriString.toUri(),
-            positionMs = 0L,
-            durationMs = record.durationMs,
-            title = record.title,
-        )
-    }
-
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
             val cachedFolders = favoritesRepository.observeFolders().first()
@@ -336,12 +331,15 @@ class NetworkSourcesViewModel @Inject constructor(
     }
 
     private suspend fun testRemoteSourceInternal(source: RemoteSource) {
+        _testingSourceIds.update { it + source.id }
         try {
             testRemoteSourceUseCase(source, preserveExistingPassword = true)
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
             // 状态已由 TestRemoteSourceUseCase 写入 statusStore
+        } finally {
+            _testingSourceIds.update { it - source.id }
         }
     }
 
