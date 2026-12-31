@@ -717,6 +717,10 @@
         "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/PlayerChaptersSheet.kt"
       },
       {
+        "name": "PlayerDownloadCoordinator",
+        "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerDownloadCoordinator.kt"
+      },
+      {
         "name": "PlayerPlaylistSheet",
         "path": "feature/player/src/main/kotlin/dev/gyro/feature/player/component/sheet/PlayerPlaylistSheet.kt"
       },

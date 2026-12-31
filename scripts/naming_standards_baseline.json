@@ -16,7 +16,7 @@
     "feature/downloads/src/main/kotlin/dev/gyro/feature/downloads/DownloadsItemCards.kt": 929,
     "feature/library/src/main/kotlin/dev/gyro/feature/library/LocalLibraryScreen.kt": 836,
     "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerScreen.kt": 1148,
-    "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerViewModel.kt": 1435,
+    "feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerViewModel.kt": 1302,
     "feature/player/src/main/kotlin/dev/gyro/feature/player/component/PlayerStateOverlays.kt": 826,
     "feature/player/src/main/kotlin/dev/gyro/feature/player/component/PreciseSeekingPanel.kt": 873,
     "feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/CollectionDetailScreen.kt": 1047,
