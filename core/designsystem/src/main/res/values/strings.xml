@@ -207,7 +207,6 @@
     <string name="common_on">开启</string>
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
-    <string name="hud_speed_indicator">%1$sx</string>
 
     <!-- R1: GLSL Shaders Management -->
 
@@ -811,8 +810,6 @@
     <string name="sub_fonts_delete_cd">删除字体</string>
     <string name="settings_two_pane_placeholder_title">选择左侧设置项</string>
     <string name="settings_two_pane_placeholder_desc">在左侧选择项目以调整配置</string>
-    <string name="network_empty_all_title">暂无网络内容</string>
-    <string name="network_empty_all_desc">添加 SMB / WebDAV 或打开播放直链</string>
     <string name="sort_field_protocol">协议</string>
     <string name="sort_field_host">地址</string>
     <string name="sort_field_status">状态</string>
@@ -1274,12 +1271,7 @@
     <string name="browser_stop">停止</string>
     <string name="browser_menu">更多选项</string>
     <string name="browser_share">分享</string>
-    <string name="browser_open_external">系统浏览器</string>
     <string name="browser_copied_url">已复制链接</string>
-    <string name="browser_no_external_app">未找到可打开此链接的应用</string>
-    <string name="browser_exit">退出浏览器</string>
-    <string name="browser_desktop_mode">桌面版网站</string>
-    <string name="browser_desktop_mode_desc">请求桌面版网页布局</string>
     <string name="browser_new_tab">新建标签页</string>
     <string name="browser_tabs">标签页</string>
     <string name="browser_tabs_count_fmt">%1$d 个标签页</string>
@@ -1298,14 +1290,9 @@
     <string name="browser_error_ssl_certificate">安全证书验证失败，已阻止不安全连接</string>
     <string name="browser_direct_download_detected">已捕获下载直链，可在嗅探列表播放或下载</string>
     <string name="browser_sniffer_title">嗅探到的媒体</string>
-    <string name="browser_sniffer_pill_label">嗅探</string>
     <string name="browser_sniffer_count_fmt">%1$d 个资源</string>
-    <string name="browser_sniffer_clear">清空嗅探列表</string>
     <string name="browser_sniffer_empty">暂未嗅探到音视频资源</string>
-    <string name="browser_sniffer_play">播放</string>
     <string name="browser_sniffer_download">下载</string>
-    <string name="browser_sniffer_dash_unsupported">暂不支持 DASH 离线下载</string>
-    <string name="browser_sniffer_segments_fmt">%1$d 个分段</string>
     <string name="browser_sniffer_qualities_fmt">%1$d 个清晰度</string>
     <string name="browser_sniffer_queued_download">已加入下载队列</string>
     <string name="browser_sniffer_blob_hint">检测到 MSE / blob 视频流，请点击播放或切换清晰度以捕获清单</string>
@@ -1332,13 +1319,8 @@
     <string name="browser_clear_site_data_message">将清空浏览器的 Cookie、本地存储与网页缓存，不影响书签与播放历史。</string>
     <string name="browser_clear_site_data_done">已清除网站数据</string>
     <string name="browser_batch_download">批量下载</string>
-    <string name="browser_batch_download_all_fmt">全部下载（%1$d）</string>
     <string name="browser_batch_download_selected_fmt">下载所选（%1$d）</string>
     <string name="browser_batch_download_result_fmt">已加入 %1$d 个下载任务，跳过 %2$d 个</string>
-    <string name="browser_link_open_new_tab">在新标签页打开</string>
-    <string name="browser_image_copy_link">复制图片链接</string>
-    <string name="browser_refreshing">正在刷新…</string>
-    <string name="history_tab_playback">播放历史</string>
     <string name="history_tab_browser">浏览历史</string>
     <string name="browser_history_empty_title">暂无浏览历史</string>
     <string name="browser_history_empty_desc">在内置浏览器中访问的网页会显示在这里</string>
@@ -1361,10 +1343,7 @@
     <string name="history_browser_cleared">已清空浏览历史</string>
 
     <!-- Network hub redesign -->
-    <string name="network_servers_empty_title">还没有添加服务器</string>
-    <string name="network_servers_empty_desc">支持 SMB、WebDAV 与 OpenList 云盘</string>
     <string name="network_recent_streams_title">最近网络播放</string>
-    <string name="network_recent_browser_title">最近浏览</string>
     <string name="network_section_see_all">全部</string>
     <string name="remote_source_deleted">服务器已删除</string>
     <string name="network_collection_fallback_title">合集</string>

@@ -197,7 +197,6 @@
     <string name="common_on">On</string>
     <string name="cd_brightness">Brightness</string>
     <string name="cd_volume">Volume</string>
-    <string name="hud_speed_indicator">%1$sx</string>
 
     <!-- R1: GLSL Shaders Management -->
 
@@ -803,8 +802,6 @@
     <string name="sub_fonts_delete_cd">Delete font</string>
     <string name="settings_two_pane_placeholder_title">Select a setting</string>
     <string name="settings_two_pane_placeholder_desc">Select an item on the left to adjust</string>
-    <string name="network_empty_all_title">No network content</string>
-    <string name="network_empty_all_desc">Add an SMB / WebDAV server or open a URL</string>
     <string name="sort_field_protocol">Protocol</string>
     <string name="sort_field_host">Host</string>
     <string name="sort_field_status">Status</string>
@@ -1266,12 +1263,7 @@
     <string name="browser_stop">Stop</string>
     <string name="browser_menu">More options</string>
     <string name="browser_share">Share</string>
-    <string name="browser_open_external">External</string>
     <string name="browser_copied_url">Link copied</string>
-    <string name="browser_no_external_app">No app available to open this link</string>
-    <string name="browser_exit">Exit browser</string>
-    <string name="browser_desktop_mode">Desktop site</string>
-    <string name="browser_desktop_mode_desc">Request desktop page layout</string>
     <string name="browser_new_tab">New tab</string>
     <string name="browser_tabs">Tabs</string>
     <string name="browser_tabs_count_fmt">%1$d tabs</string>
@@ -1290,14 +1282,9 @@
     <string name="browser_error_ssl_certificate">SSL certificate verification failed; connection blocked</string>
     <string name="browser_direct_download_detected">Download link captured in Sniffed Media</string>
     <string name="browser_sniffer_title">Detected media</string>
-    <string name="browser_sniffer_pill_label">Media</string>
     <string name="browser_sniffer_count_fmt">%1$d found</string>
-    <string name="browser_sniffer_clear">Clear detected media</string>
     <string name="browser_sniffer_empty">No media detected yet</string>
-    <string name="browser_sniffer_play">Play</string>
     <string name="browser_sniffer_download">Download</string>
-    <string name="browser_sniffer_dash_unsupported">DASH offline download isn\'t supported yet</string>
-    <string name="browser_sniffer_segments_fmt">%1$d segments</string>
     <string name="browser_sniffer_qualities_fmt">%1$d qualities</string>
     <string name="browser_sniffer_queued_download">Added to download queue</string>
     <string name="browser_sniffer_blob_hint">MSE / blob stream detected. Tap play or switch quality to capture the playlist.</string>
@@ -1324,13 +1311,8 @@
     <string name="browser_clear_site_data_message">Clears browser cookies, web storage, and cache without affecting bookmarks or playback history.</string>
     <string name="browser_clear_site_data_done">Site data cleared</string>
     <string name="browser_batch_download">Batch download</string>
-    <string name="browser_batch_download_all_fmt">Download all (%1$d)</string>
     <string name="browser_batch_download_selected_fmt">Download selected (%1$d)</string>
     <string name="browser_batch_download_result_fmt">Queued %1$d downloads, skipped %2$d</string>
-    <string name="browser_link_open_new_tab">Open in new tab</string>
-    <string name="browser_image_copy_link">Copy image link</string>
-    <string name="browser_refreshing">Refreshing…</string>
-    <string name="history_tab_playback">Playback</string>
     <string name="history_tab_browser">Browser history</string>
     <string name="browser_history_empty_title">No browser history</string>
     <string name="browser_history_empty_desc">Pages visited in the built-in browser will appear here</string>
@@ -1353,10 +1335,7 @@
     <string name="history_browser_cleared">Browser history cleared</string>
 
     <!-- Network hub redesign -->
-    <string name="network_servers_empty_title">No servers yet</string>
-    <string name="network_servers_empty_desc">Supports SMB, WebDAV, and OpenList</string>
     <string name="network_recent_streams_title">Recent streams</string>
-    <string name="network_recent_browser_title">Recent visits</string>
     <string name="network_section_see_all">See all</string>
     <string name="remote_source_deleted">Server deleted</string>
     <string name="network_collection_fallback_title">Collection</string>

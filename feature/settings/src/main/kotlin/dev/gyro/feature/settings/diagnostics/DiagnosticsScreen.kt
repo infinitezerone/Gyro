@@ -241,12 +241,12 @@ internal fun DiagnosticsContent(
     onIncludeLogcatChanged: (Boolean) -> Unit,
     onFilterSelected: (DiagnosticLogFilter) -> Unit,
     onCopyCrashTrace: (String) -> Unit,
-    onCopyFilteredLogs: (String) -> Unit = {},
     onExportFile: () -> Unit,
     onShareFile: () -> Unit,
     onCopyReport: () -> Unit,
     onSubmitIssue: () -> Unit,
     modifier: Modifier = Modifier,
+    onCopyFilteredLogs: (String) -> Unit = {},
 ) {
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),

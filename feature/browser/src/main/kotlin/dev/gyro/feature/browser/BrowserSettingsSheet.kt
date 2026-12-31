@@ -53,13 +53,13 @@ internal fun BrowserSettingsSheet(
     onDesktopModeByDefaultChange: (Boolean) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
     onBlockThirdPartyCookiesChange: (Boolean) -> Unit,
-    onBlockMixedContentChange: (Boolean) -> Unit = {},
-    onAutoDarkeningChange: (Boolean) -> Unit = {},
-    onInterceptDirectMediaChange: (Boolean) -> Unit = {},
     onOpenBlockedHostsSheet: () -> Unit,
     onClearSiteData: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onBlockMixedContentChange: (Boolean) -> Unit = {},
+    onAutoDarkeningChange: (Boolean) -> Unit = {},
+    onInterceptDirectMediaChange: (Boolean) -> Unit = {},
 ) {
     GyroBottomSheet(
         title = stringResource(R.string.browser_settings_title),
