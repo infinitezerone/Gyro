@@ -177,6 +177,42 @@ fun LoudnessLevelingSwitchRow(
 }
 
 @Composable
+fun DialogueBoostSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.audio_dialogue_boost),
+        subtitle = stringResource(R.string.audio_dialogue_boost_desc),
+        icon = GyroIcons.AudioTrack,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun HeadphoneCrossfeedSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.audio_headphone_crossfeed),
+        subtitle = stringResource(R.string.audio_headphone_crossfeed_desc),
+        icon = GyroIcons.Headphones,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+    )
+}
+
+@Composable
 fun StereoDownmixSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,

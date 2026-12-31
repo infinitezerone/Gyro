@@ -1,5 +1,6 @@
 package dev.gyro.engine.audio
 
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import java.util.Locale
@@ -160,5 +161,145 @@ class AudioEffectsControllerTest {
         )
         assertTrue(controller.audioNormalizeDownmix.value)
         assertEquals("yes", bridge.properties["audio-normalize-downmix"])
+    }
+
+    @Test
+    fun testDialogueBoost_aloneAndWithStereoDownmix() {
+        controller.setDialogueBoost(true)
+        assertTrue(controller.dialogueBoost.value)
+        assertEquals(
+            "${AudioEffectsController.FILTER_DIALOGUE_BOOST},${AudioEffectsController.FILTER_ALIMITER}",
+            bridge.properties["af"],
+        )
+
+        controller.setStereoDownmix(true)
+        assertEquals(
+            "${AudioEffectsController.FILTER_STEREO_DOWNMIX_DIALOG_BOOST}," +
+                "${AudioEffectsController.FILTER_DIALOGUE_BOOST}," +
+                AudioEffectsController.FILTER_ALIMITER,
+            bridge.properties["af"],
+        )
+
+        controller.setDialogueBoost(false)
+        assertEquals(AudioEffectsController.FILTER_STEREO_DOWNMIX, bridge.properties["af"])
+    }
+
+    @Test
+    fun testAudioChannelMode_filtersAndOrderAfterDownmix() {
+        controller.setStereoDownmix(true)
+
+        controller.setAudioChannelMode(AudioChannelMode.MONO)
+        assertEquals(AudioChannelMode.MONO, controller.audioChannelMode.value)
+        assertEquals(
+            "${AudioEffectsController.FILTER_STEREO_DOWNMIX},${AudioEffectsController.FILTER_CHANNEL_MONO}",
+            bridge.properties["af"],
+        )
+
+        controller.setAudioChannelMode(AudioChannelMode.LEFT)
+        assertEquals(
+            "${AudioEffectsController.FILTER_STEREO_DOWNMIX},${AudioEffectsController.FILTER_CHANNEL_LEFT}",
+            bridge.properties["af"],
+        )
+
+        controller.setAudioChannelMode(AudioChannelMode.RIGHT)
+        assertEquals(
+            "${AudioEffectsController.FILTER_STEREO_DOWNMIX},${AudioEffectsController.FILTER_CHANNEL_RIGHT}",
+            bridge.properties["af"],
+        )
+
+        controller.setAudioChannelMode(AudioChannelMode.STEREO)
+        assertEquals(AudioEffectsController.FILTER_STEREO_DOWNMIX, bridge.properties["af"])
+    }
+
+    @Test
+    fun testHeadphoneCrossfeed_onlyActiveInStereo() {
+        controller.setHeadphoneCrossfeed(true)
+        assertTrue(controller.headphoneCrossfeed.value)
+        assertEquals(AudioEffectsController.FILTER_HEADPHONE_CROSSFEED, bridge.properties["af"])
+
+        for (mode in listOf(AudioChannelMode.MONO, AudioChannelMode.LEFT, AudioChannelMode.RIGHT)) {
+            controller.setAudioChannelMode(mode)
+            val expectedChannel = when (mode) {
+                AudioChannelMode.MONO -> AudioEffectsController.FILTER_CHANNEL_MONO
+                AudioChannelMode.LEFT -> AudioEffectsController.FILTER_CHANNEL_LEFT
+                AudioChannelMode.RIGHT -> AudioEffectsController.FILTER_CHANNEL_RIGHT
+                AudioChannelMode.STEREO -> error("unreachable")
+            }
+            assertEquals(expectedChannel, bridge.properties["af"])
+        }
+
+        controller.setAudioChannelMode(AudioChannelMode.STEREO)
+        assertEquals(AudioEffectsController.FILTER_HEADPHONE_CROSSFEED, bridge.properties["af"])
+    }
+
+    @Test
+    fun testFullAudioFilterPipelineOrder() {
+        controller.userBaseAf = "lavfi=[anull]"
+        controller.setStereoDownmix(true)
+        controller.setDialogueBoost(true)
+        controller.setEqualizerGains(listOf(0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0))
+        controller.setHeadphoneCrossfeed(true)
+        controller.setNightMode(true)
+        controller.setSoftwareVolume(120.0)
+
+        val expected = listOf(
+            "lavfi=[anull]",
+            AudioEffectsController.FILTER_STEREO_DOWNMIX_DIALOG_BOOST,
+            AudioEffectsController.FILTER_DIALOGUE_BOOST,
+            "lavfi=[equalizer=f=1000:width_type=o:width=1.0:g=2.0]",
+            AudioEffectsController.FILTER_HEADPHONE_CROSSFEED,
+            AudioEffectsController.FILTER_DYNAUDNORM,
+            AudioEffectsController.FILTER_ALIMITER,
+        ).joinToString(",")
+        assertEquals(expected, bridge.properties["af"])
+    }
+
+    @Test
+    fun testOnEngineInitializedAndConfigChanged_syncNewAudioEnhancements() {
+        val store = dev.gyro.engine.state.PlaybackStore()
+        val initController = AudioEffectsController(bridge, store)
+        store.update {
+            it.copy(
+                dialogueBoost = true,
+                headphoneCrossfeed = true,
+                audioChannelMode = AudioChannelMode.STEREO,
+            )
+        }
+
+        initController.onEngineInitialized(
+            settings = UserSettings(
+                dialogueBoost = true,
+                headphoneCrossfeed = true,
+                audioChannelMode = AudioChannelMode.STEREO.persistedKey,
+            ),
+            userOptions = emptyMap(),
+        )
+        assertEquals(
+            "${AudioEffectsController.FILTER_DIALOGUE_BOOST}," +
+                "${AudioEffectsController.FILTER_HEADPHONE_CROSSFEED}," +
+                AudioEffectsController.FILTER_ALIMITER,
+            bridge.properties["af"],
+        )
+
+        val prev = UserSettings(
+            dialogueBoost = true,
+            headphoneCrossfeed = true,
+            audioChannelMode = AudioChannelMode.STEREO.persistedKey,
+        )
+        val next = UserSettings(
+            dialogueBoost = false,
+            headphoneCrossfeed = false,
+            audioChannelMode = AudioChannelMode.MONO.persistedKey,
+        )
+        initController.onConfigChanged(
+            previousSettings = prev,
+            newSettings = next,
+            previousUserOptions = emptyMap(),
+            newUserOptions = emptyMap(),
+        )
+        assertFalse(initController.dialogueBoost.value)
+        assertFalse(initController.headphoneCrossfeed.value)
+        assertEquals(AudioChannelMode.MONO, initController.audioChannelMode.value)
+        assertEquals(AudioEffectsController.FILTER_CHANNEL_MONO, bridge.properties["af"])
     }
 }

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.Display
 import android.view.Surface
 import androidx.core.graphics.createBitmap
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.EmbeddedSubtitleTrack
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
@@ -450,6 +451,9 @@ class GyroPlayerEngine(
                     nightMode = settings.nightMode,
                     stereoDownmix = settings.stereoDownmix,
                     audioNormalizeDownmix = settings.audioNormalizeDownmix,
+                    dialogueBoost = settings.dialogueBoost,
+                    headphoneCrossfeed = settings.headphoneCrossfeed,
+                    audioChannelMode = AudioChannelMode.fromKey(settings.audioChannelMode),
                     equalizerGains = audio.normalizeEqualizerGains(settings.equalizerGains),
                     subtitleScale = settings.subtitleScale.coerceIn(0.5, 3.0),
                     subtitlePositionPercent = settings.subtitlePositionPercent.coerceIn(0L, 100L),

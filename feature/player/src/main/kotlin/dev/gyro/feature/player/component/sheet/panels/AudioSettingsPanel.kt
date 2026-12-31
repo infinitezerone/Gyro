@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.ui.component.settings.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.ui.component.settings.AudioPassthroughSwitchRow
+import dev.gyro.core.ui.component.settings.DialogueBoostSwitchRow
+import dev.gyro.core.ui.component.settings.HeadphoneCrossfeedSwitchRow
 import dev.gyro.core.ui.component.settings.rememberAudioPassthroughSubtitle
 import dev.gyro.core.ui.component.settings.EqualizerControlSection
 import dev.gyro.core.designsystem.component.settings.GyroActionRow
@@ -39,7 +41,10 @@ import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.ui.component.settings.LoudnessLevelingSwitchRow
 import dev.gyro.core.ui.component.settings.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.TrackType
@@ -120,6 +125,22 @@ internal fun AudioSettingsPanelContent(
 
                 GyroGroupDivider()
 
+                DialogueBoostSwitchRow(
+                    checked = state.dialogueBoost,
+                    onCheckedChange = callbacks.onSetDialogueBoost,
+                    enabled = softwareAudioEnabled,
+                )
+
+                GyroGroupDivider()
+
+                HeadphoneCrossfeedSwitchRow(
+                    checked = state.headphoneCrossfeed,
+                    onCheckedChange = callbacks.onSetHeadphoneCrossfeed,
+                    enabled = softwareAudioEnabled && state.audioChannelMode == AudioChannelMode.STEREO,
+                )
+
+                GyroGroupDivider()
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -160,6 +181,12 @@ internal fun AudioSettingsPanelContent(
                     onValueChange = callbacks.onSetAudioDelay,
                 )
                 GyroGroupDivider()
+                ChannelModeRow(
+                    selectedMode = state.audioChannelMode,
+                    onSelectMode = callbacks.onSetAudioChannelMode,
+                    enabled = softwareAudioEnabled,
+                )
+                GyroGroupDivider()
                 StereoDownmixSwitchRow(
                     checked = state.stereoDownmix,
                     onCheckedChange = callbacks.onSetStereoDownmix,
@@ -183,6 +210,42 @@ internal fun AudioSettingsPanelContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ChannelModeRow(
+    selectedMode: AudioChannelMode,
+    onSelectMode: (AudioChannelMode) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val modes = AudioChannelMode.entries
+    val labels = listOf(
+        stringResource(R.string.audio_channel_stereo),
+        stringResource(R.string.audio_channel_mono),
+        stringResource(R.string.audio_channel_left),
+        stringResource(R.string.audio_channel_right),
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.audio_channel_mode),
+            style = GyroTypography.Subtitle,
+            color = if (enabled) GyroColors.TextSecondary else GyroColors.TextSecondary.copy(alpha = 0.42f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        GyroSegmentedControl(
+            options = labels,
+            selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0),
+            onSelect = { idx -> onSelectMode(modes[idx]) },
+            enabled = enabled,
+        )
     }
 }
 

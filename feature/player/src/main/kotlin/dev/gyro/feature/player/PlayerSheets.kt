@@ -274,23 +274,13 @@ internal fun createPlayerSheetCallbacks(
     onAddToCollection: () -> Unit = {},
     onOpenCustomSleepTimer: () -> Unit = {},
     onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
-): PlayerSheetCallbacks {
-    fun closeAndRun(action: () -> Unit): () -> Unit = {
-        playerState.activeSheetTab = null
-        action()
-    }
-    fun pauseCloseAndRun(action: () -> Unit): () -> Unit = {
-        viewModel.pause()
-        playerState.activeSheetTab = null
-        action()
-    }
-    return PlayerSheetCallbacks(
-        onSelectPlaylistItem = { idx -> closeAndRun { viewModel.playAtIndex(idx) }() },
+): PlayerSheetCallbacks = PlayerSheetCallbacks(
+        onSelectPlaylistItem = { idx -> closeSheetAndRun(playerState) { viewModel.playAtIndex(idx) }() },
         onMovePlaylistItem = { from, to -> viewModel.movePlaylistItem(from, to) },
         onRemovePlaylistItem = { idx -> viewModel.removePlaylistItem(idx) },
         onDownloadPlaylistItem = { idx -> viewModel.downloadPlaylistItem(idx) },
         onDownloadCurrentVideo = { viewModel.downloadCurrentItem() },
-        onSelectChapter = { idx -> closeAndRun { viewModel.seekToChapter(idx) }() },
+        onSelectChapter = { idx -> closeSheetAndRun(playerState) { viewModel.seekToChapter(idx) }() },
         onToggleCustomShaderFile = { file -> viewModel.toggleCustomShaderFile(file, onAutoSwitchedToHwPlus) },
         onClearShaders = { viewModel.clearShaders() },
         onDeleteCustomShaderFile = viewModel::deleteCustomShaderFile,
@@ -307,6 +297,9 @@ internal fun createPlayerSheetCallbacks(
         onPreviewEqualizerGains = viewModel::previewEqualizerGains,
         onSetStereoDownmix = viewModel::setStereoDownmix,
         onSetAudioNormalizeDownmix = viewModel::setAudioNormalizeDownmix,
+        onSetDialogueBoost = viewModel::setDialogueBoost,
+        onSetHeadphoneCrossfeed = viewModel::setHeadphoneCrossfeed,
+        onSetAudioChannelMode = viewModel::setAudioChannelMode,
         onSelectTrack = { type, id -> viewModel.selectTrack(type, id) },
         onSelectResizeMode = { mode -> viewModel.setResizeMode(mode) },
         onSelectSpeed = { sp -> viewModel.setSpeed(sp) },
@@ -320,7 +313,7 @@ internal fun createPlayerSheetCallbacks(
         onSelectEdition = { id -> selectEditionWithFeedback(viewModel, id, onQualitySwitching) },
         onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
         onToggleBackgroundAudio = viewModel::setBackgroundAudio,
-        onScreenshot = closeAndRun(onScreenshot),
+        onScreenshot = closeSheetAndRun(playerState, onScreenshot),
         onToggleScreenshotIncludeSubtitles = viewModel::setScreenshotIncludeSubtitles,
         onAddExternalSubtitle = onAddExternalSubtitle,
         onExportEmbeddedSubtitle = onExportEmbeddedSubtitle,
@@ -328,14 +321,14 @@ internal fun createPlayerSheetCallbacks(
         onGrantSubtitleFolder = onGrantSubtitleFolder,
         onToggleAudioPassthrough = viewModel::setAudioPassthrough,
         // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
-        onOpenFullSettings = pauseCloseAndRun(onOpenFullSettings),
-        onOpenOnlineSubtitleSources = pauseCloseAndRun(onOpenOnlineSubtitleSources),
-        onOpenAiSubtitleSettings = pauseCloseAndRun(onOpenAiSubtitleSettings),
+        onOpenFullSettings = pauseCloseSheetAndRun(viewModel, playerState, onOpenFullSettings),
+        onOpenOnlineSubtitleSources = pauseCloseSheetAndRun(viewModel, playerState, onOpenOnlineSubtitleSources),
+        onOpenAiSubtitleSettings = pauseCloseSheetAndRun(viewModel, playerState, onOpenAiSubtitleSettings),
         // Close the sheet first: otherwise it is still open inside the floating window, which
         // makes the PiP preview a picture of the settings panel.
-        onEnterPip = closeAndRun(onEnterPip),
-        onEnterBackgroundPlayback = closeAndRun(onEnterBackgroundPlayback),
-        onCast = closeAndRun(onCast),
+        onEnterPip = closeSheetAndRun(playerState, onEnterPip),
+        onEnterBackgroundPlayback = closeSheetAndRun(playerState, onEnterBackgroundPlayback),
+        onCast = closeSheetAndRun(playerState, onCast),
         onAddToCollection = onAddToCollection,
         onSelectSecondarySubtitle = viewModel::selectSecondarySubtitle,
         onSetSecondarySubDelay = viewModel::setSecondarySubDelay,
@@ -381,9 +374,23 @@ internal fun createPlayerSheetCallbacks(
         onSetAiSubtitleShowBilingual = onSetAiSubtitleShowBilingual,
         onUpdateAiSubtitleOverlay = onUpdateAiSubtitleOverlay,
         onExportAiSubtitles = onExportAiSubtitles,
-        onTranslateCurrentSubtitleTrack = viewModel::translateSelectedSubtitleTrack,
-        onCancelTextSubtitleTranslation = viewModel::cancelTextSubtitleTranslation,
-    )
+    onTranslateCurrentSubtitleTrack = viewModel::translateSelectedSubtitleTrack,
+    onCancelTextSubtitleTranslation = viewModel::cancelTextSubtitleTranslation,
+)
+
+private fun closeSheetAndRun(playerState: PlayerState, action: () -> Unit): () -> Unit = {
+    playerState.activeSheetTab = null
+    action()
+}
+
+private fun pauseCloseSheetAndRun(
+    viewModel: PlayerViewModel,
+    playerState: PlayerState,
+    action: () -> Unit,
+): () -> Unit = {
+    viewModel.pause()
+    playerState.activeSheetTab = null
+    action()
 }
 
 private fun selectEditionWithFeedback(

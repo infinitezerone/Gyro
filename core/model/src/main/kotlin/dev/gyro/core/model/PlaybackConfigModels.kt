@@ -12,6 +12,29 @@ val EQUALIZER_BANDS: List<Double> = listOf(
 /** Maximum symmetrical boost/cut in dB per equalizer band. */
 const val EQUALIZER_GAIN_LIMIT_DB: Double = 12.0
 
+/** Audio output channel routing keys. */
+const val AUDIO_CHANNEL_MODE_STEREO = "stereo"
+const val AUDIO_CHANNEL_MODE_MONO = "mono"
+const val AUDIO_CHANNEL_MODE_LEFT = "left"
+const val AUDIO_CHANNEL_MODE_RIGHT = "right"
+
+/**
+ * Strongly typed audio channel routing mode applied in the playback filter graph.
+ */
+enum class AudioChannelMode(val persistedKey: String) {
+    STEREO(AUDIO_CHANNEL_MODE_STEREO),
+    MONO(AUDIO_CHANNEL_MODE_MONO),
+    LEFT(AUDIO_CHANNEL_MODE_LEFT),
+    RIGHT(AUDIO_CHANNEL_MODE_RIGHT);
+
+    companion object {
+        fun fromKey(raw: String): AudioChannelMode {
+            val normalized = raw.trim().lowercase()
+            return entries.firstOrNull { it.persistedKey == normalized } ?: STEREO
+        }
+    }
+}
+
 /** Minimum allowable duration between A and B points in seconds for A-B loop. */
 const val MIN_AB_LOOP_DURATION_SECONDS: Double = 0.5
 

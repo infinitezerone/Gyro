@@ -1,5 +1,6 @@
 package dev.gyro.engine.api.controller
 
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.EQUALIZER_BANDS as MODEL_EQUALIZER_BANDS
 import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB as MODEL_EQUALIZER_GAIN_LIMIT_DB
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +13,9 @@ interface AudioController {
     val nightMode: StateFlow<Boolean>
     val stereoDownmix: StateFlow<Boolean>
     val audioNormalizeDownmix: StateFlow<Boolean>
+    val dialogueBoost: StateFlow<Boolean>
+    val headphoneCrossfeed: StateFlow<Boolean>
+    val audioChannelMode: StateFlow<AudioChannelMode>
 
     /**
      * Graphical equaliser, in dB, always [EQUALIZER_BANDS] entries.
@@ -27,6 +31,9 @@ interface AudioController {
     fun setNightMode(enabled: Boolean)
     fun setStereoDownmix(enabled: Boolean)
     fun setAudioNormalizeDownmix(enabled: Boolean) {}
+    fun setDialogueBoost(enabled: Boolean) {}
+    fun setHeadphoneCrossfeed(enabled: Boolean) {}
+    fun setAudioChannelMode(mode: AudioChannelMode) {}
     fun setAudioPassthrough(enabled: Boolean)
     fun setEqualizerGains(gainsDb: List<Double>)
 

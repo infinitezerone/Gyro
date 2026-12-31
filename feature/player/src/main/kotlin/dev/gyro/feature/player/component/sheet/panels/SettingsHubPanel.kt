@@ -332,6 +332,9 @@ private fun CoreDomainsCard(
         audioDelayTag != null ||
         state.stereoDownmix ||
         state.audioNormalizeDownmix ||
+        state.dialogueBoost ||
+        state.headphoneCrossfeed ||
+        state.audioChannelMode != dev.gyro.core.model.AudioChannelMode.STEREO ||
         state.audioPassthrough
     val audioSummary = listOfNotNull(audioTrackName, volTag, audioDelayTag)
         .joinToString(" · ")

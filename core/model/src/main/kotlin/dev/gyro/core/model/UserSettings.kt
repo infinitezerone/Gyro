@@ -78,6 +78,9 @@ data class UserSettings(
     val audioPassthrough: Boolean = false,
     val stereoDownmix: Boolean = false,
     val audioNormalizeDownmix: Boolean = false,
+    val dialogueBoost: Boolean = false,
+    val headphoneCrossfeed: Boolean = false,
+    val audioChannelMode: String = AUDIO_CHANNEL_MODE_STEREO,
     val equalizerGains: List<Double> = emptyList(),
     val preferredAudioLanguages: String = "",
     val subAutoLoad: Boolean = true,
@@ -160,6 +163,9 @@ data class UserSettings(
 
     val subAssOverrideLevel: SubAssOverrideMode
         get() = SubAssOverrideMode.fromKey(subAssOverrideMode)
+
+    val audioChannelModeValue: AudioChannelMode
+        get() = AudioChannelMode.fromKey(audioChannelMode)
 
     val debandStrengthLevel: DebandStrength
         get() = DebandStrength.fromKey(debandStrength)

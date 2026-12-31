@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import dev.gyro.core.model.AiSubtitleSettings
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuDisplaySettings
@@ -89,6 +90,9 @@ interface SettingsRepository {
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setStereoDownmix(enabled: Boolean): UserSettings
     suspend fun setAudioNormalizeDownmix(enabled: Boolean): UserSettings
+    suspend fun setDialogueBoost(enabled: Boolean): UserSettings
+    suspend fun setHeadphoneCrossfeed(enabled: Boolean): UserSettings
+    suspend fun setAudioChannelMode(mode: AudioChannelMode): UserSettings
     suspend fun setEqualizerGains(gainsDb: List<Double>): UserSettings
     suspend fun setPreferredAudioLanguages(languages: String): UserSettings
     suspend fun setSubAutoLoad(enabled: Boolean): UserSettings

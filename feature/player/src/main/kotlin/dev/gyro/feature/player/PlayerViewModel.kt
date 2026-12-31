@@ -837,6 +837,21 @@ class PlayerViewModel @Inject constructor(
             setAudioNormalizeDownmix(enabled)
         }
 
+    fun setDialogueBoost(enabled: Boolean) =
+        applyAndPersistSetting({ session.audio.setDialogueBoost(enabled) }) {
+            setDialogueBoost(enabled)
+        }
+
+    fun setHeadphoneCrossfeed(enabled: Boolean) =
+        applyAndPersistSetting({ session.audio.setHeadphoneCrossfeed(enabled) }) {
+            setHeadphoneCrossfeed(enabled)
+        }
+
+    fun setAudioChannelMode(mode: dev.gyro.core.model.AudioChannelMode) =
+        applyAndPersistSetting({ session.audio.setAudioChannelMode(mode) }) {
+            setAudioChannelMode(mode)
+        }
+
     fun previewEqualizerGains(gainsDb: List<Double>) = session.audio.setEqualizerGains(gainsDb)
     fun setEqualizerGains(gainsDb: List<Double>) =
         applyAndPersistSetting({ session.audio.setEqualizerGains(gainsDb) }) { setEqualizerGains(gainsDb) }

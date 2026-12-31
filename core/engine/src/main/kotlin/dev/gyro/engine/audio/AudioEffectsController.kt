@@ -1,5 +1,6 @@
 package dev.gyro.engine.audio
 
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
@@ -34,6 +35,18 @@ class AudioEffectsController(
     companion object {
         const val FILTER_STEREO_DOWNMIX =
             "lavfi=[pan=stereo|c0=0.5*c2+0.707*c0+0.707*c4|c1=0.5*c2+0.707*c1+0.707*c5]"
+        const val FILTER_STEREO_DOWNMIX_DIALOG_BOOST =
+            "lavfi=[pan=stereo|c0=0.85*c2+0.55*c0+0.55*c4|c1=0.85*c2+0.55*c1+0.55*c5]"
+        const val FILTER_DIALOGUE_BOOST =
+            "lavfi=[equalizer=f=1200:width_type=o:width=1.5:g=3.0,equalizer=f=2800:width_type=o:width=1.5:g=2.5]"
+        const val FILTER_CHANNEL_MONO =
+            "lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1]"
+        const val FILTER_CHANNEL_LEFT =
+            "lavfi=[pan=stereo|c0=c0|c1=c0]"
+        const val FILTER_CHANNEL_RIGHT =
+            "lavfi=[pan=stereo|c0=c1|c1=c1]"
+        const val FILTER_HEADPHONE_CROSSFEED =
+            "lavfi=[crossfeed=strength=0.45:range=0.6:slope=0.5:level_in=0.9:level_out=1.0]"
         const val FILTER_DYNAUDNORM =
             "lavfi=[dynaudnorm=f=200:g=15:m=10:r=0.9]"
         const val FILTER_ALIMITER =
@@ -52,6 +65,18 @@ class AudioEffectsController(
     private val _audioNormalizeDownmix =
         store.property({ it.audioNormalizeDownmix }) { s, v -> s.copy(audioNormalizeDownmix = v) }
     override val audioNormalizeDownmix: StateFlow<Boolean> = _audioNormalizeDownmix.asStateFlow()
+
+    private val _dialogueBoost =
+        store.property({ it.dialogueBoost }) { s, v -> s.copy(dialogueBoost = v) }
+    override val dialogueBoost: StateFlow<Boolean> = _dialogueBoost.asStateFlow()
+
+    private val _headphoneCrossfeed =
+        store.property({ it.headphoneCrossfeed }) { s, v -> s.copy(headphoneCrossfeed = v) }
+    override val headphoneCrossfeed: StateFlow<Boolean> = _headphoneCrossfeed.asStateFlow()
+
+    private val _audioChannelMode =
+        store.property({ it.audioChannelMode }) { s, v -> s.copy(audioChannelMode = v) }
+    override val audioChannelMode: StateFlow<AudioChannelMode> = _audioChannelMode.asStateFlow()
 
     private val _equalizerGains = store.property({ it.equalizerGains }) { s, v -> s.copy(equalizerGains = v) }
     override val equalizerGains: StateFlow<List<Double>> = _equalizerGains.asStateFlow()
@@ -100,10 +125,7 @@ class AudioEffectsController(
         } else if (settings.audioNormalizeDownmix) {
             setAudioNormalizeDownmix(true)
         }
-        if (_nightMode.value ||
-            _stereoDownmix.value ||
-            _equalizerGains.value.any { kotlin.math.abs(it) > 0.1 }
-        ) {
+        if (hasActiveAudioFilters()) {
             syncAudioFilters()
         }
     }
@@ -161,6 +183,15 @@ class AudioEffectsController(
         }
         if (previousSettings.stereoDownmix != newSettings.stereoDownmix) {
             setStereoDownmix(newSettings.stereoDownmix)
+        }
+        if (previousSettings.audioChannelMode != newSettings.audioChannelMode) {
+            setAudioChannelMode(newSettings.audioChannelModeValue)
+        }
+        if (previousSettings.dialogueBoost != newSettings.dialogueBoost) {
+            setDialogueBoost(newSettings.dialogueBoost)
+        }
+        if (previousSettings.headphoneCrossfeed != newSettings.headphoneCrossfeed) {
+            setHeadphoneCrossfeed(newSettings.headphoneCrossfeed)
         }
         if (previousSettings.equalizerGains != newSettings.equalizerGains) {
             setEqualizerGains(newSettings.equalizerGains)
@@ -313,6 +344,27 @@ class AudioEffectsController(
         bridge.setPropertyString("audio-normalize-downmix", if (enabled) "yes" else "no")
     }
 
+    @Synchronized
+    override fun setDialogueBoost(enabled: Boolean) {
+        if (_dialogueBoost.value == enabled) return
+        _dialogueBoost.value = enabled
+        updateAudioFilters()
+    }
+
+    @Synchronized
+    override fun setHeadphoneCrossfeed(enabled: Boolean) {
+        if (_headphoneCrossfeed.value == enabled) return
+        _headphoneCrossfeed.value = enabled
+        updateAudioFilters()
+    }
+
+    @Synchronized
+    override fun setAudioChannelMode(mode: AudioChannelMode) {
+        if (_audioChannelMode.value == mode) return
+        _audioChannelMode.value = mode
+        updateAudioFilters()
+    }
+
     internal fun normalizeEqualizerGains(gainsDb: List<Double>): List<Double> {
         val bands = dev.gyro.engine.api.controller.AudioController.EQUALIZER_BANDS
         val limit = dev.gyro.engine.api.controller.AudioController.EQUALIZER_GAIN_LIMIT_DB
@@ -338,26 +390,46 @@ class AudioEffectsController(
 
     @Synchronized
     private fun updateAudioFilters() {
-        val activeFilters = ArrayList<String>(4)
+        val activeFilters = ArrayList<String>(8)
         if (userBaseAf.isNotBlank()) {
             activeFilters.add(userBaseAf)
         }
 
         // Pipeline Stage 1: Downmixing (pan)
         if (_stereoDownmix.value) {
-            activeFilters.add(FILTER_STEREO_DOWNMIX)
+            activeFilters.add(
+                if (_dialogueBoost.value) FILTER_STEREO_DOWNMIX_DIALOG_BOOST else FILTER_STEREO_DOWNMIX,
+            )
         }
 
-        // Pipeline Stage 2: Equalisation (equalizer, one node per non-flat band). Placed before the
+        // Pipeline Stage 2: Channel routing (mono / left / right)
+        when (_audioChannelMode.value) {
+            AudioChannelMode.STEREO -> Unit
+            AudioChannelMode.MONO -> activeFilters.add(FILTER_CHANNEL_MONO)
+            AudioChannelMode.LEFT -> activeFilters.add(FILTER_CHANNEL_LEFT)
+            AudioChannelMode.RIGHT -> activeFilters.add(FILTER_CHANNEL_RIGHT)
+        }
+
+        // Pipeline Stage 3: Dialogue boost EQ
+        if (_dialogueBoost.value) {
+            activeFilters.add(FILTER_DIALOGUE_BOOST)
+        }
+
+        // Pipeline Stage 4: Equalisation (equalizer, one node per non-flat band). Placed before the
         // compressor so night mode reacts to what the user shaped, not the other way round.
         equalizerFilter()?.let(activeFilters::add)
 
-        // Pipeline Stage 3: Dynamic Range Normalization (dynaudnorm)
+        // Pipeline Stage 5: Headphone crossfeed (stereo only)
+        if (_headphoneCrossfeed.value && _audioChannelMode.value == AudioChannelMode.STEREO) {
+            activeFilters.add(FILTER_HEADPHONE_CROSSFEED)
+        }
+
+        // Pipeline Stage 6: Dynamic Range Normalization (dynaudnorm)
         if (_nightMode.value) {
             activeFilters.add(FILTER_DYNAUDNORM)
         }
 
-        // Pipeline Stage 4: Brickwall Anti-Clipping Limiter (alimiter)
+        // Pipeline Stage 7: Brickwall Anti-Clipping Limiter (alimiter)
         if (needsLimiter()) {
             activeFilters.add(FILTER_ALIMITER)
         }
@@ -366,9 +438,20 @@ class AudioEffectsController(
         bridge.setPropertyString("af", afChain)
     }
 
+    private fun hasActiveAudioFilters(): Boolean {
+        val hasClassicFilters = _nightMode.value ||
+            _stereoDownmix.value ||
+            _equalizerGains.value.any { kotlin.math.abs(it) > 0.1 }
+        val hasEnhancedFilters = _dialogueBoost.value ||
+            _headphoneCrossfeed.value ||
+            _audioChannelMode.value != AudioChannelMode.STEREO
+        return hasClassicFilters || hasEnhancedFilters
+    }
+
     private fun hasEqualizerBoost(): Boolean = _equalizerGains.value.any { it > 0.1 }
 
-    private fun needsLimiter(): Boolean = _softwareVolume.value > 100.0 || hasEqualizerBoost()
+    private fun needsLimiter(): Boolean =
+        _softwareVolume.value > 100.0 || hasEqualizerBoost() || _dialogueBoost.value
 
     /**
      * One `equalizer` node per non-flat band, joined into a single lavfi graph.

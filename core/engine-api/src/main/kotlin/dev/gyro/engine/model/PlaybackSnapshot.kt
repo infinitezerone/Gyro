@@ -1,6 +1,7 @@
 package dev.gyro.engine.model
 
 import android.net.Uri
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.EQUALIZER_BANDS
@@ -77,6 +78,9 @@ data class PlaybackSnapshot(
     val nightMode: Boolean = false,
     val stereoDownmix: Boolean = false,
     val audioNormalizeDownmix: Boolean = false,
+    val dialogueBoost: Boolean = false,
+    val headphoneCrossfeed: Boolean = false,
+    val audioChannelMode: AudioChannelMode = AudioChannelMode.STEREO,
 
     // A/V sync calibration
     val subtitleDelaySec: Double = 0.0,

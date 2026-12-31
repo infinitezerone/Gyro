@@ -7,6 +7,7 @@ import dev.gyro.core.playback.session.SleepTimerMode
 import dev.gyro.core.aisubtitle.TextSubtitleTranslationState
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSessionState
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.DanmakuConfig
@@ -70,6 +71,9 @@ data class PlayerSettingsHubUiState(
     val nightMode: Boolean = false,
     val stereoDownmix: Boolean = false,
     val audioNormalizeDownmix: Boolean = false,
+    val dialogueBoost: Boolean = false,
+    val headphoneCrossfeed: Boolean = false,
+    val audioChannelMode: AudioChannelMode = AudioChannelMode.STEREO,
     val audioPassthrough: Boolean = false,
     val audioDelaySec: Double = 0.0,
     val secondarySubId: Int = 0,
@@ -122,6 +126,9 @@ data class PlayerAudioSettingsPanelUiState(
     val audioDelaySec: Double = 0.0,
     val stereoDownmix: Boolean = false,
     val audioNormalizeDownmix: Boolean = false,
+    val dialogueBoost: Boolean = false,
+    val headphoneCrossfeed: Boolean = false,
+    val audioChannelMode: AudioChannelMode = AudioChannelMode.STEREO,
     val audioPassthrough: Boolean = false,
     val passthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(),
     val softwareVolume: Double = 100.0,
@@ -283,6 +290,9 @@ internal fun toPlayerSettingsHubUiState(
     nightMode = playback.snapshot.nightMode,
     stereoDownmix = playback.snapshot.stereoDownmix,
     audioNormalizeDownmix = playback.snapshot.audioNormalizeDownmix,
+    dialogueBoost = playback.snapshot.dialogueBoost,
+    headphoneCrossfeed = playback.snapshot.headphoneCrossfeed,
+    audioChannelMode = playback.snapshot.audioChannelMode,
     audioPassthrough = playback.snapshot.audioPassthrough,
     audioDelaySec = playback.snapshot.audioDelaySec,
     secondarySubId = playback.snapshot.secondarySubId,
@@ -346,6 +356,9 @@ internal fun toPlayerAudioSettingsPanelUiState(
     audioDelaySec = playback.snapshot.audioDelaySec,
     stereoDownmix = playback.snapshot.stereoDownmix,
     audioNormalizeDownmix = playback.snapshot.audioNormalizeDownmix,
+    dialogueBoost = playback.snapshot.dialogueBoost,
+    headphoneCrossfeed = playback.snapshot.headphoneCrossfeed,
+    audioChannelMode = playback.snapshot.audioChannelMode,
     audioPassthrough = playback.snapshot.audioPassthrough,
     passthroughStatus = playback.snapshot.passthroughStatus,
     softwareVolume = playback.snapshot.softwareVolume,

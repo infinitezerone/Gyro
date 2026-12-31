@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import androidx.datastore.core.DataStore
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB
 import dev.gyro.core.model.MAX_SKIP_SECONDS
@@ -113,6 +114,15 @@ class DefaultSettingsRepository @Inject constructor(
 
     override suspend fun setAudioNormalizeDownmix(enabled: Boolean) =
         updateSettings { it.copy(audioNormalizeDownmix = enabled) }
+
+    override suspend fun setDialogueBoost(enabled: Boolean) =
+        updateSettings { it.copy(dialogueBoost = enabled) }
+
+    override suspend fun setHeadphoneCrossfeed(enabled: Boolean) =
+        updateSettings { it.copy(headphoneCrossfeed = enabled) }
+
+    override suspend fun setAudioChannelMode(mode: AudioChannelMode) =
+        updateSettings { it.copy(audioChannelMode = mode.persistedKey) }
 
     override suspend fun setEqualizerGains(gainsDb: List<Double>) = updateSettings { current ->
         val limit = EQUALIZER_GAIN_LIMIT_DB

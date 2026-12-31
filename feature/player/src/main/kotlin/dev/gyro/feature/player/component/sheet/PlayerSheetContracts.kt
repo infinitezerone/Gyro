@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Stable
 import dev.gyro.core.model.AiSubtitleOverlaySettings
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.DanmakuEpisodeCandidate
@@ -63,6 +64,9 @@ class PlayerSheetCallbacks(
     val onPreviewEqualizerGains: (List<Double>) -> Unit = onSetEqualizerGains,
     val onSetStereoDownmix: (Boolean) -> Unit = {},
     val onSetAudioNormalizeDownmix: (Boolean) -> Unit = {},
+    val onSetDialogueBoost: (Boolean) -> Unit = {},
+    val onSetHeadphoneCrossfeed: (Boolean) -> Unit = {},
+    val onSetAudioChannelMode: (AudioChannelMode) -> Unit = {},
     val onSelectTrack: (type: TrackType, id: Int) -> Unit = { _, _ -> },
     val onSelectResizeMode: (ResizeMode) -> Unit = {},
     val onSelectSpeed: (Float) -> Unit = {},

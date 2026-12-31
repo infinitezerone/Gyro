@@ -2,6 +2,7 @@ package dev.gyro.core.data.repository
 
 import androidx.datastore.core.DataStore
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
+import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HWDEC_HARDWARE
 import dev.gyro.core.model.HWDEC_SOFTWARE
@@ -376,12 +377,27 @@ class SettingsRepositoryTest {
             repo.setInverseToneMapping(true)
             repo.setSecondarySubtitlePositionPercent(18L)
             repo.setAudioNormalizeDownmix(true)
+            repo.setDialogueBoost(true)
+            repo.setHeadphoneCrossfeed(true)
+            repo.setAudioChannelMode(AudioChannelMode.LEFT)
             val colorUpdated = store.data.first()
             assertEquals("perceptual", colorUpdated.gamutMappingMode)
             assertEquals(dev.gyro.core.model.GamutMappingMode.PERCEPTUAL, colorUpdated.gamutMapping)
             assertTrue(colorUpdated.inverseToneMapping)
             assertEquals(18L, colorUpdated.secondarySubtitlePositionPercent)
             assertTrue(colorUpdated.audioNormalizeDownmix)
+            assertTrue(colorUpdated.dialogueBoost)
+            assertTrue(colorUpdated.headphoneCrossfeed)
+            assertEquals(AudioChannelMode.LEFT.persistedKey, colorUpdated.audioChannelMode)
+            assertEquals(AudioChannelMode.LEFT, colorUpdated.audioChannelModeValue)
+
+            val reloaded = newRepo(store, scope).awaitSettings {
+                it.dialogueBoost && it.headphoneCrossfeed && it.audioChannelModeValue == AudioChannelMode.LEFT
+            }
+            assertTrue(reloaded.dialogueBoost)
+            assertTrue(reloaded.headphoneCrossfeed)
+            assertEquals(AudioChannelMode.LEFT, reloaded.audioChannelModeValue)
+            assertEquals(AudioChannelMode.STEREO, AudioChannelMode.fromKey("unknown"))
         } finally {
             scope.cancel()
         }

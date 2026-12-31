@@ -369,6 +369,15 @@
     <string name="hub_stereo_downmix">立体声下混</string>
     <string name="audio_normalize_downmix">下混响度均衡</string>
     <string name="audio_normalize_downmix_desc">多声道下混时保持响度稳定</string>
+    <string name="audio_dialogue_boost">对白增强</string>
+    <string name="audio_dialogue_boost_desc">抬高中置声道与人声频段，对话更清晰</string>
+    <string name="audio_headphone_crossfeed">耳机空间感</string>
+    <string name="audio_headphone_crossfeed_desc">柔和混入对侧声道，缓解耳机听音头中效应</string>
+    <string name="audio_channel_mode">声道模式</string>
+    <string name="audio_channel_stereo">立体声</string>
+    <string name="audio_channel_mono">单声道</string>
+    <string name="audio_channel_left">左声道</string>
+    <string name="audio_channel_right">右声道</string>
     <string name="hub_audio_passthrough">音频直通</string>
 
     <!-- R8: Subtitle settings rows -->
