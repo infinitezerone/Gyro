@@ -157,6 +157,43 @@ class ShaderCacheBucketProvider @Inject constructor(
 }
 
 @Singleton
+class BrowserCacheBucketProvider @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+) : StorageBucketProvider {
+
+    override val id: StorageBucketId = StorageBucketId.BROWSER_CACHE
+    override val group: StorageBucketGroup = StorageBucketGroup.CACHE
+    override val clearable: Boolean = true
+    override val claimedCacheSubdirs: Set<String> = setOf("WebView", "browser_favicons")
+
+    override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
+        var bytes = 0L
+        var count = 0
+        for (name in claimedCacheSubdirs) {
+            val (dirBytes, dirCount) = measureDirectoryUsage(File(context.cacheDir, name))
+            bytes += dirBytes
+            count += dirCount
+        }
+        StorageBucketUsage(
+            id = id,
+            group = group,
+            bytes = bytes,
+            itemCount = count,
+            clearable = clearable,
+        )
+    }
+
+    override suspend fun clear(): Long = withContext(ioDispatcher) {
+        var freed = 0L
+        for (name in claimedCacheSubdirs) {
+            freed += clearDirectoryContents(File(context.cacheDir, name))
+        }
+        freed
+    }
+}
+
+@Singleton
 class ExternalSubtitlesBucketProvider @Inject constructor(
     private val externalSubtitleStore: ExternalSubtitleStore,
     private val playbackHistoryRepository: PlaybackHistoryRepository,

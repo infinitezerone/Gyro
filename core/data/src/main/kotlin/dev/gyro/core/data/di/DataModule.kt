@@ -60,6 +60,7 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.storage.AiSubtitleModelsBucketProvider
+import dev.gyro.core.data.storage.BrowserCacheBucketProvider
 import dev.gyro.core.data.storage.ExternalSubtitlesBucketProvider
 import dev.gyro.core.data.storage.LocalDanmakuBucketProvider
 import dev.gyro.core.data.storage.OfflineDownloadsBucketProvider
@@ -305,6 +306,12 @@ interface DataModule {
     @IntoSet
     fun bindShaderCacheBucketProvider(
         impl: ShaderCacheBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindBrowserCacheBucketProvider(
+        impl: BrowserCacheBucketProvider,
     ): StorageBucketProvider
 
     @Binds

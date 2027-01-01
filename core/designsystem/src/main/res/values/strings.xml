@@ -1434,6 +1434,8 @@
     <string name="storage_bucket_subtitle_cache_subtitle">在线字幕搜索与 SMB/WebDAV 临时下载缓存</string>
     <string name="storage_bucket_shader_cache_title">着色器编译缓存</string>
     <string name="storage_bucket_shader_cache_subtitle">mpv / libplacebo GPU 着色器编译产物</string>
+    <string name="storage_bucket_browser_cache_title">浏览器网页缓存</string>
+    <string name="storage_bucket_browser_cache_subtitle">内置浏览器的网页资源、脚本与站点图标缓存</string>
     <string name="storage_bucket_other_cache_title">其他临时缓存</string>
     <string name="storage_bucket_other_cache_subtitle">应用缓存目录中的其余临时文件</string>
 

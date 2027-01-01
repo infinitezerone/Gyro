@@ -1426,6 +1426,8 @@
     <string name="storage_bucket_subtitle_cache_subtitle">Online search and SMB/WebDAV temporary subtitle cache</string>
     <string name="storage_bucket_shader_cache_title">Shader compile cache</string>
     <string name="storage_bucket_shader_cache_subtitle">Compiled mpv / libplacebo GPU shader cache</string>
+    <string name="storage_bucket_browser_cache_title">Browser cache</string>
+    <string name="storage_bucket_browser_cache_subtitle">WebView resources, scripts, and site icon cache</string>
     <string name="storage_bucket_other_cache_title">Other cache</string>
     <string name="storage_bucket_other_cache_subtitle">Remaining temporary files in the cache directory</string>
 

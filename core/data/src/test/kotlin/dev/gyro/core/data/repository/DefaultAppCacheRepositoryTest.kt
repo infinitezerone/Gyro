@@ -64,6 +64,9 @@ class DefaultAppCacheRepositoryTest {
             val shaderCacheDir = File(cacheDir, "mpv_shaders").apply { mkdirs() }
             File(shaderCacheDir, "s.bin").writeBytes(ByteArray(250))
 
+            val webViewCacheDir = File(cacheDir, "WebView/Default").apply { mkdirs() }
+            File(webViewCacheDir, "entry").writeBytes(ByteArray(310))
+
             val residualDir = File(cacheDir, "http_tmp").apply { mkdirs() }
             File(residualDir, "blob.tmp").writeBytes(ByteArray(40))
 
@@ -90,6 +93,12 @@ class DefaultAppCacheRepositoryTest {
                         claimedSubdirs = setOf("mpv_shaders"),
                     ),
                     fakeDirBucketProvider(
+                        id = StorageBucketId.BROWSER_CACHE,
+                        group = StorageBucketGroup.CACHE,
+                        dir = File(cacheDir, "WebView"),
+                        claimedSubdirs = setOf("WebView", "browser_favicons"),
+                    ),
+                    fakeDirBucketProvider(
                         id = StorageBucketId.EXTERNAL_SUBTITLES,
                         group = StorageBucketGroup.USER_DATA,
                         dir = extSubDir,
@@ -106,8 +115,9 @@ class DefaultAppCacheRepositoryTest {
             val report = repo.measureStorageReport()
             assertEquals(100L, report.bucket(StorageBucketId.SUBTITLE_CACHE)?.bytes)
             assertEquals(250L, report.bucket(StorageBucketId.SHADER_CACHE)?.bytes)
+            assertEquals(310L, report.bucket(StorageBucketId.BROWSER_CACHE)?.bytes)
             assertEquals(40L, report.bucket(StorageBucketId.OTHER_CACHE)?.bytes)
-            assertEquals(390L, report.totalCacheBytes)
+            assertEquals(700L, report.totalCacheBytes)
             assertEquals(repo.measureCacheBytes(), report.totalCacheBytes)
             assertEquals(1524L, report.totalUserDataBytes)
         }

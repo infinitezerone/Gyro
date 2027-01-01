@@ -474,6 +474,11 @@ private fun bucketUiMeta(id: StorageBucketId): StorageBucketUiMeta = when (id) {
         subtitleRes = R.string.storage_bucket_shader_cache_subtitle,
         color = { if (GyroColors.IsDark) SpinGold else SpinGoldDark },
     )
+    StorageBucketId.BROWSER_CACHE -> StorageBucketUiMeta(
+        titleRes = R.string.storage_bucket_browser_cache_title,
+        subtitleRes = R.string.storage_bucket_browser_cache_subtitle,
+        color = { Color(0xFF60A5FA) },
+    )
     StorageBucketId.OTHER_CACHE -> StorageBucketUiMeta(
         titleRes = R.string.storage_bucket_other_cache_title,
         subtitleRes = R.string.storage_bucket_other_cache_subtitle,
