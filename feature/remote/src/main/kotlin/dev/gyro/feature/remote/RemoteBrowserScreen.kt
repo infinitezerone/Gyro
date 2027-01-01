@@ -5,93 +5,55 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
-import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import coil3.ImageLoader
-import coil3.compose.rememberAsyncImagePainter
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
-import dev.gyro.core.designsystem.component.chrome.showTransient
-import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
-import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
-import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
-import dev.gyro.core.ui.PortraitAwareThumbnailImage
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.ui.component.media.FavoriteFolderOption
-import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.chrome.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.control.GyroButton
-import dev.gyro.core.designsystem.component.control.GyroButtonStyle
-import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
 import dev.gyro.core.designsystem.component.chrome.GyroErrorState
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingMenuItem
@@ -101,37 +63,29 @@ import dev.gyro.core.designsystem.component.chrome.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBarActionButton
-import dev.gyro.core.designsystem.component.media.GyroFolderIcon
 import dev.gyro.core.designsystem.component.chrome.GyroLoadingState
-import dev.gyro.core.designsystem.component.overlay.GyroMediaDetailsDialog
-import dev.gyro.core.designsystem.component.control.GyroSearchBar
 import dev.gyro.core.designsystem.component.chrome.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.chrome.GyroSortMenu
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
-import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
-import dev.gyro.core.designsystem.component.media.MediaActionItem
-import dev.gyro.core.designsystem.component.overlay.MediaDetailRow
-import dev.gyro.core.designsystem.component.overlay.MediaDetailSection
-import dev.gyro.core.designsystem.component.media.MediaFolderGridCard
+import dev.gyro.core.designsystem.component.chrome.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.chrome.showTransient
+import dev.gyro.core.designsystem.component.control.GyroButton
+import dev.gyro.core.designsystem.component.control.GyroButtonStyle
+import dev.gyro.core.designsystem.component.control.rememberViewModeMotionSpecs
+import dev.gyro.core.designsystem.component.control.viewModeSharedContentTransform
 import dev.gyro.core.designsystem.component.media.MediaFolderRow
 import dev.gyro.core.designsystem.component.media.MediaItemCard
-import dev.gyro.core.designsystem.component.media.MediaItemGridCard
-import dev.gyro.core.designsystem.component.control.expressivePress
-import dev.gyro.core.designsystem.component.overlay.formatMediaDateTime
-import dev.gyro.core.ui.component.media.localizedMessage
+import dev.gyro.core.designsystem.component.platform.rememberNotificationPermissionRequester
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
-import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
-import dev.gyro.core.model.SubtitleFileTypes
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.ui.buildStreamDetailSections
-import dev.gyro.core.ui.rememberLocalMediaStreamInfo
-import java.io.File
-import java.util.Locale
+import dev.gyro.core.ui.component.media.FavoriteFolderOption
+import dev.gyro.core.ui.component.media.FavoriteTargetPickerSheet
+import dev.gyro.core.ui.component.media.localizedMessage
 import kotlinx.coroutines.launch
 
 /**
@@ -248,178 +202,33 @@ fun RemoteBrowserScreen(
     actionTargetEntry?.let { entry ->
         val source = state.source
         if (source != null) {
-            val subtitle = if (entry.isDirectory) {
-                "${source.name} · ${entry.path}"
-            } else {
-                formattedSize(entry.sizeBytes)
-            }
-            MediaActionBottomSheet(
-                title = if (entry.isDirectory) entry.name else entry.displayTitle,
-                subtitle = subtitle,
-                actions = buildList {
-                    if (entry.isDirectory) {
-                        add(
-                            MediaActionItem(
-                                label = stringResource(R.string.favorite_open_dir),
-                                icon = GyroIcons.FolderOpen,
-                                onClick = {
-                                    actionTargetEntry = null
-                                    viewModel.navigateTo(entry.path)
-                                },
-                            )
-                        )
-                    } else if (entry.isPlayableVideo) {
-                        add(
-                            MediaActionItem(
-                                label = stringResource(R.string.action_play),
-                                icon = GyroIcons.Play,
-                                onClick = {
-                                    actionTargetEntry = null
-                                    playEntry(entry)
-                                },
-                            )
-                        )
-                        val dlStatus = state.downloadStatusByPath[entry.path]
-                        val alreadyInDownloads = dlStatus == DownloadStatus.COMPLETED ||
-                            dlStatus == DownloadStatus.QUEUED ||
-                            dlStatus == DownloadStatus.DOWNLOADING
-                        if (alreadyInDownloads && onOpenDownloads != null) {
-                            add(
-                                MediaActionItem(
-                                    label = stringResource(R.string.downloads_action_view),
-                                    icon = GyroIcons.Download,
-                                    onClick = {
-                                        actionTargetEntry = null
-                                        onOpenDownloads()
-                                    },
-                                )
-                            )
-                        } else if (!alreadyInDownloads) {
-                            add(
-                                MediaActionItem(
-                                    label = stringResource(R.string.download_action),
-                                    icon = GyroIcons.Download,
-                                    onClick = {
-                                        actionTargetEntry = null
-                                        viewModel.enqueueDownload(entry)
-                                    },
-                                )
-                            )
-                        }
-                    }
-                    add(
-                        MediaActionItem(
-                            label = stringResource(R.string.action_add_favorite),
-                            icon = GyroIcons.Star,
-                            onClick = {
-                                actionTargetEntry = null
-                                requestAddFavorite(entry)
-                            },
-                        )
-                    )
-                    add(
-                        MediaActionItem(
-                            label = stringResource(R.string.action_view_details),
-                            icon = GyroIcons.Info,
-                            onClick = {
-                                actionTargetEntry = null
-                                detailTargetEntry = entry
-                            },
-                        )
-                    )
-                },
+            RemoteEntryActionSheet(
+                entry = entry,
+                sourceName = source.name,
+                downloadStatus = state.downloadStatusByPath[entry.path],
+                onNavigateToDir = viewModel::navigateTo,
+                onPlay = ::playEntry,
+                onOpenDownloads = onOpenDownloads,
+                onEnqueueDownload = viewModel::enqueueDownload,
+                onAddFavorite = ::requestAddFavorite,
+                onViewDetails = { detailTargetEntry = it },
                 onDismiss = { actionTargetEntry = null },
             )
         }
     }
 
     detailTargetEntry?.let { entry ->
-        val formatBadge = if (entry.isPlayableVideo) {
-            entry.name.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.uppercase(Locale.US)
-        } else {
-            null
-        }
-        val offlinePath = if (entry.isPlayableVideo) state.completedLocalPathByPath[entry.path] else null
-        val fileRows = listOfNotNull(
-            MediaDetailRow(
-                label = stringResource(R.string.video_details_filename),
-                value = entry.name,
-                copyable = true,
-            ),
-            MediaDetailRow(
-                label = stringResource(R.string.media_details_path),
-                value = entry.path.ifBlank { "/" },
-                copyable = true,
-            ),
-            offlinePath?.let {
-                MediaDetailRow(
-                    label = stringResource(R.string.downloads_detail_status),
-                    value = stringResource(R.string.downloads_badge_offline),
-                )
-            },
-            formattedSize(entry.sizeBytes).takeIf { !entry.isDirectory && entry.sizeBytes > 0L }?.let {
-                MediaDetailRow(
-                    label = stringResource(R.string.video_details_size),
-                    value = it,
-                )
-            },
-            formatBadge?.let {
-                MediaDetailRow(
-                    label = stringResource(R.string.video_details_format),
-                    value = it,
-                )
-            },
-            formatMediaDateTime(entry.lastModifiedMs)?.let {
-                MediaDetailRow(
-                    label = stringResource(R.string.media_details_modified_time),
-                    value = it,
-                )
-            },
+        RemoteEntryDetailsDialog(
+            entry = entry,
+            offlinePath = if (entry.isPlayableVideo) state.completedLocalPathByPath[entry.path] else null,
+            onDismiss = { detailTargetEntry = null },
         )
-        if (!entry.isPlayableVideo) {
-            GyroMediaDetailsDialog(
-                title = stringResource(R.string.media_details_title),
-                rows = fileRows,
-                onDismiss = { detailTargetEntry = null },
-            )
-        } else {
-            val probeUri = offlinePath?.let { path ->
-                remember(path) { android.net.Uri.fromFile(File(path)).toString() }
-            }
-            val (streamInfo, isProbing) = rememberLocalMediaStreamInfo(probeUri)
-            val streamSections = buildStreamDetailSections(streamInfo = streamInfo)
-            GyroMediaDetailsDialog(
-                title = stringResource(R.string.video_details_title),
-                sections = buildList {
-                    add(MediaDetailSection(stringResource(R.string.media_details_section_file), fileRows))
-                    addAll(streamSections)
-                },
-                isLoadingExtra = isProbing,
-                onDismiss = { detailTargetEntry = null },
-            )
-        }
     }
 
     pendingBatchDownload?.let { (candidates, skipped) ->
-        val totalBytes = candidates.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-        val baseMessage = if (totalBytes > 0L) {
-            stringResource(
-                R.string.downloads_batch_confirm_msg_size_fmt,
-                candidates.size,
-                formattedSize(totalBytes),
-            )
-        } else {
-            stringResource(R.string.downloads_batch_confirm_msg_fmt, candidates.size)
-        }
-        val message = if (skipped > 0) {
-            baseMessage + "\n" + stringResource(R.string.downloads_batch_confirm_skipped_fmt, skipped)
-        } else {
-            baseMessage
-        }
-        GyroConfirmDialog(
-            title = stringResource(R.string.downloads_batch_confirm_title),
-            message = message,
-            confirmText = stringResource(R.string.download_action),
+        RemoteBatchDownloadDialog(
+            candidates = candidates,
+            skipped = skipped,
             onConfirm = {
                 pendingBatchDownload = null
                 viewModel.enqueueDownloads(candidates)
@@ -946,272 +755,4 @@ fun RemoteBrowserScreen(
             }
         },
     )
-}
-
-@Composable
-private fun RemoteBreadcrumbBar(
-    rootLabel: String,
-    segments: List<String>,
-    onNavigateDepth: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scrollState = rememberScrollState()
-    LaunchedEffect(segments.size) {
-        scrollState.animateScrollTo(scrollState.maxValue)
-    }
-
-    Row(
-        modifier = modifier
-            .horizontalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        BreadcrumbChip(
-            label = rootLabel,
-            isCurrent = segments.isEmpty(),
-            onClick = { onNavigateDepth(0) },
-        )
-        segments.forEachIndexed { index, segment ->
-            Icon(
-                imageVector = GyroIcons.ChevronRight,
-                contentDescription = null,
-                tint = GyroColors.TextMuted,
-                modifier = Modifier.size(14.dp),
-            )
-            val isLast = index == segments.lastIndex
-            BreadcrumbChip(
-                label = segment,
-                isCurrent = isLast,
-                onClick = { onNavigateDepth(index + 1) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun BreadcrumbChip(
-    label: String,
-    isCurrent: Boolean,
-    onClick: () -> Unit,
-) {
-    val bgColor = if (isCurrent) {
-        GyroColors.Primary.copy(alpha = 0.14f)
-    } else {
-        GyroColors.SurfaceVariant
-    }
-    val textColor = if (isCurrent) GyroColors.Primary else GyroColors.TextSecondary
-
-    Text(
-        text = label,
-        fontSize = 12.sp,
-        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-        color = textColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            .clickable(enabled = !isCurrent, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
-    )
-}
-
-private enum class RemoteEntryKind {
-    DIRECTORY,
-    VIDEO,
-    SUBTITLE,
-    AUDIO,
-    OTHER,
-}
-
-private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "aac", "wav", "m4a", "ogg", "opus", "alac", "ape")
-
-private fun RemoteFileEntry.entryKind(): RemoteEntryKind = when {
-    isDirectory -> RemoteEntryKind.DIRECTORY
-    isPlayableVideo -> RemoteEntryKind.VIDEO
-    SubtitleFileTypes.isSubtitleFile(name) -> RemoteEntryKind.SUBTITLE
-    name.substringAfterLast('.', "").lowercase(Locale.US) in AUDIO_EXTENSIONS -> RemoteEntryKind.AUDIO
-    else -> RemoteEntryKind.OTHER
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun RemoteGridCard(
-    entry: RemoteFileEntry,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    downloadStatus: DownloadStatus? = null,
-    onLongClick: (() -> Unit)? = null,
-    onMoreClick: (() -> Unit)? = null,
-    imageLoader: ImageLoader? = null,
-    iconModifier: Modifier = Modifier,
-    thumbnailModifier: Modifier = Modifier,
-) {
-    val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
-    if (kind == RemoteEntryKind.DIRECTORY) {
-        MediaFolderGridCard(
-            name = entry.name,
-            onClick = onClick,
-            onLongClick = onLongClick,
-            iconModifier = iconModifier,
-            modifier = modifier,
-        )
-        return
-    }
-
-    val enabled = kind == RemoteEntryKind.VIDEO
-    val subtitle = when (kind) {
-        RemoteEntryKind.SUBTITLE ->
-            "${stringResource(R.string.remote_file_type_subtitle)}  ${formattedSize(entry.sizeBytes)}"
-        RemoteEntryKind.AUDIO ->
-            "${stringResource(R.string.remote_file_type_audio)}  ${formattedSize(entry.sizeBytes)}"
-        else -> formattedSize(entry.sizeBytes)
-    }
-    val badge = when {
-        kind != RemoteEntryKind.VIDEO -> null
-        downloadStatus == DownloadStatus.COMPLETED -> stringResource(R.string.downloads_badge_offline)
-        downloadStatus == DownloadStatus.QUEUED || downloadStatus == DownloadStatus.DOWNLOADING ->
-            stringResource(R.string.downloads_badge_downloading)
-        else -> null
-    }
-    MediaItemGridCard(
-        title = entry.displayTitle,
-        subtitle = subtitle,
-        accentBadge = badge,
-        enabled = enabled,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        onMoreClick = onMoreClick,
-        thumbnailBackground = when (kind) {
-            RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
-            else -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
-        },
-        modifier = modifier,
-        thumbnailModifier = thumbnailModifier,
-    ) {
-        when (kind) {
-            RemoteEntryKind.VIDEO -> {
-                RemoteVideoThumbnail(
-                    thumbnailUrl = entry.thumbnailUrl,
-                    imageLoader = imageLoader,
-                    circleBackdrop = true,
-                    iconSize = 24.dp,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            RemoteEntryKind.SUBTITLE,
-            RemoteEntryKind.AUDIO,
-            RemoteEntryKind.OTHER,
-            RemoteEntryKind.DIRECTORY -> {
-                Icon(
-                    imageVector = when (kind) {
-                        RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
-                        RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
-                        else -> GyroIcons.Info
-                    },
-                    contentDescription = null,
-                    tint = GyroColors.TextMuted.copy(alpha = 0.72f),
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RemoteVideoThumbnail(
-    thumbnailUrl: String?,
-    modifier: Modifier = Modifier,
-    imageLoader: ImageLoader? = null,
-    iconSize: androidx.compose.ui.unit.Dp = 28.dp,
-    circleBackdrop: Boolean = false,
-) {
-    Box(
-        modifier = modifier.background(GyroColors.Primary.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (circleBackdrop) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(GyroColors.Primary.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Play,
-                    contentDescription = null,
-                    tint = GyroColors.Primary,
-                    modifier = Modifier.size(iconSize),
-                )
-            }
-        } else {
-            Icon(
-                imageVector = GyroIcons.Play,
-                contentDescription = null,
-                tint = GyroColors.Primary,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-        if (!thumbnailUrl.isNullOrBlank()) {
-            val context = LocalContext.current
-            val request = remember(thumbnailUrl, context) {
-                ImageRequest.Builder(context)
-                    .data(thumbnailUrl)
-                    .size(ContentThumbnailFetcher.DEFAULT_WIDTH, ContentThumbnailFetcher.DEFAULT_HEIGHT)
-                    .crossfade(true)
-                    .build()
-            }
-            val painter = if (imageLoader != null) {
-                rememberAsyncImagePainter(model = request, imageLoader = imageLoader)
-            } else {
-                rememberAsyncImagePainter(model = request)
-            }
-            PortraitAwareThumbnailImage(
-                painter = painter,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun rememberRemoteThumbnailImageLoader(enabled: Boolean): ImageLoader {
-    val context = LocalContext.current
-    if (!enabled) {
-        return remember(context) { RemoteThumbnailLoader.get(context) }
-    }
-    val loader = remember(context) {
-        RemoteThumbnailLoader.createSelfSigned(context)
-    }
-    DisposableEffect(loader) {
-        onDispose { loader.shutdown() }
-    }
-    return loader
-}
-
-private fun RemoteFileEntry.toMediaItem(sourceId: String, type: RemoteSourceType): VideoMediaItem =
-    VideoMediaItem(
-        id = RemoteUri.stableItemId(sourceId, path),
-        uriString = RemoteUri.build(
-            type,
-            sourceId,
-            path,
-        ),
-        displayName = displayTitle,
-        durationMs = 0,
-        sizeBytes = sizeBytes,
-        width = 0,
-        height = 0,
-        dateModified = lastModifiedMs,
-        folderName = "",
-        thumbnailUrl = thumbnailUrl,
-    )
-
-private fun formattedSize(sizeBytes: Long): String = when {
-    sizeBytes >= 1L shl 30 -> "%.1f GB".format(sizeBytes / 1073741824.0)
-    sizeBytes >= 1L shl 20 -> "%.1f MB".format(sizeBytes / 1048576.0)
-    else -> "%d KB".format(sizeBytes / 1024)
 }

@@ -16,7 +16,6 @@
     "feature/player/src/main/kotlin/dev/gyro/feature/player/component/PlayerStateOverlays.kt": 826,
     "feature/player/src/main/kotlin/dev/gyro/feature/player/component/PreciseSeekingPanel.kt": 873,
     "feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/CollectionDetailScreen.kt": 1047,
-    "feature/remote/src/main/kotlin/dev/gyro/feature/remote/RemoteBrowserScreen.kt": 1217,
     "feature/settings/src/main/kotlin/dev/gyro/feature/settings/subtitle/AiSubtitleSettingsSheets.kt": 938
   }
 }
