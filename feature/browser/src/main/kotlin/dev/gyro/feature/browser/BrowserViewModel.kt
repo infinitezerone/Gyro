@@ -427,11 +427,25 @@ class BrowserViewModel @Inject constructor(
 
     fun navigateHome(tabId: String) {
         if (_uiState.value.activeTabId == tabId) downloadCoordinator.dismissHlsPicker()
+        val prevUrl = _uiState.value.tabs.firstOrNull { it.id == tabId }?.url?.takeIf(::isHttpUrl)
+            ?: runtimeByTab[tabId]?.startPageForwardUrl
         snifferState.resetTab(tabId, clearTitles = true)
-        runtimeByTab[tabId] = TabRuntimeState()
+        runtimeByTab[tabId] = TabRuntimeState(startPageForwardUrl = prevUrl)
         updateTabAndProject(tabId) {
-            it.copy(url = "", title = "", sniffedCount = 0, canGoBack = false, canGoForward = false)
+            it.copy(url = "", title = "", sniffedCount = 0, canGoBack = false, canGoForward = prevUrl != null)
         }
+        persistSession()
+    }
+
+    fun consumeStartPageForwardUrl(tabId: String): String? {
+        val target = runtimeByTab[tabId]?.startPageForwardUrl ?: return null
+        updateRuntime(tabId) { it.copy(startPageForwardUrl = null) }
+        return target
+    }
+
+    internal fun restoreParkedPage(tabId: String, info: ParkedTabRestoreInfo) {
+        updateRuntime(tabId) { it.copy(isLoading = false, progress = 100, startPageForwardUrl = null) }
+        updateTabAndProject(tabId) { it.copy(url = info.url, title = info.title, canGoBack = info.canGoBack, canGoForward = info.canGoForward) }
         persistSession()
     }
 
@@ -783,18 +797,3 @@ class BrowserViewModel @Inject constructor(
         )
     }
 }
-
-private fun UserSettings.toBrowserPreferences(): BrowserPreferencesState =
-    BrowserPreferencesState(
-        bottomAddressBar = browserBottomAddressBar,
-        immersiveScrollHide = browserImmersiveScrollHide,
-        searchEngine = BrowserSearchEngine.fromKey(browserSearchEngine),
-        desktopModeByDefault = browserDesktopModeByDefault,
-        restoreSession = browserRestoreSession,
-        adBlockEnabled = browserAdBlockEnabled,
-        blockThirdPartyCookies = browserBlockThirdPartyCookies,
-        blockMixedContent = browserBlockMixedContent,
-        autoDarkening = browserAutoDarkening,
-        interceptDirectMedia = browserInterceptDirectMedia,
-        snifferBlockedHosts = browserSnifferBlockedHosts,
-    )

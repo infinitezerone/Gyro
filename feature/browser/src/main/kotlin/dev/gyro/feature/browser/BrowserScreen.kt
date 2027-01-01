@@ -364,6 +364,7 @@ fun BrowserRoute(
     }
 
     fun openUrlInTab(tabId: String, rawUrl: String) {
+        if (uiState.isStartPage) tabManager.discardTab(tabId)
         val wv = ensureLiveWebView(tabId)
         activeWebView = wv
         val normalized = tabManager.loadUrl(tabId, rawUrl, preferences.searchEngine)
@@ -426,7 +427,7 @@ fun BrowserRoute(
         showClearSiteDataConfirm ||
         isFindBarVisible ||
         isOmniboxEditing ||
-        (activeTabId != null && !uiState.isStartPage)
+        activeTabId != null
 
     BackHandler(enabled = shouldInterceptBack) {
         when {
@@ -437,6 +438,7 @@ fun BrowserRoute(
             isFindBarVisible -> closeFindBar()
             isOmniboxEditing -> exitOmniboxEditing(restoreUrl = true)
             activeTabId != null && !uiState.isStartPage -> navigateBackInTab(activeTabId)
+            else -> exitBrowser()
         }
     }
 
@@ -454,7 +456,20 @@ fun BrowserRoute(
                 val id = activeTabId ?: return@BrowserScreen
                 if (!uiState.isStartPage) navigateBackInTab(id)
             },
-            onForwardClick = { activeTabId?.let(tabManager::goForward) },
+            onForwardClick = {
+                val id = activeTabId ?: return@BrowserScreen
+                if (uiState.isStartPage) {
+                    val restored = tabManager.unparkTab(id)
+                    if (restored != null) {
+                        activeWebView = restored.first
+                        viewModel.restoreParkedPage(id, restored.second)
+                    } else {
+                        viewModel.consumeStartPageForwardUrl(id)?.let { openUrlInTab(id, it) }
+                    }
+                } else {
+                    tabManager.goForward(id)
+                }
+            },
             onRefreshOrStopClick = {
                 val id = activeTabId ?: return@BrowserScreen
                 if (uiState.isLoading) tabManager.stopLoading(id) else { viewModel.clearSniffedItems(id); tabManager.reload(id) }

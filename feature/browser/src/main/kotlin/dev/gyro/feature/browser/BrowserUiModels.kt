@@ -67,6 +67,7 @@ internal data class TabRuntimeState(
     val findQuery: String = "",
     val findActiveMatch: Int = 0,
     val findMatchCount: Int = 0,
+    val startPageForwardUrl: String? = null,
 )
 
 data class BrowserPreferencesState(
@@ -82,3 +83,18 @@ data class BrowserPreferencesState(
     val interceptDirectMedia: Boolean = true,
     val snifferBlockedHosts: Set<String> = emptySet(),
 )
+
+internal fun dev.gyro.core.model.UserSettings.toBrowserPreferences(): BrowserPreferencesState =
+    BrowserPreferencesState(
+        bottomAddressBar = browserBottomAddressBar,
+        immersiveScrollHide = browserImmersiveScrollHide,
+        searchEngine = BrowserSearchEngine.fromKey(browserSearchEngine),
+        desktopModeByDefault = browserDesktopModeByDefault,
+        restoreSession = browserRestoreSession,
+        adBlockEnabled = browserAdBlockEnabled,
+        blockThirdPartyCookies = browserBlockThirdPartyCookies,
+        blockMixedContent = browserBlockMixedContent,
+        autoDarkening = browserAutoDarkening,
+        interceptDirectMedia = browserInterceptDirectMedia,
+        snifferBlockedHosts = browserSnifferBlockedHosts,
+    )

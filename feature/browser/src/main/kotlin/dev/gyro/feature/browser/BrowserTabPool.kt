@@ -324,18 +324,49 @@ internal class BrowserTabPool(
     }
 
     /**
-     * Returns [tabId] to the Start Page by bumping its navigation epoch and tearing down the live
-     * WebView instead of loading `about:blank`, avoiding blank-history entries and stale callbacks.
+     * Parks [tabId]'s live [WebView] offscreen instead of destroying it so Forward from the Start
+     * Page restores the full back/forward stack, scroll position, and DOM without reloading.
      */
     fun goHome(tabId: String) {
-        val managed = tabs.remove(tabId) ?: return
-        managed.navigationEpoch += 1L
+        val managed = tabs[tabId] ?: return
+        managed.parkedOnStartPage = true
         managed.chromeHidden = false
         managed.lastBackFromUrl = ""
         managed.lastBackAtMs = 0L
-        managed.currentPageUrl.set("")
-        managed.currentPageTitle.set("")
-        managed.currentPagePosterUrl.set("")
+        runCatching { managed.webView.evaluateJavascript(PAUSE_MEDIA_SCRIPT, null) }
+        managed.webView.onPause()
+        if (activeTabId == tabId) {
+            activeTabId = null
+        }
+        saveTabStateIfEnabled(managed)
+    }
+
+    /** Restores a parked Start Page [WebView] with its existing history stack intact. */
+    fun unparkTab(tabId: String): Pair<WebView, ParkedTabRestoreInfo>? {
+        val managed = tabs[tabId] ?: return null
+        if (!managed.parkedOnStartPage) return null
+        managed.parkedOnStartPage = false
+        managed.lastUsedOrder = ++lruCounter
+        activeTabId = tabId
+        managed.webView.onResume()
+        val url = managed.webView.url?.takeUnless(::isBlankUrl) ?: managed.currentPageUrl.get()
+        if (url.isBlank()) return null
+        val title = managed.webView.title?.takeUnless(::isBlankUrl) ?: managed.currentPageTitle.get()
+        managed.currentPageUrl.set(url)
+        managed.currentPageTitle.set(title)
+        BrowserSnifferRescan.trigger(managed.webView)
+        return managed.webView to ParkedTabRestoreInfo(
+            url = url,
+            title = title,
+            canGoBack = managed.webView.canGoBack(),
+            canGoForward = managed.webView.canGoForward(),
+        )
+    }
+
+    /** Tears down a live or parked [WebView] (e.g. when starting fresh from the Start Page). */
+    fun discardTab(tabId: String) {
+        val managed = tabs.remove(tabId) ?: return
+        managed.navigationEpoch += 1L
         if (activeTabId == tabId) {
             activeTabId = null
         }
@@ -545,7 +576,7 @@ internal class BrowserTabPool(
         managed.currentPageUrl.get().isEmpty()
 
     private fun isStaleCallback(managed: ManagedBrowserTab): Boolean =
-        tabs[managed.id] !== managed || isShowingStartPage(managed)
+        tabs[managed.id] !== managed || managed.parkedOnStartPage || isShowingStartPage(managed)
 
     private fun handleRenderProcessGone(
         managed: ManagedBrowserTab,
@@ -689,5 +720,15 @@ internal class BrowserTabPool(
         const val MAX_TABS = 100
         private const val LOW_MEMORY_HEADROOM_RATIO = 0.10
         private const val POPUP_CLEANUP_DELAY_MS = 5_000L
+        private const val PAUSE_MEDIA_SCRIPT =
+            "(function(){try{var m=document.querySelectorAll('video,audio');" +
+                "for(var i=0;i<m.length;i++){m[i].pause();}}catch(e){}})();"
     }
 }
+
+internal data class ParkedTabRestoreInfo(
+    val url: String,
+    val title: String,
+    val canGoBack: Boolean,
+    val canGoForward: Boolean,
+)

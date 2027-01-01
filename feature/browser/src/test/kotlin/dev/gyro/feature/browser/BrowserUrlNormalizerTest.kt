@@ -1513,7 +1513,7 @@ class BrowserUrlNormalizerTest {
     }
 
     @Test
-    fun viewModel_navigateHomeClearsBackForwardFlags() = runTest(testDispatcher) {
+    fun viewModel_navigateHomeClearsBackAndRemembersForwardUrl() = runTest(testDispatcher) {
         val vm = createViewModel()
         vm.ensureInitialTab("https://site.example/watch/ep1")
         advanceUntilIdle()
@@ -1528,7 +1528,26 @@ class BrowserUrlNormalizerTest {
         advanceUntilIdle()
         assertEquals("", vm.uiState.value.currentUrl)
         assertFalse(vm.uiState.value.canGoBack)
-        assertFalse(vm.uiState.value.canGoForward)
+        assertTrue(vm.uiState.value.canGoForward)
+        assertEquals("https://site.example/watch/ep1", vm.consumeStartPageForwardUrl(tabId))
+        assertNull(vm.consumeStartPageForwardUrl(tabId))
+
+        // Restoring a parked WebView reinstates its URL, title, and multi-step history flags.
+        vm.restoreParkedPage(
+            tabId,
+            ParkedTabRestoreInfo(
+                url = "https://site.example/watch/ep1",
+                title = "Ep1",
+                canGoBack = false,
+                canGoForward = true,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals("https://site.example/watch/ep1", vm.uiState.value.currentUrl)
+        assertEquals("Ep1", vm.uiState.value.currentTitle)
+        assertFalse(vm.uiState.value.canGoBack)
+        assertTrue(vm.uiState.value.canGoForward)
+        assertNull(vm.consumeStartPageForwardUrl(tabId))
     }
 
     @Test

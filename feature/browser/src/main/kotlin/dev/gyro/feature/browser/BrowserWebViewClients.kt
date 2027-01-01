@@ -71,6 +71,7 @@ internal class ManagedBrowserTab(
     @Volatile
     var navigationEpoch: Long = 0L
     var chromeHidden = false
+    var parkedOnStartPage = false
     var lastUsedOrder = 0L
     var lastBackFromUrl = ""
     var lastBackAtMs = 0L
