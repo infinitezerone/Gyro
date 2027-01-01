@@ -32,10 +32,10 @@
 | `:core:designsystem` | Foundation | 46 | 10,799 | 7 | `GyroSettingComponents.kt (1266)` ⚠ |
 | `:core:ui` | Foundation | 24 | 4,549 | 8 | `VideoThumbnail.kt (420)` |
 | `:core:common` | Foundation | 11 | 668 | 3 | `MediaPermissions.kt (213)` |
-| `:core:model` | Foundation | 60 | 6,561 | 34 | `AiSubtitleModels.kt (654)` |
+| `:core:model` | Foundation | 60 | 6,569 | 34 | `AiSubtitleModels.kt (654)` |
 | `:core:testing` | Foundation | 10 | 844 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **707** | **158,881** | **296** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **707** | **158,889** | **296** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
