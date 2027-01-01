@@ -86,7 +86,7 @@ import dev.gyro.feature.player.component.AiLiveSubtitleOverlay
 import dev.gyro.feature.player.component.AiSubtitleVisualStyle
 import dev.gyro.feature.player.component.CastControlOverlay
 import dev.gyro.feature.player.component.CastDevicePickerSheet
-import dev.gyro.feature.player.component.PlayerBufferingSpinner
+import dev.gyro.feature.player.component.PlayerBufferingIndicatorHost
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
 import dev.gyro.feature.player.component.PlayerErrorOverlayHost
 import dev.gyro.feature.player.component.PlayerErrorUiState
@@ -778,16 +778,15 @@ fun PlayerScreen(
             modifier = Modifier.padding(24.dp),
         )
 
-        // 1c. 缓冲圈（自动重试等待与重载期间也保持连接中指示）
-        if ((playbackState == PlaybackState.BUFFERING || uiState.isRetrying) && !isPipLayout && !isCasting) {
-            val scheme = activeUri?.scheme?.lowercase()
-            val isNetwork = scheme != null && scheme != "content" && scheme != "file"
-            PlayerBufferingSpinner(
-                diagnosticsFlow = viewModel.diagnostics,
-                isNetworkSource = isNetwork,
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
+        // 1c. 缓冲圈（本地片源延迟 1s 防闪现，网络源与重试状态即时显示）
+        PlayerBufferingIndicatorHost(
+            playbackState = playbackState,
+            isRetrying = uiState.isRetrying,
+            activeUri = activeUri,
+            diagnosticsFlow = viewModel.diagnostics,
+            visible = !isPipLayout && !isCasting,
+            modifier = Modifier.align(Alignment.Center),
+        )
 
         // 1d. 空态浮层
         PlayerEmptyStateOverlay(
