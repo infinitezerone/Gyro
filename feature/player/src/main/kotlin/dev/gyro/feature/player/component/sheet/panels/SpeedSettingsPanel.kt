@@ -17,8 +17,11 @@ import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.model.PlaybackSpeed
+import dev.gyro.core.model.SettingScope
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerSpeedSettingsPanelUiState
+import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
+import dev.gyro.feature.player.component.sheet.common.displayLabel
 import kotlin.math.abs
 
 /** Playback speed fine-tune subpanel (reached from the bottom bar `1.0x` or the sheet home). */
@@ -27,7 +30,7 @@ internal fun SpeedSettingsPanelContent(
     state: PlayerSpeedSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
-    val isModified = abs(state.currentSpeed - 1.0f) >= 0.01f
+    val isModified = abs(state.currentSpeed - state.speedBaseline) >= 0.01f
 
     Column(
         modifier = Modifier
@@ -35,6 +38,10 @@ internal fun SpeedSettingsPanelContent(
             .verticalScroll(rememberScrollState())
             .padding(top = 4.dp, bottom = 10.dp),
     ) {
+        SheetSectionHeader(
+            title = stringResource(R.string.settings_playback_speed),
+            scopeLabel = SettingScope.SESSION.displayLabel(),
+        )
         GyroSettingsGroup {
             Column(
                 modifier = Modifier
@@ -67,7 +74,7 @@ internal fun SpeedSettingsPanelContent(
                 value = state.currentSpeed,
                 valueRange = PlaybackSpeed.MIN..PlaybackSpeed.MAX,
                 step = PlaybackSpeed.STEP,
-                snapValue = 1.0f,
+                snapValue = state.speedBaseline,
                 snapThreshold = 0.06f,
                 isModified = isModified,
                 onValueChange = { raw ->

@@ -8,7 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -16,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -46,16 +44,28 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.AudioChannelMode
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.SettingScope
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerAudioSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
+import dev.gyro.feature.player.component.sheet.common.InlineScopeSubHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
+import dev.gyro.feature.player.component.sheet.common.displayLabel
 import kotlin.math.abs
 import kotlin.math.round
+
+/** Single scope contract shared by audio settings sections, badges, and contract tests. */
+internal enum class AudioSettingItem(val scope: SettingScope) {
+    AUDIO_TRACK(SettingScope.FILE),
+    SOFTWARE_VOLUME(SettingScope.FILE),
+    AUDIO_EFFECTS(SettingScope.GLOBAL),
+    AUDIO_DELAY(SettingScope.FILE),
+    AUDIO_OUTPUT(SettingScope.GLOBAL),
+}
 
 /** 'Sound' subpage: lays out all audio settings under section headers (audio track, volume boost, effects and equalizer, sync and output). */
 @Composable
@@ -112,7 +122,7 @@ internal fun AudioSettingsPanelContent(
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(
                 title = stringResource(R.string.sheet_section_audio_effects),
-                scopeLabel = stringResource(R.string.player_scope_global),
+                scopeLabel = AudioSettingItem.AUDIO_EFFECTS.scope.displayLabel(),
             )
             GyroSettingsGroup {
                 LoudnessLevelingSwitchRow(
@@ -170,15 +180,19 @@ internal fun AudioSettingsPanelContent(
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(
                 title = stringResource(R.string.sheet_section_audio_sync_output),
-                scopeLabel = stringResource(R.string.player_scope_global),
             )
             GyroSettingsGroup {
                 DelayCalibrationBlock(
-                    label = "${stringResource(R.string.sync_audio_delay)} · ${stringResource(R.string.player_scope_session)}",
+                    label = "${stringResource(R.string.sync_audio_delay)} · ${AudioSettingItem.AUDIO_DELAY.scope.displayLabel()}",
                     currentSec = state.audioDelaySec,
+                    baselineSec = state.audioDelayBaselineSec,
                     onValueChange = callbacks.onSetAudioDelay,
                 )
                 GyroGroupDivider()
+                InlineScopeSubHeader(
+                    title = stringResource(R.string.sheet_section_audio_output),
+                    scope = AudioSettingItem.AUDIO_OUTPUT.scope,
+                )
                 ChannelModeRow(
                     selectedMode = state.audioChannelMode,
                     onSelectMode = callbacks.onSetAudioChannelMode,
@@ -255,7 +269,7 @@ private fun AudioTracksSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(
             title = stringResource(R.string.settings_audio_track),
-            scopeLabel = stringResource(R.string.player_scope_session),
+            scopeLabel = AudioSettingItem.AUDIO_TRACK.scope.displayLabel(),
         )
         GyroSettingsGroup {
             GyroActionRow(
@@ -293,14 +307,15 @@ private fun SoftwareVolumeCard(
     callbacks: PlayerSheetCallbacks,
 ) {
     val roundedVolume = round(state.softwareVolume).toInt()
-    val isBoosted = roundedVolume != 100
+    val baselineVolume = round(state.softwareVolumeBaseline).toInt()
+    val isBoosted = roundedVolume != baselineVolume
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(
             title = stringResource(R.string.settings_audio_boost),
-            scopeLabel = stringResource(R.string.player_scope_session),
+            scopeLabel = AudioSettingItem.SOFTWARE_VOLUME.scope.displayLabel(),
             actionLabel = stringResource(R.string.action_reset),
-            onActionClick = { callbacks.onSetSoftwareVolume(100.0) },
+            onActionClick = callbacks.onResetSoftwareGain,
             actionEnabled = isBoosted,
         )
         GyroSettingsGroup {
@@ -323,7 +338,7 @@ private fun SoftwareVolumeCard(
                     value = state.softwareVolume.toFloat(),
                     valueRange = 100f..200f,
                     step = 5f,
-                    snapValue = 100f,
+                    snapValue = state.softwareVolumeBaseline.toFloat().coerceIn(100f, 200f),
                     snapThreshold = 3f,
                     isModified = isBoosted,
                     onValueChange = { raw ->

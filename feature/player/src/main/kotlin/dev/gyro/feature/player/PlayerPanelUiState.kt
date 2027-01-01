@@ -49,6 +49,7 @@ import java.io.File
 data class PlayerSettingsHubUiState(
     val isCasting: Boolean = false,
     val currentSpeed: Float = 1.0f,
+    val speedBaseline: Float = 1.0f,
     val playlistRepeatMode: PlaylistRepeatMode = PlaylistRepeatMode.SEQUENTIAL,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
     val sleepTimerSecondsRemaining: Long = 0L,
@@ -70,6 +71,7 @@ data class PlayerSettingsHubUiState(
     val deinterlace: Boolean = false,
     val tracks: List<TrackInfo> = emptyList(),
     val softwareVolume: Double = 100.0,
+    val softwareVolumeBaseline: Double = 100.0,
     val eqGainsDb: List<Double> = List(EQUALIZER_BANDS.size) { 0.0 },
     val nightMode: Boolean = false,
     val stereoDownmix: Boolean = false,
@@ -79,6 +81,7 @@ data class PlayerSettingsHubUiState(
     val audioChannelMode: AudioChannelMode = AudioChannelMode.STEREO,
     val audioPassthrough: Boolean = false,
     val audioDelaySec: Double = 0.0,
+    val audioDelayBaselineSec: Double = 0.0,
     val secondarySubId: Int = 0,
     val subDelaySec: Double = 0.0,
     val subScale: Double = 1.0,
@@ -139,6 +142,7 @@ data class PlayerAudioSettingsPanelUiState(
     val nightMode: Boolean = false,
     val eqGainsDb: List<Double> = List(EQUALIZER_BANDS.size) { 0.0 },
     val audioDelaySec: Double = 0.0,
+    val audioDelayBaselineSec: Double = 0.0,
     val stereoDownmix: Boolean = false,
     val audioNormalizeDownmix: Boolean = false,
     val dialogueBoost: Boolean = false,
@@ -147,6 +151,7 @@ data class PlayerAudioSettingsPanelUiState(
     val audioPassthrough: Boolean = false,
     val passthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(),
     val softwareVolume: Double = 100.0,
+    val softwareVolumeBaseline: Double = 100.0,
 ) {
     val audioTracks: List<TrackInfo> get() = tracks.audioTracks()
 }
@@ -160,7 +165,9 @@ data class PlayerSubtitleSettingsPanelUiState(
     val mpvConfOverriddenKeys: Set<String> = emptySet(),
     val missingSubtitleFonts: List<String> = emptyList(),
     val subDelaySec: Double = 0.0,
+    val subDelayBaselineSec: Double = 0.0,
     val secondarySubDelaySec: Double = 0.0,
+    val secondarySubDelayBaselineSec: Double = 0.0,
     val subScale: Double = 1.0,
     val subPos: Long = 100L,
     val secondarySubPos: Long = 0L,
@@ -224,6 +231,7 @@ data class PlayerQualitySettingsPanelUiState(
 @Immutable
 data class PlayerSpeedSettingsPanelUiState(
     val currentSpeed: Float = 1.0f,
+    val speedBaseline: Float = 1.0f,
 )
 
 @Immutable
@@ -280,6 +288,7 @@ internal fun toPlayerSettingsHubUiState(
 ): PlayerSettingsHubUiState = PlayerSettingsHubUiState(
     isCasting = playback.castSessionState !is CastSessionState.Disconnected,
     currentSpeed = playback.snapshot.speed,
+    speedBaseline = playback.snapshot.speedBaseline,
     playlistRepeatMode = playback.playlist.repeatMode,
     sleepTimerMode = sleepTimer.mode,
     sleepTimerSecondsRemaining = sleepTimer.secondsRemaining,
@@ -304,6 +313,7 @@ internal fun toPlayerSettingsHubUiState(
     deinterlace = playback.snapshot.deinterlace,
     tracks = playback.snapshot.tracks,
     softwareVolume = playback.snapshot.softwareVolume,
+    softwareVolumeBaseline = playback.snapshot.softwareVolumeBaseline,
     eqGainsDb = playback.snapshot.equalizerGains,
     nightMode = playback.snapshot.nightMode,
     stereoDownmix = playback.snapshot.stereoDownmix,
@@ -313,6 +323,7 @@ internal fun toPlayerSettingsHubUiState(
     audioChannelMode = playback.snapshot.audioChannelMode,
     audioPassthrough = playback.snapshot.audioPassthrough,
     audioDelaySec = playback.snapshot.audioDelaySec,
+    audioDelayBaselineSec = playback.snapshot.audioDelayBaselineSec,
     secondarySubId = playback.snapshot.secondarySubId,
     subDelaySec = playback.snapshot.subtitleDelaySec,
     subScale = playback.snapshot.subtitleScale,
@@ -375,6 +386,7 @@ internal fun toPlayerAudioSettingsPanelUiState(
     nightMode = playback.snapshot.nightMode,
     eqGainsDb = playback.snapshot.equalizerGains,
     audioDelaySec = playback.snapshot.audioDelaySec,
+    audioDelayBaselineSec = playback.snapshot.audioDelayBaselineSec,
     stereoDownmix = playback.snapshot.stereoDownmix,
     audioNormalizeDownmix = playback.snapshot.audioNormalizeDownmix,
     dialogueBoost = playback.snapshot.dialogueBoost,
@@ -383,6 +395,7 @@ internal fun toPlayerAudioSettingsPanelUiState(
     audioPassthrough = playback.snapshot.audioPassthrough,
     passthroughStatus = playback.snapshot.passthroughStatus,
     softwareVolume = playback.snapshot.softwareVolume,
+    softwareVolumeBaseline = playback.snapshot.softwareVolumeBaseline,
 )
 
 internal fun toPlayerSubtitleSettingsPanelUiState(
@@ -404,7 +417,9 @@ internal fun toPlayerSubtitleSettingsPanelUiState(
     mpvConfOverriddenKeys = playback.mpvConfOverriddenKeys,
     missingSubtitleFonts = playback.snapshot.missingSubtitleFonts,
     subDelaySec = playback.snapshot.subtitleDelaySec,
+    subDelayBaselineSec = playback.snapshot.subtitleDelayBaselineSec,
     secondarySubDelaySec = playback.snapshot.secondarySubDelaySec,
+    secondarySubDelayBaselineSec = playback.snapshot.secondarySubDelayBaselineSec,
     subScale = playback.snapshot.subtitleScale,
     subPos = playback.snapshot.subtitlePositionPercent,
     secondarySubPos = playback.snapshot.secondarySubPositionPercent,
@@ -488,6 +503,7 @@ internal fun toPlayerSpeedSettingsPanelUiState(
     playback: PlayerPlaybackUiState,
 ): PlayerSpeedSettingsPanelUiState = PlayerSpeedSettingsPanelUiState(
     currentSpeed = playback.snapshot.speed,
+    speedBaseline = playback.snapshot.speedBaseline,
 )
 
 internal fun toPlayerMediaInfoStatsPanelUiState(

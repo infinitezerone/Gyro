@@ -87,10 +87,13 @@ class AudioEffectsController(
     private var unregisterDeviceListener: (() -> Unit)? = null
     private var passthroughControlledByUserConf: Boolean = false
 
-    override fun registerObservers() {}
+    override fun registerObservers() {
+        bridge.observeProperty("volume", MpvNativeBridge.Format.DOUBLE)
+    }
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
         ensureDeviceListenerRegistered()
+        syncSoftwareVolumeBaseline(userOptions, seedCurrentValue = true)
         userBaseAf = userOptions.normalizedLookup("af") ?: ""
         val confSpdif = userOptions.normalizedLookup("audio-spdif")
         if (confSpdif != null) {
@@ -136,6 +139,7 @@ class AudioEffectsController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
+        syncSoftwareVolumeBaseline(newUserOptions, seedCurrentValue = false)
         val newBaseAf = newUserOptions.normalizedLookup("af") ?: ""
         val afChanged = newBaseAf != userBaseAf
         if (afChanged) {
@@ -203,6 +207,20 @@ class AudioEffectsController(
         }
     }
 
+    private fun syncSoftwareVolumeBaseline(userOptions: Map<String, String>, seedCurrentValue: Boolean) {
+        val baseline = userOptions.normalizedLookup("volume")
+            ?.trim()
+            ?.toDoubleOrNull()
+            ?.coerceIn(0.0, 200.0)
+            ?: 100.0
+        store.update {
+            it.copy(
+                softwareVolumeBaseline = baseline,
+                softwareVolume = if (seedCurrentValue) baseline else it.softwareVolume,
+            )
+        }
+    }
+
     private fun Map<String, String>.normalizedLookup(key: String): String? =
         entries.firstOrNull { it.key.trim().lowercase() == key }?.value
 
@@ -228,8 +246,20 @@ class AudioEffectsController(
                 MpvNativeBridge.EndReason.QUIT,
                 MpvNativeBridge.EndReason.ERROR -> resetSoftwareGain()
             }
+            is MpvEvent.DoubleProperty -> when (event.name) {
+                "volume" -> onVolumePropertyChanged(event.value)
+            }
             else -> Unit
         }
+    }
+
+    @Synchronized
+    private fun onVolumePropertyChanged(value: Double) {
+        val clamped = value.coerceIn(0.0, 200.0)
+        if (clamped == _softwareVolume.value) return
+        val limiterWasActive = needsLimiter()
+        _softwareVolume.value = clamped
+        if (needsLimiter() != limiterWasActive) updateAudioFilters()
     }
 
     override fun reset() {
@@ -319,8 +349,9 @@ class AudioEffectsController(
 
     @Synchronized
     override fun resetSoftwareGain() {
-        _softwareVolume.value = 100.0
-        bridge.setPropertyDouble("volume", 100.0)
+        val baseline = store.current.softwareVolumeBaseline
+        _softwareVolume.value = baseline
+        bridge.setPropertyDouble("volume", baseline)
         updateAudioFilters()
     }
 

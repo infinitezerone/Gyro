@@ -49,8 +49,8 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
-import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SettingScope
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.SubtitleTrackKind
@@ -61,8 +61,20 @@ import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
+import dev.gyro.feature.player.component.sheet.common.displayLabel
 import kotlin.math.abs
 import kotlin.math.roundToLong
+
+/** Single scope contract shared by subtitle settings sections, badges, and contract tests. */
+internal enum class SubtitleSettingItem(val scope: SettingScope) {
+    PRIMARY_SUBTITLE_TRACK(SettingScope.FILE),
+    SECONDARY_SUBTITLE_TRACK(SettingScope.FILE),
+    SECONDARY_SUBTITLE_DELAY(SettingScope.FILE),
+    SUBTITLE_DELAY(SettingScope.FILE),
+    SUBTITLE_STYLE(SettingScope.GLOBAL),
+    SECONDARY_SUBTITLE_POSITION(SettingScope.GLOBAL),
+    SUBTITLE_FONTS_ENCODING(SettingScope.GLOBAL),
+}
 
 /**
  * 'Subtitles' domain subpage:
@@ -114,15 +126,16 @@ internal fun SubtitleSettingsPanelContent(
             Column(modifier = Modifier.fillMaxWidth()) {
                 SheetSectionHeader(
                     title = stringResource(R.string.sync_sub_delay),
-                    scopeLabel = stringResource(R.string.player_scope_session),
+                    scopeLabel = SubtitleSettingItem.SUBTITLE_DELAY.scope.displayLabel(),
                     actionLabel = stringResource(R.string.action_reset),
-                    onActionClick = { callbacks.onSetSubDelay(0.0) },
-                    actionEnabled = abs(state.subDelaySec) >= 0.05,
+                    onActionClick = { callbacks.onSetSubDelay(state.subDelayBaselineSec) },
+                    actionEnabled = abs(state.subDelaySec - state.subDelayBaselineSec) >= 0.05,
                 )
                 GyroSettingsGroup {
                     DelayCalibrationBlock(
                         label = stringResource(R.string.sync_sub_delay),
                         currentSec = state.subDelaySec,
+                        baselineSec = state.subDelayBaselineSec,
                         onValueChange = callbacks.onSetSubDelay,
                         showHeader = false,
                     )
@@ -160,7 +173,7 @@ private fun PrimarySubtitlesSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(
             title = stringResource(R.string.settings_subtitle_track),
-            scopeLabel = stringResource(R.string.player_scope_session),
+            scopeLabel = SubtitleSettingItem.PRIMARY_SUBTITLE_TRACK.scope.displayLabel(),
         )
         GyroSettingsGroup {
             GyroRadioRow(
@@ -194,24 +207,10 @@ private fun PrimarySubtitlesSection(
 
                 if (secondarySubId > 0) {
                     GyroGroupDivider()
-                    val posLabel = if (state.secondarySubPos == 0L) {
-                        stringResource(R.string.sub_secondary_pos_top)
-                    } else {
-                        stringResource(R.string.sub_secondary_pos_pct_fmt, state.secondarySubPos.toInt())
-                    }
-                    GyroFineTuneSliderRow(
-                        label = "${stringResource(R.string.sub_secondary_pos_label)} · ${stringResource(R.string.player_scope_global)}",
-                        valueText = posLabel,
-                        value = state.secondarySubPos.toFloat(),
-                        valueRange = 0f..100f,
-                        isModified = state.secondarySubPos != 0L,
-                        onValueChange = { callbacks.onPreviewSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
-                        onValueChangeFinished = { callbacks.onSetSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
-                    )
-                    GyroGroupDivider()
                     DelayCalibrationBlock(
-                        label = stringResource(R.string.sub_secondary_delay_label),
+                        label = "${stringResource(R.string.sub_secondary_delay_label)} · ${SubtitleSettingItem.SECONDARY_SUBTITLE_DELAY.scope.displayLabel()}",
                         currentSec = state.secondarySubDelaySec,
+                        baselineSec = state.secondarySubDelayBaselineSec,
                         onValueChange = callbacks.onSetSecondarySubDelay,
                     )
                 }
@@ -483,7 +482,7 @@ private fun SubtitleStyleSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(
             title = stringResource(R.string.sheet_section_sub_style),
-            scopeLabel = stringResource(R.string.player_scope_global),
+            scopeLabel = SubtitleSettingItem.SUBTITLE_STYLE.scope.displayLabel(),
             actionLabel = stringResource(R.string.action_reset),
             onActionClick = {
                 callbacks.onSetSubScale(1.0)
@@ -518,6 +517,23 @@ private fun SubtitleStyleSection(
                 showOverrideSelector = kind == SubtitleTrackKind.TEXT_STYLED,
                 showAppearanceDetails = false,
             )
+            if (state.effectiveSecondarySubId > 0) {
+                GyroGroupDivider()
+                val posLabel = if (state.secondarySubPos == 0L) {
+                    stringResource(R.string.sub_secondary_pos_top)
+                } else {
+                    stringResource(R.string.sub_secondary_pos_pct_fmt, state.secondarySubPos.toInt())
+                }
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.sub_secondary_pos_label),
+                    valueText = posLabel,
+                    value = state.secondarySubPos.toFloat(),
+                    valueRange = 0f..100f,
+                    isModified = state.secondarySubPos != 0L,
+                    onValueChange = { callbacks.onPreviewSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
+                    onValueChangeFinished = { callbacks.onSetSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
+                )
+            }
         }
     }
 }
@@ -539,7 +555,7 @@ private fun SubtitleFontsEncodingSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         SheetSectionHeader(
             title = stringResource(R.string.sheet_section_sub_fonts_encoding),
-            scopeLabel = stringResource(R.string.player_scope_global),
+            scopeLabel = SubtitleSettingItem.SUBTITLE_FONTS_ENCODING.scope.displayLabel(),
         )
         GyroSettingsGroup {
             // Same interaction as the global settings page: selection-type settings always go 'row -> sheet'.

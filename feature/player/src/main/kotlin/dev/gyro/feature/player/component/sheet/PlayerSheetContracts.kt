@@ -59,6 +59,7 @@ class PlayerSheetCallbacks(
     val onSetSaturation: (Int) -> Unit = {},
     val onResetColors: () -> Unit = {},
     val onSetSoftwareVolume: (Double) -> Unit = {},
+    val onResetSoftwareGain: () -> Unit = {},
     val onSetNightMode: (Boolean) -> Unit = {},
     val onSetEqualizerGains: (List<Double>) -> Unit = {},
     val onPreviewEqualizerGains: (List<Double>) -> Unit = onSetEqualizerGains,

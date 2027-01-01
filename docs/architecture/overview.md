@@ -16,13 +16,13 @@
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 10 | 3,806 | 2 | `DownloadsItemCards.kt (929)` ⚠ |
 | `:feature:browser` | Feature | 27 | 9,821 | 3 | `BrowserSnifferBridge.kt (845)` ⚠ |
-| `:feature:player` | Feature | 107 | 28,232 | 61 | `PlayerScreen.kt (1135)` ⚠ |
+| `:feature:player` | Feature | 107 | 28,283 | 62 | `PlayerScreen.kt (1135)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,502 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 842 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
 | `:core:playback` | Domain & Engine | 29 | 4,220 | 11 | `MediaLoadOrchestrator.kt (660)` |
 | `:core:aisubtitle` | Domain & Engine | 17 | 4,601 | 16 | `LiveSubtitleOrchestrator.kt (705)` |
-| `:core:engine` | Domain & Engine | 40 | 9,433 | 41 | `GyroPlayerEngine.kt (931)` ⚠ |
-| `:core:engine-api` | Domain & Engine | 24 | 1,258 | 2 | `PlayerEngine.kt (221)` |
+| `:core:engine` | Domain & Engine | 40 | 9,489 | 42 | `GyroPlayerEngine.kt (926)` ⚠ |
+| `:core:engine-api` | Domain & Engine | 24 | 1,266 | 2 | `PlayerEngine.kt (221)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 733 | 1 | `SherpaOnnxSpeechRuntime.kt (572)` |
 | `:core:navigation` | Domain & Engine | 1 | 181 | 1 | `Screen.kt (181)` |
 | `:core:data` | Data | 98 | 16,366 | 44 | `DefaultDownloadRepository.kt (880)` ⚠ |
@@ -35,7 +35,7 @@
 | `:core:model` | Foundation | 61 | 6,584 | 34 | `AiSubtitleModels.kt (654)` |
 | `:core:testing` | Foundation | 10 | 844 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **708** | **159,003** | **297** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **708** | **159,118** | **299** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

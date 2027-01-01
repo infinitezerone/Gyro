@@ -39,6 +39,8 @@ data class PlaybackSnapshot(
     val audioPassthrough: Boolean = false,
     val passthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(),
     val speed: Float = 1.0f,
+    /** Effective baseline speed (from `mpv.conf`, defaulting to `1.0f`) restored on session reset. */
+    val speedBaseline: Float = 1.0f,
 
     // Video geometry
     val videoDimensions: VideoDimensions = VideoDimensions(0, 0),
@@ -90,6 +92,10 @@ data class PlaybackSnapshot(
     val subtitleDelaySec: Double = 0.0,
     val secondarySubDelaySec: Double = 0.0,
     val audioDelaySec: Double = 0.0,
+    /** Effective baseline delays (from `mpv.conf`, defaulting to `0.0`) restored on file/session reset. */
+    val subtitleDelayBaselineSec: Double = 0.0,
+    val secondarySubDelayBaselineSec: Double = 0.0,
+    val audioDelayBaselineSec: Double = 0.0,
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
     val secondarySubPositionPercent: Long = 0L,
@@ -101,6 +107,8 @@ data class PlaybackSnapshot(
 
     // Fields owned by controllers that were not part of the original UI snapshot
     val softwareVolume: Double = 100.0,
+    /** Effective baseline software volume (from `mpv.conf` clamped to `0.0..200.0`, defaulting to `100.0`). */
+    val softwareVolumeBaseline: Double = 100.0,
     val equalizerGains: List<Double> = List(EQUALIZER_BANDS.size) { 0.0 },
     val displayRefreshRate: Float = 0f,
 

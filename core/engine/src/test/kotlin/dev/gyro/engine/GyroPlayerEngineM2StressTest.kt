@@ -519,8 +519,18 @@ class GyroPlayerEngineM2StressTest {
         assertEquals(50L, fakeBridge.properties["contrast"])
         assertEquals(50L, fakeBridge.properties["saturation"])
 
+        assertEquals(0.5f, engine.state.value.speedBaseline, 0.001f)
+        assertEquals(0.5f, engine.speed.value, 0.001f)
+
         engine.setSpeed(1.25f)
         assertEquals(1.25, fakeBridge.properties["speed"] as Double, 0.001)
+        // Simulate mpv's observed speed property echo before stop() checks the current speed.
+        fakeBridge.emitPropertyDouble("speed", 1.25)
+
+        // stop() restores mpv.conf speed baseline (0.5f) instead of hardcoded 1.0f.
+        engine.stop()
+        assertEquals(0.5, fakeBridge.properties["speed"] as Double, 0.001)
+        assertEquals(0.5f, engine.speed.value, 0.001f)
 
         engine.audio.setSoftwareVolume(150.0)
         assertEquals(150.0, fakeBridge.properties["volume"] as Double, 0.001)

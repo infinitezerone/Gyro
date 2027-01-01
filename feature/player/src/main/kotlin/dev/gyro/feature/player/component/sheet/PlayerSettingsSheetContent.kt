@@ -210,9 +210,10 @@ private fun SheetRouteToolHeader(
         }
         PlayerSheetRoute.SPEED -> {
             val state by panelStates.speed.collectAsStateWithLifecycle()
-            val modified = abs((state?.currentSpeed ?: 1.0f) - 1.0f) >= 0.01f
+            val baseline = state?.speedBaseline ?: 1.0f
+            val modified = abs((state?.currentSpeed ?: baseline) - baseline) >= 0.01f
             actionLabel = if (modified) stringResource(R.string.speed_reset) else null
-            onActionClick = if (modified) { { callbacks.onSelectSpeed(1.0f) } } else null
+            onActionClick = if (modified) { { callbacks.onSelectSpeed(baseline) } } else null
         }
         PlayerSheetRoute.SLEEP_TIMER -> {
             val state by panelStates.sleepTimer.collectAsStateWithLifecycle()

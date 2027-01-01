@@ -1,24 +1,18 @@
 package dev.gyro.feature.player.component.sheet.common
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +25,6 @@ import dev.gyro.core.designsystem.component.settings.GyroChip
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroDimens
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
@@ -48,14 +41,15 @@ internal fun DelayCalibrationBlock(
     onValueChange: (Double) -> Unit,
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
+    baselineSec: Double = 0.0,
 ) {
-    val isModified = abs(currentSec) >= 0.05
+    val isModified = abs(currentSec - baselineSec) >= 0.05
     Column(modifier = modifier.fillMaxWidth()) {
         if (showHeader) {
             GyroSectionHeader(
                 title = label,
                 actionLabel = stringResource(R.string.action_reset),
-                onActionClick = { onValueChange(0.0) },
+                onActionClick = { onValueChange(baselineSec) },
                 actionEnabled = isModified,
                 horizontalPadding = 16.dp,
                 modifier = Modifier.padding(top = 8.dp),
@@ -74,7 +68,7 @@ internal fun DelayCalibrationBlock(
                 onValueChange(stepped.coerceIn(DELAY_MIN_SEC, DELAY_MAX_SEC))
             },
             step = 0.1f,
-            snapValue = 0f,
+            snapValue = baselineSec.toFloat(),
             snapThreshold = 0.08f,
             isModified = isModified,
             centeredZero = true,

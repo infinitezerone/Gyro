@@ -888,8 +888,8 @@ class PlayerViewModel @Inject constructor(
         if (playback.abLoopASeconds >= 0.0 || playback.abLoopBSeconds >= 0.0) {
             clearAbLoop()
         }
-        if ("speed" !in session.tuning.mpvConfOverriddenKeys.value && playback.speed != 1.0f) {
-            setSpeed(1.0f)
+        if (playback.speed != playback.speedBaseline) {
+            setSpeed(playback.speedBaseline)
         }
     }
 

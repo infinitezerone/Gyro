@@ -302,4 +302,75 @@ class AudioEffectsControllerTest {
         assertEquals(AudioChannelMode.MONO, initController.audioChannelMode.value)
         assertEquals(AudioEffectsController.FILTER_CHANNEL_MONO, bridge.properties["af"])
     }
+
+    @Test
+    fun testSoftwareVolumeBaseline_fromMpvConfRestoredOnResetAndConfigChange() {
+        val store = dev.gyro.engine.state.PlaybackStore()
+        val scopedController = AudioEffectsController(bridge, store)
+
+        scopedController.onEngineInitialized(
+            settings = UserSettings(),
+            userOptions = mapOf("volume" to "130"),
+        )
+        assertEquals(130.0, store.current.softwareVolumeBaseline, 0.001)
+        assertEquals(130.0, scopedController.softwareVolume.value, 0.001)
+
+        scopedController.setSoftwareVolume(180.0)
+        assertEquals(180.0, scopedController.softwareVolume.value, 0.001)
+
+        scopedController.resetSoftwareGain()
+        assertEquals(130.0, scopedController.softwareVolume.value, 0.001)
+        assertEquals(130.0, bridge.properties["volume"] as Double, 0.001)
+        assertEquals(AudioEffectsController.FILTER_ALIMITER, bridge.properties["af"])
+
+        scopedController.setSoftwareVolume(160.0)
+        scopedController.onConfigChanged(
+            previousSettings = UserSettings(),
+            newSettings = UserSettings(),
+            previousUserOptions = mapOf("volume" to "130"),
+            newUserOptions = emptyMap(),
+        )
+        assertEquals(100.0, store.current.softwareVolumeBaseline, 0.001)
+        assertEquals(160.0, scopedController.softwareVolume.value, 0.001)
+
+        scopedController.reset()
+        assertEquals(100.0, scopedController.softwareVolume.value, 0.001)
+        assertEquals(100.0, bridge.properties["volume"] as Double, 0.001)
+    }
+
+    @Test
+    fun testSoftwareVolumeBaseline_preservesSub100MpvConfVolumeOnReset() {
+        val store = dev.gyro.engine.state.PlaybackStore()
+        val scopedController = AudioEffectsController(bridge, store)
+
+        scopedController.onEngineInitialized(
+            settings = UserSettings(),
+            userOptions = mapOf("volume" to "80"),
+        )
+        assertEquals(80.0, store.current.softwareVolumeBaseline, 0.001)
+        assertEquals(80.0, scopedController.softwareVolume.value, 0.001)
+
+        scopedController.setSoftwareVolume(150.0)
+        assertEquals(150.0, scopedController.softwareVolume.value, 0.001)
+        assertEquals(AudioEffectsController.FILTER_ALIMITER, bridge.properties["af"])
+
+        scopedController.resetSoftwareGain()
+        assertEquals(80.0, scopedController.softwareVolume.value, 0.001)
+        assertEquals(80.0, bridge.properties["volume"] as Double, 0.001)
+        assertEquals("", bridge.properties["af"])
+    }
+
+    @Test
+    fun testVolumeObserver_syncsRuntimeChangesAndLimiterBoundary() {
+        controller.registerObservers()
+        assertTrue(bridge.observedProperties.containsKey("volume"))
+
+        controller.onEvent(dev.gyro.engine.MpvEvent.DoubleProperty("volume", 140.0, bridge.currentEpoch()))
+        assertEquals(140.0, controller.softwareVolume.value, 0.001)
+        assertEquals(AudioEffectsController.FILTER_ALIMITER, bridge.properties["af"])
+
+        controller.onEvent(dev.gyro.engine.MpvEvent.DoubleProperty("volume", 85.0, bridge.currentEpoch()))
+        assertEquals(85.0, controller.softwareVolume.value, 0.001)
+        assertEquals("", bridge.properties["af"])
+    }
 }

@@ -574,6 +574,7 @@
     <string name="sheet_section_shaders">Shaders</string>
     <string name="sheet_section_audio_effects">Effects &amp; EQ</string>
     <string name="sheet_section_audio_sync_output">Sync &amp; output</string>
+    <string name="sheet_section_audio_output">Output &amp; channels</string>
     <string name="sheet_section_sub_style">Style &amp; position</string>
 
     <!-- Settings Screen Progressive Disclosure -->
@@ -1266,7 +1267,7 @@
     <string name="network_stream_probe_http_error_fmt">Link check failed (HTTP %1$d)</string>
     <string name="network_stream_probe_network_error">Could not reach this link. Check the URL or network.</string>
     <string name="network_stream_play_anyway">Play anyway</string>
-    <string name="player_scope_session">This video</string>
+    <string name="player_scope_file">This video</string>
     <string name="player_scope_playback_session">This session</string>
     <string name="player_scope_global">Global</string>
 

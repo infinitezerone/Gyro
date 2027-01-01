@@ -666,16 +666,31 @@ open class PlaybackLifecycleController(
         requestedHwdec = null
     }
 
+    override fun onEngineInitialized(
+        settings: dev.gyro.core.model.UserSettings,
+        userOptions: Map<String, String>,
+    ) = syncSpeedBaseline(userOptions, seedCurrentValue = true)
+
     override fun onConfigChanged(
         previousSettings: dev.gyro.core.model.UserSettings,
         newSettings: dev.gyro.core.model.UserSettings,
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>,
     ) {
+        syncSpeedBaseline(newUserOptions, seedCurrentValue = false)
         if (previousSettings.defaultHwdec != newSettings.defaultHwdec ||
             previousUserOptions["hwdec"] != newUserOptions["hwdec"]
         ) {
             requestedHwdec = null
+        }
+    }
+
+    private fun syncSpeedBaseline(userOptions: Map<String, String>, seedCurrentValue: Boolean) {
+        val baseline = userOptions.entries
+            .firstOrNull { it.key.trim().equals("speed", ignoreCase = true) }
+            ?.value?.trim()?.toDoubleOrNull()?.coerceIn(0.25, 4.0)?.toFloat() ?: 1.0f
+        store.update {
+            it.copy(speedBaseline = baseline, speed = if (seedCurrentValue) baseline else it.speed)
         }
     }
 
@@ -777,12 +792,7 @@ open class PlaybackLifecycleController(
         val pattern = "\"$key\":"
         val idx = json.indexOf(pattern)
         if (idx < 0) return null
-        var i = idx + pattern.length
-        while (i < json.length && json[i].isWhitespace()) i++
-        val start = i
-        if (i < json.length && json[i] == '-') i++
-        while (i < json.length && json[i].isDigit()) i++
-        if (i == start) return null
-        return json.substring(start, i).toLongOrNull()
+        val start = idx + pattern.length
+        return json.substring(start).trimStart().takeWhile { it == '-' || it.isDigit() }.toLongOrNull()
     }
 }

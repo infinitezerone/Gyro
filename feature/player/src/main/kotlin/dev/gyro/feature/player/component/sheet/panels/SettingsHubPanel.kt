@@ -166,7 +166,7 @@ private fun PlaybackModesGroup(
 ) {
     val timerBadge = formatSleepTimerBadge(state.sleepTimerMode, state.sleepTimerSecondsRemaining)
     val timerActive = state.sleepTimerMode !is SleepTimerMode.Off
-    val speedModified = abs(state.currentSpeed - 1.0f) >= 0.01f
+    val speedModified = abs(state.currentSpeed - state.speedBaseline) >= 0.01f
     val repeatModes = listOf(
         PlaylistRepeatMode.STOP to R.string.loop_mode_stop,
         PlaylistRepeatMode.SEQUENTIAL to R.string.loop_mode_none,
@@ -323,7 +323,7 @@ private fun CoreDomainsCard(
 
     val audioTrackName = state.audioTracks.firstOrNull { it.isSelected }?.title
     val roundedVol = round(state.softwareVolume).toInt()
-    val volTag = if (roundedVol != 100) "$roundedVol%" else null
+    val volTag = if (roundedVol != round(state.softwareVolumeBaseline).toInt()) "$roundedVol%" else null
     val eqMod = state.eqGainsDb.any { abs(it) >= 0.05 }
     val audioDelayTag = if (abs(state.audioDelaySec) >= 0.05) formatDelayTag(state.audioDelaySec) else null
     val audioModified = volTag != null ||

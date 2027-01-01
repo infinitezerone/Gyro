@@ -287,11 +287,9 @@ internal fun createPlayerSheetCallbacks(
         onImportCustomShader = onImportCustomShader,
         onSetDebandStrength = viewModel::setDebandStrength,
         onSetDeinterlace = viewModel::setDeinterlace,
-        onSetBrightness = viewModel::setBrightness,
-        onSetContrast = viewModel::setContrast,
-        onSetSaturation = viewModel::setSaturation,
-        onResetColors = { viewModel.resetColors() },
-        onSetSoftwareVolume = viewModel::setSoftwareVolume,
+        onSetBrightness = viewModel::setBrightness, onSetContrast = viewModel::setContrast,
+        onSetSaturation = viewModel::setSaturation, onResetColors = { viewModel.resetColors() },
+        onSetSoftwareVolume = viewModel::setSoftwareVolume, onResetSoftwareGain = viewModel::resetSoftwareGain,
         onSetNightMode = viewModel::setNightMode,
         onSetEqualizerGains = viewModel::setEqualizerGains,
         onPreviewEqualizerGains = viewModel::previewEqualizerGains,
@@ -374,8 +372,8 @@ internal fun createPlayerSheetCallbacks(
         onSetAiSubtitleShowBilingual = onSetAiSubtitleShowBilingual,
         onUpdateAiSubtitleOverlay = onUpdateAiSubtitleOverlay,
         onExportAiSubtitles = onExportAiSubtitles,
-    onTranslateCurrentSubtitleTrack = viewModel::translateSelectedSubtitleTrack,
-    onCancelTextSubtitleTranslation = viewModel::cancelTextSubtitleTranslation,
+        onTranslateCurrentSubtitleTrack = viewModel::translateSelectedSubtitleTrack,
+        onCancelTextSubtitleTranslation = viewModel::cancelTextSubtitleTranslation,
 )
 
 private fun closeSheetAndRun(playerState: PlayerState, action: () -> Unit): () -> Unit = {

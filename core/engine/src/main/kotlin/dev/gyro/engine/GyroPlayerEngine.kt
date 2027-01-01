@@ -632,14 +632,9 @@ class GyroPlayerEngine(
 
     override fun play() = playback.play()
     override fun pause() = playback.pause()
-    private fun sessionDefaultSpeed(): Float =
-        configurator.currentState.userOptions.entries
-            .firstOrNull { it.key.trim().equals("speed", ignoreCase = true) }
-            ?.value?.trim()?.toDoubleOrNull()?.coerceIn(0.25, 4.0)?.toFloat()
-            ?: 1.0f
 
     override fun stop() {
-        val defaultSpeed = sessionDefaultSpeed()
+        val defaultSpeed = store.current.speedBaseline
         playback.pause()
         playback.abandonAudioFocus()
         loadCoordinator.stop(sendStopCommand = isInitialized.get())

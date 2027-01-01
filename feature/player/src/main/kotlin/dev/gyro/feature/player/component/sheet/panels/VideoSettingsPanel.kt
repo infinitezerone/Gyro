@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,7 +49,7 @@ import dev.gyro.core.model.SettingScope
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
-import dev.gyro.feature.player.component.sheet.common.SheetScopeBadge
+import dev.gyro.feature.player.component.sheet.common.InlineScopeSubHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import dev.gyro.feature.player.component.sheet.common.displayLabel
@@ -69,13 +68,6 @@ internal enum class VideoSettingItem(val scope: SettingScope) {
     DEBAND(SettingScope.GLOBAL),
     DEINTERLACE(SettingScope.GLOBAL),
     AMBIENT_MODE(SettingScope.GLOBAL),
-}
-
-@Composable
-private fun SettingScope.displayLabel(): String = when (this) {
-    SettingScope.FILE -> stringResource(R.string.player_scope_session)
-    SettingScope.SESSION -> stringResource(R.string.player_scope_playback_session)
-    SettingScope.GLOBAL -> stringResource(R.string.player_scope_global)
 }
 
 /** 'Video' subpage: lays out all display settings under section headers (aspect ratio and mirroring, versions, decode mode, color calibration, image enhancement). */
@@ -279,26 +271,6 @@ private fun VideoEnhanceSection(
                 onCheckedChange = callbacks.onSetAmbientMode,
             )
         }
-    }
-}
-
-@Composable
-private fun InlineScopeSubHeader(
-    title: String,
-    scope: SettingScope,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-    ) {
-        Text(
-            text = title,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = GyroColors.TextSecondary,
-        )
-        SheetScopeBadge(label = scope.displayLabel())
     }
 }
 

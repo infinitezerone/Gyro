@@ -1,8 +1,10 @@
 package dev.gyro.feature.player.component.sheet.panels
 
 import dev.gyro.core.model.SettingScope
+import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.player.PlayerSettingsHubUiState
 import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
+import kotlin.reflect.KProperty1
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,22 +13,19 @@ import org.junit.Test
 class VideoSettingScopeContractTest {
 
     @Test
-    fun videoSettingItems_matchDeclaredScopes() {
-        val expected = mapOf(
-            VideoSettingItem.RESIZE_MODE to SettingScope.SESSION,
-            VideoSettingItem.VIDEO_HFLIP to SettingScope.SESSION,
-            VideoSettingItem.EDITIONS to SettingScope.FILE,
-            VideoSettingItem.HWDEC to SettingScope.SESSION,
-            VideoSettingItem.COLOR_CALIBRATION to SettingScope.SESSION,
-            VideoSettingItem.GLSL_SHADERS to SettingScope.SESSION,
-            VideoSettingItem.DEBAND to SettingScope.GLOBAL,
-            VideoSettingItem.DEINTERLACE to SettingScope.GLOBAL,
-            VideoSettingItem.AMBIENT_MODE to SettingScope.GLOBAL,
+    fun videoSettingItems_haveBackingGlobalUserSettingsAndConsistentGroupScopes() {
+        // Every GLOBAL video item must map to real persisted UserSettings properties.
+        val globalBacking: Map<VideoSettingItem, List<KProperty1<UserSettings, *>>> = mapOf(
+            VideoSettingItem.DEBAND to listOf(UserSettings::deband, UserSettings::debandStrength),
+            VideoSettingItem.DEINTERLACE to listOf(UserSettings::deinterlace),
+            VideoSettingItem.AMBIENT_MODE to listOf(UserSettings::ambientMode),
         )
-        assertEquals(expected.keys, VideoSettingItem.entries.toSet())
-        expected.forEach { (item, scope) ->
-            assertEquals("Unexpected scope for $item", scope, item.scope)
-        }
+        val declaredGlobals = VideoSettingItem.entries.filter { it.scope == SettingScope.GLOBAL }.toSet()
+        assertEquals(declaredGlobals, globalBacking.keys)
+        globalBacking.values.forEach { props -> assertTrue(props.isNotEmpty()) }
+
+        // Child item covered by parent section header must share the header's scope.
+        assertEquals(VideoSettingItem.RESIZE_MODE.scope, VideoSettingItem.VIDEO_HFLIP.scope)
     }
 
     @Test

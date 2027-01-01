@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -32,7 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.settings.GyroMpvConfBadge
+import dev.gyro.core.model.SettingScope
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -186,6 +189,34 @@ internal fun SheetSectionHeader(
                 maxLines = 1,
             )
         }
+    }
+}
+
+@Composable
+internal fun SettingScope.displayLabel(): String = when (this) {
+    SettingScope.FILE -> stringResource(R.string.player_scope_file)
+    SettingScope.SESSION -> stringResource(R.string.player_scope_playback_session)
+    SettingScope.GLOBAL -> stringResource(R.string.player_scope_global)
+}
+
+@Composable
+internal fun InlineScopeSubHeader(
+    title: String,
+    scope: SettingScope,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+    ) {
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = GyroColors.TextSecondary,
+        )
+        SheetScopeBadge(label = scope.displayLabel())
     }
 }
 

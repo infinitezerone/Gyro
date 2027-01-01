@@ -171,6 +171,7 @@ class SyncTuningController(
         layeredBindings.forEach { binding ->
             initializeLayeredBinding(binding, settings, normalizedOptions, overridden)
         }
+        syncDelayBaselines(normalizedOptions, seedCurrentValues = true)
         _mpvConfOverriddenKeys.value = overridden
         applySubtitleViewportPolicy()
     }
@@ -185,6 +186,7 @@ class SyncTuningController(
         val normalizedNew = newUserOptions.normalizedKeys()
         hasExplicitSubScaleWithWindow = normalizedNew.containsKey("sub-scale-with-window")
         hasExplicitSubUseMargins = normalizedNew.containsKey("sub-use-margins")
+        syncDelayBaselines(normalizedNew, seedCurrentValues = false)
         applySubtitleViewportPolicy()
 
         val overridden = _mpvConfOverriddenKeys.value.toMutableSet()
@@ -388,12 +390,30 @@ class SyncTuningController(
     }
 
     override fun resetDelays() {
-        _subtitleDelaySec.value = 0.0
-        _secondarySubDelaySec.value = 0.0
-        _audioDelaySec.value = 0.0
-        bridge.setPropertyDouble("sub-delay", 0.0)
-        bridge.setPropertyDouble("secondary-sub-delay", 0.0)
-        bridge.setPropertyDouble("audio-delay", 0.0)
+        val snapshot = store.current
+        _subtitleDelaySec.value = snapshot.subtitleDelayBaselineSec
+        _secondarySubDelaySec.value = snapshot.secondarySubDelayBaselineSec
+        _audioDelaySec.value = snapshot.audioDelayBaselineSec
+        bridge.setPropertyDouble("sub-delay", snapshot.subtitleDelayBaselineSec)
+        bridge.setPropertyDouble("secondary-sub-delay", snapshot.secondarySubDelayBaselineSec)
+        bridge.setPropertyDouble("audio-delay", snapshot.audioDelayBaselineSec)
+    }
+
+    private fun syncDelayBaselines(normalizedOptions: Map<String, String>, seedCurrentValues: Boolean) {
+        val subBase = normalizedOptions["sub-delay"]?.trim()?.toDoubleOrNull()?.coerceIn(SUB_DELAY_RANGE) ?: 0.0
+        val secSubBase =
+            normalizedOptions["secondary-sub-delay"]?.trim()?.toDoubleOrNull()?.coerceIn(SUB_DELAY_RANGE) ?: 0.0
+        val audioBase = normalizedOptions["audio-delay"]?.trim()?.toDoubleOrNull()?.coerceIn(AUDIO_DELAY_RANGE) ?: 0.0
+        store.update {
+            it.copy(
+                subtitleDelayBaselineSec = subBase,
+                secondarySubDelayBaselineSec = secSubBase,
+                audioDelayBaselineSec = audioBase,
+                subtitleDelaySec = if (seedCurrentValues) subBase else it.subtitleDelaySec,
+                secondarySubDelaySec = if (seedCurrentValues) secSubBase else it.secondarySubDelaySec,
+                audioDelaySec = if (seedCurrentValues) audioBase else it.audioDelaySec,
+            )
+        }
     }
 
     fun updateSurfaceSize(width: Int, height: Int) {
