@@ -247,6 +247,47 @@ private fun Modifier.portraitAmbientBackdrop(
 }
 
 /**
+ * Renders an already-decoded [Bitmap] thumbnail with the same portrait ambient glow backdrop
+ * used by [PortraitAwareThumbnailImage], enabling zero-flash frame-0 hits from memory cache.
+ */
+@Composable
+fun PortraitAwareBitmapImage(
+    rawBitmap: Bitmap,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    blurPortraitBackdrop: Boolean = true,
+) {
+    val cachedImageBitmap = remember(rawBitmap) { rawBitmap.asImageBitmap() }
+    val isPortrait = blurPortraitBackdrop &&
+        contentScale == ContentScale.Crop &&
+        isPortraitSize(rawBitmap.width, rawBitmap.height)
+    if (isPortrait) {
+        val ambientPalette = remember(rawBitmap) { extractAmbientPalette(rawBitmap) }
+        Box(
+            modifier = modifier
+                .clipToBounds()
+                .portraitAmbientBackdrop(ambientPalette, GyroColors.SurfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = cachedImageBitmap,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    } else {
+        Image(
+            bitmap = cachedImageBitmap,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    }
+}
+
+/**
  * Renders an [AsyncImagePainter] thumbnail, preserving original aspect ratio with an ambient
  * color-glow backdrop whenever the loaded image is portrait and [contentScale] is [ContentScale.Crop].
  */
@@ -324,36 +365,14 @@ fun VideoThumbnail(
             ?: cache.keys.firstOrNull { it.key == cacheKeyStr }?.let { cache[it] }
         (entry?.image as? BitmapImage)?.bitmap
     }
-    val cachedImageBitmap = remember(cachedRawBitmap) {
-        cachedRawBitmap?.asImageBitmap()
-    }
-    if (cachedRawBitmap != null && cachedImageBitmap != null) {
-        val isPortrait = blurPortraitBackdrop &&
-            contentScale == ContentScale.Crop &&
-            isPortraitSize(cachedRawBitmap.width, cachedRawBitmap.height)
-        if (isPortrait) {
-            val ambientPalette = remember(cachedRawBitmap) { extractAmbientPalette(cachedRawBitmap) }
-            Box(
-                modifier = modifier
-                    .clipToBounds()
-                    .portraitAmbientBackdrop(ambientPalette, GyroColors.SurfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    bitmap = cachedImageBitmap,
-                    contentDescription = contentDescription,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        } else {
-            Image(
-                bitmap = cachedImageBitmap,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                modifier = modifier,
-            )
-        }
+    if (cachedRawBitmap != null) {
+        PortraitAwareBitmapImage(
+            rawBitmap = cachedRawBitmap,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = contentScale,
+            blurPortraitBackdrop = blurPortraitBackdrop,
+        )
         return
     }
 

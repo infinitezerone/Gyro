@@ -1,6 +1,7 @@
 package dev.gyro.core.ui.component.media
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import coil3.BitmapImage
 import coil3.compose.rememberAsyncImagePainter
 import coil3.memory.MemoryCache
 import coil3.network.NetworkHeaders
@@ -16,6 +18,7 @@ import coil3.network.httpHeaders
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.gyro.core.ui.PortraitAwareBitmapImage
 import dev.gyro.core.ui.PortraitAwareThumbnailImage
 import dev.gyro.core.ui.RemoteThumbnailLoaderHost
 import java.security.MessageDigest
@@ -134,6 +137,21 @@ fun StreamThumbnailImage(
         Box(modifier = modifier) {
             fallback()
         }
+        return
+    }
+
+    val cachedRawBitmap: Bitmap? = remember(imageLoader, key, revision) {
+        val cache = imageLoader.memoryCache ?: return@remember null
+        val entry = cache[MemoryCache.Key(key)]
+            ?: cache.keys.firstOrNull { it.key == key }?.let { cache[it] }
+        (entry?.image as? BitmapImage)?.bitmap
+    }
+    if (cachedRawBitmap != null) {
+        PortraitAwareBitmapImage(
+            rawBitmap = cachedRawBitmap,
+            contentDescription = null,
+            modifier = modifier,
+        )
         return
     }
 

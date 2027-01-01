@@ -30,12 +30,12 @@
 | `:core:database` | Data | 26 | 1,489 | 1 | `GyroDatabase.kt (284)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
 | `:core:designsystem` | Foundation | 46 | 10,913 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
-| `:core:ui` | Foundation | 24 | 4,554 | 8 | `VideoThumbnail.kt (401)` |
+| `:core:ui` | Foundation | 24 | 4,591 | 8 | `VideoThumbnail.kt (420)` |
 | `:core:common` | Foundation | 10 | 641 | 3 | `MediaPermissions.kt (213)` |
 | `:core:model` | Foundation | 60 | 6,585 | 34 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 848 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **704** | **158,576** | **294** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **704** | **158,613** | **294** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
