@@ -1,5 +1,7 @@
 package dev.gyro.core.network.subtitle
 
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
+
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.OnlineSubtitleItem
@@ -63,7 +65,7 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         fingerprint: VideoFingerprint?,
         preferredLanguages: List<String>,
     ): List<OnlineSubtitleItem> {
-        val cleanedQuery = SubtitleDownloadHelper.stripVideoExtension(query)
+        val cleanedQuery = SubtitleQueryParser.stripVideoExtension(query)
         val trimmedKey = apiKey.trim()
         val movieHash = fingerprint?.openSubtitlesHash?.takeIf { it.isNotBlank() }
         val fileSize = fingerprint?.fileSizeBytes?.takeIf { it > 0L }
@@ -188,7 +190,7 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         if (directLink.isBlank()) {
             return@withContext Result.failure(IOException("OpenSubtitles returned an empty download link"))
         }
-        SubtitleDownloadHelper.downloadUrlToFileResult(httpClient, directLink, targetFile, episodeHint)
+        SubtitleArchiveDownloader.downloadUrlToFileResult(httpClient, directLink, targetFile, episodeHint)
     }
 
     override suspend fun testConnection(apiKey: String): Result<Unit> = withContext(ioDispatcher) {

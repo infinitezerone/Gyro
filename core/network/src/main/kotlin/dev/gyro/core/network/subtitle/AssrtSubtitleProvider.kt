@@ -51,7 +51,7 @@ class AssrtSubtitleProvider internal constructor(
     override val requiresApiKey: Boolean = true
 
     override suspend fun search(query: String, apiKey: String): List<OnlineSubtitleItem> {
-        val cleanedQuery = SubtitleDownloadHelper.stripVideoExtension(query)
+        val cleanedQuery = SubtitleQueryParser.stripVideoExtension(query)
         val trimmedToken = apiKey.trim()
         if (cleanedQuery.isBlank() || trimmedToken.isBlank()) return emptyList()
 
@@ -131,7 +131,7 @@ class AssrtSubtitleProvider internal constructor(
 
         val directUrl = extractDownloadUrlFromDetail(detailBody, episodeHint)
             ?: return@withContext Result.failure(IOException("No downloadable subtitle file in ASSRT entry"))
-        SubtitleDownloadHelper.downloadUrlToFileResult(httpClient, directUrl, targetFile, episodeHint)
+        SubtitleArchiveDownloader.downloadUrlToFileResult(httpClient, directUrl, targetFile, episodeHint)
     }
 
     override suspend fun testConnection(apiKey: String): Result<Unit> = withContext(ioDispatcher) {

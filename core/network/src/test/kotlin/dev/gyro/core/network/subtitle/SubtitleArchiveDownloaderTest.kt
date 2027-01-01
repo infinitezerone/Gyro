@@ -8,7 +8,7 @@ import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-class SubtitleDownloadHelperTest {
+class SubtitleArchiveDownloaderTest {
 
     @Test
     fun finalizeSubtitleBytes_extractsMatchingEpisodeAndSimplifiedChineseFromZip() {
@@ -31,7 +31,7 @@ class SubtitleDownloadHelperTest {
             zos.closeEntry()
         }
 
-        val result = SubtitleDownloadHelper.finalizeSubtitleBytes(zipOut.toByteArray(), episodeHint = 5)
+        val result = SubtitleArchiveDownloader.finalizeSubtitleBytes(zipOut.toByteArray(), episodeHint = 5)
         assertNotNull(result)
         assertEquals("ep5-chs", result!!.toString(Charsets.UTF_8))
     }
@@ -41,7 +41,7 @@ class SubtitleDownloadHelperTest {
         val text = "1\n00:00:01,000 --> 00:00:03,000\n中文字幕测试\n"
         val gbkBytes = text.toByteArray(Charset.forName("GB18030"))
 
-        val result = SubtitleDownloadHelper.finalizeSubtitleBytes(gbkBytes)
+        val result = SubtitleArchiveDownloader.finalizeSubtitleBytes(gbkBytes)
         assertNotNull(result)
         assertEquals(text, result!!.toString(Charsets.UTF_8))
     }
@@ -51,7 +51,7 @@ class SubtitleDownloadHelperTest {
         val text = "Hello 世界"
         val utf16Bytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE)
 
-        val result = SubtitleDownloadHelper.finalizeSubtitleBytes(utf16Bytes)
+        val result = SubtitleArchiveDownloader.finalizeSubtitleBytes(utf16Bytes)
         assertNotNull(result)
         assertEquals(text, result!!.toString(Charsets.UTF_8))
     }
@@ -61,7 +61,7 @@ class SubtitleDownloadHelperTest {
         val text = "1\n00:00:00,000 --> 00:00:01,000\n你好\n"
         val bomBytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + text.toByteArray(Charsets.UTF_8)
 
-        val result = SubtitleDownloadHelper.finalizeSubtitleBytes(bomBytes)
+        val result = SubtitleArchiveDownloader.finalizeSubtitleBytes(bomBytes)
         assertNotNull(result)
         assertEquals(text, result!!.toString(Charsets.UTF_8))
     }
@@ -76,7 +76,7 @@ class SubtitleDownloadHelperTest {
             zos.closeEntry()
         }
 
-        val result = SubtitleDownloadHelper.finalizeSubtitleBytes(zipOut.toByteArray(), episodeHint = 5)
+        val result = SubtitleArchiveDownloader.finalizeSubtitleBytes(zipOut.toByteArray(), episodeHint = 5)
         assertNotNull(result)
         assertEquals("gbk-zip-chs", result!!.toString(Charsets.UTF_8))
     }

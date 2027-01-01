@@ -1,5 +1,7 @@
 package dev.gyro.core.network.subtitle
 
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
+
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.CustomOnlineSubtitleSource
@@ -34,7 +36,7 @@ class CustomJsonSubtitleProvider @Inject constructor(
 ) {
 
     suspend fun search(source: CustomOnlineSubtitleSource, query: String): List<OnlineSubtitleItem> {
-        val cleanedQuery = SubtitleDownloadHelper.stripVideoExtension(query)
+        val cleanedQuery = SubtitleQueryParser.stripVideoExtension(query)
         val template = source.searchUrlTemplate.trim()
         if (cleanedQuery.isBlank() || template.isBlank()) return emptyList()
 
@@ -81,7 +83,7 @@ class CustomJsonSubtitleProvider @Inject constructor(
         episodeHint: Int? = null,
     ): Boolean =
         withContext(ioDispatcher) {
-            SubtitleDownloadHelper.downloadUrlToFile(httpClient, item.downloadUrl, targetFile, episodeHint)
+            SubtitleArchiveDownloader.downloadUrlToFile(httpClient, item.downloadUrl, targetFile, episodeHint)
         }
 
     internal fun parseResponse(bodyText: String, sourceName: String): List<OnlineSubtitleItem> {

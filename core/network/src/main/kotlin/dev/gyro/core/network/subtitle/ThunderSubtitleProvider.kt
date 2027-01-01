@@ -1,5 +1,7 @@
 package dev.gyro.core.network.subtitle
 
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
+
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.OnlineSubtitleItem
@@ -59,7 +61,7 @@ class ThunderSubtitleProvider internal constructor(
         fingerprint: VideoFingerprint?,
         preferredLanguages: List<String>,
     ): List<OnlineSubtitleItem> {
-        val cleanedName = SubtitleDownloadHelper.stripVideoExtension(query).trim()
+        val cleanedName = SubtitleQueryParser.stripVideoExtension(query).trim()
         val cid = fingerprint?.thunderCid?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanedName.isEmpty() && cid == null) return emptyList()
 
@@ -111,7 +113,7 @@ class ThunderSubtitleProvider internal constructor(
         apiKey: String,
         episodeHint: Int?,
     ): Result<Unit> = withContext(ioDispatcher) {
-        SubtitleDownloadHelper.downloadUrlToFileResult(httpClient, item.downloadUrl, targetFile, episodeHint)
+        SubtitleArchiveDownloader.downloadUrlToFileResult(httpClient, item.downloadUrl, targetFile, episodeHint)
     }
 
     internal fun parseSearchResponse(

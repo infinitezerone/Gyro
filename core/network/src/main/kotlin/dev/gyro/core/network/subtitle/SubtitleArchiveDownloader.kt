@@ -14,16 +14,13 @@ import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
-internal object SubtitleDownloadHelper {
+internal object SubtitleArchiveDownloader {
 
     private const val MAX_SUBTITLE_BYTES = 10L * 1024L * 1024L
 
     private val SUBTITLE_EXTENSIONS = setOf(
         "ass", "ssa", "srt", "vtt", "sub", "smi", "lrc",
     )
-
-    fun stripVideoExtension(title: String): String =
-        SubtitleQueryParser.stripVideoExtension(title)
 
     fun downloadUrlToFile(
         httpClient: OkHttpClient,
