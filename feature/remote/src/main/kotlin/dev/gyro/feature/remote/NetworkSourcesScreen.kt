@@ -399,77 +399,77 @@ fun NetworkSourcesScreen(
             NetworkDirectLinkBar(onClick = onOpenStreamDialog)
         }
 
-        val hasRecentStreams = !isLoadingSources && recentNetworkStreams.isNotEmpty()
-        if (hasRecentStreams) {
-            item(key = "network_recent_streams_header") {
+        if (!isLoadingSources) {
+            val hasRecentStreams = recentNetworkStreams.isNotEmpty()
+            if (hasRecentStreams) {
+                item(key = "network_recent_streams_header") {
+                    NetworkSectionHeader(
+                        title = stringResource(R.string.network_recent_streams_title),
+                        topPadding = 12.dp,
+                        actionText = stringResource(R.string.network_section_see_all),
+                        onActionClick = onOpenHistory,
+                    )
+                }
+                item(key = "network_recent_streams_card") {
+                    RecentNetworkStreamsCarousel(
+                        items = recentNetworkStreams,
+                        onPlayItem = onPlayRecentStream,
+                        onLongClickItem = { entry -> streamActionTarget = entry },
+                    )
+                }
+            }
+
+            val hasLocalSources = remoteSources.any { it.isLocalAddress }
+            item(key = "network_servers_header") {
                 NetworkSectionHeader(
-                    title = stringResource(R.string.network_recent_streams_title),
-                    topPadding = 12.dp,
-                    actionText = stringResource(R.string.network_section_see_all),
-                    onActionClick = onOpenHistory,
-                )
-            }
-            item(key = "network_recent_streams_card") {
-                RecentNetworkStreamsCarousel(
-                    items = recentNetworkStreams,
-                    onPlayItem = onPlayRecentStream,
-                    onLongClickItem = { entry -> streamActionTarget = entry },
-                )
-            }
-        }
-
-        val hasLocalSources = remoteSources.any { it.isLocalAddress }
-        item(key = "network_servers_header") {
-            NetworkSectionHeader(
-                title = stringResource(R.string.home_network_group),
-                topPadding = if (hasRecentStreams) 18.dp else 10.dp,
-                bottomPadding = 8.dp,
-                count = filteredSources.size,
-                badgeText = if (!isLanAvailable && hasLocalSources) {
-                    stringResource(R.string.remote_status_lan_required)
-                } else {
-                    null
-                },
-                trailingContent = if (filteredSources.isNotEmpty()) {
-                    {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            NetworkSourcesSortPill(
-                                sortField = sortField,
-                                sortAscending = sortAscending,
-                                onSelectSortField = { field -> onSelectSortOrder(sortOrder.selectField(field)) },
-                                onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
-                            )
-                            AddServerPill(onClick = { onEditRemoteSource(null) })
+                    title = stringResource(R.string.home_network_group),
+                    topPadding = if (hasRecentStreams) 18.dp else 10.dp,
+                    bottomPadding = 8.dp,
+                    count = filteredSources.size,
+                    badgeText = if (!isLanAvailable && hasLocalSources) {
+                        stringResource(R.string.remote_status_lan_required)
+                    } else {
+                        null
+                    },
+                    trailingContent = if (filteredSources.isNotEmpty()) {
+                        {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                NetworkSourcesSortPill(
+                                    sortField = sortField,
+                                    sortAscending = sortAscending,
+                                    onSelectSortField = { field -> onSelectSortOrder(sortOrder.selectField(field)) },
+                                    onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
+                                )
+                                AddServerPill(onClick = { onEditRemoteSource(null) })
+                            }
                         }
-                    }
-                } else {
-                    null
-                },
-            )
-        }
+                    } else {
+                        null
+                    },
+                )
+            }
 
-        if (remoteSources.isEmpty()) {
-            if (!isLoadingSources) {
+            if (remoteSources.isEmpty()) {
                 item(key = "network_servers_empty") {
                     NetworkProtocolEmptyCard(
                         onAddType = onAddRemoteSourceOfType,
                     )
                 }
-            }
-        } else {
-            item(key = "network_servers_card") {
-                RemoteSourcesCard(
-                    sources = filteredSources,
-                    statuses = remoteConnectionStatuses,
-                    testingSourceIds = testingSourceIds,
-                    isLanAvailable = isLanAvailable,
-                    selectedRemoteSourceId = selectedRemoteSourceId,
-                    onOpen = onOpenRemoteSource,
-                    onLongClick = { sourceActionTarget = it },
-                )
+            } else {
+                item(key = "network_servers_card") {
+                    RemoteSourcesCard(
+                        sources = filteredSources,
+                        statuses = remoteConnectionStatuses,
+                        testingSourceIds = testingSourceIds,
+                        isLanAvailable = isLanAvailable,
+                        selectedRemoteSourceId = selectedRemoteSourceId,
+                        onOpen = onOpenRemoteSource,
+                        onLongClick = { sourceActionTarget = it },
+                    )
+                }
             }
         }
 
