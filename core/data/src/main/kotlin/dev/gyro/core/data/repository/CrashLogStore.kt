@@ -41,6 +41,23 @@ class CrashLogStore internal constructor(
         }
     }
 
+    fun readLastExitClearedMs(): Long = runCatching {
+        val file = exitClearedMarkerFile()
+        if (!file.isFile) return@runCatching 0L
+        file.readText(Charsets.UTF_8).trim().toLongOrNull() ?: 0L
+    }.getOrDefault(0L)
+
+    fun markExitCleared(timestampMs: Long) {
+        runCatching {
+            val file = exitClearedMarkerFile()
+            file.parentFile?.mkdirs()
+            file.writeText(timestampMs.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private fun exitClearedMarkerFile(): File =
+        File(crashFileProvider().parentFile, EXIT_CLEARED_FILE_NAME)
+
     internal fun recordCrash(threadName: String, throwable: Throwable, timestampMs: Long = System.currentTimeMillis()) {
         runCatching {
             val file = crashFileProvider()
@@ -63,6 +80,7 @@ class CrashLogStore internal constructor(
     companion object {
         private const val DIR_NAME = "diagnostics"
         private const val FILE_NAME = "last_crash.txt"
+        private const val EXIT_CLEARED_FILE_NAME = "last_exit_cleared_ms.txt"
         private const val MAX_CRASH_CHARS = 16 * 1024
 
         @Volatile

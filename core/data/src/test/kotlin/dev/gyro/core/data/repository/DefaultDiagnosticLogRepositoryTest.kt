@@ -93,10 +93,14 @@ class DefaultDiagnosticLogRepositoryTest {
             diagnosticsCacheDirProvider = { diagnosticsDir },
             openExportStream = { exportTarget.outputStream() },
             availableBytesProvider = { 2048L * 1024L * 1024L },
+            historicalExitProvider = { afterMs ->
+                if (afterMs == 0L) "=== System Exit Record ===\nReason: NATIVE CRASH" else ""
+            },
         )
 
         val report = repo.collectReport(includeSystemLogcat = false)
         assertTrue(report.lastCrashLog.contains("IllegalStateException"))
+        assertTrue(report.lastCrashLog.contains("NATIVE CRASH"))
         assertFalse(report.lastCrashLog.contains("pw"))
         assertTrue(report.combinedLogs.contains("=== Previous Crash ==="))
         assertEquals("1.0.5", report.environment.appVersionName)
@@ -124,6 +128,7 @@ class DefaultDiagnosticLogRepositoryTest {
         repo.clearLogs()
         assertTrue(cleared)
         assertEquals("", crashStore.readLastCrash())
+        assertTrue(crashStore.readLastExitClearedMs() == 1_700_000_000_000L)
         assertTrue(diagnosticsDir.listFiles().isNullOrEmpty())
     }
 }

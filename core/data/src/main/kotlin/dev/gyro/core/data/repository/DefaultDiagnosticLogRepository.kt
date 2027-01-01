@@ -41,6 +41,7 @@ class DefaultDiagnosticLogRepository internal constructor(
     private val diagnosticsCacheDirProvider: () -> File,
     private val openExportStream: (Uri) -> OutputStream?,
     private val availableBytesProvider: () -> Long = { -1L },
+    private val historicalExitProvider: (afterTimestampMs: Long) -> String = { "" },
 ) : DiagnosticLogRepository {
 
     @Inject
@@ -65,6 +66,9 @@ class DefaultDiagnosticLogRepository internal constructor(
         openExportStream = { uri -> context.contentResolver.openOutputStream(uri, "wt") },
         availableBytesProvider = {
             runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(-1L)
+        },
+        historicalExitProvider = { afterMs ->
+            ProcessExitReasonReader.readLatestAbnormalExit(context, afterMs)
         },
     )
 
@@ -109,7 +113,11 @@ class DefaultDiagnosticLogRepository internal constructor(
 
             val rawEngineLogs = engineLogProvider.getDiagnosticLogs()
             val rawSystemLogs = if (includeSystemLogcat) readCurrentProcessLogcat() else ""
-            val lastCrashLog = crashLogStore.readLastCrash()
+            val javaCrashLog = crashLogStore.readLastCrash()
+            val exitReasonLog = historicalExitProvider(crashLogStore.readLastExitClearedMs())
+            val lastCrashLog = listOf(javaCrashLog, exitReasonLog)
+                .filter { it.isNotBlank() }
+                .joinToString("\n\n")
 
             DiagnosticReport(
                 generatedAtIso = formatIsoUtc(nowMs),
@@ -152,6 +160,7 @@ class DefaultDiagnosticLogRepository internal constructor(
     override fun clearLogs() {
         engineLogProvider.clearDiagnosticLogs()
         crashLogStore.clear()
+        crashLogStore.markExitCleared(clock.nowEpochMs())
         runCatching {
             diagnosticsCacheDirProvider().listFiles()?.forEach { file ->
                 if (file.isFile) runCatching { file.delete() }
