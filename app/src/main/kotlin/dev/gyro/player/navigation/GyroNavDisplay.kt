@@ -761,7 +761,6 @@ fun GyroNavDisplay(
                         appState.openSettingsDetail(Screen.DanmakuSettings, isTwoPane)
                     },
                     onNavigateToDebugMenu = { appState.openSettingsDetail(Screen.DebugMenu, isTwoPane) },
-                    onNavigateToDiagnostics = { appState.openSettingsDetail(Screen.Diagnostics, isTwoPane) },
                     onNavigateToAbout = { appState.openSettingsDetail(Screen.About, isTwoPane) },
                     modifier = Modifier.fillMaxSize()
                 )

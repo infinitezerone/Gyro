@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,13 +37,11 @@ class DiagnosticsViewModelTest {
         val systemLogcat = "04-20 12:00:00.000 I/Choreographer: Skipped 30 frames"
         val verboseFlow = MutableStateFlow(false)
         var cleared = false
-        var collectCount = 0
         val fakeRepo = object : DiagnosticLogRepository {
             override val verboseLogging: Flow<Boolean> = verboseFlow
 
-            override suspend fun collectReport(includeSystemLogcat: Boolean): DiagnosticReport {
-                collectCount += 1
-                return DiagnosticReport(
+            override suspend fun collectReport(includeSystemLogcat: Boolean): DiagnosticReport =
+                DiagnosticReport(
                     generatedAtIso = "2026-12-17T21:40:00Z",
                     environment = DiagnosticEnvironment(
                         appVersionName = "1.0.5",
@@ -58,7 +55,6 @@ class DiagnosticsViewModelTest {
                     engineLogs = if (cleared) "" else sampleLogs,
                     systemLogs = if (includeSystemLogcat) systemLogcat else "",
                 )
-            }
 
             override suspend fun exportReportToUri(uri: Uri, report: DiagnosticReport): Long = 42L
             override suspend fun prepareShareableLogFile(report: DiagnosticReport): File = File("dummy.txt")
@@ -86,17 +82,10 @@ class DiagnosticsViewModelTest {
         assertTrue(vm.uiState.value.filteredLogs.contains("Choreographer"))
         assertFalse(vm.uiState.value.filteredLogs.contains("Playing demo.mkv"))
 
-        val collectsBeforeToggle = collectCount
         vm.setVerboseLogging(true)
-        vm.setIncludeSystemLogcat(false)
-        advanceUntilIdle()
-        assertEquals("", vm.uiState.value.filteredLogs)
-        vm.setIncludeSystemLogcat(true)
         advanceUntilIdle()
         assertTrue(verboseFlow.value)
         assertTrue(vm.uiState.value.verboseLogging)
-        assertTrue(vm.uiState.value.includeSystemLogcat)
-        assertEquals(collectsBeforeToggle + 1, collectCount)
         assertTrue(vm.uiState.value.filteredLogs.contains("Choreographer"))
 
         val url = vm.buildGitHubIssueUrl()
@@ -105,7 +94,6 @@ class DiagnosticsViewModelTest {
         assertTrue(url.contains("device="))
         assertTrue(url.contains("backend=gpu-next"))
         assertTrue(url.contains("decode=Hardware"))
-        assertTrue(vm.buildFeatureRequestUrl().contains("template=feature_request.yml"))
 
         vm.setFilter(DiagnosticLogFilter.ALL)
         vm.clearLogs()

@@ -58,7 +58,6 @@ fun SettingsScreen(
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToDanmaku: () -> Unit = {},
     onNavigateToDebugMenu: () -> Unit = {},
-    onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -85,7 +84,6 @@ fun SettingsScreen(
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToDanmaku = onNavigateToDanmaku,
         onNavigateToDebugMenu = onNavigateToDebugMenu,
-        onNavigateToDiagnostics = onNavigateToDiagnostics,
         onNavigateToAbout = onNavigateToAbout,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
@@ -118,7 +116,6 @@ fun SettingsContent(
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToDanmaku: () -> Unit = {},
     onNavigateToDebugMenu: () -> Unit = {},
-    onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
@@ -365,12 +362,6 @@ fun SettingsContent(
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_about))
                     GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.diagnostics_title),
-                            icon = GyroIcons.Help,
-                            onClick = onNavigateToDiagnostics,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.about_entry_title),
                             value = appVersionName,

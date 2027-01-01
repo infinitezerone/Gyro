@@ -43,7 +43,7 @@ class DiagnosticsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                val report = repository.collectReport(includeSystemLogcat = _uiState.value.includeSystemLogcat)
+                val report = repository.collectReport()
                 _uiState.update { state ->
                     state.copy(
                         isLoading = false,
@@ -73,20 +73,6 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }
 
-    fun setIncludeSystemLogcat(enabled: Boolean) {
-        _uiState.update { state ->
-            val updatedReport = if (enabled) state.report else state.report.copy(systemLogs = "")
-            state.copy(
-                includeSystemLogcat = enabled,
-                report = updatedReport,
-                filteredLogs = filterLogs(updatedReport, state.filter),
-            )
-        }
-        if (enabled) {
-            refreshReport()
-        }
-    }
-
     fun setFilter(filter: DiagnosticLogFilter) {
         _uiState.update { state ->
             state.copy(
@@ -106,7 +92,7 @@ class DiagnosticsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             try {
-                val fresh = repository.collectReport(includeSystemLogcat = _uiState.value.includeSystemLogcat)
+                val fresh = repository.collectReport()
                 val bytes = repository.exportReportToUri(uri, fresh)
                 _uiState.update { state ->
                     state.copy(
@@ -129,7 +115,7 @@ class DiagnosticsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             try {
-                val fresh = repository.collectReport(includeSystemLogcat = _uiState.value.includeSystemLogcat)
+                val fresh = repository.collectReport()
                 _uiState.update { state ->
                     state.copy(
                         isBusy = false,
@@ -151,7 +137,7 @@ class DiagnosticsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
             try {
-                val fresh = repository.collectReport(includeSystemLogcat = _uiState.value.includeSystemLogcat)
+                val fresh = repository.collectReport()
                 val file = repository.prepareShareableLogFile(fresh)
                 _uiState.update { state ->
                     state.copy(
@@ -172,9 +158,6 @@ class DiagnosticsViewModel @Inject constructor(
 
     fun buildGitHubIssueUrl(): String =
         GitHubIssueUrlBuilder.buildBugReportUrl(_uiState.value.report)
-
-    fun buildFeatureRequestUrl(): String =
-        GitHubIssueUrlBuilder.buildFeatureRequestUrl()
 
     companion object {
         private val warnOrErrorRegex = Regex(

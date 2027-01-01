@@ -8,7 +8,7 @@
 
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
-| `:app` | App Shell | 23 | 5,299 | 8 | `GyroNavDisplay.kt (983)` ⚠ |
+| `:app` | App Shell | 23 | 5,298 | 8 | `GyroNavDisplay.kt (982)` ⚠ |
 | `:feature:library` | Feature | 9 | 3,053 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
 | `:feature:remote` | Feature | 16 | 6,841 | 6 | `NetworkSourcesScreen.kt (782)` |
 | `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
@@ -17,7 +17,7 @@
 | `:feature:downloads` | Feature | 10 | 3,806 | 2 | `DownloadsItemCards.kt (929)` ⚠ |
 | `:feature:browser` | Feature | 27 | 9,816 | 3 | `BrowserSnifferBridge.kt (845)` ⚠ |
 | `:feature:player` | Feature | 107 | 28,245 | 60 | `PlayerScreen.kt (1135)` ⚠ |
-| `:feature:settings` | Feature | 36 | 12,460 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
+| `:feature:settings` | Feature | 36 | 12,523 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 846 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
 | `:core:playback` | Domain & Engine | 29 | 4,191 | 11 | `MediaLoadOrchestrator.kt (645)` |
 | `:core:aisubtitle` | Domain & Engine | 16 | 4,519 | 15 | `LiveSubtitleOrchestrator.kt (698)` |
@@ -35,7 +35,7 @@
 | `:core:model` | Foundation | 60 | 6,616 | 34 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 848 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **705** | **158,884** | **295** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **705** | **158,946** | **295** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 

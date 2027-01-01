@@ -13,7 +13,6 @@ data class DiagnosticsUiState(
     val isLoading: Boolean = true,
     val isBusy: Boolean = false,
     val verboseLogging: Boolean = false,
-    val includeSystemLogcat: Boolean = true,
     val filter: DiagnosticLogFilter = DiagnosticLogFilter.ALL,
     val report: DiagnosticReport = DiagnosticReport(),
     val filteredLogs: String = "",

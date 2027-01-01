@@ -4,12 +4,15 @@ import android.content.Intent
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -60,6 +64,8 @@ import dev.gyro.core.designsystem.component.chrome.GyroFloatingTopBarActionButto
 import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroInfoRow
 import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
+import dev.gyro.core.designsystem.component.control.GyroButton
+import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
@@ -129,7 +135,6 @@ fun DiagnosticsScreen(
         onRefresh = viewModel::refreshReport,
         onClearLogs = viewModel::clearLogs,
         onVerboseChanged = viewModel::setVerboseLogging,
-        onIncludeLogcatChanged = viewModel::setIncludeSystemLogcat,
         onFilterSelected = viewModel::setFilter,
         onCopyCrashTrace = { crashLog ->
             coroutineScope.launch {
@@ -231,22 +236,6 @@ fun DiagnosticsScreen(
                 }
             }
         },
-        onSubmitFeature = {
-            val url = viewModel.buildFeatureRequestUrl()
-            runCatching {
-                val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            }.onFailure {
-                coroutineScope.launch {
-                    snackbarHostState.showTransient(
-                        resources.getString(R.string.diagnostics_no_browser_toast),
-                        SnackbarKind.ERROR,
-                    )
-                }
-            }
-        },
         modifier = modifier,
     )
 }
@@ -258,7 +247,6 @@ internal fun DiagnosticsContent(
     onRefresh: () -> Unit,
     onClearLogs: () -> Unit,
     onVerboseChanged: (Boolean) -> Unit,
-    onIncludeLogcatChanged: (Boolean) -> Unit,
     onFilterSelected: (DiagnosticLogFilter) -> Unit,
     onCopyCrashTrace: (String) -> Unit,
     onExportFile: () -> Unit,
@@ -266,10 +254,10 @@ internal fun DiagnosticsContent(
     onCopyReport: () -> Unit,
     onSubmitIssue: () -> Unit,
     modifier: Modifier = Modifier,
-    onSubmitFeature: () -> Unit = {},
     onCopyFilteredLogs: (String) -> Unit = {},
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showAdvancedLogs by remember { mutableStateOf(false) }
 
     if (showClearConfirm) {
         GyroConfirmDialog(
@@ -329,7 +317,6 @@ internal fun DiagnosticsContent(
                     onExportFile = onExportFile,
                     onCopyReport = onCopyReport,
                     onSubmitIssue = onSubmitIssue,
-                    onSubmitFeature = onSubmitFeature,
                 )
             }
 
@@ -337,21 +324,30 @@ internal fun DiagnosticsContent(
                 EnvironmentSection(environment = uiState.report.environment)
             }
 
-            item(key = "capture") {
-                CaptureOptionsSection(
-                    uiState = uiState,
-                    onVerboseChanged = onVerboseChanged,
-                    onIncludeLogcatChanged = onIncludeLogcatChanged,
-                    onClearLogs = { showClearConfirm = true },
+            item(key = "advanced_toggle") {
+                AdvancedLogsToggleRow(
+                    lineCount = uiState.report.totalLineCount,
+                    expanded = showAdvancedLogs,
+                    onToggle = { showAdvancedLogs = !showAdvancedLogs },
                 )
             }
 
-            item(key = "preview") {
-                LogPreviewSection(
-                    uiState = uiState,
-                    onFilterSelected = onFilterSelected,
-                    onCopyFilteredLogs = { onCopyFilteredLogs(uiState.filteredLogs) },
-                )
+            if (showAdvancedLogs) {
+                item(key = "capture") {
+                    CaptureOptionsSection(
+                        uiState = uiState,
+                        onVerboseChanged = onVerboseChanged,
+                        onClearLogs = { showClearConfirm = true },
+                    )
+                }
+
+                item(key = "preview") {
+                    LogPreviewSection(
+                        uiState = uiState,
+                        onFilterSelected = onFilterSelected,
+                        onCopyFilteredLogs = { onCopyFilteredLogs(uiState.filteredLogs) },
+                    )
+                }
             }
         }
 
@@ -376,46 +372,61 @@ private fun PreviousCrashSection(
     onCopyCrashTrace: () -> Unit,
     onSubmitIssue: () -> Unit,
 ) {
-    val crashShape = RoundedCornerShape(12.dp)
+    val crashShape = RoundedCornerShape(10.dp)
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.diagnostics_section_crash))
         GyroSettingsGroup {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .heightIn(min = 64.dp, max = 180.dp)
-                    .clip(crashShape)
-                    .background(GyroColors.Error.copy(alpha = 0.08f))
-                    .border(1.dp, GyroColors.Error.copy(alpha = 0.35f), crashShape)
-                    .padding(12.dp)
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState()),
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SelectionContainer {
-                    Text(
-                        text = crashLog,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            color = GyroColors.TextPrimary,
-                        ),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp, max = 148.dp)
+                        .clip(crashShape)
+                        .background(GyroColors.Error.copy(alpha = 0.08f))
+                        .border(1.dp, GyroColors.Error.copy(alpha = 0.28f), crashShape)
+                        .padding(10.dp)
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = crashLog,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = GyroColors.TextPrimary,
+                            ),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GyroButton(
+                        text = stringResource(R.string.diagnostics_crash_copy),
+                        icon = GyroIcons.ContentCopy,
+                        style = GyroButtonStyle.Tonal,
+                        onClick = onCopyCrashTrace,
+                        height = 40.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GyroButton(
+                        text = stringResource(R.string.diagnostics_crash_submit),
+                        icon = GyroIcons.Globe,
+                        style = GyroButtonStyle.Primary,
+                        onClick = onSubmitIssue,
+                        height = 40.dp,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_crash_copy),
-                icon = GyroIcons.ContentCopy,
-                onClick = onCopyCrashTrace,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_crash_submit),
-                icon = GyroIcons.Globe,
-                onClick = onSubmitIssue,
-            )
         }
     }
 }
@@ -504,53 +515,114 @@ private fun ExportAndFeedbackSection(
     onExportFile: () -> Unit,
     onCopyReport: () -> Unit,
     onSubmitIssue: () -> Unit,
-    onSubmitFeature: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.diagnostics_section_actions))
         GyroSettingsGroup {
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_submit_issue),
-                subtitle = stringResource(R.string.diagnostics_submit_issue_subtitle),
-                icon = GyroIcons.Globe,
-                enabled = !isBusy && !isLoading,
-                onClick = onSubmitIssue,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                GyroButton(
+                    text = stringResource(R.string.diagnostics_submit_issue),
+                    icon = GyroIcons.Globe,
+                    style = GyroButtonStyle.Primary,
+                    enabled = !isBusy && !isLoading,
+                    onClick = onSubmitIssue,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GyroButton(
+                        text = stringResource(R.string.diagnostics_share_file),
+                        icon = GyroIcons.Link,
+                        style = GyroButtonStyle.Tonal,
+                        enabled = !isBusy,
+                        onClick = onShareFile,
+                        height = 40.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    GyroButton(
+                        text = stringResource(R.string.diagnostics_export_file),
+                        icon = GyroIcons.Save,
+                        style = GyroButtonStyle.Tonal,
+                        enabled = !isBusy,
+                        onClick = onExportFile,
+                        height = 40.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    GyroButton(
+                        text = stringResource(R.string.diagnostics_copy_report),
+                        icon = GyroIcons.ContentCopy,
+                        style = GyroButtonStyle.Tonal,
+                        enabled = !isBusy,
+                        onClick = onCopyReport,
+                        height = 40.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.diagnostics_redact_note),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedLogsToggleRow(
+    lineCount: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        label = "advancedLogsChevron",
+    )
+    GyroSettingsGroup {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = GyroDimens.RowMinHeight)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = GyroDimens.ContentInset, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Tune,
+                contentDescription = null,
+                tint = GyroColors.TextSecondary,
+                modifier = Modifier.size(20.dp),
             )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_submit_feature),
-                subtitle = stringResource(R.string.diagnostics_submit_feature_subtitle),
-                icon = GyroIcons.Add,
-                enabled = !isBusy,
-                onClick = onSubmitFeature,
-            )
-            GyroGroupDivider()
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_share_file),
-                icon = GyroIcons.Link,
-                enabled = !isBusy,
-                onClick = onShareFile,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_export_file),
-                icon = GyroIcons.Save,
-                enabled = !isBusy,
-                onClick = onExportFile,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_copy_report),
-                icon = GyroIcons.ContentCopy,
-                enabled = !isBusy,
-                onClick = onCopyReport,
-            )
-            GyroGroupDivider()
             Text(
-                text = stringResource(R.string.diagnostics_redact_note),
+                text = stringResource(R.string.diagnostics_advanced_logs_title),
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.diagnostics_line_count_fmt, lineCount),
                 style = GyroTypography.Caption,
                 color = GyroColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            Icon(
+                imageVector = GyroIcons.ChevronRight,
+                contentDescription = null,
+                tint = GyroColors.TextMuted,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(rotation),
             )
         }
     }
@@ -560,7 +632,6 @@ private fun ExportAndFeedbackSection(
 private fun CaptureOptionsSection(
     uiState: DiagnosticsUiState,
     onVerboseChanged: (Boolean) -> Unit,
-    onIncludeLogcatChanged: (Boolean) -> Unit,
     onClearLogs: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -572,13 +643,6 @@ private fun CaptureOptionsSection(
                 icon = GyroIcons.Tune,
                 checked = uiState.verboseLogging,
                 onCheckedChange = onVerboseChanged,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroSwitchRow(
-                title = stringResource(R.string.diagnostics_include_logcat_title),
-                icon = GyroIcons.Monitoring,
-                checked = uiState.includeSystemLogcat,
-                onCheckedChange = onIncludeLogcatChanged,
             )
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroActionRow(
