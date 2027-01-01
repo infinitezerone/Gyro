@@ -26,11 +26,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /**
- * 后端无关的 AI 实时翻译字幕核心编排器：
- * - 维护单调递增的 [sessionEpoch]：切集或大幅 Seek 时立即作废在途流水线结果；
- * - 联动 [LiveSubtitleTimelineCache] 实现超前 10–15 秒预分析、回看零重复识别；
- * - 按 `LookaheadAudioFeeder -> SpeechActivityDetector -> SpeechTranscriptionEngine -> SubtitleTranslationEngine`
- *   四级流水线驱动，全程脱离具体云端/端侧实现。
+ * Backend-agnostic core orchestrator for AI live translated subtitles:
+ * - maintains a monotonically increasing [sessionEpoch]: switching episodes or large seeks immediately invalidate in-flight pipeline results;
+ * - works with [LiveSubtitleTimelineCache] for 10-15s lookahead pre-analysis and zero duplicate recognition on rewind;
+ * - is driven by the four-stage `LookaheadAudioFeeder -> SpeechActivityDetector -> SpeechTranscriptionEngine -> SubtitleTranslationEngine`
+ * pipeline without depending on any concrete cloud or on-device implementation.
  */
 class LiveSubtitleOrchestrator(
     private val audioFeeder: LookaheadAudioFeeder,
@@ -40,6 +40,7 @@ class LiveSubtitleOrchestrator(
     private val onLog: (String) -> Unit = {},
     private val streamFactory: LookaheadAudioStreamFactory? = null,
     private val streamingVadFactory: StreamingVadFactory? = null,
+    private val onTranslationEvaluated: ((LiveSubtitleCue, String, String, Long) -> Unit)? = null,
 ) {
 
     private companion object {
@@ -419,6 +420,12 @@ class LiveSubtitleOrchestrator(
         }
         if (sessionEpoch.get() != context.epoch) return
         val successful = translated.filter { !it.translatedText.isNullOrBlank() }
+        val elapsedMs = (context.metrics.now() - translationStarted).coerceAtLeast(0L) / 1_000_000L
+        onTranslationEvaluated?.let { callback ->
+            successful.forEach { cue ->
+                callback(cue, target, translator.id, elapsedMs)
+            }
+        }
         context.metrics.translation(
             pending.first().startMs, translationStarted, pending.size, successful.size,
             if (translationErrorClass != null) "error" else if (successful.isEmpty()) "empty" else "ok",

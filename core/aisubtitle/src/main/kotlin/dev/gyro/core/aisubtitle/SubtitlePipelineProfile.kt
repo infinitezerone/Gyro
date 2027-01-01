@@ -52,7 +52,7 @@ object SubtitlePipelineProfileResolver {
             threshold = 0.30f,
             minSilenceDurationSec = 0.40f,
             minSpeechDurationSec = 0.12f,
-            maxSpeechDurationSec = 8.0f,
+            maxSpeechDurationSec = 5.5f,
             minEmittedSpeechMs = 120L,
         )
         AsrModelFamily.ON_DEVICE_AUTOREGRESSIVE,
@@ -60,7 +60,7 @@ object SubtitlePipelineProfileResolver {
             threshold = 0.38f,
             minSilenceDurationSec = 0.40f,
             minSpeechDurationSec = 0.20f,
-            maxSpeechDurationSec = 8.0f,
+            maxSpeechDurationSec = 5.5f,
             minEmittedSpeechMs = 180L,
         )
     }

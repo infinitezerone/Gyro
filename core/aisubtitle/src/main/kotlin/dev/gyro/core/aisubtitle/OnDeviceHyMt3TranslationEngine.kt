@@ -11,9 +11,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /**
- * 基于 Hy-MT3-1.8B 2bit GGUF（Q2_0C）的端侧离线翻译引擎。
- * 单句/小批量使用模型卡推荐的中文翻译 prompt，并注入媒体标题与最近台词上下文，
- * 以稳定人名、专有名词和语气。
+ * On-device offline translation engine based on Hy-MT3-1.8B 2bit GGUF (Q2_0C).
+ * Single sentences and small batches use the Chinese translation prompt recommended by the model card, enriched with the media title and recent cues
+ * to keep names, proper nouns and tone stable.
  */
 class OnDeviceHyMt3TranslationEngine(
     private val runtime: OnDeviceTranslationRuntime?,
@@ -80,7 +80,7 @@ class OnDeviceHyMt3TranslationEngine(
         }
     }
 
-    // 调用方（LiveSubtitleOrchestrator）在 IO 工作线程上执行翻译，JNI 生成在此线程阻塞等待。
+    // The caller (LiveSubtitleOrchestrator) runs translation on an IO worker thread; the JNI generation blocks on this thread.
     private suspend fun requestOutputs(
         activeRuntime: OnDeviceTranslationRuntime,
         modelFile: java.io.File,
@@ -179,8 +179,8 @@ class OnDeviceHyMt3TranslationEngine(
         return result
     }
 
-    private fun maxTokensFor(text: String): Int =
-        (text.length * 2 + 24).coerceIn(32, 256)
+    internal fun maxTokensFor(text: String): Int =
+        ((text.length * 1.4).toInt() + 12).coerceIn(12, 128)
 
     private fun maxTokensForBatch(cues: List<LiveSubtitleCue>): Int =
         (cues.sumOf { it.originalText.length } * 2 + 48).coerceIn(48, 512)

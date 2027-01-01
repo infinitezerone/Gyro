@@ -1,5 +1,8 @@
 package dev.gyro.core.aisubtitle
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -32,8 +35,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 应用级 AI 实时字幕会话控制器，连接 [LiveSubtitleOrchestrator]、底层音频抽取器、
- * 云端/端侧识别与翻译引擎以及持久化设置。
+ * Application-scoped AI live subtitle session controller wiring [LiveSubtitleOrchestrator], the low-level audio extractor,
+ * cloud/on-device recognition and translation engines, and persisted settings.
  */
 @Singleton
 class AiSubtitleSessionController internal constructor(
@@ -53,10 +56,12 @@ class AiSubtitleSessionController internal constructor(
     private val streamingVadFactory: StreamingVadFactory? = null,
     private val onLog: (String) -> Unit = {},
     private val startDebounceMs: Long = 0L,
+    debugEvalDir: File? = null,
 ) {
 
     @Inject
     constructor(
+        @ApplicationContext context: Context,
         playerEngine: PlayerEngine,
         cloudRepository: AiSubtitleCloudRepository,
         settingsRepository: SettingsRepository,
@@ -90,7 +95,7 @@ class AiSubtitleSessionController internal constructor(
             runtime = playerEngine.onDeviceTranslationRuntime,
             modelManager = modelManager,
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
-            onLog = { msg -> android.util.Log.w("Gyro/AiSubtitle", msg) },
+            onLog = { msg -> android.util.Log.i("Gyro/AiSubtitle", msg) },
         ),
         scope = appScope,
         workerDispatcher = workerDispatcher,
@@ -109,6 +114,11 @@ class AiSubtitleSessionController internal constructor(
         ),
         onLog = ::androidSubtitleLog,
         startDebounceMs = DEFAULT_START_DEBOUNCE_MS,
+        debugEvalDir = if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            File(context.cacheDir, DEBUG_EVAL_DIR_NAME)
+        } else {
+            null
+        },
     )
 
     private object NoOpLookaheadAudioFeeder : LookaheadAudioFeeder {
@@ -141,6 +151,8 @@ class AiSubtitleSessionController internal constructor(
         val contextWindowLines: Int,
     )
 
+    private val evalRecorder = AiSubtitleEvalRecorder(debugEvalDir)
+
     private val orchestrator = LiveSubtitleOrchestrator(
         audioFeeder = audioFeeder,
         vad = vad,
@@ -149,6 +161,7 @@ class AiSubtitleSessionController internal constructor(
         onLog = onLog,
         streamFactory = streamFactory,
         streamingVadFactory = streamingVadFactory,
+        onTranslationEvaluated = if (debugEvalDir != null) evalRecorder::recordTranslated else null,
     )
 
     private val sessionLock = Any()
@@ -352,6 +365,7 @@ class AiSubtitleSessionController internal constructor(
         }
         activeKey = nextKey
         activeOwner = owner
+        evalRecorder.resetSession()
         val activeTranscriptionEngine = when (clean.backendKind) {
             AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
             AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
@@ -628,6 +642,7 @@ class AiSubtitleSessionController internal constructor(
         const val DEFAULT_START_DEBOUNCE_MS = 120L
         const val VAD_MODEL_MISSING = "missing"
         const val VAD_MODEL_UNMANAGED = "unmanaged"
+        const val DEBUG_EVAL_DIR_NAME = "ai_sub_eval"
     }
 }
 

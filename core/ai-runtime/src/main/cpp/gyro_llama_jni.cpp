@@ -167,8 +167,8 @@ bool ensure_model_locked(const std::string& path) {
     }
     const int32_t hw_threads = static_cast<int32_t>(std::thread::hardware_concurrency());
     const int32_t target_threads = hw_threads > 2 ? (hw_threads - 2) : std::max(2, hw_threads);
-    const int32_t decode_threads = std::clamp(target_threads, 2, 6);
-    const int32_t batch_threads = std::clamp(target_threads, 2, 6);
+    const int32_t decode_threads = std::clamp(target_threads, 2, 5);
+    const int32_t batch_threads = std::clamp(target_threads, 2, 5);
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = kContextSize;
     ctx_params.n_batch = kBatchSize;
@@ -314,7 +314,7 @@ std::string generate_locked(
 
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (repeat_penalty > 1.0f) {
-        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(32, repeat_penalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, repeat_penalty, 0.0f, 0.0f));
     }
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
@@ -374,8 +374,7 @@ std::string generate_turn_locked(
 ) {
     g_cached_tokens.clear();
     if (g_reset_pending.exchange(false)) {
-        g_reset_pending.store(false);
-    reset_rolling_locked();
+        reset_rolling_locked();
     }
     const llama_vocab* vocab = llama_model_get_vocab(g_model);
     if (vocab == nullptr) return {};
@@ -385,12 +384,12 @@ std::string generate_turn_locked(
 
     auto init_sink = [&]() -> bool {
         g_reset_pending.store(false);
-    reset_rolling_locked();
+        reset_rolling_locked();
         const std::vector<llama_token> sys_tokens = tokenize_text(vocab, system_prompt, true);
         if (sys_tokens.empty()) return false;
         if (!decode_tokens_at(g_ctx, sys_tokens.data(), sys_tokens.size(), g_kv_pos)) {
             g_reset_pending.store(false);
-    reset_rolling_locked();
+            reset_rolling_locked();
             return false;
         }
         g_sink_len = g_kv_pos;
@@ -436,7 +435,7 @@ std::string generate_turn_locked(
 
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (repeat_penalty > 1.0f) {
-        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(32, repeat_penalty, 0.0f, 0.0f));
+        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, repeat_penalty, 0.0f, 0.0f));
     }
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
@@ -480,13 +479,29 @@ std::string generate_turn_locked(
     }
     llama_sampler_free(sampler);
 
-    if (decode_failed || g_cancel.load() || output.empty() || !hit_eog) {
+    const int32_t max_healthy_gen = std::max<int32_t>(
+        14, (static_cast<int32_t>(user_tokens.size()) * 7) / 4);
+    const bool abnormal_length = generated_tokens > max_healthy_gen;
+    const char* kv_rollback = "none";
+
+    if (decode_failed || g_cancel.load() || output.empty() || !hit_eog || abnormal_length) {
+        if (abnormal_length) {
+            kv_rollback = "length";
+        } else if (!hit_eog) {
+            kv_rollback = "no_eog";
+        } else if (decode_failed) {
+            kv_rollback = "decode_failed";
+        } else if (g_cancel.load()) {
+            kv_rollback = "cancelled";
+        } else {
+            kv_rollback = "empty";
+        }
         llama_memory_t mem = llama_get_memory(g_ctx);
         if (llama_memory_seq_rm(mem, 0, turn_start, -1)) {
             g_kv_pos = turn_start;
         } else {
             g_reset_pending.store(false);
-    reset_rolling_locked();
+            reset_rolling_locked();
         }
         if (decode_failed || g_cancel.load()) return {};
     } else {
@@ -499,7 +514,7 @@ std::string generate_turn_locked(
     __android_log_print(
         ANDROID_LOG_INFO,
         kTag,
-        "turn kv_pos=%d sink=%d turns=%zu eval=%zu gen=%d shifted=%d prefill_ms=%lld decode_ms=%lld",
+        "turn kv_pos=%d sink=%d turns=%zu eval=%zu gen=%d shifted=%d prefill_ms=%lld decode_ms=%lld kv_rollback=%s",
         g_kv_pos,
         g_sink_len,
         g_turn_starts.size(),
@@ -507,7 +522,8 @@ std::string generate_turn_locked(
         generated_tokens,
         shifted_tokens,
         static_cast<long long>(prefill_ms),
-        static_cast<long long>(decode_ms)
+        static_cast<long long>(decode_ms),
+        kv_rollback
     );
     return output;
 }
