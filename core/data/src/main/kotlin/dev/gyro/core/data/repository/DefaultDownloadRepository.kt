@@ -1,17 +1,14 @@
 package dev.gyro.core.data.repository
 
-import android.content.ContentValues
 import android.content.Context
-import android.os.Environment
 import android.os.StatFs
-import android.provider.MediaStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadRangeReader
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
-import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadRateLimiter
 import dev.gyro.core.data.download.DownloadRetryPolicy
 import dev.gyro.core.data.download.DownloadServiceLauncher
@@ -19,20 +16,20 @@ import dev.gyro.core.data.download.HlsDownloadEngine
 import dev.gyro.core.data.download.InsufficientStorageException
 import dev.gyro.core.data.download.MultiPartDownloadRunner
 import dev.gyro.core.data.download.RangeReaderSnapshot
+import dev.gyro.core.data.download.exportDownloadFileToPublicDownloads
 import dev.gyro.core.data.download.repairCompletedDownloadFiles
 import dev.gyro.core.data.storage.measureDirectoryUsage
 import dev.gyro.core.data.util.NetworkMonitor
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
-import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadSourceKind
+import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.HlsProbeResult
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.toDownloadSourceKind
 import dev.gyro.core.network.RemoteCredentialsCipher
 import java.io.File
@@ -398,38 +395,7 @@ class DefaultDownloadRepository @Inject constructor(
             }
             val localPath = task.localPath?.takeIf { it.isNotBlank() }
                 ?: throw IOException("Local file path is missing")
-            val sourceFile = File(localPath)
-            if (!sourceFile.isFile) {
-                throw IOException("Local file does not exist")
-            }
-            if (sourceFile.name.endsWith(".m3u8", ignoreCase = true)) {
-                throw IOException("Multi-file HLS downloads cannot be exported as a single file")
-            }
-            val exportName = sourceFile.name
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, exportName)
-                put(MediaStore.Downloads.MIME_TYPE, guessVideoMimeType(exportName))
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Gyro")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("Failed to create MediaStore download entry")
-            try {
-                val out = resolver.openOutputStream(itemUri)
-                    ?: throw IOException("Failed to open destination stream")
-                out.use { output ->
-                    sourceFile.inputStream().use { input -> input.copyTo(output) }
-                }
-                val done = ContentValues().apply {
-                    put(MediaStore.Downloads.IS_PENDING, 0)
-                }
-                resolver.update(itemUri, done, null, null)
-            } catch (t: Throwable) {
-                runCatching { resolver.delete(itemUri, null, null) }
-                throw t
-            }
-            exportName
+            exportDownloadFileToPublicDownloads(context = context, localPath = localPath)
         }
     }
 
@@ -439,9 +405,6 @@ class DefaultDownloadRepository @Inject constructor(
         availableBytesOverride?.invoke()
             ?: runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L)
     }
-
-    private fun guessVideoMimeType(fileName: String): String =
-        VideoFileTypes.videoMimeTypeForFileNameOrNull(fileName) ?: "video/*"
 
     override fun abortActive() {
         activeJobs.values.toList().forEach { it.cancel() }
@@ -911,118 +874,6 @@ class DefaultDownloadRepository @Inject constructor(
         const val PROGRESS_INTERVAL_MS = 500L
         const val FREE_SPACE_MARGIN_BYTES = 50L * 1024L * 1024L
     }
-}
-
-/** Turns the remote file name into one safe local path segment (never a path traversal). */
-internal fun safeDownloadFileName(path: String): String {
-    val pathOnly = if (path.startsWith("http://", ignoreCase = true) ||
-        path.startsWith("https://", ignoreCase = true)
-    ) {
-        path.substringBefore('#').substringBefore('?')
-    } else {
-        path
-    }
-    val raw = pathOnly.substringAfterLast('/').ifBlank { "download" }
-    val cleaned = buildString(raw.length) {
-        for (ch in raw) {
-            append(if (ch.isISOControl() || ch in "\\/:*?\"<>|") '_' else ch)
-        }
-    }.trim().trimEnd('.').take(180)
-    return cleaned.ifBlank { "download" }
-}
-
-/**
- * Picks the local file name for a download attempt. Remote sources keep using their path;
- * direct HTTP links use response-header hints (Content-Disposition / Content-Type) before falling
- * back to the URL path, display name, or a generic `video` base, and always keep a video extension
- * when one can be determined.
- */
-internal fun resolveLocalFileName(
-    sourceType: String,
-    path: String,
-    displayName: String?,
-    snapshot: RangeReaderSnapshot,
-): String {
-    if (sourceType != DownloadSourceKind.HTTP_URL.name) return safeDownloadFileName(path)
-    val extension = normalizeExtension(snapshot.suggestedExtension)
-    val headerName = snapshot.suggestedFileName
-        ?.takeIf { it.isNotBlank() }
-        ?.let { safeDownloadFileName(it) }
-    val urlName = urlPathFileName(path)
-    val display = displayName?.takeIf { it.isNotBlank() }?.let { safeDownloadFileName(it) }
-    val base = headerName ?: urlName ?: display ?: DEFAULT_DIRECT_FILE_NAME
-    return ensureVideoExtension(base, extension)
-}
-
-private fun urlPathFileName(path: String): String? {
-    val clean = path.substringBefore('#').substringBefore('?')
-    val name = clean.substringAfterLast('/')
-    return name.takeIf { it.isNotBlank() && !it.equals("download", ignoreCase = true) }
-}
-
-internal fun ensureVideoExtension(name: String, extension: String?): String {
-    if (hasVideoExtension(name)) return name
-    val ext = normalizeExtension(extension) ?: return name
-    return "$name.$ext"
-}
-
-internal fun hasVideoExtension(name: String): Boolean =
-    name.substringAfterLast('.', "").lowercase() in KNOWN_VIDEO_EXTENSIONS
-
-/** Rejects query-string fragments and raw URLs that some direct-link entries carry as titles. */
-internal fun isMeaningfulDisplayName(name: String?): Boolean {
-    val value = name?.trim().orEmpty()
-    if (value.isEmpty()) return false
-    if (value.startsWith("?")) return false
-    if (value.contains("://")) return false
-    if (value.length > 160) return false
-    if (value.length > 20 && value.contains('&') && value.contains('=')) return false
-    return true
-}
-
-private fun normalizeExtension(extension: String?): String? =
-    extension?.trim()?.trimStart('.')?.lowercase()?.takeIf { ext ->
-        ext.isNotEmpty() && ext.length <= 5 && ext.all { it.isLetterOrDigit() }
-    }
-
-private val KNOWN_VIDEO_EXTENSIONS = setOf(
-    "mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "ts", "m2ts",
-    "3gp", "wmv", "mpg", "mpeg", "ogv", "rmvb", "rm", "vob", "mts", "asf",
-)
-
-private const val DEFAULT_DIRECT_FILE_NAME = "video"
-
-/** Sniffs common video container signatures so an extensionless file can still be named. */
-internal fun inferVideoExtension(file: File): String? {
-    if (!file.isFile) return null
-    val header = ByteArray(512)
-    val read = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
-    if (read < 4) return null
-    return detectIsoBmffExtension(header, read)
-        ?: when {
-            header.matchesBytes(0, 0x1A, 0x45, 0xDF, 0xA3) -> "mkv"
-            read >= 12 && header.matchesAscii(0, "RIFF") && header.matchesAscii(8, "AVI") -> "avi"
-            header.matchesAscii(0, "FLV") -> "flv"
-            header[0] == 0x47.toByte() && (read < 189 || header[188] == 0x47.toByte()) -> "ts"
-            else -> null
-        }
-}
-
-private fun detectIsoBmffExtension(header: ByteArray, read: Int): String? {
-    if (read < 12 || !header.matchesAscii(4, "ftyp")) return null
-    val brand = String(header, 8, (read - 8).coerceAtMost(4), Charsets.ISO_8859_1)
-    val is3gp = brand.startsWith("3gp", ignoreCase = true) || brand.startsWith("3g2", ignoreCase = true)
-    return if (is3gp) "3gp" else "mp4"
-}
-
-private fun ByteArray.matchesAscii(offset: Int, text: String): Boolean {
-    if (offset + text.length > size) return false
-    return text.indices.all { i -> this[offset + i] == text[i].code.toByte() }
-}
-
-private fun ByteArray.matchesBytes(offset: Int, vararg bytes: Int): Boolean {
-    if (offset + bytes.size > size) return false
-    return bytes.indices.all { i -> this[offset + i] == bytes[i].toByte() }
 }
 
 private fun describeError(t: Throwable): String =
