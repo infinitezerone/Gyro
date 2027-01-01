@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.model.formatResolutionLabel
 import dev.gyro.core.designsystem.component.chrome.GyroEmptyState
 import dev.gyro.core.designsystem.component.media.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.media.MediaActionItem

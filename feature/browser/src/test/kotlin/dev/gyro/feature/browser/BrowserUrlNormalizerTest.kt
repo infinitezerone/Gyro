@@ -1513,19 +1513,6 @@ class BrowserUrlNormalizerTest {
     }
 
     @Test
-    fun formatResolutionLabel_normalizesDimensionsAndPortraitVideos() {
-        assertEquals("4K", formatResolutionLabel("3840x2160"))
-        assertEquals("2K", formatResolutionLabel("2560x1440"))
-        assertEquals("1080p", formatResolutionLabel("1920x1080"))
-        assertEquals("720p", formatResolutionLabel("720x1280"))
-        assertEquals("480p", formatResolutionLabel("854x480"))
-        assertEquals("1080p", formatResolutionLabel("1080p"))
-        assertNull(formatResolutionLabel(null))
-        assertNull(formatResolutionLabel("  "))
-        assertNull(formatResolutionLabel("auto"))
-    }
-
-    @Test
     fun viewModel_navigateHomeClearsBackForwardFlags() = runTest(testDispatcher) {
         val vm = createViewModel()
         vm.ensureInitialTab("https://site.example/watch/ep1")

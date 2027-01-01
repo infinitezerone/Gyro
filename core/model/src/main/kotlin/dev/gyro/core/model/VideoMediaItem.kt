@@ -68,15 +68,8 @@ data class VideoMediaItem(
         }
 
     /**
-     * 分辨率徽章 (如 4K, 1080P, 720P)
+     * 分辨率徽章 (如 4K, 2K, 1080P, 720P)
      */
     val resolutionBadge: String?
-        get() = when {
-            width >= 3840 || height >= 2160 -> "4K"
-            width >= 2560 || height >= 1440 -> "2K"
-            width >= 1920 || height >= 1080 -> "1080P"
-            width >= 1280 || height >= 720 -> "720P"
-            width > 0 && height > 0 -> "${height}P"
-            else -> null
-        }
+        get() = formatResolutionLabel(width, height, uppercaseP = true)
 }

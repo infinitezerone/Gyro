@@ -135,34 +135,3 @@ internal fun formatSniffedDuration(durationMs: Long): String? {
         String.format(Locale.US, "%d:%02d", minutes, seconds)
     }
 }
-
-private const val RES_4K = 2160
-private const val RES_2K = 1440
-private const val RES_1080P = 1080
-private const val RES_720P = 720
-private const val RES_480P = 480
-private const val RES_360P = 360
-
-internal fun formatResolutionLabel(raw: String?): String? {
-    val clean = raw?.trim()?.lowercase(Locale.US).orEmpty()
-    if (clean.isEmpty()) return null
-    val shortEdge = if ('x' in clean) {
-        val parts = clean.split('x')
-        if (parts.size != 2) return null
-        val w = parts[0].toIntOrNull() ?: return null
-        val h = parts[1].toIntOrNull() ?: return null
-        if (w <= 0 || h <= 0) return null
-        minOf(w, h)
-    } else {
-        clean.removeSuffix("p").toIntOrNull()?.takeIf { it > 0 } ?: return null
-    }
-    return when {
-        shortEdge >= RES_4K -> "4K"
-        shortEdge >= RES_2K -> "2K"
-        shortEdge >= RES_1080P -> "1080p"
-        shortEdge >= RES_720P -> "720p"
-        shortEdge >= RES_480P -> "480p"
-        shortEdge >= RES_360P -> "360p"
-        else -> "${shortEdge}p"
-    }
-}

@@ -12,10 +12,10 @@
 | `:feature:library` | Feature | 9 | 3,053 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
 | `:feature:remote` | Feature | 13 | 6,751 | 6 | `RemoteBrowserScreen.kt (1217)` ⚠ |
 | `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
-| `:feature:history` | Feature | 6 | 993 | 3 | `RecentTab.kt (344)` |
+| `:feature:history` | Feature | 5 | 954 | 2 | `RecentTab.kt (345)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 10 | 3,806 | 2 | `DownloadsItemCards.kt (929)` ⚠ |
-| `:feature:browser` | Feature | 24 | 9,570 | 2 | `BrowserScreen.kt (1212)` ⚠ |
+| `:feature:browser` | Feature | 25 | 9,581 | 2 | `BrowserScreen.kt (1212)` ⚠ |
 | `:feature:player` | Feature | 106 | 28,195 | 59 | `PlayerScreen.kt (1148)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,371 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
 | `:core:domain` | Domain & Engine | 13 | 846 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
@@ -32,10 +32,10 @@
 | `:core:designsystem` | Foundation | 46 | 10,913 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
 | `:core:ui` | Foundation | 24 | 4,554 | 8 | `VideoThumbnail.kt (401)` |
 | `:core:common` | Foundation | 10 | 641 | 3 | `MediaPermissions.kt (213)` |
-| `:core:model` | Foundation | 59 | 6,501 | 33 | `AiSubtitleModels.kt (666)` |
+| `:core:model` | Foundation | 60 | 6,585 | 34 | `AiSubtitleModels.kt (666)` |
 | `:core:testing` | Foundation | 10 | 848 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **691** | **158,076** | **292** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **692** | **158,132** | **292** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
