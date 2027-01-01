@@ -8,34 +8,34 @@
 
 | 模块 | 层级 | 主源文件 | 主代码行 | 测试文件 | 最大文件（行） |
 | --- | --- | ---: | ---: | ---: | --- |
-| `:app` | App Shell | 23 | 5,298 | 8 | `GyroNavDisplay.kt (982)` ⚠ |
-| `:feature:library` | Feature | 9 | 3,053 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
-| `:feature:remote` | Feature | 16 | 6,841 | 6 | `NetworkSourcesScreen.kt (782)` |
-| `:feature:playlist` | Feature | 6 | 3,084 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
-| `:feature:history` | Feature | 5 | 954 | 2 | `RecentTab.kt (345)` |
+| `:app` | App Shell | 23 | 5,332 | 8 | `GyroNavDisplay.kt (985)` ⚠ |
+| `:feature:library` | Feature | 9 | 3,041 | 5 | `LocalLibraryScreen.kt (836)` ⚠ |
+| `:feature:remote` | Feature | 16 | 6,833 | 6 | `NetworkSourcesScreen.kt (782)` |
+| `:feature:playlist` | Feature | 6 | 3,082 | 2 | `CollectionDetailScreen.kt (1047)` ⚠ |
+| `:feature:history` | Feature | 5 | 952 | 2 | `RecentTab.kt (345)` |
 | `:feature:search` | Feature | 2 | 1,059 | 1 | `SearchScreen.kt (674)` |
 | `:feature:downloads` | Feature | 10 | 3,806 | 2 | `DownloadsItemCards.kt (929)` ⚠ |
-| `:feature:browser` | Feature | 27 | 9,816 | 3 | `BrowserSnifferBridge.kt (845)` ⚠ |
-| `:feature:player` | Feature | 107 | 28,245 | 60 | `PlayerScreen.kt (1135)` ⚠ |
+| `:feature:browser` | Feature | 27 | 9,821 | 3 | `BrowserSnifferBridge.kt (845)` ⚠ |
+| `:feature:player` | Feature | 107 | 28,180 | 60 | `PlayerScreen.kt (1135)` ⚠ |
 | `:feature:settings` | Feature | 36 | 12,502 | 11 | `AiSubtitleSettingsSheets.kt (938)` ⚠ |
-| `:core:domain` | Domain & Engine | 13 | 846 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
-| `:core:playback` | Domain & Engine | 29 | 4,191 | 11 | `MediaLoadOrchestrator.kt (645)` |
-| `:core:aisubtitle` | Domain & Engine | 16 | 4,519 | 15 | `LiveSubtitleOrchestrator.kt (698)` |
-| `:core:engine` | Domain & Engine | 40 | 9,397 | 41 | `GyroPlayerEngine.kt (931)` ⚠ |
-| `:core:engine-api` | Domain & Engine | 24 | 1,266 | 2 | `PlayerEngine.kt (221)` |
+| `:core:domain` | Domain & Engine | 13 | 842 | 3 | `ObserveMediaFeedUseCase.kt (195)` |
+| `:core:playback` | Domain & Engine | 29 | 4,220 | 11 | `MediaLoadOrchestrator.kt (660)` |
+| `:core:aisubtitle` | Domain & Engine | 17 | 4,601 | 16 | `LiveSubtitleOrchestrator.kt (705)` |
+| `:core:engine` | Domain & Engine | 40 | 9,395 | 41 | `GyroPlayerEngine.kt (931)` ⚠ |
+| `:core:engine-api` | Domain & Engine | 24 | 1,249 | 2 | `PlayerEngine.kt (221)` |
 | `:core:ai-runtime` | Domain & Engine | 3 | 733 | 1 | `SherpaOnnxSpeechRuntime.kt (572)` |
-| `:core:navigation` | Domain & Engine | 1 | 183 | 1 | `Screen.kt (183)` |
-| `:core:data` | Data | 98 | 16,290 | 44 | `DefaultDownloadRepository.kt (880)` ⚠ |
-| `:core:network` | Data | 38 | 7,196 | 22 | `CastMediaServer.kt (619)` |
+| `:core:navigation` | Domain & Engine | 1 | 181 | 1 | `Screen.kt (181)` |
+| `:core:data` | Data | 98 | 16,366 | 44 | `DefaultDownloadRepository.kt (880)` ⚠ |
+| `:core:network` | Data | 38 | 7,184 | 22 | `CastMediaServer.kt (619)` |
 | `:core:database` | Data | 26 | 1,489 | 1 | `GyroDatabase.kt (284)` |
 | `:core:datastore` | Data | 5 | 219 | 1 | `DataStoreModule.kt (57)` |
-| `:core:designsystem` | Foundation | 46 | 10,913 | 7 | `GyroSettingComponents.kt (1296)` ⚠ |
-| `:core:ui` | Foundation | 24 | 4,591 | 8 | `VideoThumbnail.kt (420)` |
-| `:core:common` | Foundation | 10 | 641 | 3 | `MediaPermissions.kt (213)` |
-| `:core:model` | Foundation | 60 | 6,617 | 34 | `AiSubtitleModels.kt (666)` |
-| `:core:testing` | Foundation | 10 | 848 | 1 | `FakeMpvNativeBridge.kt (481)` |
+| `:core:designsystem` | Foundation | 46 | 10,799 | 7 | `GyroSettingComponents.kt (1266)` ⚠ |
+| `:core:ui` | Foundation | 24 | 4,549 | 8 | `VideoThumbnail.kt (420)` |
+| `:core:common` | Foundation | 11 | 668 | 3 | `MediaPermissions.kt (213)` |
+| `:core:model` | Foundation | 60 | 6,561 | 34 | `AiSubtitleModels.kt (654)` |
+| `:core:testing` | Foundation | 10 | 844 | 1 | `FakeMpvNativeBridge.kt (481)` |
 | `crates/gyro-engine` | Native | 21 | 14,373 | - | `jni.rs (1623)` |
-| **合计** | - | **705** | **158,970** | **295** | `⚠` 表示单文件 ≥ 800 行 |
+| **合计** | - | **707** | **158,881** | **296** | `⚠` 表示单文件 ≥ 800 行 |
 
 ### 现行决策与踩坑规格（`docs/features/`）
 
