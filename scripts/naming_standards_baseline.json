@@ -3,7 +3,6 @@
   "maxNewFileLines": 800,
   "oversizedFileCeilings": {
     "app/src/main/kotlin/dev/gyro/player/navigation/GyroNavDisplay.kt": 986,
-    "core/data/src/main/kotlin/dev/gyro/core/data/download/HlsDownloadEngine.kt": 1047,
     "core/data/src/main/kotlin/dev/gyro/core/data/repository/AiSubtitleModelManager.kt": 848,
     "core/data/src/main/kotlin/dev/gyro/core/data/repository/DefaultDownloadRepository.kt": 1029,
     "core/designsystem/src/main/kotlin/dev/gyro/core/designsystem/component/settings/GyroSettingComponents.kt": 1296,
