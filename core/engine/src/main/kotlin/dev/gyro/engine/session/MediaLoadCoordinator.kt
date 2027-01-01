@@ -154,7 +154,14 @@ class MediaLoadCoordinator(
         val epoch = bridge.nextEpoch()
         val decoder = resolveDecoder(item)
         loadDecoder = decoder
-        val extraOptions = decoder.toPerFileOptions()
+        val extraOptions = buildList {
+            addAll(decoder.toPerFileOptions())
+            // libmpv executes reset-on-next-file on every loadfile before applying per-file options;
+            // re-emitting active delays here prevents real libmpv from resetting them back to baseline.
+            if (item.isRecoveryReload) {
+                addAll(recoveryDelayOptions())
+            }
+        }
         beginLoad(
             target = target,
             title = item.title,
@@ -165,7 +172,8 @@ class MediaLoadCoordinator(
             initialWidth = item.initialWidth,
             initialHeight = item.initialHeight,
             httpHeaders = item.httpHeaders,
-            epoch = epoch
+            epoch = epoch,
+            isRecoveryReload = item.isRecoveryReload,
         )
 
         currentLoadJob?.cancel()
@@ -232,6 +240,15 @@ class MediaLoadCoordinator(
         } finally {
             owned?.close()
         }
+    }
+
+    private fun recoveryDelayOptions(): List<Pair<String, String>> {
+        val snapshot = store.current
+        return listOf(
+            "sub-delay" to String.format(Locale.US, "%.3f", snapshot.subtitleDelaySec),
+            "secondary-sub-delay" to String.format(Locale.US, "%.3f", snapshot.secondarySubDelaySec),
+            "audio-delay" to String.format(Locale.US, "%.3f", snapshot.audioDelaySec),
+        )
     }
 
     /**
@@ -335,7 +352,8 @@ class MediaLoadCoordinator(
         initialWidth: Int = 0,
         initialHeight: Int = 0,
         httpHeaders: Map<String, String> = emptyMap(),
-        epoch: Long = bridge.currentEpoch()
+        epoch: Long = bridge.currentEpoch(),
+        isRecoveryReload: Boolean = false,
     ) {
         SwitchTrace.start("LOAD_URI", "uri=$target, startPos=$startPositionMs, epoch=$epoch")
         ensureInitialized()
@@ -355,8 +373,10 @@ class MediaLoadCoordinator(
                 )
             }
             geometry.onSwitchStarted(target, startPositionMs, initialWidth, initialHeight)
-            audio.reset()
-            tuning.reset()
+            if (!isRecoveryReload) {
+                audio.reset()
+                tuning.reset()
+            }
             playbackController.onLoadStarted()
             store.update { it.copy(playbackState = PlaybackState.BUFFERING) }
             timeline.onLoadStarted(startPositionMs, initialDurationMs)

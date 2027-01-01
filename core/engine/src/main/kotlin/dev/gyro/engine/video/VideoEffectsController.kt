@@ -43,7 +43,7 @@ class VideoEffectsController(
     override val saturation: StateFlow<Int> = _saturation.asStateFlow()
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
-        syncColorBaselines(userOptions, seedCurrentValues = true)
+        syncColorBaselines(userOptions, previousUserOptions = null, seedCurrentValues = true)
     }
 
     override fun onConfigChanged(
@@ -52,10 +52,15 @@ class VideoEffectsController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
-        syncColorBaselines(newUserOptions, seedCurrentValues = false)
+        syncColorBaselines(newUserOptions, previousUserOptions = previousUserOptions, seedCurrentValues = false)
     }
 
-    private fun syncColorBaselines(userOptions: Map<String, String>, seedCurrentValues: Boolean) {
+    private fun syncColorBaselines(
+        userOptions: Map<String, String>,
+        previousUserOptions: Map<String, String>?,
+        seedCurrentValues: Boolean,
+    ) {
+        val current = store.current
         val brightnessBase = userOptions.parseColorBaseline("brightness")
         val contrastBase = userOptions.parseColorBaseline("contrast")
         val saturationBase = userOptions.parseColorBaseline("saturation")
@@ -69,7 +74,27 @@ class VideoEffectsController(
                 saturation = if (seedCurrentValues) saturationBase else it.saturation,
             )
         }
+        if (previousUserOptions != null) {
+            if (previousUserOptions.hasKey("brightness") && !userOptions.hasKey("brightness") &&
+                current.brightness == current.brightnessBaseline
+            ) {
+                setBrightness(brightnessBase)
+            }
+            if (previousUserOptions.hasKey("contrast") && !userOptions.hasKey("contrast") &&
+                current.contrast == current.contrastBaseline
+            ) {
+                setContrast(contrastBase)
+            }
+            if (previousUserOptions.hasKey("saturation") && !userOptions.hasKey("saturation") &&
+                current.saturation == current.saturationBaseline
+            ) {
+                setSaturation(saturationBase)
+            }
+        }
     }
+
+    private fun Map<String, String>.hasKey(key: String): Boolean =
+        keys.any { it.trim().equals(key, ignoreCase = true) }
 
     private fun Map<String, String>.parseColorBaseline(key: String): Int =
         entries.firstOrNull { it.key.trim().equals(key, ignoreCase = true) }

@@ -116,4 +116,56 @@ class EngineScopeLifecycleTest {
         assertFalse(engine.shaders.shaderState.value.isActive)
         assertEquals(0.75f, engine.speed.value, 0.001f)
     }
+
+    @Test
+    fun recoveryReload_preservesFileScopedVolumeAndDelays() {
+        val bridge = FakeMpvNativeBridge()
+        val engine = GyroPlayerEngine(bridge = bridge)
+        engine.attachSurface(Any())
+        engine.load("file:///stream.mkv")
+
+        engine.audio.setSoftwareVolume(160.0)
+        engine.tuning.setSubtitleDelay(0.8)
+        engine.tuning.setSecondarySubDelay(-0.4)
+        engine.tuning.setAudioDelay(0.2)
+
+        engine.load(
+            dev.gyro.engine.api.media.MediaItem(
+                target = "file:///stream.mkv",
+                startPositionMs = 12_000L,
+                isRecoveryReload = true,
+            ),
+        )
+
+        assertEquals(160.0, engine.audio.softwareVolume.value, 0.001)
+        assertEquals(0.8, engine.tuning.subtitleDelaySec.value, 0.001)
+        assertEquals(-0.4, engine.tuning.secondarySubDelaySec.value, 0.001)
+        assertEquals(0.2, engine.tuning.audioDelaySec.value, 0.001)
+
+        // Real libmpv applies reset-on-next-file on every loadfile, so the command itself must carry
+        // the active delays as per-file options to survive recovery reload on device.
+        val recoveryLoadCmd = bridge.commands.last { it.firstOrNull() == "loadfile" }
+        val recoveryOpts = recoveryLoadCmd.getOrNull(4).orEmpty()
+        assertTrue("Expected sub-delay in loadfile options: $recoveryOpts", "sub-delay=0.800" in recoveryOpts)
+        assertTrue(
+            "Expected secondary-sub-delay in loadfile options: $recoveryOpts",
+            "secondary-sub-delay=-0.400" in recoveryOpts,
+        )
+        assertTrue("Expected audio-delay in loadfile options: $recoveryOpts", "audio-delay=0.200" in recoveryOpts)
+
+        // A normal load (switching episodes) still resets all FILE-scoped controls and omits recovery delays.
+        engine.load("file:///next.mkv")
+        assertEquals(100.0, engine.audio.softwareVolume.value, 0.001)
+        assertEquals(0.0, engine.tuning.subtitleDelaySec.value, 0.001)
+        assertEquals(0.0, engine.tuning.secondarySubDelaySec.value, 0.001)
+        assertEquals(0.0, engine.tuning.audioDelaySec.value, 0.001)
+        val normalLoadCmd = bridge.commands.last { it.firstOrNull() == "loadfile" }
+        val normalOpts = normalLoadCmd.getOrNull(4).orEmpty()
+        assertFalse("Unexpected sub-delay on normal load: $normalOpts", "sub-delay=" in normalOpts)
+        assertFalse(
+            "Unexpected secondary-sub-delay on normal load: $normalOpts",
+            "secondary-sub-delay=" in normalOpts,
+        )
+        assertFalse("Unexpected audio-delay on normal load: $normalOpts", "audio-delay=" in normalOpts)
+    }
 }

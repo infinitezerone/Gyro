@@ -171,7 +171,7 @@ class SyncTuningController(
         layeredBindings.forEach { binding ->
             initializeLayeredBinding(binding, settings, normalizedOptions, overridden)
         }
-        syncDelayBaselines(normalizedOptions, seedCurrentValues = true)
+        syncDelayBaselines(normalizedOptions, normalizedPrev = null, seedCurrentValues = true)
         _mpvConfOverriddenKeys.value = overridden
         applySubtitleViewportPolicy()
     }
@@ -186,7 +186,7 @@ class SyncTuningController(
         val normalizedNew = newUserOptions.normalizedKeys()
         hasExplicitSubScaleWithWindow = normalizedNew.containsKey("sub-scale-with-window")
         hasExplicitSubUseMargins = normalizedNew.containsKey("sub-use-margins")
-        syncDelayBaselines(normalizedNew, seedCurrentValues = false)
+        syncDelayBaselines(normalizedNew, normalizedPrev = normalizedPrev, seedCurrentValues = false)
         applySubtitleViewportPolicy()
 
         val overridden = _mpvConfOverriddenKeys.value.toMutableSet()
@@ -399,7 +399,12 @@ class SyncTuningController(
         bridge.setPropertyDouble("audio-delay", snapshot.audioDelayBaselineSec)
     }
 
-    private fun syncDelayBaselines(normalizedOptions: Map<String, String>, seedCurrentValues: Boolean) {
+    private fun syncDelayBaselines(
+        normalizedOptions: Map<String, String>,
+        normalizedPrev: Map<String, String>?,
+        seedCurrentValues: Boolean,
+    ) {
+        val current = store.current
         val subBase = normalizedOptions["sub-delay"]?.trim()?.toDoubleOrNull()?.coerceIn(SUB_DELAY_RANGE) ?: 0.0
         val secSubBase =
             normalizedOptions["secondary-sub-delay"]?.trim()?.toDoubleOrNull()?.coerceIn(SUB_DELAY_RANGE) ?: 0.0
@@ -413,6 +418,23 @@ class SyncTuningController(
                 secondarySubDelaySec = if (seedCurrentValues) secSubBase else it.secondarySubDelaySec,
                 audioDelaySec = if (seedCurrentValues) audioBase else it.audioDelaySec,
             )
+        }
+        if (normalizedPrev != null) {
+            if ("sub-delay" in normalizedPrev && "sub-delay" !in normalizedOptions &&
+                current.subtitleDelaySec == current.subtitleDelayBaselineSec
+            ) {
+                setSubtitleDelay(subBase)
+            }
+            if ("secondary-sub-delay" in normalizedPrev && "secondary-sub-delay" !in normalizedOptions &&
+                current.secondarySubDelaySec == current.secondarySubDelayBaselineSec
+            ) {
+                setSecondarySubDelay(secSubBase)
+            }
+            if ("audio-delay" in normalizedPrev && "audio-delay" !in normalizedOptions &&
+                current.audioDelaySec == current.audioDelayBaselineSec
+            ) {
+                setAudioDelay(audioBase)
+            }
         }
     }
 

@@ -93,7 +93,7 @@ class AudioEffectsController(
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
         ensureDeviceListenerRegistered()
-        syncSoftwareVolumeBaseline(userOptions, seedCurrentValue = true)
+        syncSoftwareVolumeBaseline(userOptions, previousUserOptions = null, seedCurrentValue = true)
         userBaseAf = userOptions.normalizedLookup("af") ?: ""
         val confSpdif = userOptions.normalizedLookup("audio-spdif")
         if (confSpdif != null) {
@@ -139,7 +139,7 @@ class AudioEffectsController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
-        syncSoftwareVolumeBaseline(newUserOptions, seedCurrentValue = false)
+        syncSoftwareVolumeBaseline(newUserOptions, previousUserOptions = previousUserOptions, seedCurrentValue = false)
         val newBaseAf = newUserOptions.normalizedLookup("af") ?: ""
         val afChanged = newBaseAf != userBaseAf
         if (afChanged) {
@@ -207,17 +207,26 @@ class AudioEffectsController(
         }
     }
 
-    private fun syncSoftwareVolumeBaseline(userOptions: Map<String, String>, seedCurrentValue: Boolean) {
-        val baseline = userOptions.normalizedLookup("volume")
-            ?.trim()
-            ?.toDoubleOrNull()
-            ?.coerceIn(0.0, 200.0)
-            ?: 100.0
+    private fun syncSoftwareVolumeBaseline(
+        userOptions: Map<String, String>,
+        previousUserOptions: Map<String, String>?,
+        seedCurrentValue: Boolean,
+    ) {
+        val current = store.current
+        val newRaw = userOptions.normalizedLookup("volume")
+        val baseline = newRaw?.trim()?.toDoubleOrNull()?.coerceIn(0.0, 200.0) ?: 100.0
         store.update {
             it.copy(
                 softwareVolumeBaseline = baseline,
                 softwareVolume = if (seedCurrentValue) baseline else it.softwareVolume,
             )
+        }
+        val removedWhileAtBaseline = previousUserOptions != null &&
+            previousUserOptions.normalizedLookup("volume") != null &&
+            newRaw == null &&
+            current.softwareVolume == current.softwareVolumeBaseline
+        if (removedWhileAtBaseline) {
+            resetSoftwareGain()
         }
     }
 

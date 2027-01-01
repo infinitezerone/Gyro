@@ -13,7 +13,9 @@ data class MediaItem(
     val initialWidth: Int = 0,
     val initialHeight: Int = 0,
     val target: String = uri?.toString().orEmpty(),
-    val httpHeaders: Map<String, String> = emptyMap()
+    val httpHeaders: Map<String, String> = emptyMap(),
+    /** True when reloading the same source for error/network recovery; preserves FILE-scoped controls. */
+    val isRecoveryReload: Boolean = false,
 ) {
     constructor(
         target: String,

@@ -373,4 +373,26 @@ class AudioEffectsControllerTest {
         assertEquals(85.0, controller.softwareVolume.value, 0.001)
         assertEquals("", bridge.properties["af"])
     }
+
+    @Test
+    fun testRemovingVolumeFromMpvConf_resetsImmediatelyWhenUntouched() {
+        val store = dev.gyro.engine.state.PlaybackStore()
+        val scopedController = AudioEffectsController(bridge, store)
+
+        scopedController.onEngineInitialized(
+            settings = UserSettings(),
+            userOptions = mapOf("volume" to "140"),
+        )
+        assertEquals(140.0, scopedController.softwareVolume.value, 0.001)
+
+        scopedController.onConfigChanged(
+            previousSettings = UserSettings(),
+            newSettings = UserSettings(),
+            previousUserOptions = mapOf("volume" to "140"),
+            newUserOptions = emptyMap(),
+        )
+        assertEquals(100.0, store.current.softwareVolumeBaseline, 0.001)
+        assertEquals(100.0, scopedController.softwareVolume.value, 0.001)
+        assertEquals(100.0, bridge.properties["volume"] as Double, 0.001)
+    }
 }

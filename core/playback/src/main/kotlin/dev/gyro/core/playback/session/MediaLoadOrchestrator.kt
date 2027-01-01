@@ -63,6 +63,7 @@ internal class MediaLoadOrchestrator(
         val httpHeaders: Map<String, String>,
         val externalSubtitles: List<ExternalSubtitle>,
         val preserveHwdecOverride: Boolean,
+        val isRecoveryReload: Boolean,
     )
 
     fun load(source: PlaybackSource): Job? {
@@ -129,6 +130,7 @@ internal class MediaLoadOrchestrator(
 
     private fun preparePlaylistAndMetadata(source: PlaybackSource, targetUri: Uri): LoadSourceMetadata {
         val preserveHwdecOverride = (source as? PlaybackSource.UriItem)?.preserveHwdecOverride == true
+        val isRecoveryReload = (source as? PlaybackSource.UriItem)?.isRecoveryReload == true
         val startPosOverrideMs = when (source) {
             is PlaybackSource.FromPlaylist -> source.startPositionOverrideMs
             is PlaybackSource.Single -> source.startPositionOverrideMs
@@ -161,6 +163,7 @@ internal class MediaLoadOrchestrator(
             httpHeaders = httpHeaders,
             externalSubtitles = externalSubtitles,
             preserveHwdecOverride = preserveHwdecOverride,
+            isRecoveryReload = isRecoveryReload,
         )
     }
 
@@ -309,6 +312,7 @@ internal class MediaLoadOrchestrator(
         initialHeight = resolveInitialDimension(metadata.height, progress?.videoHeight),
         target = offlineLocalPath ?: targetUri.toString(),
         httpHeaders = if (offlineLocalPath != null) emptyMap() else effectiveHeaders,
+        isRecoveryReload = metadata.isRecoveryReload,
     )
 
     private fun resolveInitialDuration(
@@ -586,6 +590,7 @@ internal class MediaLoadOrchestrator(
                 skipIfAlreadyActive = false,
                 startPositionOverrideMs = resumePosMs,
                 preserveHwdecOverride = true,
+                isRecoveryReload = true,
             )
         )
     }
@@ -600,7 +605,7 @@ internal class MediaLoadOrchestrator(
         sessionStateHolder.launchLoad(uri = reloadTarget, scope = scope) { isCurrent ->
             if (!isCurrent()) return@launchLoad
             sessionStateHolder.setResolvedMediaUri(resolvedTarget)
-            engine.load(rawItem)
+            engine.load(rawItem.copy(isRecoveryReload = true))
         }
     }
 

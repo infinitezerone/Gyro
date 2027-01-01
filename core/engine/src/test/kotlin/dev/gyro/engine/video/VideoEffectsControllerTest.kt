@@ -142,5 +142,21 @@ class VideoEffectsControllerTest {
         scopedController.resetColors()
         assertEquals(0, scopedController.brightness.value)
         assertEquals(0L, bridge.properties["brightness"])
+
+        // Removing a baseline key while current value still equals the old baseline resets immediately.
+        scopedController.onEngineInitialized(
+            settings = dev.gyro.core.model.UserSettings(),
+            userOptions = mapOf("contrast" to "18"),
+        )
+        assertEquals(18, scopedController.contrast.value)
+        scopedController.onConfigChanged(
+            previousSettings = dev.gyro.core.model.UserSettings(),
+            newSettings = dev.gyro.core.model.UserSettings(),
+            previousUserOptions = mapOf("contrast" to "18"),
+            newUserOptions = emptyMap(),
+        )
+        assertEquals(0, store.current.contrastBaseline)
+        assertEquals(0, scopedController.contrast.value)
+        assertEquals(0L, bridge.properties["contrast"])
     }
 }

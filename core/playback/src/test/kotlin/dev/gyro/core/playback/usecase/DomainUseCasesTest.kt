@@ -1734,7 +1734,7 @@ class DomainUseCasesTest {
         runCurrent()
         assertEquals(1.5f, engine.state.value.speed, 0.001f)
         assertEquals(
-            "sub-delay,audio-delay,ab-loop-a,ab-loop-b,secondary-sid",
+            "sub-delay,secondary-sub-delay,audio-delay,ab-loop-a,ab-loop-b,secondary-sid",
             fakeBridge.options["reset-on-next-file"],
         )
 

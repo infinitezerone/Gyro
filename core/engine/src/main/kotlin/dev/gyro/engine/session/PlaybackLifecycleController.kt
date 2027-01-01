@@ -669,7 +669,7 @@ open class PlaybackLifecycleController(
     override fun onEngineInitialized(
         settings: dev.gyro.core.model.UserSettings,
         userOptions: Map<String, String>,
-    ) = syncSpeedBaseline(userOptions, seedCurrentValue = true)
+    ) = syncSpeedBaseline(userOptions, previousUserOptions = null, seedCurrentValue = true)
 
     override fun onConfigChanged(
         previousSettings: dev.gyro.core.model.UserSettings,
@@ -677,21 +677,19 @@ open class PlaybackLifecycleController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>,
     ) {
-        syncSpeedBaseline(newUserOptions, seedCurrentValue = false)
+        syncSpeedBaseline(newUserOptions, previousUserOptions, seedCurrentValue = false)
         if (previousSettings.defaultHwdec != newSettings.defaultHwdec ||
             previousUserOptions["hwdec"] != newUserOptions["hwdec"]
-        ) {
-            requestedHwdec = null
-        }
+        ) requestedHwdec = null
     }
 
-    private fun syncSpeedBaseline(userOptions: Map<String, String>, seedCurrentValue: Boolean) {
-        val baseline = userOptions.entries
-            .firstOrNull { it.key.trim().equals("speed", ignoreCase = true) }
-            ?.value?.trim()?.toDoubleOrNull()?.coerceIn(0.25, 4.0)?.toFloat() ?: 1.0f
-        store.update {
-            it.copy(speedBaseline = baseline, speed = if (seedCurrentValue) baseline else it.speed)
-        }
+    private fun syncSpeedBaseline(userOptions: Map<String, String>, previousUserOptions: Map<String, String>?, seedCurrentValue: Boolean) {
+        val current = store.current
+        val newRaw = userOptions.entries.firstOrNull { it.key.trim().equals("speed", ignoreCase = true) }?.value
+        val baseline = newRaw?.trim()?.toDoubleOrNull()?.coerceIn(0.25, 4.0)?.toFloat() ?: 1.0f
+        store.update { it.copy(speedBaseline = baseline, speed = if (seedCurrentValue) baseline else it.speed) }
+        val removed = previousUserOptions != null && previousUserOptions.keys.any { it.trim().equals("speed", true) } && newRaw == null
+        if (removed && current.speed == current.speedBaseline) setSpeed(baseline)
     }
 
     override fun reset() {
