@@ -485,7 +485,7 @@ fun BrowserRoute(
             onForwardClick = { activeTabId?.let(tabManager::goForward) },
             onRefreshOrStopClick = {
                 val id = activeTabId ?: return@BrowserScreen
-                if (uiState.isLoading) tabManager.stopLoading(id) else tabManager.reload(id)
+                if (uiState.isLoading) tabManager.stopLoading(id) else { viewModel.clearSniffedItems(id); tabManager.reload(id) }
             },
             onAddressChange = viewModel::updateAddressBarText,
             onAddressFocusChange = viewModel::setAddressBarFocused,
@@ -653,7 +653,7 @@ fun BrowserRoute(
             onToggleDesktopMode = {
                 val id = activeTabId ?: return@BrowserMenuSheet
                 val next = viewModel.toggleDesktopMode(id)
-                tabManager.setDesktopMode(id, next)
+                if (tabManager.setDesktopMode(id, next)) viewModel.clearSniffedItems(id)
                 activeSheet = null
             },
             onShare = {
@@ -672,7 +672,7 @@ fun BrowserRoute(
                 val id = activeTabId ?: return@BrowserUserAgentSheet
                 val preset = option.toPreset()
                 viewModel.setUserAgentPreset(id, preset, customUa)
-                tabManager.setUserAgent(id, preset, customUa)
+                if (tabManager.setUserAgent(id, preset, customUa)) viewModel.clearSniffedItems(id)
             },
             onDismiss = { activeSheet = null },
         )

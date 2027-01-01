@@ -392,22 +392,20 @@ internal class BrowserTabPool(
         }
     }
 
-    fun setDesktopMode(tabId: String, enabled: Boolean) {
-        setUserAgent(
-            tabId = tabId,
-            preset = if (enabled) BrowserUserAgentPreset.DESKTOP_CHROME else BrowserUserAgentPreset.DEFAULT,
-            customUserAgent = "",
-        )
-    }
+    fun setDesktopMode(tabId: String, enabled: Boolean): Boolean = setUserAgent(
+        tabId = tabId,
+        preset = if (enabled) BrowserUserAgentPreset.DESKTOP_CHROME else BrowserUserAgentPreset.DEFAULT,
+        customUserAgent = "",
+    )
 
     fun setUserAgent(
         tabId: String,
         preset: BrowserUserAgentPreset,
         customUserAgent: String = "",
-    ) {
-        val managed = tabs[tabId] ?: return
+    ): Boolean {
+        val managed = tabs[tabId] ?: return false
         val cleanCustom = customUserAgent.trim()
-        if (managed.userAgentPreset == preset && managed.customUserAgent == cleanCustom) return
+        if (managed.userAgentPreset == preset && managed.customUserAgent == cleanCustom) return false
         managed.userAgentPreset = preset
         managed.customUserAgent = cleanCustom
         BrowserSnifferBridge.applyUserAgent(
@@ -421,7 +419,9 @@ internal class BrowserTabPool(
         val current = managed.webView.url
         if (!current.isNullOrBlank() && isHttpUrl(current)) {
             managed.webView.reload()
+            return true
         }
+        return false
     }
 
     fun findInPage(tabId: String, query: String) {

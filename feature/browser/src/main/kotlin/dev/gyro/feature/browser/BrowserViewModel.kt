@@ -411,9 +411,7 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun clearSniffedItems(tabId: String) {
-        if (_uiState.value.activeTabId == tabId) {
-            downloadCoordinator.dismissHlsPicker()
-        }
+        if (_uiState.value.activeTabId == tabId) downloadCoordinator.dismissHlsPicker()
         snifferState.resetTab(tabId, clearTitles = false)
         updateTabAndProject(tabId) { it.copy(sniffedCount = 0) }
     }
@@ -421,18 +419,14 @@ class BrowserViewModel @Inject constructor(
     fun onSpaRouteChanged(tabId: String, newUrl: String) {
         val cleanUrl = newUrl.trim()
         if (!isHttpUrl(cleanUrl) || isTabOnStartPage(tabId)) return
-        if (_uiState.value.activeTabId == tabId) {
-            downloadCoordinator.dismissHlsPicker()
-        }
+        if (_uiState.value.activeTabId == tabId) downloadCoordinator.dismissHlsPicker()
         snifferState.resetTab(tabId, clearTitles = false)
         updateTabAndProject(tabId) { it.copy(url = cleanUrl, sniffedCount = 0) }
         persistSession()
     }
 
     fun navigateHome(tabId: String) {
-        if (_uiState.value.activeTabId == tabId) {
-            downloadCoordinator.dismissHlsPicker()
-        }
+        if (_uiState.value.activeTabId == tabId) downloadCoordinator.dismissHlsPicker()
         snifferState.resetTab(tabId, clearTitles = true)
         runtimeByTab[tabId] = TabRuntimeState()
         updateTabAndProject(tabId) {
@@ -451,9 +445,7 @@ class BrowserViewModel @Inject constructor(
 
     private fun onUrlSubmittedInternal(tabId: String, normalizedUrl: String, persist: Boolean) {
         if (normalizedUrl.isEmpty()) return
-        if (_uiState.value.activeTabId == tabId) {
-            downloadCoordinator.dismissHlsPicker()
-        }
+        if (_uiState.value.activeTabId == tabId) downloadCoordinator.dismissHlsPicker()
         snifferState.resetTab(tabId, clearTitles = true)
         runtimeByTab[tabId] = TabRuntimeState(isLoading = true, progress = 0)
         updateTabAndProject(tabId) { it.copy(url = normalizedUrl, sniffedCount = 0) }
@@ -522,9 +514,7 @@ class BrowserViewModel @Inject constructor(
             currentRuntime.lastCommittedUrl.isNotEmpty() &&
             normalizePageKey(currentRuntime.lastCommittedUrl) != normalizePageKey(url)
         if (changedPage) {
-            if (_uiState.value.activeTabId == tabId) {
-                downloadCoordinator.dismissHlsPicker()
-            }
+            if (_uiState.value.activeTabId == tabId) downloadCoordinator.dismissHlsPicker()
             snifferState.resetTab(tabId, clearTitles = true)
         }
         updateRuntime(tabId) {
@@ -532,16 +522,14 @@ class BrowserViewModel @Inject constructor(
                 isLoading = true,
                 progress = 10,
                 errorMessage = null,
+                lastCommittedTitle = if (changedPage) "" else it.lastCommittedTitle,
                 findQuery = if (changedPage) "" else it.findQuery,
                 findActiveMatch = if (changedPage) 0 else it.findActiveMatch,
                 findMatchCount = if (changedPage) 0 else it.findMatchCount,
             )
         }
         updateTabAndProject(tabId) { tab ->
-            tab.copy(
-                url = url.ifBlank { tab.url },
-                sniffedCount = if (changedPage) 0 else tab.sniffedCount,
-            )
+            tab.copy(url = url.ifBlank { tab.url }, sniffedCount = if (changedPage) 0 else tab.sniffedCount)
         }
     }
 

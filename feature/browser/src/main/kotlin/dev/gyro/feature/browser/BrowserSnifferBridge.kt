@@ -451,10 +451,10 @@ internal object BrowserSnifferBridge {
   function hookSpaRouting() {
     try {
       if (window !== window.top || !window.history) return;
-      var lastRouteKey = (window.location.origin || '') + (window.location.pathname || '');
+      var lastRouteKey = (window.location.origin || '') + (window.location.pathname || '') + (window.location.search || '') + (window.location.hash || '');
       var notifyIfChanged = function() {
         try {
-          var nextKey = (window.location.origin || '') + (window.location.pathname || '');
+          var nextKey = (window.location.origin || '') + (window.location.pathname || '') + (window.location.search || '') + (window.location.hash || '');
           if (nextKey && nextKey !== lastRouteKey) {
             lastRouteKey = nextKey;
             lastPosterUrl = '';

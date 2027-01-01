@@ -186,8 +186,13 @@ internal fun createBrowserWebViewClient(
         val safeUrl = url.orEmpty()
         if (isBlankUrl(safeUrl) || isStaleCallback(managed)) return
         val capturedEpoch = managed.navigationEpoch
+        val prevKey = normalizePageKey(managed.currentPageUrl.get())
+        val nextKey = normalizePageKey(safeUrl)
         managed.currentPageUrl.set(safeUrl)
         managed.currentPagePosterUrl.set("")
+        if (prevKey.isNotEmpty() && prevKey != nextKey) {
+            managed.currentPageTitle.set("")
+        }
         if (capturedEpoch == managed.navigationEpoch) {
             callbacksProvider()?.onPageStarted(managed.id, safeUrl)
         }
@@ -215,6 +220,7 @@ internal fun createBrowserWebViewClient(
             canGoBack = view?.canGoBack() == true,
             canGoForward = view?.canGoForward() == true,
         )
+        BrowserSnifferRescan.trigger(view)
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
@@ -237,6 +243,7 @@ internal fun createBrowserWebViewClient(
         if (isHttpUrl(safeUrl)) {
             callbacksProvider()?.onPageCommitted(managed.id, safeUrl, safeTitle)
         }
+        BrowserSnifferRescan.trigger(view)
         saveTabStateIfEnabled(managed)
     }
 

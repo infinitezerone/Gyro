@@ -7,6 +7,7 @@ import dev.gyro.core.model.RawNetworkResource
 import dev.gyro.core.model.SniffedMediaItem
 import dev.gyro.core.model.SniffedMediaKind
 import dev.gyro.core.model.StreamUrlParser
+import java.util.Locale
 import kotlinx.coroutines.Job
 
 internal data class SniffedEnrichment(
@@ -29,6 +30,32 @@ internal data class SnifferUpdate(
     val variantCounts: Map<String, Int>,
 )
 
+/** Headers refreshed live from WebView or set by the download client; never persisted across navigations. */
+private val EPHEMERAL_HEADER_NAMES = setOf(
+    "cookie",
+    "referer",
+    "user-agent",
+    "accept",
+    "range",
+    "host",
+    "connection",
+    "content-length",
+)
+
+private fun extractIrreplaceableHeaders(headers: Map<String, String>): Map<String, String> {
+    if (headers.isEmpty()) return emptyMap()
+    val extras = LinkedHashMap<String, String>()
+    for ((rawKey, rawValue) in headers) {
+        val key = rawKey.trim()
+        val value = rawValue.trim()
+        if (key.isEmpty() || value.isEmpty()) continue
+        if (key.lowercase(Locale.ROOT) !in EPHEMERAL_HEADER_NAMES) {
+            extras[key] = value
+        }
+    }
+    return extras
+}
+
 internal class TabSnifferData {
     val accumulator = MediaSnifferAccumulator()
     val pageTitles = LinkedHashMap<String, String>()
@@ -40,6 +67,8 @@ internal class TabSnifferData {
     val hlsVariantCounts = LinkedHashMap<String, Int>()
     val suppressedChildrenByParent = LinkedHashMap<String, Set<String>>()
     val suppressedChildren = LinkedHashSet<String>()
+    /** Lightweight LRU memory of non-standard request headers (e.g. Authorization, X-Token) per URL. */
+    val capturedExtraHeadersByUrl = LinkedHashMap<String, Map<String, String>>()
     var hasBlobVideo: Boolean = false
 
     fun resetSniffer(clearTitles: Boolean) {
@@ -63,6 +92,23 @@ internal class TabSnifferData {
         probeJobs.clear()
         toCancel.forEach { it.cancel() }
     }
+
+    fun rememberExtraHeaders(canonicalKey: String, headers: Map<String, String>, maxEntries: Int) {
+        val extras = extractIrreplaceableHeaders(headers)
+        if (extras.isEmpty()) return
+        capturedExtraHeadersByUrl.remove(canonicalKey)
+        capturedExtraHeadersByUrl[canonicalKey] = extras
+        while (capturedExtraHeadersByUrl.size > maxEntries) {
+            val oldest = capturedExtraHeadersByUrl.keys.firstOrNull() ?: break
+            capturedExtraHeadersByUrl.remove(oldest)
+        }
+    }
+
+    fun mergeRememberedExtraHeaders(canonicalKey: String, resource: RawNetworkResource): RawNetworkResource {
+        val saved = capturedExtraHeadersByUrl[canonicalKey] ?: return resource
+        val merged = mergeRequestHeadersCaseInsensitive(existing = saved, overrides = resource.headers)
+        return resource.copy(headers = merged)
+    }
 }
 
 internal fun hasAuthOrRefererHeaders(headers: Map<String, String>): Boolean =
@@ -74,8 +120,9 @@ internal fun hasAuthOrRefererHeaders(headers: Map<String, String>): Boolean =
     }
 
 /**
- * Thread-safe (caller holds lock) per-tab sniffer state container handling HLS child-variant
- * suppression, metadata enrichment overrides, and proactive probe retry eligibility.
+ * Thread-safe per-tab sniffer state container handling HLS child-variant suppression, metadata
+ * enrichment overrides, proactive probe retry eligibility, and lightweight header memory for
+ * re-scanned media URLs after BFCache back/forward navigation.
  */
 internal class BrowserSnifferState {
 
@@ -133,9 +180,15 @@ internal class BrowserSnifferState {
         resource: RawNetworkResource,
     ): Pair<SnifferUpdate, SniffedMediaItem?>? = synchronized(lock) {
         val data = tabs[tabId] ?: return@synchronized null
-        if (!data.accumulator.ingest(resource)) return@synchronized null
-        val update = buildUpdateLocked(data)
         val resourceKey = MediaSnifferAccumulator.canonicalKey(resource.url)
+        val enrichedResource = if (resourceKey.isNotEmpty()) {
+            data.rememberExtraHeaders(resourceKey, resource.headers, MAX_CAPTURED_HEADER_ENTRIES)
+            data.mergeRememberedExtraHeaders(resourceKey, resource)
+        } else {
+            resource
+        }
+        if (!data.accumulator.ingest(enrichedResource)) return@synchronized null
+        val update = buildUpdateLocked(data)
         val probeTarget = update.snapshot.firstOrNull { item ->
             MediaSnifferAccumulator.canonicalKey(item.url) == resourceKey &&
                 shouldProactivelyProbeLocked(data, resourceKey, item)
@@ -460,5 +513,6 @@ internal class BrowserSnifferState {
 
     private companion object {
         const val MILLIS_PER_SECOND = 1000.0
+        const val MAX_CAPTURED_HEADER_ENTRIES = 128
     }
 }
