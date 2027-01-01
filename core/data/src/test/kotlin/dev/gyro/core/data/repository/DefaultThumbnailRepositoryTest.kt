@@ -7,9 +7,11 @@ import android.media.MediaMetadataRetriever
 import android.net.TestUri
 import coil3.ImageLoader
 import coil3.asImage
+import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import dev.gyro.core.common.media.StreamPosterKey
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -302,5 +304,87 @@ class DefaultThumbnailRepositoryTest {
 
         repository.release()
         assertNull(repository.peekThumbnail(uri, timeMs = 8_500L))
+    }
+
+    @Test
+    fun getStreamArtwork_loadsDirectPosterUnderSharedStreamCacheKey() = runTest(testDispatcher) {
+        val stream = "https://cdn.example.com/live/index.m3u8?token=abc"
+        val posterUrl = "https://cdn.example.com/poster.jpg"
+        val posterBitmap = mockk<Bitmap>(relaxed = true)
+        val remoteLoader = mockk<ImageLoader>()
+        val requestSlot = slot<ImageRequest>()
+        coEvery { remoteLoader.execute(capture(requestSlot)) } returns mockk<SuccessResult> {
+            every { image } returns posterBitmap.asImage()
+        }
+        val repository = DefaultThumbnailRepository(
+            context = context,
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
+            imageLoaderProvider = { mockk(relaxed = true) },
+            remoteImageLoaderProvider = { remoteLoader },
+        )
+
+        val result = repository.getStreamArtwork(
+            streamUri = stream,
+            posterUrl = posterUrl,
+            headers = mapOf("Referer" to "https://site.example"),
+            width = 512,
+            height = 512,
+        )
+
+        assertSame(posterBitmap, result)
+        val request = requestSlot.captured
+        assertEquals(posterUrl, request.data)
+        assertEquals(StreamPosterKey.of(stream), request.memoryCacheKey)
+        assertEquals(StreamPosterKey.of(stream), request.diskCacheKey)
+    }
+
+    @Test
+    fun getStreamArtwork_withoutPosterReadsCachedStreamPosterOnly() = runTest(testDispatcher) {
+        val stream = "https://cdn.example.com/live/index.m3u8?token=abc#player"
+        val cachedBitmap = mockk<Bitmap>(relaxed = true)
+        val remoteLoader = mockk<ImageLoader>()
+        val requestSlot = slot<ImageRequest>()
+        coEvery { remoteLoader.execute(capture(requestSlot)) } returns mockk<SuccessResult> {
+            every { image } returns cachedBitmap.asImage()
+        }
+        val repository = DefaultThumbnailRepository(
+            context = context,
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
+            imageLoaderProvider = { mockk(relaxed = true) },
+            remoteImageLoaderProvider = { remoteLoader },
+        )
+
+        val result = repository.getStreamArtwork(
+            streamUri = stream,
+            posterUrl = null,
+            headers = emptyMap(),
+            width = 512,
+            height = 512,
+        )
+
+        assertSame(cachedBitmap, result)
+        val request = requestSlot.captured
+        assertEquals(StreamPosterKey.normalize(stream), request.data)
+        assertEquals(StreamPosterKey.of(stream), request.diskCacheKey)
+        assertEquals(CachePolicy.DISABLED, request.networkCachePolicy)
+        assertEquals(CachePolicy.READ_ONLY, request.diskCachePolicy)
+    }
+
+    @Test
+    fun getStreamArtwork_ignoresBlankStreamUriWithoutTouchingLoader() = runTest(testDispatcher) {
+        val remoteLoader = mockk<ImageLoader>()
+        val repository = DefaultThumbnailRepository(
+            context = context,
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
+            imageLoaderProvider = { mockk(relaxed = true) },
+            remoteImageLoaderProvider = { remoteLoader },
+        )
+
+        assertNull(repository.getStreamArtwork(streamUri = null, posterUrl = "https://cdn.example.com/poster.jpg"))
+        assertNull(repository.getStreamArtwork(streamUri = "  ", posterUrl = null))
+        coVerify(exactly = 0) { remoteLoader.execute(any()) }
     }
 }

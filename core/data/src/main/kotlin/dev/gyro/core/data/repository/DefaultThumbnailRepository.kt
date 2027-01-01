@@ -7,6 +7,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import coil3.ImageLoader
 import coil3.disk.DiskCache
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
@@ -14,8 +17,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.media.StreamPosterKey
 import dev.gyro.core.data.thumbnail.FilmstripDiskCache
 import dev.gyro.core.data.thumbnail.LocalThumbnailLoader
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoaderQualifier
 import dev.gyro.core.data.thumbnail.ThumbnailDiskCache
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.data.thumbnail.isNativeFirstVideoFile
@@ -36,6 +42,7 @@ private const val THUMBNAIL_WIDTH = 240
 private const val THUMBNAIL_HEIGHT = 136
 private const val MAX_CACHE_KB = 16 * 1024
 private const val MAX_FAILED_BUCKETS = 256
+private val POSTER_FORWARDED_HEADERS = arrayOf("User-Agent", "Referer", "Cookie")
 
 /**
  * Thread-safe, main-safe implementation of [ThumbnailRepository] using injected
@@ -54,6 +61,7 @@ class DefaultThumbnailRepository internal constructor(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
     private val imageLoaderProvider: (Context) -> ImageLoader,
+    private val remoteImageLoaderProvider: (Context) -> ImageLoader = RemoteThumbnailLoader::get,
     private val filmstripDiskCacheProvider: () -> DiskCache? = { null },
     private val nativeFrameExtractor: (File, Long, Int, Int) -> Bitmap? = VideoThumbnailLoader::extractNativeFrameAt,
     private val nativeFrameReleaser: () -> Unit = VideoThumbnailLoader::releaseNativeFrameExtractor,
@@ -65,12 +73,14 @@ class DefaultThumbnailRepository internal constructor(
         @ApplicationScope scope: CoroutineScope,
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
         @LocalThumbnailLoader localImageLoader: ImageLoader,
+        @RemoteThumbnailLoaderQualifier remoteImageLoader: ImageLoader,
         @FilmstripDiskCache filmstripDiskCache: DiskCache,
     ) : this(
         context = context,
         scope = scope,
         ioDispatcher = ioDispatcher,
         imageLoaderProvider = { localImageLoader },
+        remoteImageLoaderProvider = { remoteImageLoader },
         filmstripDiskCacheProvider = { filmstripDiskCache },
     )
 
@@ -251,6 +261,71 @@ class DefaultThumbnailRepository internal constructor(
                 null
             }
         }
+    }
+
+    override suspend fun getStreamArtwork(
+        streamUri: String?,
+        posterUrl: String?,
+        headers: Map<String, String>,
+        width: Int,
+        height: Int,
+    ): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val cacheKey = StreamPosterKey.of(streamUri.orEmpty())
+        val normalizedStreamUri = StreamPosterKey.normalize(streamUri.orEmpty())
+        if (cacheKey.isEmpty()) return null
+        val cleanPosterUrl = posterUrl?.trim().orEmpty()
+        val hasDirectPoster = cleanPosterUrl.startsWith("http://", ignoreCase = true) ||
+            cleanPosterUrl.startsWith("https://", ignoreCase = true)
+        if (!hasDirectPoster && normalizedStreamUri.isEmpty()) return null
+        return withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
+            try {
+                val requestBuilder = if (hasDirectPoster) {
+                    ImageRequest.Builder(context)
+                        .data(cleanPosterUrl)
+                        .memoryCacheKey(cacheKey)
+                        .diskCacheKey(cacheKey)
+                        .size(width, height)
+                        .apply {
+                            buildPosterHeaders(headers)?.let { httpHeaders(it) }
+                        }
+                } else {
+                    // Cache-only lookup: the stream URI is a video, never fetched as an image.
+                    ImageRequest.Builder(context)
+                        .data(normalizedStreamUri)
+                        .memoryCacheKey(cacheKey)
+                        .diskCacheKey(cacheKey)
+                        .networkCachePolicy(CachePolicy.DISABLED)
+                        .diskCachePolicy(CachePolicy.READ_ONLY)
+                        .size(width, height)
+                }
+                when (val result = remoteImageLoaderProvider(context).execute(requestBuilder.build())) {
+                    is SuccessResult -> result.image.toBitmap()
+                    else -> null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun buildPosterHeaders(headers: Map<String, String>): NetworkHeaders? {
+        if (headers.isEmpty()) return null
+        val builder = NetworkHeaders.Builder()
+        var hasAny = false
+        for (targetName in POSTER_FORWARDED_HEADERS) {
+            val value = headers.entries.firstOrNull {
+                it.key.equals(targetName, ignoreCase = true)
+            }?.value?.trim()
+            if (!value.isNullOrEmpty()) {
+                builder.set(targetName, value)
+                hasAny = true
+            }
+        }
+        return if (hasAny) builder.build() else null
     }
 
     override fun release() {

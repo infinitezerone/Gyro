@@ -3,7 +3,6 @@ package dev.gyro.player.service
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.IBinder
 import android.util.Log
@@ -24,8 +23,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private data class NotificationArtworkRequest(
+    val mediaUri: Uri?,
+    val posterUrl: String?,
+    val headers: Map<String, String>,
+)
 
 /**
  * Foreground media playback service based on Media3 [MediaSessionService].
@@ -64,8 +71,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private var currentThumbnailUri: Uri? = null
-    private var currentThumbnailBitmap: Bitmap? = null
+    private var currentArtworkRequest: NotificationArtworkRequest? = null
     private var serviceScope: CoroutineScope? = null
 
     private var mediaSession: MediaSession? = null
@@ -103,9 +109,22 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             // Downloaded videos keep the remote target URI in currentUri; the locally decodable
             // file that artwork can be extracted from is only exposed on resolvedMediaUri.
-            session.resolvedMediaUri.collectLatest { uri ->
-                loadThumbnailIfNeeded(uri)
+            combine(
+                session.resolvedMediaUri,
+                session.playlist.items,
+                session.playlist.currentIndex,
+            ) { mediaUri, items, currentIndex ->
+                val currentItem = items.getOrNull(currentIndex)
+                NotificationArtworkRequest(
+                    mediaUri = mediaUri,
+                    posterUrl = currentItem?.thumbnailUrl?.trim()?.takeIf { it.isNotEmpty() },
+                    headers = currentItem?.httpHeaders.orEmpty(),
+                )
             }
+                .distinctUntilChanged()
+                .collectLatest { request ->
+                    loadArtworkIfNeeded(request)
+                }
         }
     }
 
@@ -139,17 +158,26 @@ class PlaybackService : MediaSessionService() {
         return START_STICKY
     }
 
-    private suspend fun loadThumbnailIfNeeded(uri: Uri?) {
-        if (uri == null) {
-            currentThumbnailUri = null
-            currentThumbnailBitmap = null
+    private suspend fun loadArtworkIfNeeded(request: NotificationArtworkRequest) {
+        if (request == currentArtworkRequest) return
+        currentArtworkRequest = request
+        if (request.mediaUri == null && request.posterUrl == null) {
             playerAdapter?.setArtworkBitmap(null)
             return
         }
-        if (uri == currentThumbnailUri) return
-        val bitmap = thumbnailRepository.getArtwork(uri, ARTWORK_SIZE_PX, ARTWORK_SIZE_PX)
-        currentThumbnailUri = uri
-        currentThumbnailBitmap = bitmap
+        val localArtwork = thumbnailRepository.getArtwork(
+            request.mediaUri,
+            ARTWORK_SIZE_PX,
+            ARTWORK_SIZE_PX,
+        )
+        val bitmap = localArtwork ?: thumbnailRepository.getStreamArtwork(
+            streamUri = request.mediaUri?.toString(),
+            posterUrl = request.posterUrl,
+            headers = request.headers,
+            width = ARTWORK_SIZE_PX,
+            height = ARTWORK_SIZE_PX,
+        )
+        if (currentArtworkRequest != request) return
         playerAdapter?.setArtworkBitmap(bitmap)
     }
 
@@ -188,8 +216,7 @@ class PlaybackService : MediaSessionService() {
         playerAdapter = null
         serviceScope?.cancel()
         serviceScope = null
-        currentThumbnailBitmap = null
-        currentThumbnailUri = null
+        currentArtworkRequest = null
         super.onDestroy()
     }
 }

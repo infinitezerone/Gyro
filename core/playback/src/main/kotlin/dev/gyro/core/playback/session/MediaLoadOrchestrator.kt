@@ -115,7 +115,12 @@ internal class MediaLoadOrchestrator(
             if (!inPlaylist) {
                 val title = source.displayTitle?.takeIf { it.isNotBlank() }
                     ?: engine.state.value.mediaTitle.ifBlank { targetUri.lastPathSegment ?: "Video" }
-                playlistStateHolder.setSingle(targetUri, title)
+                playlistStateHolder.setSingle(
+                    uriString = targetUri.toString(),
+                    displayName = title,
+                    thumbnailUrl = source.thumbnailUrl,
+                    httpHeaders = source.httpHeaders,
+                )
             }
         }
         sessionStateHolder.setSessionActive(true)
@@ -174,7 +179,12 @@ internal class MediaLoadOrchestrator(
             }
             is PlaybackSource.Single -> {
                 val title = source.displayTitle?.takeIf { it.isNotBlank() }
-                playlistStateHolder.setSingle(targetUri, title ?: "")
+                playlistStateHolder.setSingle(
+                    uriString = targetUri.toString(),
+                    displayName = title ?: "",
+                    thumbnailUrl = source.thumbnailUrl,
+                    httpHeaders = source.httpHeaders,
+                )
                 Triple(title, 0, 0)
             }
             is PlaybackSource.UriItem -> {
@@ -270,7 +280,12 @@ internal class MediaLoadOrchestrator(
         resolvedTitle: String?,
     ) {
         if (source is PlaybackSource.Single && metadata.knownTitle == null) {
-            playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
+            playlistStateHolder.setSingle(
+                uriString = targetUri.toString(),
+                displayName = resolvedTitle ?: targetUri.lastPathSegment ?: "Video",
+                thumbnailUrl = source.thumbnailUrl,
+                httpHeaders = source.httpHeaders,
+            )
         }
     }
 

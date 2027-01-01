@@ -83,6 +83,7 @@ class MainActivityViewModel @Inject constructor(
         displayTitle: String? = null,
         startPositionOverrideMs: Long? = null,
         preferOnline: Boolean = false,
+        thumbnailUrl: String? = null,
     ) {
         session.load(
             PlaybackSource.Single(
@@ -92,6 +93,7 @@ class MainActivityViewModel @Inject constructor(
                 httpHeaders = httpHeaders,
                 httpHeadersExplicit = httpHeadersExplicit,
                 preferOnline = preferOnline,
+                thumbnailUrl = thumbnailUrl,
             )
         )
     }

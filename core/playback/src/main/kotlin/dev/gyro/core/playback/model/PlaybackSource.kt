@@ -38,6 +38,8 @@ sealed interface PlaybackSource {
         val externalSubtitles: List<ExternalSubtitle> = emptyList(),
         val httpHeadersExplicit: Boolean = false,
         val preferOnline: Boolean = false,
+        /** Poster image URL when the source (e.g. browser sniffer) already knows the cover. */
+        val thumbnailUrl: String? = null,
     ) : PlaybackSource
 
     /**

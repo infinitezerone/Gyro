@@ -157,6 +157,7 @@ fun GyroNavDisplay(
         displayTitle: String? = null,
         startPositionOverrideMs: Long? = null,
         preferOnline: Boolean = false,
+        thumbnailUrl: String? = null,
     ) {
         viewModel.onPlaySingleUri(
             uri = uri,
@@ -165,6 +166,7 @@ fun GyroNavDisplay(
             displayTitle = displayTitle,
             startPositionOverrideMs = startPositionOverrideMs,
             preferOnline = preferOnline,
+            thumbnailUrl = thumbnailUrl,
         )
         appState.navigateToPlayer(uri)
     }
@@ -567,12 +569,13 @@ fun GyroNavDisplay(
                     },
                     pendingUrl = appState.pendingBrowserUrl,
                     onConsumePendingUrl = { appState.consumePendingBrowserUrl() },
-                    onPlayMedia = { url, title, headers ->
+                    onPlayMedia = { url, title, headers, posterUrl ->
                         launchUri(
                             uri = url.toUri(),
                             httpHeaders = headers,
                             httpHeadersExplicit = headers.isNotEmpty(),
                             displayTitle = title.takeIf { it.isNotBlank() },
+                            thumbnailUrl = posterUrl,
                         )
                     },
                     modifier = Modifier.fillMaxSize(),

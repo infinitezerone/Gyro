@@ -57,7 +57,7 @@ private enum class BrowserActiveSheet {
 fun BrowserRoute(
     initialUrl: String?,
     onBack: () -> Unit,
-    onPlayMedia: (url: String, title: String, headers: Map<String, String>) -> Unit,
+    onPlayMedia: (url: String, title: String, headers: Map<String, String>, posterUrl: String?) -> Unit,
     modifier: Modifier = Modifier,
     onOpenHistory: (() -> Unit)? = null,
     pendingUrl: String? = null,
@@ -573,7 +573,12 @@ fun BrowserRoute(
                     )
                 }
                 activeSheet = null
-                onPlayMedia(item.url, item.title.ifBlank { item.url }, item.headers)
+                onPlayMedia(
+                    item.url,
+                    item.title.ifBlank { item.url },
+                    item.headers,
+                    item.posterUrl?.takeIf { it.isNotBlank() },
+                )
             },
             onDownload = viewModel::downloadSniffedItem,
             onDownloadAll = { targets ->

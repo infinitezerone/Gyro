@@ -25,6 +25,19 @@ interface ThumbnailRepository {
      */
     fun canExtractFrames(uri: Uri?): Boolean = isLocalThumbnailUri(uri)
     suspend fun getArtwork(uri: Uri?, width: Int = 720, height: Int = 1280): Bitmap? = null
+
+    /**
+     * Resolves a poster for an online stream. When [posterUrl] is an http(s) image URL it is loaded
+     * through the bounded remote image loader under the shared stream poster cache key; otherwise
+     * only an already-cached stream poster is read (never the video stream URL over the network).
+     */
+    suspend fun getStreamArtwork(
+        streamUri: String?,
+        posterUrl: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        width: Int = 720,
+        height: Int = 1280,
+    ): Bitmap? = null
     fun release()
 }
 

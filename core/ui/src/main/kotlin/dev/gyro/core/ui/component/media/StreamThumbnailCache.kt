@@ -18,10 +18,10 @@ import coil3.network.httpHeaders
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.gyro.core.common.media.StreamPosterKey
 import dev.gyro.core.ui.PortraitAwareBitmapImage
 import dev.gyro.core.ui.PortraitAwareThumbnailImage
 import dev.gyro.core.ui.RemoteThumbnailLoaderHost
-import java.security.MessageDigest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,23 +39,9 @@ object StreamThumbnailCache {
     private val _revision = MutableStateFlow(0)
     internal val revision: StateFlow<Int> = _revision.asStateFlow()
 
-    internal fun normalizeKey(uriString: String): String =
-        uriString.trim().substringBefore('#').substringBefore('?')
+    internal fun normalizeKey(uriString: String): String = StreamPosterKey.normalize(uriString)
 
-    internal fun cacheKey(uriString: String): String {
-        val normalized = normalizeKey(uriString)
-        if (normalized.isEmpty()) return ""
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest("v2:$normalized".toByteArray(Charsets.UTF_8))
-        val hex = buildString(digest.size * 2) {
-            for (byte in digest) {
-                val value = byte.toInt() and 0xFF
-                append("0123456789abcdef"[value ushr 4])
-                append("0123456789abcdef"[value and 0x0F])
-            }
-        }
-        return "stream_poster_$hex"
-    }
+    internal fun cacheKey(uriString: String): String = StreamPosterKey.of(uriString)
 
     fun hasMemoryCached(context: Context, uriString: String): Boolean {
         val key = cacheKey(uriString)

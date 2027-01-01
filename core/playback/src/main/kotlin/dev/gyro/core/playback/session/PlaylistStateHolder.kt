@@ -101,7 +101,12 @@ internal class PlaylistStateHolder : Playlist, QueueController {
     }
 
     @Synchronized
-    internal fun setSingle(uriString: String, displayName: String) {
+    internal fun setSingle(
+        uriString: String,
+        displayName: String,
+        thumbnailUrl: String? = null,
+        httpHeaders: Map<String, String> = emptyMap(),
+    ) {
         val item = VideoMediaItem(
             id = System.currentTimeMillis(),
             uriString = uriString,
@@ -112,14 +117,21 @@ internal class PlaylistStateHolder : Playlist, QueueController {
             height = 0,
             dateModified = 0L,
             folderName = "",
+            thumbnailUrl = thumbnailUrl,
+            httpHeaders = httpHeaders,
         )
         _items.value = listOf(item)
         _currentIndex.value = 0
     }
 
     @Synchronized
-    internal fun setSingle(uri: Uri, displayName: String) {
-        setSingle(uri.toString(), displayName)
+    internal fun setSingle(
+        uri: Uri,
+        displayName: String,
+        thumbnailUrl: String? = null,
+        httpHeaders: Map<String, String> = emptyMap(),
+    ) {
+        setSingle(uri.toString(), displayName, thumbnailUrl, httpHeaders)
     }
 
     @Synchronized
