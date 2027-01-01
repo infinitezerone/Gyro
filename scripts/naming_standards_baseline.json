@@ -5,7 +5,7 @@
     "app/src/main/kotlin/dev/gyro/player/navigation/GyroNavDisplay.kt": 986,
     "core/data/src/main/kotlin/dev/gyro/core/data/download/HlsDownloadEngine.kt": 1047,
     "core/data/src/main/kotlin/dev/gyro/core/data/repository/AiSubtitleModelManager.kt": 848,
-    "core/data/src/main/kotlin/dev/gyro/core/data/repository/DefaultDownloadRepository.kt": 1094,
+    "core/data/src/main/kotlin/dev/gyro/core/data/repository/DefaultDownloadRepository.kt": 1029,
     "core/designsystem/src/main/kotlin/dev/gyro/core/designsystem/component/settings/GyroSettingComponents.kt": 1296,
     "core/engine/src/main/kotlin/dev/gyro/engine/GyroPlayerEngine.kt": 931,
     "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserScreen.kt": 1212,

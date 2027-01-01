@@ -19,6 +19,7 @@ import dev.gyro.core.data.download.HlsDownloadEngine
 import dev.gyro.core.data.download.InsufficientStorageException
 import dev.gyro.core.data.download.MultiPartDownloadRunner
 import dev.gyro.core.data.download.RangeReaderSnapshot
+import dev.gyro.core.data.download.repairCompletedDownloadFiles
 import dev.gyro.core.data.storage.measureDirectoryUsage
 import dev.gyro.core.data.util.NetworkMonitor
 import dev.gyro.core.database.dao.DownloadTaskDao
@@ -343,7 +344,7 @@ class DefaultDownloadRepository @Inject constructor(
     }
 
     override suspend fun recoverInterrupted(): Int = withContext(ioDispatcher) {
-        repairCompletedFileNames()
+        repairCompletedDownloadFiles(dao = dao, nowEpochMs = clock.nowEpochMs())
         if (isQueueActive) return@withContext 0
         if (!settingsRepository.settings.first().downloadAutoResume) {
             dao.pauseInterrupted(clock.nowEpochMs())
@@ -352,72 +353,6 @@ class DefaultDownloadRepository @Inject constructor(
         val count = dao.recoverInterrupted(clock.nowEpochMs())
         if (count > 0) serviceLauncher.start()
         count
-    }
-
-    /** Backfills the container extension for completed files saved before header-based naming. */
-    private suspend fun repairCompletedFileNames() {
-        for (task in dao.getCompleted()) {
-            val localPath = task.localPath ?: continue
-            var file = File(localPath)
-            if (!file.isFile) continue
-            if (file.name.endsWith(".m3u8", ignoreCase = true)) {
-                repairLegacyHlsSegmentExtensions(file.parentFile ?: continue)
-                continue
-            }
-            if (!hasVideoExtension(file.name)) {
-                val extension = inferVideoExtension(file) ?: continue
-                val renamed = File(file.parentFile, "${file.name}.$extension")
-                if (renamed.exists() || !file.renameTo(renamed)) continue
-                file = renamed
-            }
-            val displayName = task.displayName?.takeIf { isMeaningfulDisplayName(it) } ?: file.name
-            if (file.absolutePath != localPath || displayName != task.displayName) {
-                dao.updateCompletedFile(
-                    id = task.id,
-                    localPath = file.absolutePath,
-                    displayName = displayName,
-                    now = clock.nowEpochMs(),
-                )
-            }
-        }
-    }
-
-    /**
-     * Migrates legacy `.seg` segment references in completed HLS directories to standard multimedia
-     * extensions (`.m4s` / `.vtt` / `.ts`) accepted by FFmpeg's HLS demuxer allowlist.
-     */
-    private fun repairLegacyHlsSegmentExtensions(taskDir: File) {
-        val hlsDir = File(taskDir, HlsDownloadEngine.HLS_DIR)
-        if (!hlsDir.isDirectory) return
-        val manifests = listOf("video.m3u8", "audio.m3u8", "subs.m3u8")
-        for (manifestName in manifests) {
-            val manifest = File(taskDir, manifestName)
-            if (!manifest.isFile) continue
-            val text = runCatching { manifest.readText(Charsets.UTF_8) }.getOrNull() ?: continue
-            if (!text.contains(".seg")) continue
-            val targetExt = when {
-                manifestName.startsWith("subs") -> "vtt"
-                text.contains("#EXT-X-MAP:") -> "m4s"
-                else -> "ts"
-            }
-            val updated = buildString(text.length) {
-                for (line in text.lines()) {
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("${HlsDownloadEngine.HLS_DIR}/") && trimmed.endsWith(".seg")) {
-                        val oldFile = File(taskDir, trimmed)
-                        val newRel = trimmed.removeSuffix(".seg") + ".$targetExt"
-                        val newFile = File(taskDir, newRel)
-                        if (oldFile.isFile && !newFile.exists()) {
-                            oldFile.renameTo(newFile)
-                        }
-                        appendLine(if (newFile.isFile) newRel else line)
-                    } else {
-                        appendLine(line)
-                    }
-                }
-            }.trimEnd() + "\n"
-            runCatching { manifest.writeText(updated, Charsets.UTF_8) }
-        }
     }
 
     override suspend fun requeueInterrupted(): Int = withContext(ioDispatcher) {
