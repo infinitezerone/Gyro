@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,7 +79,7 @@ class AiSubtitleSessionControllerTest {
             )
 
             controller.syncPlayback("file:///movie.mp4", 1, 0L, true, settings)
-            delay(200)
+            awaitCondition { (controller.state.value as? AiSubtitleSessionState.Running)?.let { it.processedCuesCount > 0 } == true }
             val running = controller.state.value as AiSubtitleSessionState.Running
             assertTrue(running.processedCuesCount > 0)
             val srt = controller.exportSrt(bilingual = true)
@@ -106,8 +107,7 @@ class AiSubtitleSessionControllerTest {
             // Track change restarts cleanly.
             val callsBeforeTrackChange = feederCalls.get()
             controller.syncPlayback("file:///movie.mp4", 2, 500L, true, settings)
-            delay(150)
-            assertTrue(feederCalls.get() > callsBeforeTrackChange)
+            awaitCondition { feederCalls.get() > callsBeforeTrackChange }
 
             // Disabling stops session and resets to Idle.
             controller.syncPlayback("file:///movie.mp4", 2, 500L, true, settings.copy(enabled = false))
@@ -149,7 +149,7 @@ class AiSubtitleSessionControllerTest {
                 scope = scope,
                 workerDispatcher = Dispatchers.Default,
                 onLog = logs::add,
-                startDebounceMs = 80L,
+                startDebounceMs = DEBOUNCE_MS,
             )
 
             val settings = AiSubtitleSettings(
@@ -168,7 +168,7 @@ class AiSubtitleSessionControllerTest {
             // Still inside debounce window: no session start yet.
             assertEquals(0, logs.count { it.startsWith("session start") })
 
-            delay(140)
+            awaitCondition { logs.any { it.startsWith("session start") } }
             val starts = logs.filter { it.startsWith("session start") }
             assertEquals(1, starts.size)
             assertTrue(starts.single().contains("track=1"))
@@ -178,7 +178,9 @@ class AiSubtitleSessionControllerTest {
             controller.syncPlayback("file:///ep3.mp4", 1, 0L, true, settings)
             delay(20)
             controller.syncPlayback("file:///ep3.mp4", 1, 0L, true, settings.copy(enabled = false))
-            delay(140)
+            assertEquals(AiSubtitleSessionState.Idle, controller.state.value)
+            // Wait past the debounce window to prove no delayed start fires after disable.
+            delay(DEBOUNCE_MS * 2)
             assertEquals(1, logs.count { it.startsWith("session start") })
             assertEquals(AiSubtitleSessionState.Idle, controller.state.value)
         } finally {
@@ -277,11 +279,22 @@ class AiSubtitleSessionControllerTest {
 
             assertFalse(controller.isConfigured(settings))
             controller.syncPlayback("file:///movie.mp4", 1, 0L, true, settings)
-            delay(100)
+            awaitCondition { logs.any { it.contains("session skipped (asr_unavailable)") } }
             assertEquals(AiSubtitleSessionState.Idle, controller.state.value)
             assertTrue(logs.any { it.contains("session skipped (asr_unavailable)") })
         } finally {
             scope.cancel()
+        }
+    }
+
+    private companion object {
+        private const val DEBOUNCE_MS = 200L
+        private const val AWAIT_TIMEOUT_MS = 5_000L
+    }
+
+    private suspend fun awaitCondition(condition: () -> Boolean) {
+        withTimeout(AWAIT_TIMEOUT_MS) {
+            while (!condition()) delay(10L)
         }
     }
 }
