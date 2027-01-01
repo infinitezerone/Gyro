@@ -18,6 +18,7 @@ data class DiagnosticEnvironment(
     val gpuRenderer: String = "",
     val lastMediaSummary: String = "",
     val sanitizedMpvConfSummary: String = "",
+    val availableStorageBytes: Long = -1L,
 ) {
     val deviceAndOsLabel: String
         get() = listOfNotNull(
@@ -93,6 +94,10 @@ data class DiagnosticReport(
         if (environment.lastMediaSummary.isNotBlank()) {
             appendLine("Last Media: ${environment.lastMediaSummary}")
         }
+        if (environment.availableStorageBytes >= 0L) {
+            val freeMb = environment.availableStorageBytes / (1024L * 1024L)
+            appendLine("Available Storage: ${freeMb} MB")
+        }
         if (environment.sanitizedMpvConfSummary.isNotBlank()) {
             appendLine()
             appendLine("=== mpv.conf (Redacted) ===")
@@ -114,11 +119,14 @@ data class DiagnosticReport(
 object LogRedactor {
     private val urlUserInfoRegex = Regex("""([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/@:]+(?::[^\s/@]*)?)@""")
     private val sensitiveQueryRegex = Regex(
-        """([?&](?:token|access_token|auth|key|api_key|apikey|secret|password|passwd|sig|signature|x-amz-[^=&\s]+)=)([^&\s#]+)""",
+        """([?&](?:token|access_token|auth|key|api_key|apikey|secret|password|passwd|sig|signature|sign|expires|jwt|x-amz-[^=&\s]+|x-oss-[^=&\s]+|x-cos-[^=&\s]+|x-goog-[^=&\s]+)=)([^&\s#]+)""",
         RegexOption.IGNORE_CASE,
     )
     private val headerLineRegex = Regex(
         """(?im)^(\s*(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key)\s*[:=]\s*)(.+)$""",
+    )
+    private val inlineHeaderRegex = Regex(
+        """(?i)(\b(?:Authorization|Proxy-Authorization|Cookie|Set-Cookie|X-Api-Key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n,;]+)""",
     )
     private val mpvHeaderFieldsRegex = Regex(
         """(?i)(http-header-fields\s*=\s*)([^\r\n]+)""",
@@ -130,6 +138,12 @@ object LogRedactor {
     private val privateLanIpRegex = Regex(
         """\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})\b""",
     )
+    private val privateIpv6Regex = Regex(
+        """(?i)\b(?:fe80|fc[0-9a-f]{2}|fd[0-9a-f]{2}):[0-9a-f:]+""",
+    )
+    private val localStoragePathRegex = Regex(
+        """(/(?:storage/emulated|data/user)/\d+/)[^\s"'\r\n]+""",
+    )
 
     fun redact(raw: String): String {
         if (raw.isEmpty()) return ""
@@ -138,35 +152,52 @@ object LogRedactor {
         out = sensitiveQueryRegex.replace(out) { m -> "${m.groupValues[1]}<redacted>" }
         out = headerLineRegex.replace(out) { m -> "${m.groupValues[1]}<redacted>" }
         out = mpvHeaderFieldsRegex.replace(out) { m -> "${m.groupValues[1]}<redacted>" }
+        out = inlineHeaderRegex.replace(out) { m -> "${m.groupValues[1]}<redacted>" }
         out = bearerRegex.replace(out) { m -> "${m.groupValues[1]}<redacted>" }
         out = keySecretRegex.replace(out) { m -> "${m.groupValues[1]}<redacted>" }
         out = privateLanIpRegex.replace(out, "<lan-ip>")
+        out = privateIpv6Regex.replace(out, "<lan-ipv6>")
+        out = localStoragePathRegex.replace(out) { m -> "${m.groupValues[1]}<redacted-path>" }
         return out
     }
 }
 
 /**
- * Builds pre-filled GitHub `bug_report.yml` URLs carrying redacted environment metadata.
+ * Builds pre-filled GitHub issue URLs carrying redacted environment metadata.
  * Log files are exported or shared separately rather than stuffed into query parameters.
  */
 object GitHubIssueUrlBuilder {
     const val NEW_ISSUE_BASE_URL = "https://github.com/infinitezerone/Gyro/issues/new"
-    private const val TEMPLATE_NAME = "bug_report.yml"
+    private const val BUG_TEMPLATE_NAME = "bug_report.yml"
+    private const val FEATURE_TEMPLATE_NAME = "feature_request.yml"
 
     fun buildBugReportUrl(report: DiagnosticReport): String {
         val env = report.environment
+        val versionValue = buildString {
+            append(env.appVersionName.ifBlank { "unknown" })
+            if (env.abi.isNotBlank()) append(" (${env.abi})")
+        }
+        val mediaParts = buildList {
+            if (env.lastMediaSummary.isNotBlank()) add(env.lastMediaSummary)
+            if (env.configuredBackend != env.activeBackend) {
+                add("render fallback: ${env.configuredBackend.persistedKey} -> ${env.activeBackend.persistedKey}")
+            }
+        }
         val params = linkedMapOf(
-            "template" to TEMPLATE_NAME,
-            "version" to env.appVersionName.ifBlank { "unknown" },
+            "template" to BUG_TEMPLATE_NAME,
+            "version" to versionValue,
             "device" to env.deviceAndOsLabel.ifBlank { "unknown" },
             "backend" to mapBackendOption(env),
             "decode" to mapDecodeOption(env.hwdecMode),
         )
-        env.lastMediaSummary.takeIf { it.isNotBlank() }?.let {
-            params["media-info"] = it
+        if (mediaParts.isNotEmpty()) {
+            params["media-info"] = mediaParts.joinToString(" | ")
         }
         return "$NEW_ISSUE_BASE_URL?${encodeQuery(params)}"
     }
+
+    fun buildFeatureRequestUrl(): String =
+        "$NEW_ISSUE_BASE_URL?${encodeQuery(mapOf("template" to FEATURE_TEMPLATE_NAME))}"
 
     private fun mapBackendOption(env: DiagnosticEnvironment): String =
         when (env.configuredBackend) {

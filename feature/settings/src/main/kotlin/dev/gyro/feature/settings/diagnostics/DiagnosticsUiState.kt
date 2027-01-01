@@ -6,6 +6,7 @@ enum class DiagnosticLogFilter {
     ALL,
     WARN_ERROR,
     MPV,
+    SYSTEM,
 }
 
 data class DiagnosticsUiState(

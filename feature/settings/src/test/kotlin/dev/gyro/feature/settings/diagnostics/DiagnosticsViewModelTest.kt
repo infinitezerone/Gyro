@@ -82,15 +82,22 @@ class DiagnosticsViewModelTest {
         assertTrue(vm.uiState.value.filteredLogs.contains("[mpv/cplayer]"))
         assertFalse(vm.uiState.value.filteredLogs.contains("Codec error"))
 
+        vm.setFilter(DiagnosticLogFilter.SYSTEM)
+        assertTrue(vm.uiState.value.filteredLogs.contains("Choreographer"))
+        assertFalse(vm.uiState.value.filteredLogs.contains("Playing demo.mkv"))
+
         val collectsBeforeToggle = collectCount
         vm.setVerboseLogging(true)
         vm.setIncludeSystemLogcat(false)
+        advanceUntilIdle()
+        assertEquals("", vm.uiState.value.filteredLogs)
         vm.setIncludeSystemLogcat(true)
         advanceUntilIdle()
         assertTrue(verboseFlow.value)
         assertTrue(vm.uiState.value.verboseLogging)
         assertTrue(vm.uiState.value.includeSystemLogcat)
-        assertEquals(collectsBeforeToggle, collectCount)
+        assertEquals(collectsBeforeToggle + 1, collectCount)
+        assertTrue(vm.uiState.value.filteredLogs.contains("Choreographer"))
 
         val url = vm.buildGitHubIssueUrl()
         assertTrue(url.contains("template=bug_report.yml"))
@@ -98,7 +105,9 @@ class DiagnosticsViewModelTest {
         assertTrue(url.contains("device="))
         assertTrue(url.contains("backend=gpu-next"))
         assertTrue(url.contains("decode=Hardware"))
+        assertTrue(vm.buildFeatureRequestUrl().contains("template=feature_request.yml"))
 
+        vm.setFilter(DiagnosticLogFilter.ALL)
         vm.clearLogs()
         advanceUntilIdle()
         assertTrue(cleared)

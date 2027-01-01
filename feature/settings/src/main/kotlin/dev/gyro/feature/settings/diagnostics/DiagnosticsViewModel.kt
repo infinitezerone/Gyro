@@ -48,7 +48,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isLoading = false,
                         report = report,
-                        filteredLogs = filterLogs(report.previewLogs, state.filter),
+                        filteredLogs = filterLogs(report, state.filter),
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -75,10 +75,15 @@ class DiagnosticsViewModel @Inject constructor(
 
     fun setIncludeSystemLogcat(enabled: Boolean) {
         _uiState.update { state ->
+            val updatedReport = if (enabled) state.report else state.report.copy(systemLogs = "")
             state.copy(
                 includeSystemLogcat = enabled,
-                report = if (enabled) state.report else state.report.copy(systemLogs = ""),
+                report = updatedReport,
+                filteredLogs = filterLogs(updatedReport, state.filter),
             )
+        }
+        if (enabled) {
+            refreshReport()
         }
     }
 
@@ -86,7 +91,7 @@ class DiagnosticsViewModel @Inject constructor(
         _uiState.update { state ->
             state.copy(
                 filter = filter,
-                filteredLogs = filterLogs(state.report.previewLogs, filter),
+                filteredLogs = filterLogs(state.report, filter),
             )
         }
     }
@@ -107,7 +112,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isBusy = false,
                         report = fresh,
-                        filteredLogs = filterLogs(fresh.previewLogs, state.filter),
+                        filteredLogs = filterLogs(fresh, state.filter),
                     )
                 }
                 _notices.tryEmit(DiagnosticsNotice.ExportSuccess(bytes))
@@ -129,7 +134,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isBusy = false,
                         report = fresh,
-                        filteredLogs = filterLogs(fresh.previewLogs, state.filter),
+                        filteredLogs = filterLogs(fresh, state.filter),
                     )
                 }
                 onReady(fresh.toExportText())
@@ -152,7 +157,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isBusy = false,
                         report = fresh,
-                        filteredLogs = filterLogs(fresh.previewLogs, state.filter),
+                        filteredLogs = filterLogs(fresh, state.filter),
                     )
                 }
                 onReady(file, fresh)
@@ -168,23 +173,26 @@ class DiagnosticsViewModel @Inject constructor(
     fun buildGitHubIssueUrl(): String =
         GitHubIssueUrlBuilder.buildBugReportUrl(_uiState.value.report)
 
+    fun buildFeatureRequestUrl(): String =
+        GitHubIssueUrlBuilder.buildFeatureRequestUrl()
+
     companion object {
         private val warnOrErrorRegex = Regex(
             """(?i)\b(?:E|W)/|^\+\s*\d+\.\d+s\s+[EW]\s|\b(?:error|warn|panic|fatal|failed|exception)\b""",
         )
 
-        internal fun filterLogs(raw: String, filter: DiagnosticLogFilter): String {
-            if (raw.isBlank() || filter == DiagnosticLogFilter.ALL) return raw
-            return raw.lineSequence()
-                .filter { line ->
-                    when (filter) {
-                        DiagnosticLogFilter.ALL -> true
-                        DiagnosticLogFilter.WARN_ERROR -> warnOrErrorRegex.containsMatchIn(line)
-                        DiagnosticLogFilter.MPV -> line.contains("[mpv/", ignoreCase = true) ||
-                            line.contains("mpv", ignoreCase = true)
-                    }
-                }
-                .joinToString("\n")
-        }
+        internal fun filterLogs(report: DiagnosticReport, filter: DiagnosticLogFilter): String =
+            when (filter) {
+                DiagnosticLogFilter.ALL -> report.previewLogs
+                DiagnosticLogFilter.SYSTEM -> report.systemLogs
+                DiagnosticLogFilter.WARN_ERROR -> report.combinedLogs
+                    .lineSequence()
+                    .filter { warnOrErrorRegex.containsMatchIn(it) }
+                    .joinToString("\n")
+                DiagnosticLogFilter.MPV -> report.engineLogs
+                    .lineSequence()
+                    .filter { it.contains("[mpv/", ignoreCase = true) || it.contains("mpv", ignoreCase = true) }
+                    .joinToString("\n")
+            }
     }
 }

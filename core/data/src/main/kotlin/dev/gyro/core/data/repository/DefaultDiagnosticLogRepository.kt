@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import android.os.StatFs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -39,6 +40,7 @@ class DefaultDiagnosticLogRepository internal constructor(
     private val clock: GyroClock,
     private val diagnosticsCacheDirProvider: () -> File,
     private val openExportStream: (Uri) -> OutputStream?,
+    private val availableBytesProvider: () -> Long = { -1L },
 ) : DiagnosticLogRepository {
 
     @Inject
@@ -61,6 +63,9 @@ class DefaultDiagnosticLogRepository internal constructor(
         clock = clock,
         diagnosticsCacheDirProvider = { File(context.cacheDir, DIAGNOSTICS_CACHE_DIR) },
         openExportStream = { uri -> context.contentResolver.openOutputStream(uri, "wt") },
+        availableBytesProvider = {
+            runCatching { StatFs(context.filesDir.path).availableBytes }.getOrDefault(-1L)
+        },
     )
 
     companion object {
@@ -99,6 +104,7 @@ class DefaultDiagnosticLogRepository internal constructor(
                 gpuRenderer = LogRedactor.redact(engineLogProvider.getGpuRendererName()),
                 lastMediaSummary = LogRedactor.redact(engineLogProvider.getLastMediaSummary()),
                 sanitizedMpvConfSummary = sanitizedConf,
+                availableStorageBytes = availableBytesProvider(),
             )
 
             val rawEngineLogs = engineLogProvider.getDiagnosticLogs()
@@ -146,6 +152,11 @@ class DefaultDiagnosticLogRepository internal constructor(
     override fun clearLogs() {
         engineLogProvider.clearDiagnosticLogs()
         crashLogStore.clear()
+        runCatching {
+            diagnosticsCacheDirProvider().listFiles()?.forEach { file ->
+                if (file.isFile) runCatching { file.delete() }
+            }
+        }
     }
 
     private fun sanitizeMpvConfig(rawText: String): String {

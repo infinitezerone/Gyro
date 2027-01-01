@@ -32,7 +32,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +61,7 @@ import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroInfoRow
 import dev.gyro.core.designsystem.component.settings.GyroSectionHeader
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
+import dev.gyro.core.designsystem.component.overlay.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.settings.GyroSwitchRow
 import dev.gyro.core.designsystem.component.chrome.GyroTopBarMode
@@ -182,10 +186,10 @@ fun DiagnosticsScreen(
                             resources.getString(R.string.diagnostics_share_file),
                         ),
                     )
-                }.onFailure {
+                }.onFailure { err ->
                     coroutineScope.launch {
                         snackbarHostState.showTransient(
-                            resources.getString(R.string.diagnostics_no_browser_toast),
+                            resources.getString(R.string.diagnostics_share_failed_fmt, err.message.orEmpty()),
                             SnackbarKind.ERROR,
                         )
                     }
@@ -227,6 +231,22 @@ fun DiagnosticsScreen(
                 }
             }
         },
+        onSubmitFeature = {
+            val url = viewModel.buildFeatureRequestUrl()
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }.onFailure {
+                coroutineScope.launch {
+                    snackbarHostState.showTransient(
+                        resources.getString(R.string.diagnostics_no_browser_toast),
+                        SnackbarKind.ERROR,
+                    )
+                }
+            }
+        },
         modifier = modifier,
     )
 }
@@ -246,8 +266,25 @@ internal fun DiagnosticsContent(
     onCopyReport: () -> Unit,
     onSubmitIssue: () -> Unit,
     modifier: Modifier = Modifier,
+    onSubmitFeature: () -> Unit = {},
     onCopyFilteredLogs: (String) -> Unit = {},
 ) {
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    if (showClearConfirm) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.diagnostics_clear_confirm_title),
+            message = stringResource(R.string.diagnostics_clear_confirm_msg),
+            confirmText = stringResource(R.string.action_delete),
+            onConfirm = {
+                showClearConfirm = false
+                onClearLogs()
+            },
+            onDismiss = { showClearConfirm = false },
+            isDestructive = true,
+        )
+    }
+
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
@@ -279,12 +316,9 @@ internal fun DiagnosticsContent(
                     PreviousCrashSection(
                         crashLog = uiState.report.lastCrashLog,
                         onCopyCrashTrace = { onCopyCrashTrace(uiState.report.lastCrashLog) },
+                        onSubmitIssue = onSubmitIssue,
                     )
                 }
-            }
-
-            item(key = "environment") {
-                EnvironmentSection(environment = uiState.report.environment)
             }
 
             item(key = "actions") {
@@ -295,7 +329,12 @@ internal fun DiagnosticsContent(
                     onExportFile = onExportFile,
                     onCopyReport = onCopyReport,
                     onSubmitIssue = onSubmitIssue,
+                    onSubmitFeature = onSubmitFeature,
                 )
+            }
+
+            item(key = "environment") {
+                EnvironmentSection(environment = uiState.report.environment)
             }
 
             item(key = "capture") {
@@ -303,7 +342,7 @@ internal fun DiagnosticsContent(
                     uiState = uiState,
                     onVerboseChanged = onVerboseChanged,
                     onIncludeLogcatChanged = onIncludeLogcatChanged,
-                    onClearLogs = onClearLogs,
+                    onClearLogs = { showClearConfirm = true },
                 )
             }
 
@@ -335,6 +374,7 @@ internal fun DiagnosticsContent(
 private fun PreviousCrashSection(
     crashLog: String,
     onCopyCrashTrace: () -> Unit,
+    onSubmitIssue: () -> Unit,
 ) {
     val crashShape = RoundedCornerShape(12.dp)
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -369,6 +409,12 @@ private fun PreviousCrashSection(
                 title = stringResource(R.string.diagnostics_crash_copy),
                 icon = GyroIcons.ContentCopy,
                 onClick = onCopyCrashTrace,
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
+                title = stringResource(R.string.diagnostics_crash_submit),
+                icon = GyroIcons.Globe,
+                onClick = onSubmitIssue,
             )
         }
     }
@@ -431,6 +477,14 @@ private fun EnvironmentSection(
                     value = environment.gpuRenderer,
                 )
             }
+            if (environment.availableStorageBytes >= 0L) {
+                val context = LocalContext.current
+                GyroGroupDivider()
+                GyroInfoRow(
+                    title = stringResource(R.string.diagnostics_env_storage),
+                    value = Formatter.formatShortFileSize(context, environment.availableStorageBytes),
+                )
+            }
             if (environment.lastMediaSummary.isNotBlank()) {
                 GyroGroupDivider()
                 GyroInfoRow(
@@ -450,10 +504,27 @@ private fun ExportAndFeedbackSection(
     onExportFile: () -> Unit,
     onCopyReport: () -> Unit,
     onSubmitIssue: () -> Unit,
+    onSubmitFeature: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.diagnostics_section_actions))
         GyroSettingsGroup {
+            GyroActionRow(
+                title = stringResource(R.string.diagnostics_submit_issue),
+                subtitle = stringResource(R.string.diagnostics_submit_issue_subtitle),
+                icon = GyroIcons.Globe,
+                enabled = !isBusy && !isLoading,
+                onClick = onSubmitIssue,
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
+                title = stringResource(R.string.diagnostics_submit_feature),
+                subtitle = stringResource(R.string.diagnostics_submit_feature_subtitle),
+                icon = GyroIcons.Add,
+                enabled = !isBusy,
+                onClick = onSubmitFeature,
+            )
+            GyroGroupDivider()
             GyroActionRow(
                 title = stringResource(R.string.diagnostics_share_file),
                 icon = GyroIcons.Link,
@@ -473,13 +544,6 @@ private fun ExportAndFeedbackSection(
                 icon = GyroIcons.ContentCopy,
                 enabled = !isBusy,
                 onClick = onCopyReport,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_submit_issue),
-                icon = GyroIcons.Globe,
-                enabled = !isBusy && !isLoading,
-                onClick = onSubmitIssue,
             )
             GyroGroupDivider()
             Text(
@@ -587,6 +651,7 @@ private fun LogPreviewSection(
                         stringResource(R.string.diagnostics_filter_all),
                         stringResource(R.string.diagnostics_filter_warn_err),
                         stringResource(R.string.diagnostics_filter_mpv),
+                        stringResource(R.string.diagnostics_filter_system),
                     ),
                     selectedIndex = filters.indexOf(uiState.filter),
                     onSelect = { idx ->
@@ -596,7 +661,13 @@ private fun LogPreviewSection(
                 )
 
                 val previewText = uiState.filteredLogs.ifBlank {
-                    stringResource(R.string.diagnostics_empty)
+                    stringResource(
+                        if (uiState.filter == DiagnosticLogFilter.SYSTEM) {
+                            R.string.diagnostics_system_empty
+                        } else {
+                            R.string.diagnostics_empty
+                        },
+                    )
                 }
                 SelectionContainer {
                     Box(

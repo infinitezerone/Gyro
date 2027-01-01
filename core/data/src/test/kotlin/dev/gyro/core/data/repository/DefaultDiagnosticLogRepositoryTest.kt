@@ -92,6 +92,7 @@ class DefaultDiagnosticLogRepositoryTest {
             },
             diagnosticsCacheDirProvider = { diagnosticsDir },
             openExportStream = { exportTarget.outputStream() },
+            availableBytesProvider = { 2048L * 1024L * 1024L },
         )
 
         val report = repo.collectReport(includeSystemLogcat = false)
@@ -119,8 +120,10 @@ class DefaultDiagnosticLogRepositoryTest {
         repo.setVerboseLogging(true)
         assertTrue(verboseFlag)
         assertTrue(repo.verboseLogging.first())
+        assertEquals(2048L * 1024L * 1024L, report.environment.availableStorageBytes)
         repo.clearLogs()
         assertTrue(cleared)
         assertEquals("", crashStore.readLastCrash())
+        assertTrue(diagnosticsDir.listFiles().isNullOrEmpty())
     }
 }
