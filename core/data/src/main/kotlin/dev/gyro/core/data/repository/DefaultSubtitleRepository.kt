@@ -86,8 +86,8 @@ class DefaultSubtitleRepository @Inject constructor(
         videoUri: Uri,
         videoDisplayName: String?,
     ): List<Uri> = withContext(ioDispatcher) {
-        // 远程来源（WebDAV/SMB）不走本地存储扫描：由 RemoteSubtitleFetcher 列远端目录、
-        // 下载配套字幕到缓存，返回可直接 sub-add 的本地文件 URI。
+        // Remote sources (WebDAV/SMB) do not use the local storage scan: RemoteSubtitleFetcher lists the remote directory,
+        // downloads companion subtitles into the cache, and returns local file URIs that can be sub-added directly.
         if (RemoteUri.isRemoteUri(videoUri.toString())) {
             return@withContext remoteSubtitleFetcher.fetchCompanionSubtitles(videoUri, videoDisplayName)
         }

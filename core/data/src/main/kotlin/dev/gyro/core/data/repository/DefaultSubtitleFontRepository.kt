@@ -114,12 +114,12 @@ class DefaultSubtitleFontRepository private constructor(
         val truncated: Boolean,
     )
 
-    /**
-     * 广度优先扫描目录树，只收集受支持的字体文件。
+        /**
+     * Breadth-first scan of the directory tree, collecting only supported font files.
      *
-     * 深度上限 [MAX_FOLDER_DEPTH]，字体数量上限 [MAX_SUBTITLE_FONT_IMPORT_FILES]；超限后用
-     * [FolderCollection.truncated] 告知调用方，避免像以前那样静默截断。非字体文件只计数，
-     * 不进导入队列。
+     * Depth limit [MAX_FOLDER_DEPTH], font count limit [MAX_SUBTITLE_FONT_IMPORT_FILES]; exceeding them is reported to the caller via
+     * [FolderCollection.truncated] instead of the old silent truncation. Non-font files are only counted,
+     * never queued for import.
      */
     private suspend fun collectFontFolder(
         treeUri: Uri,
@@ -331,9 +331,9 @@ class DefaultSubtitleFontRepository private constructor(
             .orEmpty()
     }
 
-    /**
-     * 家族名解析要打开文件读 name 表，按「文件名+大小+修改时间」缓存，避免每次刷新都重读。
-     * 解析失败缓存空串，避免对同一坏文件反复尝试。
+        /**
+     * Resolving a family name requires opening the file and reading its name table; cache by 'file name + size + mtime' to avoid rereading on every refresh.
+     * Failed parses cache an empty string so the same broken file is not retried repeatedly.
      */
     private fun familyNameOf(file: File): String? {
         val key = "${file.name}:${file.length()}:${file.lastModified()}"

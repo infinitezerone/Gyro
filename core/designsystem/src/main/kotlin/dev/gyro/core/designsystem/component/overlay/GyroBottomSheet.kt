@@ -113,8 +113,8 @@ class GyroBottomSheetHostState internal constructor() {
 val LocalGyroBottomSheetHost = staticCompositionLocalOf<GyroBottomSheetHostState?> { null }
 
 /**
- * 同 Window 底部抽屉宿主：将 [GyroBottomSheet] 渲染在宿主 Activity 同一 Window 的最顶层，
- * 避免跨 Dialog Window 导致的软键盘（IME）不同步、抢跑与两段式延迟问题。
+ * Same-window bottom sheet host: renders [GyroBottomSheet] at the top of the host Activity's own window,
+ * avoiding cross-window IME desync, preemption and two-stage delay issues.
  */
 @Composable
 fun GyroBottomSheetHost(
@@ -135,9 +135,9 @@ fun GyroBottomSheetHost(
 }
 
 /**
- * 统一底部抽屉底座：左右通栏无外边距、顶部 `28.dp` 大圆角、无拖柄，右上角复用悬浮圆形关闭按钮。
- * 位于 [GyroBottomSheetHost] 内时采用同 Window 浮层渲染以实现与输入法动画同步；
- * 在独立 Preview 等无宿主环境下自动回退至 [ModalBottomSheet]。
+ * Unified bottom sheet base: edge-to-edge full width, 28dp top radius, no drag handle, reusing the floating circular close button at top-right.
+ * When inside [GyroBottomSheetHost] it renders as a same-window overlay to stay in sync with the IME animation;
+ * in standalone previews or other host-less environments it falls back to [ModalBottomSheet].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -221,7 +221,7 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
         GyroAdaptiveWidthDefaults.BottomSheetMaxWidth
     }
 
-    // 1f = 隐藏于屏幕底部下方，0f = 完全展开
+    // 1f = hidden below the bottom of the screen, 0f = fully expanded
     val hiddenFraction = remember { Animatable(1f) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var isDismissing by remember { mutableStateOf(false) }
@@ -289,7 +289,7 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
                     translationY = height * hiddenFraction.value + dragOffsetPx
                 }
                 .pointerInput(Unit) {
-                    // 阻止点击面板空白处穿透到外部遮罩导致误关闭
+                    // Prevent taps on empty panel space from leaking to the outside scrim and dismissing by mistake
                     detectTapGestures { focusManager.clearFocus() }
                 }
                 .draggable(

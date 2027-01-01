@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 与 LightGyroColorScheme.background (#FFF7F7F9) 对齐，避免浅色冷启动黑屏闪一下。 -->
+    <!-- Aligns with LightGyroColorScheme.background (#FFF7F7F9) to avoid a black flash on light cold start. -->
     <color name="gyro_background">#FFF7F7F9</color>
 </resources>

@@ -149,8 +149,8 @@ class TrackAndChapterManager(
                     scheduleMetadataRefresh(pendingChaptersEpoch, event.epoch, ::refreshChaptersInternal)
                 "edition-list" ->
                     scheduleMetadataRefresh(pendingEditionsEpoch, event.epoch, ::refreshEditionsInternal)
-                // "no" 之类的非数值值会以 MPV_FORMAT_NONE 回调（无数据），必须按关闭处理，
-                // 否则关闭次字幕后 UI 仍停留在旧的选中轨道。
+                // Non-numeric values like "no" are reported as MPV_FORMAT_NONE (no data) and must be treated as off,
+                // otherwise the UI stays on the old selected track after turning off the secondary subtitle.
                 "secondary-sid" -> _secondarySubId.value = 0
             }
             is MpvEvent.LongProperty -> {
@@ -190,20 +190,20 @@ class TrackAndChapterManager(
             }
             if (isStaleRefresh(expectedEpoch, expectedGeneration)) return
             _tracks.value = trackList
-            // 次字幕指向的轨道可能随换片/轨道刷新消失，或者变成当前主字幕轨，必须同步清掉，
-            // 否则同一条字幕会被渲染两次，UI 也会显示一个不存在的次字幕。
+            // The track a secondary subtitle points to may disappear on file switch/track refresh, or become the current primary subtitle track; it must be cleared in sync,
+            // otherwise the same subtitle renders twice and the UI shows a secondary subtitle that does not exist.
             val subtitleIds = trackList
                 .filter { it.type == TrackType.SUBTITLE }
                 .mapTo(mutableSetOf()) { it.id }
             val primarySubId = activeSid
                 ?: trackList.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }?.id
                 ?: 0
-            // 次字幕只在“有主字幕且与主字幕不同”时才有意义；主字幕关闭或指向同一轨道都必须清掉。
+            // A secondary subtitle is meaningful only when there is a primary subtitle and it differs from it; it must be cleared when the primary is off or points to the same track.
             if (secondary > 0 &&
                 (secondary !in subtitleIds || secondary == primarySubId || primarySubId == 0)
             ) {
                 bridge.setPropertyString("secondary-sid", "no")
-                // 不等 mpv 的属性回调（"no" 可能以 NONE 格式返回），先本地归零保持 UI 一致。
+                // Do not wait for mpv's property callback ("no" may arrive as NONE); zero it locally first to keep the UI consistent.
                 _secondarySubId.value = 0
             }
             EngineLog.i(TAG, "Refreshed tracks: count=$count, tracks=$trackList")
@@ -266,8 +266,8 @@ class TrackAndChapterManager(
             }
             TrackType.UNKNOWN -> return
         }
-        // 乐观同步内存中的选中状态，消除在 UI 主线程阻塞发起数十次同步 JNI 往返；
-        // 底层 mpv 生效后会触发 TRACKS_CHANGED 事件在后台协程自动权威核实刷新。
+        // Optimistically sync the selected state in memory, removing dozens of blocking synchronous JNI round-trips from the UI main thread;
+        // once mpv applies it, TRACKS_CHANGED triggers an authoritative refresh on a background coroutine.
         _tracks.value = _tracks.value.map { track ->
             if (track.type == type) track.copy(isSelected = id > 0 && track.id == id) else track
         }
@@ -277,8 +277,8 @@ class TrackAndChapterManager(
         val primaryOff = id <= 0
         bridge.setPropertyString("sid", if (primaryOff) "no" else "$id")
         clearMissingSubtitleFonts()
-        // 主字幕关闭，或主字幕切到当前次字幕轨时，清掉次字幕：
-        // 前者避免留下一个 UI 里已无法管理的次字幕，后者避免同一条字幕被渲染两次。
+        // When the primary subtitle is turned off, or switched onto the current secondary track, clear the secondary subtitle:
+        // the former avoids a secondary subtitle the UI can no longer manage, the latter avoids rendering the same subtitle twice.
         if (_secondarySubId.value > 0 && (primaryOff || id == _secondarySubId.value)) {
             bridge.setPropertyString("secondary-sid", "no")
             _secondarySubId.value = 0
@@ -286,7 +286,7 @@ class TrackAndChapterManager(
     }
 
     private fun selectSecondarySubtitleTrack(id: Int) {
-        // 次字幕（双语同屏）：必须有主字幕且不能与主字幕同轨，否则一律按关闭处理。
+        // Secondary subtitle (dual subtitles on screen): requires a primary subtitle and must not share its track, otherwise treat as off.
         val primaryId = bridge.getLong("sid")?.toInt()?.takeIf { it > 0 }
             ?: _tracks.value.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }?.id
             ?: 0
@@ -303,7 +303,7 @@ class TrackAndChapterManager(
             arrayOf("sub-add", path, flag)
         }
         bridge.command(args)
-        // sub-add 命令由 mpv 执行后会发布 TRACKS_CHANGED 事件，自动触发后台权威刷新
+        // The sub-add command makes mpv emit TRACKS_CHANGED, triggering the authoritative background refresh automatically
     }
 
     override fun reloadSubtitle(id: Int?) {
@@ -326,7 +326,7 @@ class TrackAndChapterManager(
 
     override fun addAudioTrack(path: String) {
         bridge.command(arrayOf("audio-add", path, "select"))
-        // audio-add 命令由 mpv 执行后会发布 TRACKS_CHANGED 事件，自动触发后台权威刷新
+        // The audio-add command makes mpv emit TRACKS_CHANGED, triggering the authoritative background refresh automatically
     }
 
     fun refreshChapters() {
@@ -459,7 +459,7 @@ class TrackAndChapterManager(
         clearTracks()
         clearEditions()
         clearMissingSubtitleFonts()
-        // 换片/销毁后旧的次字幕 id 不再有意义，避免把上一条视频的次字幕带到下一条的 UI 上。
+        // After a file switch or destroy the old secondary subtitle id no longer means anything; avoids carrying it into the next video's UI.
         if (_secondarySubId.value > 0) {
             bridge.setPropertyString("secondary-sid", "no")
         }

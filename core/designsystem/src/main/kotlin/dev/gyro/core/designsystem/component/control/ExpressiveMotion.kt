@@ -36,8 +36,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
- * 复合按压交互源：将多个子项的 [InteractionSource] 数据流汇聚为单一交互流。
- * 供容器（如悬浮底栏胶囊）整体监听并响应任意子项的点击与回弹。
+ * Composite press interaction source: merges several child [InteractionSource] streams into one interaction stream.
+ * Lets a container (e.g. the floating bottom bar capsule) observe and react to any child's press and rebound.
  */
 class CombinedInteractionSource(
     private val sources: List<InteractionSource>,
@@ -74,10 +74,10 @@ object ExpressiveMotionDefaults {
 }
 
 /**
- * 物理弹簧微弹性按压修饰符。
+ * Physical spring micro-scale press modifier.
  *
- * 在按键按下时带来极其细腻的物理缩放（默认 0.95f），松手时伴随高阻尼弹簧迅速回弹。
- * 替代在视频画面上产生黑圈和脏斑的原生 Material 涟漪。
+ * Adds a very subtle scale on press (default 0.95f) and a fast high-damping spring rebound on release.
+ * Replaces native Material ripples that leave dark rings and smudges over video.
  */
 fun Modifier.expressivePress(
     interactionSource: InteractionSource,
@@ -93,9 +93,7 @@ fun Modifier.expressivePress(
         )
     }
 
-/**
- * [expressivePress] 的水生动效别名（对齐 MiniBgm 命名）。
- */
+/** Aquamorphic motion alias for [expressivePress] (aligned with MiniBgm naming). */
 fun Modifier.aquamorphicPress(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.95f,

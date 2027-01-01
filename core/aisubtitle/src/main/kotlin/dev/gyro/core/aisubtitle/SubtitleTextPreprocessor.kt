@@ -3,10 +3,10 @@ package dev.gyro.core.aisubtitle
 import dev.gyro.core.model.LiveSubtitleCue
 
 /**
- * AI 字幕翻译前置/后置文本处理：
- * - 清理 ASR 原文中的模型特殊 token、多余空白与纯音效/标点片段；
- * - 统一送入翻译引擎的文本形态，保留原始时间轴；
- * - 清洗翻译模型输出中的前缀、引号、代码块与多余换行。
+ * AI subtitle text preprocessing before/after translation:
+ * - cleans model special tokens, extra whitespace and pure sound-effect/punctuation fragments from ASR text;
+ * - normalizes the text form sent to translation engines while keeping original timing;
+ * - cleans prefixes, quotes, code blocks and extra line breaks from model output.
  */
 internal object SubtitleTextPreprocessor {
     private val whitespaceRegex = Regex("\\s+")
@@ -67,9 +67,9 @@ internal object SubtitleTextPreprocessor {
         }
     }
 
-    /**
-     * 日文/中文模型偶尔会按 token 输出“こ ん に ち は”。只移除相邻 CJK 字符与
-     * CJK 标点之间的空白，英文单词间空格和“2026 年”这类混合内容保持原样。
+        /**
+     * Japanese/Chinese models occasionally emit one character per token (e.g. 'ko n ni chi wa'). Only whitespace between adjacent CJK characters and
+     * CJK punctuation is removed; spaces between English words and mixed content such as a year followed by its counter stay untouched.
      */
     private fun normalizeCjkTokenSpacing(text: String): String {
         if (' ' !in text) return text
@@ -95,9 +95,9 @@ internal object SubtitleTextPreprocessor {
         return out.toString()
     }
 
-    /**
-     * 仅裁剪明显不完整的句末回声。例如“音声認識が動いています。音声認識”会裁成
-     * 前一句；完整重复句以及“今日は…。今日は暑い日で”这种继续发展内容都会保留。
+        /**
+     * Trims only obviously incomplete end-of-sentence echoes. For example a sentence followed by a repeat of its opening phrase is trimmed back to
+     * the first sentence; full repeats and continuations that add new content are kept.
      */
     private fun trimTrailingEcho(text: String): String {
         val boundary = text.indexOfLast { it in cjkSentenceTerminators }
@@ -143,9 +143,9 @@ internal object SubtitleTextPreprocessor {
         return text.replace(whitespaceRegex, " ").trim()
     }
 
-    /**
-     * 只把可翻译的台词送入翻译引擎，再按原始索引合并回完整时间轴，
-     * 避免纯音效/纯标点片段触发无意义请求或打乱批量映射。
+        /**
+     * Only translatable cues are sent to the translation engine and merged back into the full timeline by original index,
+     * so pure sound-effect or punctuation fragments neither trigger pointless requests nor break batch mapping.
      */
     suspend fun translateCues(
         translator: SubtitleTranslationEngine,

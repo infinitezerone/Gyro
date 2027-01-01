@@ -67,7 +67,7 @@ class MediaLoadCoordinator(
     companion object {
         private const val TAG = "MediaLoadCoordinator"
 
-        /** context 就绪事件丢失时的兜底：宁可退回旧行为，也不能让队列永久挂起。 */
+        /** Fallback when the context-ready event is lost: prefer the old behavior over hanging the queue forever. */
         private const val RENDER_CONTEXT_TIMEOUT_MS = 600L
     }
 
@@ -96,7 +96,7 @@ class MediaLoadCoordinator(
 
     @Volatile
     private var pendingEpoch: Long = 0L
-    /** 已 attach 但 mpv_render_context 尚未就绪：loadfile 必须挂起到 RENDER_BACKEND 事件。 */
+    /** Attached but mpv_render_context not ready yet: loadfile must wait for the RENDER_BACKEND event. */
     private var awaitingRenderContext = false
     private var renderContextTimeoutJob: Job? = null
     private var pendingOptions: List<Pair<String, String>> = emptyList()
@@ -595,13 +595,13 @@ class MediaLoadCoordinator(
         }
     }
 
-    /**
-     * 放行排队中的加载，但只在 `mpv_render_context` 真正建成之后。
+        /**
+     * Releases queued loads, but only after `mpv_render_context` is really created.
      *
-     * `attachSurface` 只是把命令投递到渲染线程：`gpu-next` 建 context 要 20+ms，这段时间里 vo
-     * 还不可用，直接下发 loadfile 会让 vo 初始化失败，再由 rearm 重来一次——那一次重来就是
-     * 进入播放页看到的那下黑。就绪信号来自 native 的 `RENDER_BACKEND` 事件（成功与失败都会发），
-     * 失败时同样放行，让 mpv 把真实错误报给 UI。超时兜底只为防止信号丢失导致队列永久挂起。
+     * `attachSurface` only posts the command to the render thread: `gpu-next` takes 20+ms to create the context, during which vo
+     * is unavailable; dispatching loadfile directly makes vo initialization fail and rearm retry -- and that retry is exactly
+     * the black flash on entering the player. The ready signal comes from native's `RENDER_BACKEND` event (sent on both success and failure);
+     * it also releases on failure so mpv can report the real error to the UI. The timeout fallback only guards against a lost signal hanging the queue forever.
      */
     private fun flushPendingOrAwaitRenderContext() {
         if (bridge.isRenderContextReady()) {
@@ -624,10 +624,10 @@ class MediaLoadCoordinator(
         }
     }
 
-    /**
-     * 取消等待并复位状态。等待只属于一次 surface attachment：surface 脱离、stop 或 release 时
-     * 必须清掉，否则超时兜底或迟到的 RENDER_BACKEND 会在没有 vo 的情况下放行 queued source。
-     * 调用方必须已持有 [surfaceLock]。
+        /**
+     * Cancels the wait and resets state. A wait belongs to one surface attachment: on surface detach, stop or release it
+     * must be cleared, otherwise the timeout fallback or a late RENDER_BACKEND would release a queued source with no vo.
+     * The caller must already hold [surfaceLock].
      */
     private fun cancelRenderContextWait() {
         awaitingRenderContext = false
@@ -635,7 +635,7 @@ class MediaLoadCoordinator(
         renderContextTimeoutJob = null
     }
 
-    /** native 的 `RENDER_BACKEND` 事件到达：context 已建好（或已失败），放行排队中的加载。 */
+    /** Native `RENDER_BACKEND` event arrived: context created (or failed), release queued loads. */
     fun onRenderContextReady() {
         synchronized(surfaceLock) {
             if (!awaitingRenderContext) return

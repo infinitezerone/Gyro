@@ -64,8 +64,8 @@ class LoadRequestTest {
 
     @Test
     fun loadfileWaitsForRenderContextToBeReady() {
-        // gpu-next 建 context 是异步且慢的（20+ms）。attach 之后、context 就绪之前下发 loadfile，
-        // mpv 的 vo 会初始化失败并靠 rearm 重来一次——那一次重来就是进播放页时的那下黑。
+        // gpu-next creates its context asynchronously and slowly (20+ms). Dispatching loadfile after attach but before the context is ready
+        // makes mpv's vo initialization fail and rearm retry -- and that retry is the black flash when entering the player.
         fakeBridge.renderContextReady = false
         engine.load("file:///tmp/movie.mp4")
         engine.attachSurface(Surface(SurfaceTexture(0)))
@@ -75,7 +75,7 @@ class LoadRequestTest {
             loadfileCommands().isEmpty()
         )
 
-        // 模拟 native 的 RENDER_BACKEND 事件。
+        // Simulate native's RENDER_BACKEND event.
         engine.loadCoordinator.onRenderContextReady()
 
         val loadfile = loadfileCommands().single()
@@ -84,8 +84,8 @@ class LoadRequestTest {
 
     @Test
     fun detachedSurfaceMustNotFlushQueuedLoad() {
-        // 等待状态属于一次 surface attachment：脱离后即使 RENDER_BACKEND 才到，也不能把排队源
-        // 发给没有 vo 的 mpv，否则会叠一张误归因的播放错误卡。
+        // The wait state belongs to one surface attachment: after detach, even if RENDER_BACKEND arrives late it must not dispatch the queued source
+        // to an mpv without vo, otherwise a misattributed playback error card appears.
         fakeBridge.renderContextReady = false
         engine.load("file:///tmp/movie.mp4")
         val surface = Surface(SurfaceTexture(0))

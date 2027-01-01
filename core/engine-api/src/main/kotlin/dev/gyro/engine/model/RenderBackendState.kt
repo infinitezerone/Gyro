@@ -3,11 +3,11 @@ package dev.gyro.engine.model
 import dev.gyro.core.model.RenderBackendMode
 
 /**
- * 一次渲染后端创建尝试的失败事实。
+ * A failed render backend creation attempt.
  *
- * 错误码与"尝试的是哪一档"必须成对出现：UI 要靠 [attempted] 判断还有没有有意义的补救动作
- * （只有显式 `gpu-next` 失败才存在"切换到 gpu"），而不是回头去读持久化配置——那份配置可能
- * 已经从产生这次失败时的值改过了。
+ * The error code and 'which option was attempted' must come together: the UI relies on [attempted] to know whether a meaningful remedy exists
+ * (only an explicit `gpu-next` failure allows 'switch to gpu'), instead of re-reading persisted config -- which may
+ * already have changed since the failure.
  */
 data class RenderBackendFailure(
     val errorCode: Int,
@@ -15,15 +15,15 @@ data class RenderBackendFailure(
 )
 
 /**
- * 渲染后端的完整事实快照。
+ * Complete snapshot of render backend facts.
  *
- * 这是全应用唯一的"后端真相"：其它地方（`EngineCoreInfo.activeRenderBackend`、播放快照里的
- * 同名字段、UI 的提示状态）都只是它的派生视图。分成多个独立 StateFlow 时，任何一次写入遗漏
- * 或读取顺序错乱都会让副本对不上，而"对不上"的表现是黑屏，不是异常。
+ * This is the single 'backend truth' in the app: everything else (`EngineCoreInfo.activeRenderBackend`, the same-named field
+ * in playback snapshots, UI hint state) is a derived view. Split across several StateFlows, any missed write
+ * or out-of-order read makes copies disagree, and disagreement shows as a black screen, not an exception.
  */
 data class RenderBackendState(
-    /** 当前真正建成的后端。 */
+    /** The backend that was actually created. */
     val active: RenderBackendMode = RenderBackendMode.GPU,
-    /** 创建失败时的事实；`null` 表示没有待处理失败。 */
+    /** Failed creation fact; `null` means no pending failure. */
     val failure: RenderBackendFailure? = null,
 )

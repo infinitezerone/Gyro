@@ -4,12 +4,12 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 /**
- * 应用内远程播放 URI 的构造与解析。
+ * Construction and parsing of in-app remote playback URIs.
  *
- * 形如 `gyrodav://<sourceId>/<encoded/path>` 与 `gyrosmb://<sourceId>/<encoded/path>`：
- * - [RemoteSource.id] 间接引用来源配置，凭据永不进入 URI；
- * - path 为相对来源根的规范路径，逐段 URL 编码后拼接；
- * - 该 URI 是 playback_history 的稳定主键：NAS 换 IP 只需改来源配置，断点续播不受影响。
+ * Shaped like `gyrodav://<sourceId>/<encoded/path>` and `gyrosmb://<sourceId>/<encoded/path>`:
+ * - [RemoteSource.id] references the source config indirectly, so credentials never enter a URI;
+ * - path is the canonical path relative to the source root, URL-encoded per segment;
+ * - this URI is a stable primary key for playback_history: changing a NAS IP only edits the source config, so resume is unaffected.
  */
 object RemoteUri {
 
@@ -17,9 +17,9 @@ object RemoteUri {
     const val SCHEME_SMB = "gyrosmb"
     const val SCHEME_OPENLIST = "gyroopenlist"
 
-    /**
-     * scheme（不含 `://`）到来源类型的唯一映射。所有判断"这是不是远程播放 URI"的调用方都应
-     * 经过 [isRemoteUri] / [type]，不要再各自硬编码 scheme 前缀。
+        /**
+     * The single mapping from scheme (without `://`) to source type. Every caller asking 'is this a remote playback URI' should go
+     * through [isRemoteUri] / [type] instead of hardcoding scheme prefixes.
      */
     private val TYPE_BY_SCHEME: Map<String, RemoteSourceType> =
         RemoteSourceType.entries.associateBy { it.uriScheme }
@@ -43,17 +43,17 @@ object RemoteUri {
 
     fun sourceId(uriString: String): String? = parts(uriString)?.first
 
-    /** 解码后的规范路径（以 `/` 开头），根目录返回空串。 */
+    /** Decoded canonical path (starting with `/`); the root returns an empty string. */
     fun path(uriString: String): String? = parts(uriString)?.second
 
-    /** 返回远程文件所在上级目录路径（以 `/` 开头）；位于根目录或非远程 URI 返回 `null`。 */
+    /** Returns the parent directory path (starting with `/`) of the remote file; `null` at the root or for a non-remote URI. */
     fun parentPath(uriString: String): String? {
         val current = path(uriString)?.trimEnd('/') ?: return null
         val parent = current.substringBeforeLast('/', missingDelimiterValue = "")
         return parent.takeIf { it.isNotBlank() }
     }
 
-    /** 基于来源 ID 与路径生成稳定的 64 位 FNV-1a 标识，避免 32 位 `hashCode()` 碰撞。 */
+    /** Generates a stable 64-bit FNV-1a identity from source id and path, avoiding 32-bit `hashCode()` collisions. */
     fun stableItemId(sourceId: String, path: String): Long {
         var hash = 0xcbf29ce484222325uL
         val key = "$sourceId:$path"
@@ -84,7 +84,7 @@ object RemoteUri {
     }
 }
 
-/** 该协议在应用内播放 URI 中使用的 scheme（不含 `://`）。 */
+/** The scheme this protocol uses in in-app playback URIs (without `://`). */
 val RemoteSourceType.uriScheme: String
     get() = when (this) {
         RemoteSourceType.WEBDAV -> RemoteUri.SCHEME_WEBDAV
@@ -92,6 +92,6 @@ val RemoteSourceType.uriScheme: String
         RemoteSourceType.OPENLIST -> RemoteUri.SCHEME_OPENLIST
     }
 
-/** 该协议播放 URI 的前缀（如 `gyrosmb://`）。 */
+/** Playback URI prefix for this protocol (e.g. `gyrosmb://`). */
 val RemoteSourceType.uriPrefix: String
     get() = "$uriScheme://"

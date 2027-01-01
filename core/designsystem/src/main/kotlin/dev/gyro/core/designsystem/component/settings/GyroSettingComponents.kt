@@ -90,9 +90,7 @@ import dev.gyro.core.designsystem.component.overlay.GyroBottomSheet
 import dev.gyro.core.designsystem.component.overlay.GyroInfoTooltipIcon
 import dev.gyro.core.designsystem.component.overlay.parseGyroHexColor
 
-/**
- * 统一的分组卡片容器：圆角 12dp、细描边与深色浮层底色，消除散乱卡片堆叠。
- */
+/** Unified grouped card container: 12dp radius, thin border and dark elevated surface, eliminating scattered card stacking. */
 @Composable
 fun GyroSettingsGroup(
     modifier: Modifier = Modifier,
@@ -112,9 +110,7 @@ fun GyroSettingsGroup(
     }
 }
 
-/**
- * 分组内部细分割线，支持与带图标行左对齐的缩进。
- */
+/** Thin divider inside a group, supporting an indent aligned with icon rows. */
 @Composable
 fun GyroGroupDivider(
     modifier: Modifier = Modifier,
@@ -128,9 +124,7 @@ fun GyroGroupDivider(
     )
 }
 
-/**
- * 技术状态轻徽标：标记当前选项值正由用户的 `mpv.conf` 显式配置接管。
- */
+/** Small technical-state chip: marks that the current option value is explicitly driven by the user's `mpv.conf`. */
 @Composable
 fun GyroMpvConfBadge(
     modifier: Modifier = Modifier,
@@ -163,9 +157,7 @@ fun GyroMpvConfBadge(
     }
 }
 
-/**
- * 页面级提示横幅：当用户 `mpv.conf` 中定义了与当前页面相关的配置项时展示。
- */
+/** Page-level notice banner: shown when the user's `mpv.conf` defines entries relevant to the current page. */
 @Composable
 fun GyroMpvConfBanner(
     overriddenKeys: Collection<String>,
@@ -242,12 +234,12 @@ fun GyroMpvConfBanner(
 }
 
 /**
- * 分区标题行，可选右侧重置/辅助文本按钮。
+ * Section title row with an optional reset/auxiliary text action on the right.
  *
- * 动作按钮的「是否可点」与「是否占位」是两件事：按钮自带 2dp 纵向内边距，若在不可用时直接
- * 不渲染，整行会比可点击时矮 4dp —— 「重置」恰好在用户把值调离默认值的那一刻出现，行高跳变
- * 会把下方滑杆/推子顶走，等于拖动中从手指底下抽走控件。因此标题补齐同样的纵向内边距，
- * 让两种状态的行高恒等，同时用 alpha 而非移除来表达禁用。
+ * Whether an action is clickable and whether it occupies space are two different things: the button carries 2dp vertical padding, so if it were simply
+ * not rendered while unavailable, the row would be 4dp shorter than when clickable -- and 'Reset' appears exactly when the user moves a value away
+ * from its default, so the height jump would push the sliders below. The title therefore keeps the same vertical padding so both
+ * states share the same row height, and disabled is expressed with alpha instead of removal.
  */
 @Composable
 fun GyroSectionHeader(
@@ -260,7 +252,7 @@ fun GyroSectionHeader(
     infoTooltip: String? = null,
     horizontalPadding: Dp = 20.dp,
 ) {
-    // 动作位存在即占位，与 actionEnabled 无关。
+    // The action slot always occupies space regardless of actionEnabled.
     val actionClick = onActionClick ?: {}
     val hasActionSlot = actionLabel != null && onActionClick != null
     val actionSlotVerticalPadding = 2.dp
@@ -325,9 +317,7 @@ fun GyroSectionHeader(
     }
 }
 
-/**
- * 统一尺寸与配色的开关控件；配合 [GyroSwitchRow] 时传 `onCheckedChange = null` 让整行统一响应点击。
- */
+/** Unified switch with consistent sizing and colors; when paired with [GyroSwitchRow] pass `onCheckedChange = null` so the whole row handles taps. */
 @Composable
 fun GyroSwitch(
     checked: Boolean,
@@ -355,9 +345,7 @@ fun GyroSwitch(
     )
 }
 
-/**
- * 标准开关行：强制整行可点击切换，消除局部才能点开关的割裂感。
- */
+/** Standard switch row: the entire row toggles, removing the awkwardness of only hitting the switch itself. */
 @Composable
 fun GyroSwitchRow(
     title: String,
@@ -404,9 +392,7 @@ fun GyroSwitchRow(
     }
 }
 
-/**
- * 标准导航/状态展示行：左侧图标与标题，右侧当前状态摘要（非默认可高亮）与右箭头。
- */
+/** Standard navigation/status row: leading icon and title, trailing current-state summary (highlighted when non-default) and a chevron. */
 @Composable
 fun GyroNavigationRow(
     title: String,
@@ -481,9 +467,7 @@ fun GyroNavigationRow(
     }
 }
 
-/**
- * 标准单选行：高亮选中底色与主文字，右侧统一 ✓ 标记。
- */
+/** Standard single-choice row: highlighted selected background and primary text, with a unified check mark on the right. */
 @Composable
 fun GyroRadioRow(
     title: String,
@@ -525,8 +509,8 @@ fun GyroRadioRow(
 }
 
 /**
- * 统一筛选/预设圆角胶囊芯片；[dotColor] 用于颜色选项：填充实际颜色，
- * 全透明色自然呈现为空心圈（表示「无」）。
+ * Unified filter/preset rounded capsule chip; [dotColor] for color options fills the actual color,
+ * where fully transparent naturally renders as a hollow ring (meaning 'none').
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -605,8 +589,8 @@ fun GyroChip(
 }
 
 /**
- * 单行横向滚动的颜色选择行：预设色带实际颜色色点，尾部的自定义 chip
- * 色点始终显示当前生效颜色（透明色呈空心圈，即「无」）。
+ * Single-row horizontally scrolling color picker row: presets show actual color dots, and the trailing custom chip
+ * always shows the currently active color (transparent shows as a hollow ring, i.e. 'none').
  */
 @Composable
 fun GyroColorChipRow(
@@ -642,9 +626,7 @@ fun GyroColorChipRow(
     }
 }
 
-/**
- * 渐进式披露核心折叠容器：默认只呈现标题与当前摘要，点击后平滑展开低频或微调内容。
- */
+/** Progressive-disclosure collapsible container: shows only the title and current summary by default and expands smoothly for low-frequency or fine-tuned content. */
 @Composable
 fun GyroExpandableSection(
     title: String,
@@ -740,9 +722,7 @@ fun GyroExpandableSection(
     }
 }
 
-/**
- * 统一连续微调行：上行标签 + 等宽当前数值；下行 `-` 步进 + 带基准吸附的滑块 + `+` 步进。
- */
+/** Unified continuous fine-tune row: label on top + monospace current value; bottom row has `-` stepper + snapping slider + `+` stepper. */
 @Composable
 fun GyroFineTuneSliderRow(
     label: String,
@@ -765,8 +745,8 @@ fun GyroFineTuneSliderRow(
     var lastSliderReported by remember(value) { mutableFloatStateOf(value) }
     val clampedSliderValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
 
-    // 与竖向推子同一策略：拖动期间用本地值跟手，下发节流，抬手强制落地；
-    // 若调用方传入 onValueChangeFinished，则把 DataStore 等持久化写入收敛到抬手 / 点按 / 步进。
+    // Same strategy as the vertical fader: follow the finger with a local value while dragging, throttle dispatches, and flush on release;
+    // if the caller passes onValueChangeFinished, persistent writes such as DataStore are confined to release / tap / step.
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
     var dragValue by remember { mutableStateOf<Float?>(null) }
@@ -865,7 +845,7 @@ fun GyroFineTuneSliderRow(
                 onDragStart = { isDragging = true },
                 onDragEnd = {
                     isDragging = false
-                    // 节流窗口内抬手的最后一次移动必须补发，否则值会停在上一档。
+                    // The last move of a release inside the throttle window must be flushed, otherwise the value stays one step behind.
                     val finalValue = dragValue
                     if (finalValue != null) {
                         latestOnValueChange(finalValue)
@@ -1051,9 +1031,7 @@ private fun SleekFineTuneSlider(
     }
 }
 
-/**
- * 抽屉顶部四格快捷瓦片按钮。
- */
+/** Four quick-tile buttons at the top of the sheet. */
 @Composable
 fun GyroQuickTile(
     label: String,
@@ -1093,9 +1071,7 @@ fun GyroQuickTile(
     }
 }
 
-/**
- * 标准只读信息展示行（如版本、内核信息）。
- */
+/** Standard read-only info row (e.g. version, engine info). */
 @Composable
 fun GyroInfoRow(
     title: String,
@@ -1131,9 +1107,7 @@ fun GyroInfoRow(
     }
 }
 
-/**
- * 列表内主强调动作行（如“添加外挂字幕”、“导入本地 .glsl 滤镜”、“清除播放记录”）。
- */
+/** Primary emphasized action row in a list (e.g. 'Add external subtitle', 'Import local .glsl filter', 'Clear playback history'). */
 @Composable
 fun GyroActionRow(
     title: String,
@@ -1163,9 +1137,7 @@ fun GyroActionRow(
     }
 }
 
-/**
- * 底部单选列表弹窗的数据项模型。
- */
+/** Item model for the bottom single-choice list sheet. */
 data class GyroOptionItem(
     val title: String,
     val subtitle: String? = null,
@@ -1173,9 +1145,7 @@ data class GyroOptionItem(
     val enabled: Boolean = true,
 )
 
-/**
- * 统一底部单选列表抽屉：淘汰全局设置里风格割裂的居中 AlertDialog。
- */
+/** Unified bottom single-choice list sheet, replacing the stylistically inconsistent centered AlertDialogs in global settings. */
 @Composable
 fun GyroOptionBottomSheet(
     title: String,

@@ -7,7 +7,7 @@ import dev.gyro.feature.player.PlayerSheetPanelStates
 private const val PORTRAIT_SHEET_HEIGHT_FRACTION = 0.62f
 private const val ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION = 0.78f
 
-/** 竖屏设置抽屉的高度上限。弹幕面板可滚动，与普通设置页一致；只有在线字幕列表使用 78%。 */
+/** Height cap of the portrait settings sheet. The danmaku panel scrolls like normal settings pages; only the online subtitle list uses 78%. */
 internal fun portraitSheetHeightFraction(route: PlayerSheetRoute): Float =
     if (route == PlayerSheetRoute.ONLINE_SUBTITLES) {
         ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION
@@ -16,9 +16,9 @@ internal fun portraitSheetHeightFraction(route: PlayerSheetRoute): Float =
     }
 
 /**
- * 播放器设置抽屉宿主 (PlayerSettingsSheet)。
- * 横屏为右侧抽屉，竖屏为底部抽屉；拖拽/动画外壳统一由 [AnchoredSheetScaffold] 承担。
- * 内部页的返回栈由 [SheetNavState] 持有，返回键处理统一在 [dev.gyro.feature.player.PlayerSheetsHost]。
+ * Player settings sheet host (PlayerSettingsSheet).
+ * Landscape uses a right side sheet, portrait a bottom sheet; the drag/animation shell is handled by [AnchoredSheetScaffold].
+ * Inner page back stack is held by [SheetNavState], and back handling lives in [dev.gyro.feature.player.PlayerSheetsHost].
  */
 @Composable
 fun PlayerSettingsSheet(

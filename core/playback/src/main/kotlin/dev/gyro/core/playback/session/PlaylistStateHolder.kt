@@ -68,7 +68,7 @@ internal class PlaylistStateHolder : Playlist, QueueController {
             _currentIndex.value = idx + 1
             return currentItem
         }
-        // 手动“下一个”在列表循环时回到开头；单集循环仍然进入下一集。
+        // Manual 'next' wraps to the beginning in playlist loop; single-track loop still advances to the next episode.
         if (_repeatMode.value == PlaylistRepeatMode.LOOP_ALL) {
             _currentIndex.value = 0
             return currentItem
@@ -76,7 +76,7 @@ internal class PlaylistStateHolder : Playlist, QueueController {
         return null
     }
 
-    /** 播完后的自动跳转：单集播放返回 null，单集循环重播当前，其余走 playNext。 */
+    /** Auto-advance after finishing: single returns null, single-track loop replays current, the rest call playNext. */
     @Synchronized
     internal fun autoAdvance(): VideoMediaItem? = when (_repeatMode.value) {
         PlaylistRepeatMode.STOP -> null

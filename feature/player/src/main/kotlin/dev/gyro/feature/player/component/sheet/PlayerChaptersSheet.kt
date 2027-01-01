@@ -16,9 +16,7 @@ import dev.gyro.feature.player.PlayerChaptersPanelUiState
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 
-/**
- * 独立章节列表抽屉 (PlayerChaptersSheet)，完全与播放列表解耦。
- */
+/** Standalone chapter list sheet (PlayerChaptersSheet), fully decoupled from the playlist. */
 @Composable
 fun PlayerChaptersSheet(
     state: PlayerChaptersPanelUiState,

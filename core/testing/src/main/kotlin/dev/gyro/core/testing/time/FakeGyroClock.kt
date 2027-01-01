@@ -3,9 +3,7 @@ package dev.gyro.core.testing.time
 import dev.gyro.core.common.time.GyroClock
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * 可控测试时钟：允许单测确定性推进 epoch 与单调时钟，无需 `Thread.sleep`。
- */
+/** Controllable test clock: lets unit tests advance epoch and monotonic time deterministically without `Thread.sleep`. */
 class FakeGyroClock(
     initialEpochMs: Long = 1_700_000_000_000L,
     initialUptimeMs: Long = 10_000L,

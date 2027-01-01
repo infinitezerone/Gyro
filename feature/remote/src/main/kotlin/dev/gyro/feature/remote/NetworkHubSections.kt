@@ -157,9 +157,7 @@ internal fun NetworkSectionHeader(
     }
 }
 
-/**
- * 空态协议快捷列表：直接由 [RemoteProtocolSpec.all] 驱动，后续新增协议自动出现，无需修改首页布局。
- */
+/** Empty-state protocol shortcut list: driven directly by [RemoteProtocolSpec.all], so protocols added later appear automatically without touching the home layout. */
 @Composable
 internal fun NetworkProtocolEmptyCard(
     onAddType: (RemoteSourceType) -> Unit,
@@ -233,9 +231,7 @@ internal fun NetworkProtocolEmptyCard(
     }
 }
 
-/**
- * 顶部单行网络直链入口：视觉上保持轻量，明确提示粘贴或输入 HTTP / M3U8 直链播放，避免与搜索框混淆。
- */
+/** Top single-line network URL entry: visually lightweight, clearly suggesting pasting or entering an HTTP / M3U8 direct link to play, avoiding confusion with the search box. */
 @Composable
 internal fun NetworkDirectLinkBar(
     onClick: () -> Unit,
@@ -304,9 +300,7 @@ internal fun NetworkDirectLinkBar(
     }
 }
 
-/**
- * 「最近网络播放」横向 16:9 影音卡片流，替代干巴巴的纯文字细行，与首页媒体气质保持一致。
- */
+/** Horizontal 16:9 'recent network playback' card row, replacing dry plain-text rows to match the home media look. */
 @Composable
 internal fun RecentNetworkStreamsCarousel(
     items: List<PlaybackProgress>,

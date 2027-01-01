@@ -192,9 +192,9 @@ class MainActivityViewModel @Inject constructor(
         session.endSession(SessionEndReason.USER_EXIT)
     }
 
-    /**
-     * 空闲时预热 mpv native 核心：libmpv 加载 + context 创建（约百毫秒级）挪出
-     * 「首次进入播放页」的导航转场瞬间，消除该场景的掉帧。幂等，已在播放中调用为 no-op。
+        /**
+     * Warms the mpv native core while idle: libmpv loading + context creation (~100ms) moves out of
+     * the navigation transition on first entry into the player, eliminating jank there. Idempotent and a no-op when playback is already active.
      */
     fun warmUpPlayerEngine() {
         session.warmUp()

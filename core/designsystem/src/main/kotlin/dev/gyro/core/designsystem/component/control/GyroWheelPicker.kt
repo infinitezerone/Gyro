@@ -44,7 +44,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** 阻止滚轮触顶或触底时把剩余纵向手势传递给外层滚动或抽屉拖拽关闭。 */
+/** Stops the wheel from forwarding leftover vertical gestures to outer scroll or sheet-drag dismiss at its top or bottom edge. */
 private val ConsumeRemainingVerticalScroll = object : NestedScrollConnection {
     override fun onPostScroll(
         consumed: Offset,
@@ -59,9 +59,9 @@ private val ConsumeRemainingVerticalScroll = object : NestedScrollConnection {
 }
 
 /**
- * 垂直吸附滚轮选择器，支持惯性吸附、点击邻近项居中滚动与触觉刻度反馈。
+ * Vertical snap wheel picker with fling snapping, tap-adjacent-item centered scroll and haptic tick feedback.
  *
- * 使用 [SnapPosition.Center] 配合上下半视口内边距确保任意项滚动停止后精确居中。
+ * Uses [SnapPosition.Center] with top/bottom half-viewport padding so any item settles exactly centered.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -5,10 +5,10 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
- * 解析 OpenAI 兼容服务商的端点 URL：
- * - 若 baseUrl 仅包含主机名（如 `https://api.openai.com`），自动补全 `v1/`；
- * - 若已包含路径前缀（如 `https://api.openai.com/v1` 或 `https://api.groq.com/openai/v1`），
- *   则在其后直接追加 [endpointPath]。
+ * Parses the endpoint URL of OpenAI-compatible providers:
+ * - if baseUrl contains only the host (e.g. `https://api.openai.com`), appends `v1/`;
+ * - if it already has a path prefix (e.g. `https://api.openai.com/v1` or `https://api.groq.com/openai/v1`),
+ *   appends [endpointPath] directly.
  */
 internal fun resolveOpenAiEndpoint(
     baseUrl: String,

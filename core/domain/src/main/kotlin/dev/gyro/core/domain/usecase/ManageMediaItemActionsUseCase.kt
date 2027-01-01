@@ -10,8 +10,8 @@ import dev.gyro.core.model.VideoMediaItem
 import javax.inject.Inject
 
 /**
- * 媒体库条目通用操作的结构化结果，由界面层统一转换为本地化提示或系统授权弹窗，
- * 避免在多个 ViewModel 中复制删除/收藏流程与硬编码展示文案。
+ * Structured result of common media item actions, converted by the UI layer into localized hints or system permission dialogs,
+ * avoiding duplicated delete/favorite flows and hardcoded copy across ViewModels.
  */
 sealed interface MediaItemActionOutcome {
     data class Deleted(val displayName: String) : MediaItemActionOutcome
@@ -20,9 +20,7 @@ sealed interface MediaItemActionOutcome {
     data class AddedToFavorite(val folderTitle: String?) : MediaItemActionOutcome
 }
 
-/**
- * 首页、目录详情与搜索页共享的媒体条目的删除与收藏操作用例。
- */
+/** Delete and favorite use cases for media items shared by home, folder detail and search pages. */
 class ManageMediaItemActionsUseCase @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val favoritesRepository: FavoritesRepository,

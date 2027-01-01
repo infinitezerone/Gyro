@@ -17,6 +17,6 @@ interface Playlist {
     val hasNext: Boolean
     val hasPrevious: Boolean
     val repeatMode: StateFlow<PlaylistRepeatMode>
-    /** 播完后是否有下一个动作（含单集循环/列表循环）。 */
+    /** Whether there is a next action after finishing (including single-track loop / playlist loop). */
     val hasAutoAdvanceTarget: Boolean
 }

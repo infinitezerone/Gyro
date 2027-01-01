@@ -4,8 +4,8 @@ import dev.gyro.core.model.RemoteSource
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 远程来源（SMB/WebDAV）配置的持久化仓库。明文密码只在内存模型中存在，
- * 落库前由 [RemoteCredentialsCipher][dev.gyro.core.data.remote.RemoteCredentialsCipher] 加密。
+ * Persistence repository for remote source (SMB/WebDAV) configurations. Plaintext passwords live only in the in-memory model
+ * and are encrypted by [RemoteCredentialsCipher][dev.gyro.core.data.remote.RemoteCredentialsCipher] before writing.
  */
 interface RemoteSourceRepository {
 
@@ -13,10 +13,10 @@ interface RemoteSourceRepository {
 
     suspend fun getSource(id: String): RemoteSource?
 
-    /**
-     * 新增或更新来源；[RemoteSource.id] 为空串时生成新 id。
-     * [preserveExistingPassword] 为 true 时沿用库中既有密码密文（避免 UI 层接触或重写原密码），
-     * 为 false 时严格按 [source.password] 覆盖更新（包括清空密码）。
+        /**
+     * Adds or updates a source; an empty [RemoteSource.id] generates a new id.
+     * [preserveExistingPassword] true keeps the stored password ciphertext (so the UI never touches or rewrites the original password);
+     * false overwrites strictly from [source.password] (including clearing the password).
      */
     suspend fun saveSource(
         source: RemoteSource,

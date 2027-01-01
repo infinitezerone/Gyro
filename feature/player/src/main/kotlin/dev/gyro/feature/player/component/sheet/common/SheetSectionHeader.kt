@@ -37,12 +37,12 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 
-/** 播中抽屉分块间距。 */
+/** Section spacing inside the in-player sheet. */
 internal val SheetSectionSpacing = 18.dp
 
 /**
- * 全部工具型与列表型二级抽屉共用的居中轻量顶栏：
- * 居中 16sp 半粗标题 + 可选右侧情境操作或实时状态读数，无返回键、无冗余 × 关闭键。
+ * Centered lightweight top bar shared by all tool and list subpages:
+ * centered 16sp semi-bold title + optional right contextual action or live status readout, no back button and no redundant × close.
  */
 @Composable
 internal fun SheetToolHeader(
@@ -98,8 +98,8 @@ internal fun SheetToolHeader(
 }
 
 /**
- * 播中抽屉分块标题：与分组卡片左缘严格对齐（16dp），采用 15sp 半粗亮白字充当视觉锚点，
- * 可选右侧实时状态读数或固定高度动作按钮。
+ * Section header inside the in-player sheet: strictly aligned with the grouped card's left edge (16dp), 15sp semi-bold bright white as a visual anchor,
+ * with an optional right live status readout or fixed-height action button.
  */
 @Composable
 internal fun SheetSectionHeader(
@@ -207,9 +207,7 @@ internal fun SheetScopeBadge(
     )
 }
 
-/**
- * 52dp 单行内联直选行：左侧图标与标题（支持点击跳转微调页），右侧横向滚动文字选项并以细竖线分隔。
- */
+/** 52dp single-line inline quick-select row: icon and title on the left (tappable to jump to a fine-tune page), horizontally scrolling text options on the right separated by thin vertical lines. */
 @Composable
 internal fun SheetInlineSelectRow(
     title: String,

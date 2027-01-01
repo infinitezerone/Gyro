@@ -116,8 +116,8 @@ android {
     }
 
     buildTypes {
-        // debug 包名单独加后缀，避免与手机上已安装的 release 版（同 applicationId、不同签名）
-        // 互相覆盖：两者可以并存，release 的数据也不会被卸载或改写。
+        // Give the debug build its own suffix so it can coexist with the installed release build (same applicationId, different signature)
+        // without overwriting each other; release data is neither uninstalled nor rewritten.
         debug {
             applicationIdSuffix = ".debug"
         }

@@ -51,12 +51,12 @@ import dev.gyro.core.ui.component.history.groupByHistoryBucket
 import dev.gyro.core.ui.formatStreamSubtitle
 import kotlinx.coroutines.launch
 
-/** 「最近」Tab 的记录过滤维度。 */
+/** Record filter dimension of the Recent tab. */
 enum class RecentFilter { ALL, LOCAL, REMOTE }
 
 /**
- * 「最近」播放记录：全量播放历史（本地 + 远程来源 + 网络流）按今天 / 昨天 / 更早分组。
- * GyroChip 过滤 + MediaItemCard 行 + ⋮ 动作抽屉。
+ * Recent playback records: full playback history (local + remote sources + network streams) grouped by today / yesterday / earlier.
+ * GyroChip filters + MediaItemCard rows + ⋮ action sheet.
  */
 @Composable
 fun RecentTab(
@@ -273,7 +273,7 @@ private fun RecentRecordRow(
                 uriString = record.uriString,
                 modifier = Modifier.fillMaxSize(),
                 fallback = {
-                    // 远程/网络流没有 MediaStore 缩略图且尚未截屏缓存时：主色占位 + 来源图标。
+                    // Remote/network streams have no MediaStore thumbnail and no cached screenshot yet: dominant-color placeholder + source icon.
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -331,7 +331,7 @@ private fun recentRecordSubtitle(
     ).joinToString(" · ")
 }
 
-/** 远程/网络流播放记录的「继续观看」卡片数据：无 MediaStore 元数据，用历史记录自身补齐。 */
+/** 'Continue watching' card data for remote/network stream records: no MediaStore metadata, filled from the history record itself. */
 internal fun PlaybackProgress.toContinueItem(): VideoMediaItem = VideoMediaItem(
     id = uriString.hashCode().toLong(),
     uriString = uriString,

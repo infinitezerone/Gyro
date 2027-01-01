@@ -40,10 +40,10 @@ import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 
 /**
- * 字幕字体选择弹层。
+ * Subtitle font picker sheet.
  *
- * 选中项写回 `sub-font`（libass 按家族名匹配），空串表示跟随字幕自带字体；
- * 对 ASS 字幕只有在「样式覆盖 = 强制」时才会覆盖剧本里的字体。
+ * Selection writes back to `sub-font` (libass matches by family name); an empty string follows the subtitle's own font;
+ * for ASS subtitles it only overrides the script's font when style override is 'force'.
  */
 @Composable
 fun SubtitleFontPickerSheet(
@@ -96,8 +96,8 @@ fun SubtitleFontPickerSheet(
                     GyroGroupDivider(insetStart = GyroDimens.ContentInset)
                     FontChoiceRow(
                         title = option.family,
-                        // 同一家族的多个字重（Arial / Arial Bold / Arial Italic）在 sub-font 里没有区别，
-                        // 合并成一项并标出字重数量，避免出现几行一模一样的 "Arial"。
+                        // Multiple weights of the same family (Arial / Arial Bold / Arial Italic) are indistinguishable in sub-font;
+                        // merge them into one entry and show the weight count to avoid several identical 'Arial' rows.
                         subtitle = if (option.faceCount > 1) {
                             stringResource(R.string.sub_font_family_faces_fmt, option.faceCount)
                         } else {
@@ -183,7 +183,7 @@ private data class FontFamilyOption(
     val faceCount: Int,
 )
 
-/** 文件名里没有字重/字形后缀的，优先拿来做样张（Arial 而不是 Arial Bold）。 */
+/** Prefer files without a weight/style suffix in the name for the preview (Arial rather than Arial Bold). */
 private fun isPlainFace(fileName: String): Boolean {
     val lowered = fileName.lowercase(Locale.ROOT)
     return PLAIN_FACE_MARKERS.none { lowered.contains(it) }

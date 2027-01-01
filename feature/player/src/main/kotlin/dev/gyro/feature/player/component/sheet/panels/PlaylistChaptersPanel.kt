@@ -57,9 +57,7 @@ import dev.gyro.feature.player.PlayerPlaylistPanelUiState
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.icon.GyroIcons
 
-/**
- * 播放列表选集 (PlaylistPanel)
- */
+/** Playlist episode selection (PlaylistPanel) */
 @Composable
 internal fun PlaylistPanelContent(
     state: PlayerPlaylistPanelUiState,
@@ -359,9 +357,7 @@ internal fun PlaylistPanelContent(
     }
 }
 
-/**
- * 章节列表 (ChaptersPanel)
- */
+/** Chapter list (ChaptersPanel) */
 @Composable
 internal fun ChaptersPanelContent(
     state: PlayerChaptersPanelUiState,

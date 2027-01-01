@@ -12,8 +12,8 @@ import dev.gyro.engine.api.StreamingVadSession
 import kotlinx.coroutines.CancellationException
 
 /**
- * 端侧 Silero VAD 语音活动检测：未安装 VAD 模型、运行时缺失或推理异常时直接抛出错误，
- * 由会话进入可恢复错误状态，不再降级到能量阈值切分。
+ * On-device Silero VAD: throws directly when the VAD model is missing, the runtime is unavailable or inference fails,
+ * letting the session enter a recoverable error state instead of falling back to energy-threshold segmentation.
  */
 class SileroVadDetector(
     private val runtime: OnDeviceSpeechRuntime?,
@@ -57,8 +57,8 @@ class SileroVadDetector(
 }
 
 /**
- * 打开端侧连续状态机 Silero VAD 会话；运行时缺失、模型未安装或打开失败时返回 null，
- * 由调用方上报不可用并终止会话（不会降级到能量 VAD）。
+ * Opens an on-device stateful Silero VAD session; returns null when the runtime is missing, the model is not installed or opening fails,
+ * and the caller reports unavailability and ends the session (no fallback to energy VAD).
  */
 class SileroStreamingVadFactory(
     private val runtime: OnDeviceSpeechRuntime?,
@@ -106,9 +106,7 @@ class SileroStreamingVadFactory(
     }
 }
 
-/**
- * 基于 sherpa-onnx 端侧离线模型的语音识别引擎适配器。
- */
+/** Speech recognition engine adapter built on the on-device sherpa-onnx offline model. */
 class OnDeviceSherpaTranscriptionEngine(
     private val runtime: OnDeviceSpeechRuntime?,
     private val modelManager: AiSubtitleModelManager?,

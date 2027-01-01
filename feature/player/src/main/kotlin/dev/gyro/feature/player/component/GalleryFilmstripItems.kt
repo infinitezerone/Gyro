@@ -83,9 +83,7 @@ internal fun TimeRulerCard(
     }
 }
 
-/**
- * 胶卷单张缩略图展示卡片：尾段不足完整步长时按比例裁切右侧，避免最后一帧横向挤压失真。
- */
+/** Filmstrip thumbnail item card: when the tail is shorter than a full step, the right side is cropped proportionally, avoiding a squeezed last frame. */
 @Composable
 internal fun FilmstripThumbnailCard(
     timeMs: Long,
@@ -148,9 +146,7 @@ internal fun FilmstripThumbnailCard(
     }
 }
 
-/**
- * 叶子级时间码展示：按整秒派生，避免 60/120fps 播放插值或拖动时每帧重组外层面板。
- */
+/** Leaf-level timecode display: derived from whole seconds, avoiding recomposing the outer panel every frame during 60/120fps playback interpolation or dragging. */
 @Composable
 internal fun GalleryTimecodeText(
     effectiveTimeMsProvider: () -> Long,
@@ -197,9 +193,7 @@ internal fun GalleryTimecodeText(
     }
 }
 
-/**
- * 叶子级章节标题与触觉反馈：仅在跨章节时重组自身并触发一次轻震动。
- */
+/** Leaf-level chapter title and haptic feedback: recomposes itself and fires one light vibration only when crossing a chapter boundary. */
 @Composable
 internal fun GalleryChapterText(
     chapters: List<ChapterInfo>,

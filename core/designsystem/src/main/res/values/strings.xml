@@ -452,7 +452,7 @@
     <!-- Subtitle Preview & Styling Enhancements -->
     <string name="sub_preview_sample_cn">字幕样式预览</string>
     <string name="sub_preview_sample_en">Subtitle style preview</string>
-    <!-- 字幕轨道类型与样式可用性 -->
+    <!-- Subtitle track types and style availability -->
     <string name="sub_kind_text">文本</string>
     <string name="sub_kind_styled">特效</string>
     <string name="sub_kind_bitmap">位图</string>
@@ -865,7 +865,7 @@
     <string name="backup_restore_success_no_secrets">恢复完成（已跳过加密凭据，请重新填写远端密码）</string>
     <string name="backup_operation_failed_fmt">操作失败：%1$s</string>
 
-    <!-- 诊断日志与一键提 Issue -->
+    <!-- Diagnostic log and one-tap issue filing -->
     <string name="settings_diagnostics">诊断日志与问题反馈</string>
     <string name="diagnostics_title">诊断与反馈</string>
     <string name="diagnostics_section_crash">上次异常退出</string>
@@ -920,7 +920,7 @@
     <string name="sub_missing_fonts_import_action">导入字体</string>
     <string name="sub_missing_fonts_settings_hint_fmt">检测到当前字幕缺少字体：%1$s</string>
 
-    <!-- 弹幕 -->
+    <!-- Danmaku -->
     <string name="hub_group_danmaku">弹幕</string>
     <string name="danmaku_enable">启用弹幕</string>
     <string name="danmaku_section_source">弹幕来源与匹配</string>
@@ -1234,7 +1234,7 @@
     <string name="storage_bucket_local_danmaku_subtitle">手动导入的本地 XML 弹幕副本</string>
     <string name="storage_clear_local_danmaku_dialog_msg">将删除所有已缓存的本地 XML 弹幕副本，释放 %1$s 空间，之后可重新导入。</string>
 
-    <!-- 调试菜单（连点版本号解锁） -->
+    <!-- Debug menu (unlock by tapping the version repeatedly) -->
     <string name="settings_debug_menu_title">高级</string>
     <string name="settings_debug_menu_intro">默认设置已适配大多数设备，以下选项面向进阶调优与实验性渲染。</string>
     <string name="settings_debug_menu_section_experimental">实验性渲染</string>
@@ -1244,7 +1244,7 @@
     <string name="settings_debug_menu_reset_done_toast">已恢复默认渲染参数</string>
     <string name="settings_debug_menu_hide">隐藏调试菜单</string>
 
-    <!-- 关于 Gyro -->
+    <!-- About Gyro -->
     <string name="about_title">关于</string>
     <string name="about_entry_title">关于 Gyro</string>
     <string name="about_tagline">基于 mpv 与 Jetpack Compose 的视频播放器</string>
@@ -1257,7 +1257,7 @@
     <string name="about_license">开源协议</string>
     <string name="about_copyright">© 2026 Infinite Zerone</string>
 
-    <!-- 点按说明气泡 -->
+    <!-- Tap explainer bubble -->
     <string name="tooltip_hwdec">优先使用默认的省电解码；遇到花屏、绿屏或字幕卡顿时可切换兼容模式（HW+），仍异常再尝试兜底模式（SW，更耗电）。</string>
     <string name="tooltip_hdr_output">自动会优先按 HDR 输出；如屏幕显示发灰、过暗或偏色，可改为 SDR。</string>
     <string name="tooltip_stereo_downmix">将 5.1 / 7.1 多声道混缩为双声道，耳机或手机外放时对白更清晰；外接环绕音响请关闭。</string>

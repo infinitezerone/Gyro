@@ -42,8 +42,8 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.designsystem.component.control.expressivePress
 
 /**
- * 统一文件夹宫格卡片：16:9 居中 [GyroFolderIcon] 容器 + 居中标题与可选副标题。
- * 与 [MediaItemGridCard] 保持一致的 16:9 视觉比例，便于在同一行混排对齐。
+ * Unified folder grid card: 16:9 centered [GyroFolderIcon] container + centered title and optional subtitle.
+ * Keeps the same 16:9 ratio as [MediaItemGridCard] so mixed rows align.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -124,9 +124,7 @@ fun MediaFolderGridCard(
     }
 }
 
-/**
- * 统一媒体宫格卡片：16:9 圆角封面（含播放状态角标、进度条与可选右上角徽标）+ 清晰三层信息区与可选 `⋮` 按钮。
- */
+/** Unified media grid card: 16:9 rounded cover (with play-state badge, progress bar and optional top-right badge) + clear three-level info area and optional `⋮` button. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaItemGridCard(

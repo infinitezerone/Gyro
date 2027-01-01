@@ -48,10 +48,10 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.designsystem.theme.LocalGyroExpressive
 
 /**
- * Gyro 风格分段选择器（凹槽轨道 + 弹簧滑动高亮块 + [expressivePress] 物理微缩放）。
+ * Gyro-style segmented control (groove track + spring-sliding highlight + [expressivePress] physical micro-scale).
  *
- * 用于 2~4 选 1 的互斥设置项，替代繁琐的底部弹窗或纵向单选列表；
- * 自动响应 [GyroColors]，在全局设置页呈现品牌强调色、在播放页抽屉呈现光学中性黑白灰。
+ * For mutually exclusive settings with 2-4 choices, replacing clunky bottom sheets or vertical radio lists;
+ * automatically responds to [GyroColors]: brand accent on settings pages, optically neutral grays in the player sheet.
  */
 @Composable
 fun GyroSegmentedControl(

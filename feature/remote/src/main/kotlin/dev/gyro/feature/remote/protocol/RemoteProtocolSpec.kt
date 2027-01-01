@@ -7,8 +7,8 @@ import dev.gyro.feature.remote.RemoteSourceForm
 import dev.gyro.feature.remote.RemoteTestError
 
 /**
- * 远程存储协议在编辑器层面的策略契约：统一收敛默认端口、TLS 切换、URL/裸地址路径映射、
- * 参数归一化与协议专属字段校验，新增协议时实现该接口并注册到 [all] 即可。
+ * Editor-level policy contract for remote storage protocols: converges default port, TLS switching, URL/bare-address path mapping,
+ * parameter normalization and protocol-specific field validation; a new protocol implements this interface and registers in [all].
  */
 internal sealed interface RemoteProtocolSpec {
     val type: RemoteSourceType
@@ -55,9 +55,9 @@ internal sealed interface RemoteProtocolSpec {
             RemoteSourceType.OPENLIST -> OpenListProtocolSpec
         }
 
-        /**
-         * OpenList 与 WebDAV 同走 http/https，解析 URL 时保持用户当前已选中的 OpenList 协议，
-         * 其他未显式选择的通用 HTTP(S)/DAV(S) 链接默认落到 WebDAV。
+                /**
+         * OpenList and WebDAV both use http/https; parsing a URL keeps the currently selected OpenList protocol,
+         * while other generic HTTP(S)/DAV(S) links without an explicit selection default to WebDAV.
          */
         fun forScheme(scheme: String, currentType: RemoteSourceType): RemoteProtocolSpec? = when {
             scheme in SmbProtocolSpec.supportedSchemes -> SmbProtocolSpec

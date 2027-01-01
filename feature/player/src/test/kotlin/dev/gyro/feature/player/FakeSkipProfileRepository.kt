@@ -3,9 +3,7 @@ package dev.gyro.feature.player
 import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.model.SkipProfile
 
-/**
- * 测试用标定仓库：默认什么都查不到，需要用例可以预置 key 到 profile 的映射。
- */
+/** Test calibration repository: returns nothing by default; tests can pre-seed a key-to-profile mapping. */
 internal class FakeSkipProfileRepository(
     private val profiles: Map<String, SkipProfile> = emptyMap(),
 ) : SkipProfileRepository {

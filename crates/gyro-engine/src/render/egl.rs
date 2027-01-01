@@ -1,4 +1,4 @@
-//! EGL / OpenGL ES 原生上下文、Surface 槽位与渲染策略实现
+//! EGL / OpenGL ES native context, Surface slot and render strategy implementation
 
 #![cfg_attr(
     not(target_os = "android"),
@@ -49,20 +49,20 @@ const EGL_GL_COLORSPACE_BT2020_PQ_EXT: EGLint = 0x3340;
 #[cfg(target_os = "android")]
 const EGL_GL_COLORSPACE_BT2020_HLG_EXT: EGLint = 0x3540;
 
-/// 扩展名：EGL 实现声明它才能把 window surface 标成 BT.2020/PQ。
+/// Extension name: the EGL implementation must declare it to tag a window surface as BT.2020/PQ.
 #[cfg(target_os = "android")]
 const EGL_PQ_COLORSPACE_EXTENSION: &str = "EGL_EXT_gl_colorspace_bt2020_pq";
-/// 扩展名：同上，BT.2020/HLG。
+/// Extension name: same as above, for BT.2020/HLG.
 #[cfg(target_os = "android")]
 const EGL_HLG_COLORSPACE_EXTENSION: &str = "EGL_EXT_gl_colorspace_bt2020_hlg";
-/// 扩展名：`EGL_GL_COLORSPACE_KHR` 这个属性本身由它引入，上面两个扩展只负责追加取值。
+/// Extension name: it introduces the `EGL_GL_COLORSPACE_KHR` attribute itself; the two above only add values.
 #[cfg(target_os = "android")]
 const EGL_GL_COLORSPACE_EXTENSION: &str = "EGL_KHR_gl_colorspace";
 
-/// 查询 EGL 能创建哪些 BT.2020 window surface，返回 `(pq, hlg)`。
+/// Queries which BT.2020 window surfaces EGL can create, returning `(pq, hlg)`.
 ///
-/// 缺失时 `eglCreateWindowSurface` 会直接失败并退回默认 colorspace —— PQ/HLG 码值进 SDR buffer
-/// 就是整屏惨白的成因，因此必须在申请前就问清楚，而不是靠创建失败来发现。
+/// When missing, `eglCreateWindowSurface` simply fails and falls back to the default colorspace -- PQ/HLG code values in an SDR buffer
+/// are what causes the washed-out screen, so ask up front instead of discovering it by a failed creation.
 ///
 /// # Safety
 /// `display` must be an initialized `EGLDisplay`.
@@ -220,7 +220,7 @@ pub unsafe fn choose_egl_config(display: EGLDisplay, prefer_10bit: bool) -> Opti
     }
 }
 
-// ---------- ANativeWindow 引用台账 ----------
+// ---------- ANativeWindow reference ledger ----------
 
 pub static WINDOW_REF_BALANCE: AtomicI64 = AtomicI64::new(0);
 
@@ -507,12 +507,12 @@ pub struct SurfaceSlot {
     pub surface: EGLSurface,
     pub window: *mut ANativeWindow,
     pub dummy_pbuffer: EGLSurface,
-    /// 当前 window surface 实际使用的输出色彩空间（`OUTPUT_COLORSPACE_*`）。
+    /// Output colorspace actually used by the current window surface (`OUTPUT_COLORSPACE_*`).
     ///
-    /// colorspace 是创建期属性，改它只能重建 surface。记住实际值，渲染循环才能在 PQ <-> HLG
-    /// 这种「buffer 格式不变、colorspace 变了」的切换里发现不一致并自行重建。
+    /// colorspace is a creation-time attribute; changing it requires rebuilding the surface. Remember the actual value so the render loop can detect
+    /// mismatches in PQ <-> HLG switches where 'buffer format unchanged, colorspace changed' and rebuild on its own.
     colorspace: u8,
-    /// 创建该 surface 时 window 的 buffer 格式，用于识别「重建请求但什么都没变」的重复调用。
+    /// Buffer format of the window when this surface was created, used to detect 'rebuild requested but nothing changed' repeats.
     window_format: i32,
 }
 
@@ -537,12 +537,12 @@ impl SurfaceSlot {
         self.surface
     }
 
-    /// 当前 surface 实际使用的色彩空间，供渲染循环与目标值比对。
+    /// Colorspace actually used by the current surface, for the render loop to compare against the target.
     pub fn colorspace(&self) -> u8 {
         self.colorspace
     }
 
-    /// 创建该 surface 时 window 的 buffer 格式。
+    /// Buffer format of the window when this surface was created.
     pub fn window_format(&self) -> i32 {
         self.window_format
     }
@@ -783,12 +783,12 @@ impl SurfaceSlot {
     }
 }
 
-// ---------- 策略模式：EGL / OpenGL ES 渲染策略实现 ----------
+// ---------- Strategy pattern: EGL / OpenGL ES render strategy implementation ----------
 
 pub struct EglRenderStrategy {
     pub(crate) core: EglCore,
     pub(crate) slot: SurfaceSlot,
-    /// 已经为「等待 10-bit buffer」打过日志，避免每帧刷同一条。
+    /// Already logged 'waiting for a 10-bit buffer', to avoid spamming the same line every frame.
     deferred_colorspace_logged: bool,
 }
 

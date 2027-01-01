@@ -28,9 +28,7 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import kotlinx.coroutines.launch
 
-/**
- * 点按展开的锚定说明气泡图标（用于 1–2 句难懂术语的就地解释）。
- */
+/** Tap-to-expand anchored explainer bubble icon (for in-place clarification of 1-2 sentences of jargon). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GyroInfoTooltipIcon(

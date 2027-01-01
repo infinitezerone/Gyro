@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** 进程内各远程服务器的最近一次连通性状态（由测试连接与目录浏览顺带记录，不额外轮询）。 */
+/** Most recent connectivity status per remote server in this process (recorded by connection tests and directory browsing, no extra polling). */
 sealed interface RemoteConnectionStatus {
     data object Connected : RemoteConnectionStatus
     data class Failed(val error: RemoteError) : RemoteConnectionStatus

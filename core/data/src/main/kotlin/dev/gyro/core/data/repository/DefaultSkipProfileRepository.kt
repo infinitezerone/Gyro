@@ -48,7 +48,7 @@ class DefaultSkipProfileRepository @Inject constructor(
         updatedAt = updatedAtEpochMs,
     )
 
-    /** 端点缺失或非法都按「未设置」处理，不让半个区间漏进时间轴。 */
+    /** A missing or invalid endpoint is treated as 'not set' so half a range never leaks into the timeline. */
     private fun rangeOrNull(startMs: Long?, endMs: Long?): SkipRange? {
         if (startMs == null || endMs == null) return null
         return SkipRange.of(startMs, endMs)

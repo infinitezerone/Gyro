@@ -3,10 +3,10 @@ package dev.gyro.engine.api
 import java.io.Closeable
 
 /**
- * 持久单连接 16kHz 单声道 PCM16 流式解码会话（基于 FFmpeg）。
+ * Persistent single-connection 16kHz mono PCM16 streaming decode session (based on FFmpeg).
  *
- * 与主播放实例物理隔离；[readChunk] 按 `AVFrame.pts` 返回精确媒体时间区间，
- * [cancel] 可无锁中断阻塞的网络/IO 读取。
+ * Physically isolated from the main playback instance; [readChunk] returns exact media time ranges from `AVFrame.pts`,
+ * and [cancel] interrupts blocking network/IO reads without locks.
  */
 interface AudioPcmStream : Closeable {
     val sourceId: String

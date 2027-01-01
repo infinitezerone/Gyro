@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.component.control.GyroTextField
 import dev.gyro.core.designsystem.component.settings.GyroFineTuneSliderRow
 
-/** `#RRGGBB` 或 `#AARRGGBB`（`#` 可省略）的完整合法 hex。 */
+/** Complete valid hex in `#RRGGBB` or `#AARRGGBB` form (`#` optional). */
 private val HEX_COLOR_REGEX = Regex("^#?(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
 /** Parses mpv-style `#RRGGBB` / `#AARRGGBB` hex into a Compose [Color]; falls back on bad input. */
@@ -76,9 +76,9 @@ fun formatGyroHexColor(color: Color): String {
 }
 
 /**
- * 经典调色盘对话框：色相条 + 饱和度×明度二维渐变面板 + 不透明度滑块，
- * 附实时预览色块与 hex 回显，确认后回传 `#AARRGGBB`。
- * 供播放器字幕样式与全局字幕默认样式两处复用。
+ * Classic color picker dialog: hue bar + saturation x brightness 2D gradient panel + opacity slider,
+ * with a live preview swatch and hex readout; confirms with `#AARRGGBB`.
+ * Reused by both the player subtitle style and the global subtitle default style.
  */
 @Composable
 fun GyroColorPickerDialog(
@@ -101,7 +101,7 @@ fun GyroColorPickerDialog(
 
     val currentColor = Color.hsv(hue = hue, saturation = saturation, value = value, alpha = alpha)
 
-    // 调色盘拖动时同步 hex 输入框；用户正在输入时不回写，避免光标被打断。
+    // Sync the hex field while dragging the picker; do not write back while the user is typing, to avoid interrupting the cursor.
     LaunchedEffect(currentColor, hexFocused) {
         if (!hexFocused) {
             val formatted = formatGyroHexColor(currentColor)
@@ -139,7 +139,7 @@ fun GyroColorPickerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // 预览色块：叠在深色底上，浅色与半透明色都可见
+                // Preview swatch: layered on a dark backdrop so both light and translucent colors stay visible
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -217,8 +217,8 @@ fun GyroColorPickerDialog(
 }
 
 /**
- * 饱和度(横向)×明度(纵向)二维渐变面板：底色为当前色相，
- * 叠加纵向黑→透明（明度）与横向白→透明（饱和度）渐变，即系统取色器的经典样式。
+ * Saturation (horizontal) x brightness (vertical) 2D gradient panel: base is the current hue,
+ * overlaid with vertical black-to-transparent (brightness) and horizontal white-to-transparent (saturation), the classic system picker style.
  */
 @Composable
 private fun SaturationValuePanel(
@@ -265,7 +265,7 @@ private fun SaturationValuePanel(
     }
 }
 
-/** 彩虹色相条：横向 0°–360° 渐变，拖动切换色相。 */
+/** Rainbow hue bar: horizontal 0-360 degree gradient; drag to change hue. */
 @Composable
 private fun HueBar(
     hue: Float,

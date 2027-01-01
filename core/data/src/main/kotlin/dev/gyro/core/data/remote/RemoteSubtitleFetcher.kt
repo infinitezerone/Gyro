@@ -25,12 +25,12 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 /**
- * 远程（WebDAV/SMB）配套字幕的发现与下载。
+ * Discovery and download of companion subtitles for remote sources (WebDAV/SMB).
  *
- * 字幕只有 KB 级，直接下载到应用缓存后以本地文件交给 mpv（sub-add）：
- * - WebDAV 的轨道级 URL 无法携带 per-file 认证头，mpv 裸连会被 401 拒掉；
- * - SMB 只能经本地中继访问，而中继 URL 是随会话的随机 token，对播放器不可见。
- * 缓存按 `<cacheDir>/remote-subtitles/<sourceId>/` 组织，大小与修改时间都命中时免下载。
+ * Subtitles are only KB-sized, so they are downloaded into the app cache and handed to mpv as local files (sub-add):
+ * - WebDAV track URLs cannot carry per-file auth headers, so a direct mpv request is rejected with 401;
+ * - SMB is only reachable through the local relay, whose URL is a per-session random token invisible to the player.
+ * Cache is laid out as `<cacheDir>/remote-subtitles/<sourceId>/` and skips downloading when both size and mtime match.
  */
 @Singleton
 class RemoteSubtitleFetcher @Inject constructor(
@@ -43,7 +43,7 @@ class RemoteSubtitleFetcher @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
-    /** 返回与 [videoUri]（`gyrodav://`/`gyrosmb://`）同名配套的已缓存字幕文件 URI 列表。 */
+    /** Returns cached companion subtitle file URIs matching the name of [videoUri] (`gyrodav://`/`gyrosmb://`). */
     suspend fun fetchCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> =
         withContext(ioDispatcher) {
             val uriString = videoUri.toString()
@@ -51,7 +51,7 @@ class RemoteSubtitleFetcher @Inject constructor(
             val videoPath = RemoteUri.path(uriString) ?: return@withContext emptyList()
             val source = sourceRepository.getSource(sourceId) ?: return@withContext emptyList()
 
-            // 匹配基准取远程真实文件名（去掉扩展名），而非显示名——displayTitle 已剥掉扩展名。
+            // Match on the real remote file name (without extension) rather than the display name, since displayTitle already strips the extension.
             val videoBase = SubtitleFileTypes.videoBaseName(videoPath.substringAfterLast('/'))
             if (videoBase.isEmpty()) return@withContext emptyList()
             val parentPath = videoPath.substringBeforeLast('/', missingDelimiterValue = "")
@@ -135,12 +135,12 @@ class RemoteSubtitleFetcher @Inject constructor(
                 }
             }
         }
-        // 最佳努力：写入远端修改时间，供下次免下载判断；失败只影响缓存效率。
+        // Best effort: record the remote mtime for the next skip-download check; failure only affects cache efficiency.
         cacheFile.setLastModified(entry.lastModifiedMs)
         return cacheFile
     }
 
-    /** 清理指定远程来源缓存的配套字幕文件（删除服务器配置时调用）。 */
+    /** Deletes cached companion subtitles for the given remote source (called when removing a server configuration). */
     suspend fun clearSourceCache(sourceId: String) {
         if (sourceId.isBlank()) return
         withContext(ioDispatcher) {

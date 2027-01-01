@@ -1,8 +1,8 @@
 package dev.gyro.engine.api
 
 /**
- * 端侧翻译运行时契约（当前由内置 llama.cpp + Hy-MT3 2bit GGUF 实现）。
- * 实现负责按需加载/复用模型与释放内存，调用方只关心 prompt -> 文本输出。
+ * On-device translation runtime contract (currently implemented by the built-in llama.cpp + Hy-MT3 2bit GGUF).
+ * Implementations load/reuse models and free memory on demand; callers only care about prompt -> text output.
  */
 interface OnDeviceTranslationRuntime {
     fun isAvailable(): Boolean = true

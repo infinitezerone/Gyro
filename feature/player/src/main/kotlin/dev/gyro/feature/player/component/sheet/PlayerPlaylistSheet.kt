@@ -22,8 +22,8 @@ import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 
 /**
- * 独立的播放列表与选集抽屉 (PlayerPlaylistSheet)。
- * 专注选集、队列排序与删减，章节列表已彻底拆出为独立的 [PlayerChaptersSheet]。
+ * Standalone playlist and episode sheet (PlayerPlaylistSheet).
+ * Focuses on episode picking, queue reordering and removal; the chapter list has been split out into [PlayerChaptersSheet].
  */
 @Composable
 fun PlayerPlaylistSheet(

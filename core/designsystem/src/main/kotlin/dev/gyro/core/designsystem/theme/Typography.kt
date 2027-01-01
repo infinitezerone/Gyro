@@ -11,11 +11,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Gyro 全局排版语义体系。
+ * Gyro global typography semantic system.
  *
- * 将浏览与设置空间的字号、行高、字重及等宽数字（`tnum`）收口到统一语义层，
- * 并通过 [GyroTheme] 同步桥接到 Material3 [Typography]；后续扩展自定义字体或字阶缩放时
- * 只需替换 [GyroTypographySpec] 实例即可全局生效。
+ * Converges font sizes, line heights, weights and tabular figures (`tnum`) for browse and settings into one semantic layer,
+ * bridged to Material3 [Typography] via [GyroTheme]; later custom fonts or type scale adjustments
+ * only need to replace the [GyroTypographySpec] instance to apply globally.
  */
 @Immutable
 data class GyroTypographySpec(

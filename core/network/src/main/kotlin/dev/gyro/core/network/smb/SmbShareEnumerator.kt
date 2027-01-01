@@ -14,8 +14,8 @@ import java.nio.ByteOrder
 import java.util.EnumSet
 
 /**
- * 通过 SMB `IPC$` 命名管道 `\srvsvc`（DCE/RPC `NetrShareEnum` Level 1）枚举主机上的磁盘共享名。
- * 不依赖额外 RPC 库，直接复用 `smbj` 的 `PipeShare` / `NamedPipe` 实现。
+ * Enumerates disk share names on a host via the SMB `IPC$` named pipe `\srvsvc` (DCE/RPC `NetrShareEnum` Level 1).
+ * No extra RPC library: reuses `smbj`'s `PipeShare` / `NamedPipe` directly.
  */
 internal object SmbShareEnumerator {
 
@@ -50,7 +50,7 @@ internal object SmbShareEnumerator {
         0x9f.toByte(), 0xe8.toByte(), 0x08, 0x00, 0x2b, 0x10, 0x48, 0x60,
     )
 
-    /** 枚举 [session] 所在主机 [host] 上对外可见的磁盘共享文件夹名（过滤 `IPC$`、`C$` 等特殊共享）。 */
+    /** Enumerates visible disk share names on [host] for [session] (filtering special shares like `IPC$`, `C$`). */
     fun enumerateDiskShares(session: Session, host: String): List<String> {
         val pipeShare = session.connectShare("IPC$") as? PipeShare
             ?: throw IllegalStateException("IPC$ is not a PipeShare")
@@ -142,7 +142,7 @@ internal object SmbShareEnumerator {
         return buf.array()
     }
 
-    /** 从单个 DCE/RPC `RESPONSE` PDU 提取存根分片，并指示是否为最后一片 (`PFC_LAST_FRAG`)。 */
+    /** Extracts the stub fragment from one DCE/RPC `RESPONSE` PDU and reports whether it is the last fragment (`PFC_LAST_FRAG`). */
     internal fun extractResponseFragment(pdu: ByteArray): Pair<ByteArray, Boolean> {
         if (pdu.size < 24) {
             throw IllegalStateException("DCE/RPC response too short: ${pdu.size} bytes")
@@ -164,7 +164,7 @@ internal object SmbShareEnumerator {
         return stub to isLast
     }
 
-    /** 解析 `NetrShareEnum` Level 1 NDR 返回存根，仅保留普通磁盘共享名。 */
+    /** Parses the `NetrShareEnum` Level 1 NDR response stub, keeping only regular disk share names. */
     internal fun parseShareEnumResponseStub(stub: ByteArray): List<String> {
         if (stub.size < 24) return emptyList()
         val buf = ByteBuffer.wrap(stub).order(ByteOrder.LITTLE_ENDIAN)

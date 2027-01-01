@@ -3,9 +3,9 @@ package dev.gyro.core.model.time
 import java.util.Locale
 
 /**
- * 将毫秒格式化为 "MM:SS" 或 "H:MM:SS"（[padHours] 为 true 时小时固定两位，如 "01:23:45"）。
+ * Formats milliseconds as "MM:SS" or "H:MM:SS" ([padHours] true pads the hours to two digits, e.g. "01:23:45").
  *
- * 毫秒按四舍五入取整到秒，负值按 0 处理。全项目唯一的时长格式化实现。
+ * Milliseconds round to the nearest second and negative values clamp to 0. The project's only duration formatter.
  */
 fun formatDuration(ms: Long, padHours: Boolean = false): String {
     val totalSeconds = ((ms + 500L) / 1000L).coerceAtLeast(0L)

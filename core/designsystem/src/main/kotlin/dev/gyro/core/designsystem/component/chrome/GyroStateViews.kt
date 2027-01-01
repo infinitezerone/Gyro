@@ -38,9 +38,7 @@ import kotlinx.coroutines.delay
 import dev.gyro.core.designsystem.component.control.GyroButton
 import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 
-/**
- * 统一空态框架：56dp 柔和圆底托 + 26dp 居中图标 + 标题 + 可选描述 + 可选操作按钮行。
- */
+/** Unified empty-state scaffold: 56dp soft circular backdrop + 26dp centered icon + title + optional description + optional action row. */
 @Composable
 fun GyroEmptyState(
     icon: ImageVector,
@@ -110,9 +108,7 @@ fun GyroEmptyState(
     }
 }
 
-/**
- * 统一加载态框架：内置默认 120ms 防闪烁延迟 + 32dp 主题色指示器 + 可选提示文案。
- */
+/** Unified loading-state scaffold: built-in 120ms anti-flicker delay + 32dp themed indicator + optional caption. */
 @Composable
 fun GyroLoadingState(
     modifier: Modifier = Modifier,
@@ -156,9 +152,7 @@ fun GyroLoadingState(
     }
 }
 
-/**
- * 统一错误态框架：复用 [GyroEmptyState] 的居中视觉结构，支持可选标题与重试按钮。
- */
+/** Unified error-state scaffold reusing [GyroEmptyState]'s centered layout with an optional title and retry button. */
 @Composable
 fun GyroErrorState(
     message: String,

@@ -409,8 +409,8 @@ class GyroPlayerEngine(
         if (previousState.isDefaultsOnly || previousState.settings.verboseLogging != settings.verboseLogging) {
             setVerboseLogging(settings.verboseLogging)
         }
-        // 下发期望后端；实际生效值等 render thread 建好 context 后由 RENDER_BACKEND 事件回传，
-        // 这里不做乐观写入，否则回退时 UI 会先显示成"已切换"。
+        // Dispatch the desired backend; the effective value comes back via the RENDER_BACKEND event once the render thread creates the context,
+        // so no optimistic write here, or the UI would show 'switched' before a fallback.
         bridge.setRenderBackend(settings.renderBackendMode.nativeCode)
         val effectiveOpts = configurator.resolveEffectiveOptions(
             userOptions = userOptions,
@@ -580,13 +580,13 @@ class GyroPlayerEngine(
     }
 
     private fun dispatchPlaybackEvent(event: MpvEvent) {
-        // 渲染后端是"渲染上下文级"的事实，不属于某一次加载：必须在 epoch 门控之前同步。
-        // 否则切集或冷启动把 epoch 推进后，这条事件会被当成过期加载事件丢掉，而它只在
-        // 创建 context 时发一次，不会再发第二次，UI 会永久停留在旧的后端/失败状态。
+        // The render backend is a 'render context level' fact, not tied to one load: it must be synced before the epoch gate.
+        // Otherwise a new episode or cold start advances the epoch and this event is dropped as stale, even though it is sent only once
+        // when the context is created and never again, leaving the UI stuck on the old backend/failure state forever.
         if (event is MpvEvent.Lifecycle && event.id == MpvNativeBridge.Event.RENDER_BACKEND) {
             syncActiveRenderBackend()
-            // context 已建成（或已确认失败）：放行因等待它而挂起的首次加载。
-            // 若 go-next 建 context 慢于 loadfile 的下发，vo 会初始化失败并靠 rearm 重来一次（黑帧）。
+            // Context created (or failure confirmed): release the first load waiting on it.
+            // If go-next creates its context slower than loadfile is dispatched, vo initialization fails and rearm retries once (black frame).
             loadCoordinator.onRenderContextReady()
         }
         // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
@@ -598,22 +598,22 @@ class GyroPlayerEngine(
     }
 
     private fun refreshEngineCoreInfo() {
-        // 与事件走同一个读取路径：事件可能因为"发出时 VM 未就绪"或"采集器尚未订阅"而丢失，
-        // 冷启动/重建引擎后必须靠这次 level-triggered 回读把后端事实补齐。
+        // Use the same read path as events: events can be lost when 'the VM was not ready at emit time' or 'the collector had not subscribed',
+        // so a cold start / engine rebuild needs this level-triggered read-back to restore backend facts.
         syncActiveRenderBackend()
         _engineCoreInfo.value = _engineCoreInfo.value.copy(isNativeInitialized = true)
     }
 
     private fun syncActiveRenderBackend() {
-        // 一次读回整批后端事实。过去按"先 error、再其余"的顺序连读四次，靠 native 的写序撑着
-        // 快照自洽；现在读写在 native 侧同一把锁里，读序不再参与正确性。
-        // mpv 错误码为负值，不能用 > 0 判断，否则失败永远被当成"无待处理失败"。
+        // Read the whole batch of backend facts in one go. Previously four sequential reads in 'error-first' order relied on native write ordering
+        // for snapshot consistency; reads and writes now share one native lock, so read order no longer affects correctness.
+        // mpv error codes are negative, so > 0 cannot be used, otherwise failures are always treated as 'no pending failure'.
         val facts = bridge.getRenderBackendFacts()
         val failureCode = facts.errorCode.takeIf { it != 0 }
         val active = RenderBackendMode.fromNativeCode(facts.active)
         val attempted = RenderBackendMode.fromNativeCode(facts.attempted)
 
-        // 唯一的写入点：下面两个字段只是这份快照的派生视图，不允许单独写。
+        // The single write point: the two fields below are only derived views of this snapshot and must not be written separately.
         _renderBackendState.value = RenderBackendState(
             active = active,
             failure = failureCode?.let { RenderBackendFailure(errorCode = it, attempted = attempted) },
@@ -897,9 +897,9 @@ class GyroPlayerEngine(
             }
             subsystems.forEach { it.reset() }
         }
-        // 后端事实只属于本会话的渲染上下文；留着会让下一次进入播放页先闪一张上一轮的失败卡。
-        // 只重置会话相关字段并保留 mpvVersion：整体替换成默认值会把它清空，而本类没有回填路径
-        // （版本号由 EngineCoreInfoProvider 在更外层补齐，这里不该主动抹掉）。
+        // Backend facts belong to this session's render context; keeping them flashes the previous failure card on the next player entry.
+        // Only reset session-scoped fields and keep mpvVersion: replacing with defaults would clear it and this class has no backfill path
+        // (the version is filled in by EngineCoreInfoProvider further out; it should not be erased here).
         _renderBackendState.value = RenderBackendState()
         _engineCoreInfo.value = _engineCoreInfo.value.copy(
             activeRenderBackend = RenderBackendState().active,

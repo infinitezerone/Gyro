@@ -88,7 +88,7 @@ class DefaultFavoritesRepository @Inject constructor(
         withContext(ioDispatcher) {
             val trimmedUri = targetUri.trim()
             val identity = identityResolver?.resolve(trimmedUri) ?: trimmedUri
-            // 同一父目录下同身份（或旧 URI key）已收藏过：直接返回既有节点，不产生重复条目。
+            // Same identity (or legacy URI key) already favorited under the same parent: return the existing node instead of a duplicate.
             val existing = dao.findByIdentity(parentId, identity) ?: dao.findByUri(parentId, trimmedUri)
             if (existing != null) {
                 // Lazily promote a legacy uri-keyed node to its canonical identity.
@@ -148,7 +148,7 @@ class DefaultFavoritesRepository @Inject constructor(
 
     override suspend fun move(id: String, newParentId: String?): Unit = withContext(ioDispatcher) {
         val node = dao.getById(id) ?: return@withContext
-        // 环检测：目标祖先链上出现自身即拒绝（不能把文件夹移进自己或自己的子树）。
+        // Cycle check: reject when the target's ancestor chain contains the node itself (cannot move a folder into itself or its subtree).
         var cursor = newParentId
         while (cursor != null) {
             if (cursor == id) return@withContext

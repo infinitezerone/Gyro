@@ -277,7 +277,7 @@ class SettingsRepositoryTest {
             val store = newStore(scope, "style_presets")
             val repo = newRepo(store, scope)
 
-            // 保存：名字去空白；同 id 再次保存是覆盖而不是追加。
+            // Save: names are trimmed; saving the same id again overwrites instead of appending.
             val preset = SubtitleStylePreset(
                 id = "p1",
                 name = "  我的风格  ",
@@ -290,7 +290,7 @@ class SettingsRepositoryTest {
             repo.saveSubtitleStylePreset(preset)
             repo.saveSubtitleStylePreset(preset.copy(name = "我的风格", backColorHex = "#FF000000"))
 
-            // 应用：越界值按与手动 setter 相同的 clamp 收敛；空颜色不覆盖当前值。
+            // Apply: out-of-range values clamp exactly like the manual setters; an empty color does not overwrite the current value.
             repo.setSubtitleColor("#FFFFFFFF")
             repo.applySubtitleStylePreset(
                 SubtitleStylePreset(
@@ -308,12 +308,12 @@ class SettingsRepositoryTest {
             assertEquals(0.0, store.data.first().subtitleBorderSize, 0.001)
             assertEquals("#FFFFFFFF", store.data.first().subtitleColor)
 
-            // 删除后列表为空。
+            // The list is empty after deletion.
             repo.deleteSubtitleStylePreset("p1")
             assertTrue(store.data.first().subtitleStylePresets.isEmpty())
 
-            // 回填并重建仓库：预设列表必须原样经过序列化 round-trip
-            // （字段丢 key 或类型变化会触发 CorruptionHandler 全量重置）。
+            // Backfill and rebuild the repository: the preset list must survive a serialization round-trip unchanged
+            // (a dropped key or changed type triggers a CorruptionHandler full reset).
             repo.saveSubtitleStylePreset(preset.copy(name = "我的风格", backColorHex = "#FF000000"))
             val restored = newRepo(store, scope).awaitSettings { it.subtitleStylePresets.size == 1 }
             val saved = restored.subtitleStylePresets.single()
@@ -364,7 +364,7 @@ class SettingsRepositoryTest {
             assertEquals(-12.0, eqSaved[2], 0.001)
             assertEquals(0.0, eqSaved[9], 0.001)
 
-            // 全零曲线归一为空列表保存，避免无意义长数组占空间。
+            // An all-zero curve is stored as an empty list to avoid wasting space on a meaningless long array.
             repo.setEqualizerGains(List(10) { 0.01 })
             assertTrue(store.data.first().equalizerGains.isEmpty())
 

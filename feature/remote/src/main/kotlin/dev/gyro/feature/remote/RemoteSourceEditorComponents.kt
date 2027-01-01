@@ -56,7 +56,7 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.DiscoveredSmbHost
 import dev.gyro.core.model.RemoteSourceType
 
-/** 各协议展示元数据；新增 RemoteSourceType 时在此补齐 label、description 与 icon。 */
+/** Display metadata per protocol; add label, description and icon here when a RemoteSourceType is added. */
 private fun RemoteSourceType.labelRes(): Int = when (this) {
     RemoteSourceType.SMB -> R.string.remote_type_smb
     RemoteSourceType.WEBDAV -> R.string.remote_type_webdav
@@ -77,10 +77,10 @@ private fun RemoteSourceType.icon(): ImageVector = when (this) {
 }
 
 /**
- * 新建服务器时的网络源类型下拉选择。
+ * Network source type dropdown when creating a new server.
  *
- * 当前类型、图标和说明常驻显示；点击整行后用统一浮岛菜单展开 SMB / WebDAV / OpenList。
- * 切换类型会重排下方整组认证和路径字段，因此不把三种协议做成常驻的等宽分段按钮。
+ * The current type, icon and description stay visible; tapping the row expands SMB / WebDAV / OpenList in the unified floating-island menu.
+ * Switching type rearranges the whole authentication and path field group below, so the three protocols are not made permanent equal-width segmented buttons.
  */
 @Composable
 internal fun ProtocolDropdownSelector(
@@ -126,7 +126,7 @@ internal fun ProtocolDropdownSelector(
     }
 }
 
-/** 编辑模式下的协议只读展示行：信息保留、不可切换（换协议请通过「添加服务器」新建）。 */
+/** Read-only protocol row in edit mode: info kept, not switchable (use 'Add server' to change protocol). */
 @Composable
 internal fun ProtocolReadOnlyRow(type: RemoteSourceType) {
     Row(
@@ -159,7 +159,7 @@ internal fun ProtocolReadOnlyRow(type: RemoteSourceType) {
     }
 }
 
-/** 局域网设备空态：未扫描时提示入口，扫描无结果时给出排查提示。 */
+/** LAN device empty state: shows the entry when unscanned, and troubleshooting hints when a scan found nothing. */
 @Composable
 private fun DiscoveryEmptyState(message: String, hint: String?) {
     Column(
@@ -531,13 +531,13 @@ internal fun DiscoveryDevicesSection(
             }
             if (!state.isDiscoveringSmb && state.smbDiscoveryError == null && state.discoveredSmbHosts.isEmpty()) {
                 if (state.smbDiscoveryEmpty) {
-                    // 扫描完成但没有发现设备：给出排查提示
+                    // Scan finished with no devices found: show troubleshooting hints
                     DiscoveryEmptyState(
                         message = stringResource(R.string.remote_smb_discovery_empty),
                         hint = stringResource(R.string.remote_smb_discovery_empty_hint),
                     )
                 } else {
-                    // 尚未扫描：提示入口，不自动扫描
+                    // Not scanned yet: show the entry, do not auto-scan
                     DiscoveryEmptyState(
                         message = stringResource(R.string.remote_discovery_idle_empty),
                         hint = null,

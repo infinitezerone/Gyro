@@ -33,9 +33,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
 
-/**
- * 文件夹显示模式：网格或列表。
- */
+/** Folder display mode: grid or list. */
 enum class FolderViewMode {
     GRID,
     LIST;
@@ -54,9 +52,7 @@ enum class FolderViewMode {
     }
 }
 
-/**
- * 文件夹网格项展示模型。
- */
+/** Folder grid item presentation model. */
 data class LocalFolderGridItem(
     val id: String,
     val name: String,
@@ -64,20 +60,20 @@ data class LocalFolderGridItem(
     val previewUriString: String?,
     val countBadge: Int,
     val onClick: () -> Unit,
-    /** 文件夹身份，用于长按隐藏；显示名在 [name] 里。 */
+    /** Folder identity, used for long-press hiding; the display name lives in [name]. */
     val folderId: FolderId? = null,
     val placeholderIcon: ImageVector? = null,
 )
 
 /**
- * 半打开文件夹网格卡片（独立文件夹图形 + 下置标题信息）：
+ * Half-open folder grid card (standalone folder graphic + title info below):
  *
- * 1. 【上部拟物文件夹主体】：
- *    - 【矮后背板】：紧凑垫在下半部，纯作背部依托；
- *    - 【中间视频封面（呼之欲出）】：高达 108dp，无角标遮挡，纯净大面积展现画面主角；
- *    - 【带左上角 Tab 的倒梯形前袋】：上宽下窄向前张开，干净纯粹地扣住封面底部。
- * 2. 【下部独立文字排版】：
- *    - 文件夹名称与视频统计独立排列在文件夹卡片下方，排版通透规整，与 macOS / iOS / 系统相册网格规范完全契合。
+ * 1. [Upper skeuomorphic folder body]:
+ * - [Low back panel]: a compact pad under the lower half, purely as backing;
+ * - [Middle video cover (bursting out)]: up to 108dp tall, no badge covering it, showing the hero frame cleanly;
+ * - [Inverted-trapezoid front pocket with top-left tab]: wider at the top, opening forward, cleanly holding the cover bottom.
+ * 2. [Lower standalone typography]:
+ * - the folder name and video count sit independently under the folder card, airy and tidy, fully matching macOS / iOS / system Photos grid conventions.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -118,7 +114,7 @@ fun FolderGridCard(
             )
     ) {
         // -------------------------------------------------------------
-        // 上部：文件夹拟物立体图标 (Folder Graphic Icon - 100dp 精致图标比例，拒绝扁宽拉伸)
+        // Upper part: skeuomorphic folder graphic (100dp refined icon ratio, no flat stretching)
         // -------------------------------------------------------------
         // Keep outer layout at 100x84dp while expanding the sharedBounds GraphicsLayer to 116x100dp
         // so GyroFolderIcon's front-flap dropShadow is never clipped during list/grid transitions.
@@ -140,7 +136,7 @@ fun FolderGridCard(
         Spacer(modifier = Modifier.height(7.dp))
 
         // -------------------------------------------------------------
-        // 下部：文件夹名称与统计信息（与 MediaFolderGridCard 字阶保持一致）
+        // Lower part: folder name and stats (same type scale as MediaFolderGridCard)
         // -------------------------------------------------------------
         Column(
             modifier = Modifier

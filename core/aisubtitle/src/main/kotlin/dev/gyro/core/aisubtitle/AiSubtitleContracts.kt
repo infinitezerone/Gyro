@@ -8,8 +8,8 @@ import dev.gyro.engine.api.AudioPcmStream
 import dev.gyro.engine.api.StreamingVadSession
 
 /**
- * Stage 1: 超前音频解码提供器（如轻量 `MediaExtractor` + `MediaCodec`）。
- * 从指定媒体时间读取不超过 [maxDurationMs] 的 16kHz 单声道 PCM 切片；到达文件尾时返回 null。
+ * Stage 1: lookahead audio decoder provider (e.g. a lightweight `MediaExtractor` + `MediaCodec`).
+ * Reads a 16kHz mono PCM slice no longer than [maxDurationMs] from the given media position; returns null at end of file.
  */
 interface LookaheadAudioFeeder {
     suspend fun readSegment(
@@ -30,9 +30,7 @@ interface LookaheadAudioFeeder {
             ?: AudioExtractResult.EndOfStream
 }
 
-/**
- * 持久单连接流式音频解码工厂：从 [startMs] 起持续输出 16kHz 单声道 PCM16 切片。
- */
+/** Persistent single-connection streaming audio decoder factory: emits 16kHz mono PCM16 slices continuously from [startMs]. */
 interface LookaheadAudioStreamFactory {
     suspend fun openStream(
         mediaUri: String,
@@ -42,8 +40,8 @@ interface LookaheadAudioStreamFactory {
 }
 
 /**
- * 连续状态机 VAD 会话工厂；返回 null 表示 VAD 不可用，调用方应上报并终止会话，
- * 不再降级到能量阈值分段器。
+ * Stateful streaming VAD session factory; null means VAD is unavailable and the caller should report it and end the session
+ * rather than falling back to an energy-threshold segmenter.
  */
 fun interface StreamingVadFactory {
     val id: String get() = "streaming"
@@ -54,22 +52,18 @@ fun interface StreamingVadFactory {
 internal const val SILERO_VAD_MODEL_MISSING_MESSAGE = "Silero VAD model is not installed"
 internal const val SILERO_VAD_UNAVAILABLE_MESSAGE = "Silero VAD is unavailable"
 
-/**
- * Stage 2: 语音活动检测（如端侧 Silero VAD），过滤纯背景音与静音段并切分有效人声区间。
- */
+/** Stage 2: voice activity detection (e.g. on-device Silero VAD), filtering pure background noise and silence to segment speech. */
 interface SpeechActivityDetector {
     suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment>
 }
 
-/** 默认直通 VAD，适用于自带静音过滤的云端 ASR 或早期原型阶段。 */
+/** Default pass-through VAD for cloud ASR that already filters silence or early prototypes. */
 object PassThroughVad : SpeechActivityDetector {
     override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
         if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs) emptyList() else listOf(segment)
 }
 
-/**
- * Stage 3: 可插拔语音识别引擎契约（云端 OpenAI `/v1/audio/transcriptions` 或端侧 `sherpa-onnx`）。
- */
+/** Stage 3: pluggable speech recognition engine contract (cloud OpenAI `/v1/audio/transcriptions` or on-device `sherpa-onnx`). */
 interface SpeechTranscriptionEngine {
     val id: String
     val backendKind: AiSubtitleBackendKind
@@ -83,8 +77,8 @@ interface SpeechTranscriptionEngine {
 }
 
 /**
- * Stage 4: 可插拔上下文翻译引擎契约（云端 LLM、自建翻译或 ML Kit 离线翻译）。
- * [contextHistory] 为当前句之前最近几条已定稿台词，用于维持人称与语气连贯。
+ * Stage 4: pluggable context-aware translation engine contract (cloud LLM, self-hosted translation or ML Kit offline translation).
+ * [contextHistory] holds the last few finalized cues before the current sentence, keeping person and tone consistent.
  */
 interface SubtitleTranslationEngine {
     val id: String

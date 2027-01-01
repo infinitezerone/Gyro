@@ -112,11 +112,11 @@ private data class SubtitleFontSortOrder(
 }
 
 /**
- * 自定义字幕字体的独立管理页。
+ * Standalone management page for custom subtitle fonts.
  *
- * 字体数量上限从文件夹导入放宽到 200 之后，底部弹层（280dp、只有逐条删除和清空全部）
- * 已经装不下这个规模：没有搜索、排序和总占用。这里把管理面提升为完整页面，导入入口
- * 一并从字幕设置页搬过来。
+ * After raising the folder import font limit to 200, the bottom sheet (280dp, only per-item delete and clear all)
+ * could no longer hold this scale: no search, sorting or total size. This elevates management to a full page, and the import entry
+ * moves here from the subtitle settings page.
  */
 @Composable
 fun SubtitleFontsScreen(
@@ -236,7 +236,7 @@ fun SubtitleFontsScreen(
                     title = stringResource(R.string.sub_fonts_title),
                     onBack = onBack,
                     actions = {
-                        // 破坏性动作放顶栏图标（同 HistoryScreen），不和右下角主操作 FAB 挤在一起。
+                        // Destructive actions go in top-bar icons (like HistoryScreen), not crowded next to the bottom-right FAB.
                         if (fonts.isNotEmpty()) {
                             GyroFloatingTopBarActionButton(
                                 onClick = { showClearConfirm = true },
@@ -364,7 +364,7 @@ fun SubtitleFontsScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         GyroSettingsGroup {
                             visibleFonts.forEachIndexed { index, font ->
-                                // 行首用字体自己去画样张：字体管理里"长什么样"比文件名重要。
+                                // Rows render their own sample in the font: in font management 'what it looks like' matters more than the file name.
                                 val previewFamily = remember(font.fileName) {
                                     font.absolutePath?.let { path ->
                                         runCatching { FontFamily(Font(File(path))) }.getOrNull()

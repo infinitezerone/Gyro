@@ -19,7 +19,7 @@ import javax.inject.Singleton
 interface AppCacheRepository {
     suspend fun measureCacheBytes(): Long
 
-    /** 清理全部临时缓存（不影响用户已保存的资源），返回释放的字节数。 */
+    /** Clears all temporary caches (user-saved resources untouched) and returns the freed byte count. */
     suspend fun clearCache(): Long
 
     suspend fun measureStorageReport(): AppStorageReport = AppStorageReport()

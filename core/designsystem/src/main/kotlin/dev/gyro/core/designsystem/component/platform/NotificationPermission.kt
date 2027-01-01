@@ -16,9 +16,9 @@ private const val PREFS_NAME = "gyro_notification_permission_prefs"
 private const val KEY_HAS_REQUESTED_DOWNLOAD_NOTIFICATION = "has_requested_download_notification"
 
 /**
- * 按需申请通知权限（`POST_NOTIFICATIONS`，Android 13+）的轻量入口。
+ * Lightweight entry point for requesting notification permission (`POST_NOTIFICATIONS`, Android 13+) on demand.
  *
- * 仅在首次触发/恢复下载时调用一次，避免冷启动打扰用户，也避免用户拒绝后反复弹窗。
+ * Called once on the first trigger/resume of downloads to avoid disturbing users at cold start and to avoid repeated prompts after a denial.
  */
 fun interface NotificationPermissionRequester {
     fun requestIfNeeded()
@@ -37,7 +37,7 @@ fun rememberNotificationPermissionRequester(): NotificationPermissionRequester {
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { _ ->
-        // 即使被拒绝也不阻塞下载流程；进度仍可在下载页与 snackbar 中查看。
+        // Even if denied, the download flow is not blocked; progress is still visible on the downloads page and in snackbars.
     }
     return remember(context, launcher) {
         NotificationPermissionRequester {

@@ -7,7 +7,7 @@ package dev.gyro.core.model
  * holds every file.
  */
 data class MediaFolderSummary(
-    /** 强类型文件夹身份，用于选中与过滤；同名的不同文件夹必须分开。 */
+    /** Strongly typed folder identity used for selection and filtering; same-named distinct folders must stay separate. */
     val folderId: FolderId,
     val folderName: String,
     val videoCount: Int,

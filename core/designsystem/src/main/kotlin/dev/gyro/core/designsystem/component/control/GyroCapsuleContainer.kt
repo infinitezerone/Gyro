@@ -11,12 +11,12 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
- * 悬浮胶囊容器 (GyroCapsuleContainer)。
+ * Floating capsule container (GyroCapsuleContainer).
  *
- * 播放器控制层的统一底衬配方（伪磨砂，零 blur 成本、全版本可用）：
- * - 填充 [GyroColors.OverlayFill]（black 55%），1px [GyroColors.OverlayStroke] 微光描边；
- * - 柔和投影（默认 8dp）产生"浮在视频上"的层次感；
- * - 默认全胶囊圆角（100%），宽面板场景可传入自定义 [shape]（如 24dp 圆角矩形）。
+ * The shared backing recipe for player control layers (faux frosted glass, zero blur cost, works on every API level):
+ * - fills [GyroColors.OverlayFill] (black 55%) with a 1px [GyroColors.OverlayStroke] highlight;
+ * - soft shadow (8dp by default) gives the 'floating over video' depth;
+ * - full capsule radius (100%) by default; wide panels can pass a custom [shape] (e.g. a 24dp rounded rect).
  */
 @Composable
 fun GyroCapsuleContainer(

@@ -62,7 +62,7 @@ class DefaultPlaybackHistoryRepository private constructor(
         marker = Unit,
     )
 
-    /** 供不注入 Keystore 的 JVM 单元测试直接构造。 */
+    /** Lets JVM unit tests that do not inject Keystore construct it directly. */
     constructor(
         dao: PlaybackHistoryDao,
         appScope: CoroutineScope,
@@ -141,7 +141,7 @@ class DefaultPlaybackHistoryRepository private constructor(
     private suspend fun resolveIdentityOrLegacy(uriString: String): String =
         identityResolver?.resolve(uriString) ?: uriString
 
-    /** 列表流用摘要模型：跳过 Keystore 解密，且不把密文暴露到 UI 内存模型；播放时由 [getProgress] 单条解密。 */
+    /** List flows use the summary model: skips Keystore decryption and keeps ciphertext out of UI models; playback decrypts a single item via [getProgress]. */
     private fun PlaybackHistoryEntity.toSummaryModel(): PlaybackProgress {
         val model = toModel()
         return if (model.httpHeadersRaw.isEmpty()) model else model.copy(httpHeadersRaw = "")
@@ -241,9 +241,9 @@ class DefaultPlaybackHistoryRepository private constructor(
             if (isWriteStale(uriStr, seq, capturedClearEpoch)) return@trySend
             val identity = resolveIdentityOrLegacy(uriStr)
             val existing = dao.getByIdentity(identity) ?: dao.getByUri(uriStr)
-            // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
-            // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
-            // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
+            // Accidental-touch protection only applies to records that never had valid progress: opening for 1 second and
+            // closing the first time leaves no junk. Records with valid progress (watched part / finished) must not be erased by a single
+            // open-close within 2 seconds: that is a normal checkpoint of session tracking, not an accidental touch.
             if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
                 dao.deleteByIdentity(identity)
                 dao.deleteByUri(uriStr)
@@ -339,7 +339,7 @@ class DefaultPlaybackHistoryRepository private constructor(
         preserved: PlaybackHistoryEntity?,
     ): PlaybackHistoryEntity {
         val hasDimensions = videoWidth > 0 && videoHeight > 0
-        // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
+        // Without new dimensions, keep the video size and HDR flag already discovered in the database so saving during buffering or a progress reset does not wipe metadata.
         val effectiveWidth = if (hasDimensions) videoWidth else (preserved?.videoWidth ?: 0)
         val effectiveHeight = if (hasDimensions) videoHeight else (preserved?.videoHeight ?: 0)
         val effectiveIsHdr = if (hasDimensions) isHdr else (preserved?.isHdr ?: isHdr)
@@ -379,7 +379,7 @@ class DefaultPlaybackHistoryRepository private constructor(
     }
 }
 
-/** 外部文件管理器或系统单文件选择器传入的临时 `content://` URI（既非 MediaStore 也非持久化 SAF `/tree/`），重启后权限失效，不写入播放历史。 */
+/** Temporary `content://` URI from an external file manager or the system single-file picker (neither MediaStore nor persisted SAF `/tree/`); permission expires on restart, so it is not recorded in playback history. */
 internal fun isTemporaryExternalContentUri(uriString: String): Boolean {
     if (!uriString.startsWith("content://", ignoreCase = true)) return false
     val withoutScheme = uriString.substring("content://".length)

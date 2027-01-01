@@ -112,11 +112,11 @@ class RemoteUseCasesTest {
         val access = FakeRemoteAccessRepo()
         val useCase = SaveRemoteSourceUseCase(repo, RemoteConnectionStatusStore(), access)
 
-        // 改名不应中断正在播放的流。
+        // Renaming must not interrupt a playing stream.
         useCase(sampleSource.copy(name = "NAS Renamed"))
         assertTrue(access.stoppedRelays.isEmpty())
 
-        // 连接参数变化必须让旧会话失效。
+        // A connection parameter change must invalidate the old session.
         useCase(sampleSource.copy(name = "NAS Renamed", port = 5006))
         assertEquals(listOf("nas-1"), access.stoppedRelays)
     }

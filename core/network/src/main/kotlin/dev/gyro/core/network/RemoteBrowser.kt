@@ -8,22 +8,22 @@ import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 
 /**
- * 协议无关的远程目录浏览接口：列目录 + 连通性测试。
- * 播放链路不走这里——播放解析由 [dev.gyro.core.model.RemoteMediaResolver] 负责。
+ * Protocol-agnostic remote directory browsing interface: list directory + connectivity test.
+ * Playback does not go through here -- playback resolution belongs to [dev.gyro.core.model.RemoteMediaResolver].
  */
 interface RemoteBrowser {
-    /** 列出 [source] 上 [path]（相对来源根，空串为根）下的条目。 */
+    /** Lists entries under [path] on [source] (relative to the source root; empty string is the root). */
     suspend fun list(source: RemoteSource, path: String): List<RemoteFileEntry>
 
-    /** 该来源的分页能力。 */
+    /** Paging capability of this source. */
     val pagingMode: PagingMode get() = PagingMode.CLIENT_SLICE
 
-    /**
-     * 按页列举。
+        /**
+     * Lists page by page.
      *
-     * 默认实现基于 [peekCachedListing] / [list] 做客户端切片：首次调用枚举一次完整目录并
-     * 写入缓存，同一 TTL 内后续页零额外网络。SMB / WebDAV 的枚举天然返回全部，因此切片
-     * 只省内存，不省流量——真正省流量的是把 [pagingMode] 覆写为 [PagingMode.SERVER] 的实现。
+     * The default implementation slices client-side using [peekCachedListing] / [list]: the first call enumerates the whole
+     * directory once and caches it, so later pages within the same TTL cost no extra network. SMB / WebDAV enumeration
+     * returns everything anyway, so slicing only saves memory, not traffic -- real traffic savings come from overriding [pagingMode] to [PagingMode.SERVER].
      */
     suspend fun listPage(
         source: RemoteSource,
@@ -40,23 +40,23 @@ interface RemoteBrowser {
         )
     }
 
-    /**
-     * 只读缓存：返回 [sourceId] 最近一次 [list] 的结果（可能过期），无缓存时返回 null。
-     * 供 UI 做「先渲染缓存、后台静默刷新」的秒开体验；不发起任何网络请求。
+        /**
+     * Read-only cache: returns the latest [list] result for [sourceId] (possibly stale), or null when uncached.
+     * For UIs that render cache first and refresh silently for an instant-open feel; makes no network request.
      */
     fun peekCachedListing(sourceId: String, path: String): List<RemoteFileEntry>? = null
 
-    /** 校验可达性与认证，失败抛异常。 */
+    /** Verifies reachability and authentication; throws on failure. */
     suspend fun testConnection(source: RemoteSource)
 
-    /** 清理指定来源的内存目录缓存与底层连接池（配置修改或删除时调用）。 */
+    /** Clears the in-memory directory cache and underlying connection pool for the given source (called when its config changes or is removed). */
     fun invalidateSource(sourceId: String) {}
 }
 
-/** 按来源类型分发到对应协议浏览器。 */
+/** Dispatches to the protocol browser for the source type. */
 interface RemoteBrowserDispatcher {
     suspend fun browserFor(type: RemoteSourceType): RemoteBrowser
 
-    /** 通知所有协议浏览器失效指定来源的缓存与长连接。 */
+    /** Tells all protocol browsers to invalidate caches and connections for the given source. */
     fun invalidateSource(sourceId: String) {}
 }

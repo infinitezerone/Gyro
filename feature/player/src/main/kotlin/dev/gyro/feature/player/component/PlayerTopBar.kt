@@ -58,11 +58,11 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.designsystem.icon.GyroIcons
 
 /**
- * 顶部导航与快捷入口栏 (PlayerTopBar)。
+ * Top navigation and quick entry bar (PlayerTopBar).
  *
- * - 沉浸式通透顶栏：置于顶部渐变遮罩中，摒弃生硬的悬浮胶囊框；
- * - 竖屏：返回 + 标题（自适应、中间省略）+ 竖三点更多菜单（极简收口，无 PiP）；
- * - 横屏：返回 + 标题 + 解码模式胶囊 + 系统状态 + 画中画 + 横三点更多菜单。
+ * - Immersive transparent top bar inside the top gradient scrim, no hard floating capsule frame;
+ * - Portrait: back + title (adaptive, middle ellipsis) + vertical three-dot menu (minimal, no PiP);
+ * - Landscape: back + title + decode mode capsule + system status + PiP + horizontal three-dot menu.
  */
 @Composable
 fun PlayerTopBar(
@@ -122,7 +122,7 @@ fun PlayerTopBar(
                 .height(rowHeight),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 返回键：触控靶心 ≥ 48dp，纯白无阴影
+            // Back button: touch target >= 48dp, pure white with no shadow
             GyroCircleActionButton(
                 onClick = onBack,
                 icon = GyroIcons.Back,
@@ -139,7 +139,7 @@ fun PlayerTopBar(
                 Spacer(modifier = Modifier.width(6.dp))
             }
 
-            // 视频标题（垂直居中，带文字阴影保证背景可读性；中间省略保留剧集尾部信息）
+            // Video title (vertically centered with text shadow for readability; middle ellipsis keeps trailing episode info)
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
@@ -169,7 +169,7 @@ fun PlayerTopBar(
             Spacer(modifier = Modifier.width(8.dp))
 
             if (isLandscape) {
-                // 横屏：解码模式胶囊（窄窗口自动收起）+ 投屏 + 画中画 + 更多。
+                // Landscape: decode mode capsule (auto-hidden in narrow windows) + cast + PiP + more.
                 if (showDecoderInTopBar) {
                     DecoderModePill(
                         hwdecMode = hwdecMode,

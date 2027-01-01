@@ -167,7 +167,7 @@ class SkipTimelineTest {
 
     @Test
     fun `clampRangeForBar enforces length cap, main content gap, and collapse-to-off`() {
-        // 允许自由调整冷开场起点，但不超过 MAX_SEGMENT_MS，且与片尾保持至少 MIN_MAIN_CONTENT_MS
+        // Freely adjusting the cold-open start is allowed, but not above MAX_SEGMENT_MS and keeping at least MIN_MAIN_CONTENT_MS from the outro
         assertEquals(
             SkipRange(60_000L, 220_000L),
             SkipTimeline.clampRangeForBar(
@@ -179,7 +179,7 @@ class SkipTimelineTest {
                 siblingRange = SkipRange(250_000L, 300_000L),
             ),
         )
-        // 片尾支持终点早于全片结束（留出下集预告/彩蛋）
+        // The outro supports an end earlier than the full duration (leaving room for next-episode previews or bonus scenes)
         assertEquals(
             SkipRange(1_260_000L, 1_350_000L),
             SkipTimeline.clampRangeForBar(
@@ -191,7 +191,7 @@ class SkipTimelineTest {
                 siblingRange = SkipRange(0L, 90_000L),
             ),
         )
-        // 两个滑块合拢到 < MIN_BAR_RANGE_MS 时自动关闭该段（null）
+        // When both handles close below MIN_BAR_RANGE_MS the segment is disabled automatically (null)
         assertNull(
             SkipTimeline.clampRangeForBar(
                 kind = SkipSegmentKind.INTRO,

@@ -117,8 +117,8 @@ internal data class LevelHudMorphState(
 
 /**
  * Clean, lightweight HUD overlay:
- * 1. Top-center scrub time preview while dragging the progress bar（屏幕正上方统一时间预览）.
- * 2. Center floating capsule slider for Volume & Brightness（居中呈现，避开顶/底栏）.
+ * 1. Top-center scrub time preview while dragging the progress bar.
+ * 2. Center floating capsule slider for Volume & Brightness (centered, clear of top/bottom bars).
  * 3. Top-center floating pill for 2.0x playback speed.
  * 4. YouTube-style side jump pills for Double-Tap.
  * Note: Seeking HUD directly reuses the bottom progress bar in PlayerControlsOverlay.
@@ -136,8 +136,8 @@ fun BoxScope.PlayerHudOverlay(
     val effectiveIsLandscape = windowLayout.isLandscape
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 0. Top-Center Scrub & Double-Tap Seek Time Preview（拖拽进度条、屏幕横滑或双击快进/快退，统一在顶部居中显示目标时间）
-        // 顶部时间只跟随 scrub 或 DoubleTap HUD 的生命周期，避免出现两套时间提示。
+        // 0. Top-center scrub and double-tap seek time preview (dragging the progress bar, swiping horizontally or double-tapping to skip all show the target time centered at the top)
+        // The top time follows only the scrub or DoubleTap HUD lifecycle, avoiding two competing time readouts.
         val doubleTapState = hudState as? GestureHudState.DoubleTap
         val isSeeking = scrubState.isActive && !scrubState.isPreciseSeeking
         val isDoubleTapSeeking = doubleTapState != null && doubleTapState.targetMs >= 0L && !scrubState.isPreciseSeeking
@@ -170,7 +170,7 @@ fun BoxScope.PlayerHudOverlay(
             }
         }
 
-        // 1. 屏幕正上方两段式形态收窄药丸（音量 / 亮度 HUD：初现为纯白一体胶囊带图标，固定时间后收窄成 8dp 极细白条）
+        // 1. Two-stage narrowing pill centered at the top (volume / brightness HUD: starts as a solid white capsule with icon, narrows after a fixed time into an 8dp thin white bar)
         var lastLevelHud by remember { mutableStateOf<GestureHudState?>(null) }
         var levelMorphState by remember { mutableStateOf(LevelHudMorphState()) }
         val currentLevelKind = when (hudState) {
@@ -242,9 +242,7 @@ fun BoxScope.PlayerHudOverlay(
     }
 }
 
-/**
- * 屏幕正上方拖拽进度时间预览（纯净大字无胶囊，一眼看清，视野开阔通透）
- */
+/** Top-center drag progress time preview (clean large text, no capsule, instantly readable, open view) */
 @Composable
 private fun ScrubTimePreview(
     targetMs: Long,
@@ -284,9 +282,9 @@ private fun ScrubTimePreview(
 }
 
 /**
- * 屏幕正上方一体式纯白填充药丸 HUD (TopFillPillHud)：
- * 整颗药丸直接从左到右做纯白实心填充，利用像素级裁剪让图标在白底上自动反转为深墨色；
- * 持续调节时平滑收窄为极细纯白胶囊条并淡出图标，减少观影遮挡。
+ * Top-center solid white fill pill HUD (TopFillPillHud):
+ * the whole pill fills solid white left to right, using pixel-level clipping so icons invert to dark ink on the white surface;
+ * while adjusting continuously it narrows into a thin white capsule bar and fades the icon, reducing screen obstruction.
  */
 @Composable
 internal fun TopFillPillHud(
@@ -339,7 +337,7 @@ internal fun TopFillPillHud(
                 )
             }
 
-            // 填充与反色层：按比例裁剪为纯白实心，内部的深墨色图标随进度条扫过自动无缝反色
+            // Fill and inversion layers: clipped proportionally to solid white; the dark ink icons inside invert seamlessly as the bar sweeps across
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -384,11 +382,11 @@ private fun Modifier.exteriorPillShadow(
     }
     val blurPx = blurRadius.toPx()
     val offsetYPx = offsetY.toPx()
-    // 模糊阴影只能落在平台 Paint 上（Compose 的 Paint 没有 maskFilter），
-    // 因此这里直接用框架 Paint 绘制，不再走 asFrameworkPaint 转换。
+    // Blur shadows only work on a platform Paint (Compose's Paint has no maskFilter),
+    // so draw directly with a framework Paint instead of converting via asFrameworkPaint.
     val shadowColorArgb = color.toArgb()
     val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        // 显式 this：不加会被解析成外层 Composable 参数里的 val color。
+        // Explicit this: without it, the name resolves to the outer Composable parameter val color.
         this.color = shadowColorArgb
         if (blurPx > 0f) {
             maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)

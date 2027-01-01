@@ -20,9 +20,7 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
 
-/**
- * 统一内容卡片默认参数。
- */
+/** Default parameters for the unified content card. */
 object GyroCardDefaults {
     val Shape: Shape = RoundedCornerShape(16.dp)
     val ContentPadding: PaddingValues = PaddingValues(16.dp)
@@ -30,10 +28,10 @@ object GyroCardDefaults {
 }
 
 /**
- * 统一内容卡片容器。
+ * Unified content card container.
  *
- * 集中收口圆角、表面底色、零描边（默认 `border = null`）与物理弹性微按压（`0.98f`），
- * 支持纯展示、点击与长按交互。
+ * Centralizes corner radius, surface color, no stroke by default (`border = null`) and the physical press shrink (`0.98f`),
+ * supporting display-only, click and long-press interactions.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -113,7 +113,7 @@ fun GyroNavDisplay(
         GyroListDetailSceneStrategy<NavKey>(isTwoPaneEnabled = isTwoPane)
     }
 
-    // 首页就绪且短暂空闲后预热 mpv native 核心（仅执行一次，保留外部 VIEW/SEND 零库启动路径）
+    // Warm the mpv native core once the home screen is ready and briefly idle (runs once; keeps the external VIEW/SEND zero-library start path)
     var playerWarmedUp by rememberSaveable { mutableStateOf(false) }
     val isOnHome = appState.currentScreen?.isHomeDestination == true
     LaunchedEffect(isOnHome) {
@@ -171,7 +171,7 @@ fun GyroNavDisplay(
         appState.navigateToPlayer(uri)
     }
 
-    /** 回放历史记录：不传 httpHeadersExplicit，由 MediaLoadOrchestrator 通过 getProgress(uri) 单条按需解密已保存请求头。 */
+    /** Playback history record: httpHeadersExplicit is omitted; MediaLoadOrchestrator decrypts saved headers per item on demand via getProgress(uri). */
     fun launchPlaybackRecord(record: PlaybackProgress, fromStart: Boolean = false) {
         launchUri(
             uri = record.uriString.toUri(),

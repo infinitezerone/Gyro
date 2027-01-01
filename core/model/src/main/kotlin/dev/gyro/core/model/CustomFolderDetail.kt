@@ -2,9 +2,7 @@ package dev.gyro.core.model
 
 import java.util.Locale
 
-/**
- * 用户授权的自定义外部目录详情
- */
+/** User-granted custom external folder details */
 data class CustomFolderDetail(
     val uriString: String,
     val displayName: String,

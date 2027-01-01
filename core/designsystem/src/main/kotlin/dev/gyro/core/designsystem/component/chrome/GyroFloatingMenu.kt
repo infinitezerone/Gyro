@@ -123,9 +123,7 @@ private class GyroFloatingMenuPositionProvider(
     }
 }
 
-/**
- * 水生无尖角气泡浮岛菜单：18dp 大圆角 + [aquamorphicShadow] 双层弥散阴影 + 锚点弹簧缩放淡入。
- */
+/** Aquamorphic bubble floating-island menu: 18dp large radius + [aquamorphicShadow] two-layer diffuse shadow + anchor-driven spring scale fade-in. */
 @Composable
 fun GyroFloatingMenu(
     expanded: Boolean,
@@ -135,10 +133,10 @@ fun GyroFloatingMenu(
     maxWidth: Dp = 200.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 不用 MutableTransitionState 做可见性判断：它只记录布尔进度，进场没跑完就被关闭会被
-    // 判定为「已在目标态」，Popup 当场卸载 —— 视觉上就是菜单直接消失，没有退场动画。
-    // Animatable 被打断时停在中途值，下一次 animateTo 从那里继续，因此中途关闭能真实收回，
-    // 关闭途中重新打开也能从中途展开。
+    // Do not use MutableTransitionState for visibility: it only records a boolean progress, so closing before the enter
+    // animation finishes counts as already at the target state and removes the Popup immediately -- visually the menu just disappears with no exit animation.
+    // Animatable stops at an intermediate value when interrupted and the next animateTo continues from there, so closing mid-flight really retracts
+    // and reopening while closing expands from that intermediate value.
     var mounted by remember { mutableStateOf(expanded) }
     val scale = remember { Animatable(0.84f) }
     val alpha = remember { Animatable(0f) }
@@ -171,7 +169,7 @@ fun GyroFloatingMenu(
                 )
             }
         }
-        // 退场动画跑完才卸载窗口；被新的 expanded 变化取消时不会走到这里。
+        // Remove the window only after the exit animation finishes; a new expanded change cancels this path.
         if (!expanded) mounted = false
     }
 
@@ -228,9 +226,7 @@ fun GyroFloatingMenu(
     }
 }
 
-/**
- * [GyroFloatingMenu] 内部菜单项，自带 [expressivePress] 物理微缩手感。
- */
+/** Menu item used inside [GyroFloatingMenu], with the [expressivePress] physical shrink feel. */
 @Composable
 fun GyroFloatingMenuItem(
     label: String,
@@ -299,9 +295,7 @@ fun GyroFloatingMenuItem(
     }
 }
 
-/**
- * 与工具条排序胶囊同款的 32dp 无框软胶囊按钮（支持「图标+文字」或纯图标圆形）。
- */
+/** 32dp borderless soft capsule button matching the toolbar sort chip (supports icon + label or icon-only circle). */
 @Composable
 fun GyroToolbarPillButton(
     onClick: () -> Unit,
@@ -368,17 +362,15 @@ fun GyroToolbarPillButton(
     }
 }
 
-/**
- * 排序维度选项。
- */
+/** Sort dimension option. */
 data class GyroSortFieldOption<T>(
     val field: T,
     val label: String,
 )
 
 /**
- * 轻量无底色排序入口（对齐 ColorOS 17「排序 ↕」固定动作入口）：
- * 固定显示「排序」+ 迷你双箭头，避免低频排序状态词在主界面制造视觉噪音与宽度抖动。
+ * Lightweight borderless sort entry (aligned with the ColorOS 17 fixed 'Sort' action):
+ * always shows 'Sort' plus a mini double arrow instead of a low-frequency sort state label that adds noise and width jitter to the main screen.
  */
 @Composable
 fun GyroSortPill(
@@ -407,18 +399,14 @@ fun GyroSortPill(
     )
 }
 
-/**
- * 视图模式双格选项。
- */
+/** Two-cell view mode option. */
 data class GyroFloatingMenuViewOption<V>(
     val value: V,
     val label: String,
     val icon: ImageVector,
 )
 
-/**
- * 菜单顶部横向双格视图切换（对齐 ColorOS 17 COUI 50dp 高度 + 20dp 图标 + 4dp 间距规范）。
- */
+/** Top horizontal two-cell view switch inside the menu (aligned with the ColorOS 17 COUI spec: 50dp height + 20dp icon + 4dp gap). */
 @Composable
 fun <V> GyroFloatingMenuViewToggleRow(
     options: List<GyroFloatingMenuViewOption<V>>,
@@ -490,9 +478,9 @@ fun <V> GyroFloatingMenuViewToggleRow(
 }
 
 /**
- * 通用排序气泡菜单：1 维 1 行，当前选中维度右侧显示 ↑/↓ 箭头；
- * 可选 [header] 插槽（如顶部横向双格视图切换），点击未选中维度切换到该维度默认方向，
- * 再次点击已选中维度翻转方向，每次点击立即生效并自动关闭。
+ * Generic sort bubble menu: one row per dimension with an up/down arrow next to the selected one;
+ * optional [header] slot (e.g. the top two-cell view switch). Tapping an unselected dimension selects it with its default direction,
+ * tapping the selected dimension flips direction; every tap applies immediately and closes the menu.
  */
 @Composable
 fun <T> GyroSortMenu(

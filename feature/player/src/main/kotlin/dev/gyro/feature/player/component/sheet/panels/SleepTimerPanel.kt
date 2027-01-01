@@ -54,9 +54,9 @@ private const val WHEEL_VISIBLE_COUNT = 3
 private val PRESET_MINUTES = listOf(15, 30, 60)
 
 /**
- * 「定时关闭」专注二级页：
- * 上方为清晰的单选预设列表（关闭 / 15 / 30 / 60 分钟 / 播完本集），
- * 最底部为「自定义」入口行，点击后关闭当前抽屉并弹出独立滚轮时间选择器抽屉。
+ * 'Sleep timer' focused subpage:
+ * A clear single-choice preset list on top (off / 15 / 30 / 60 minutes / after this episode),
+ * and a 'Custom' entry row at the bottom that closes the current sheet and opens a separate wheel time picker sheet.
  */
 @Composable
 internal fun SleepTimerPanelContent(
@@ -181,7 +181,7 @@ internal fun SleepTimerCustomWheelSheet(
                         .fillMaxWidth()
                         .padding(horizontal = GyroDimens.ContentInset, vertical = 12.dp),
                 ) {
-                    // 居中选中高亮条
+                    // Centered selection highlight bar
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -221,7 +221,7 @@ internal fun SleepTimerCustomWheelSheet(
                         )
                     }
 
-                    // 上下淡出遮罩，强化滚轮景深，不拦截点击/滑动手势
+                    // Top and bottom fade masks for wheel depth, without blocking taps or scroll gestures
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)

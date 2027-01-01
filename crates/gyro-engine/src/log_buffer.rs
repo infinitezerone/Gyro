@@ -1,4 +1,4 @@
-//! 进程内有界原生日志环形缓冲区，用于应用内诊断导出与问题反馈
+//! In-process bounded native log ring buffer for in-app diagnostics export and feedback
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, OnceLock};

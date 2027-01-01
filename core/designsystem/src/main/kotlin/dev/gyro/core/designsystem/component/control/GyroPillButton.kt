@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 现代高反差实体胶囊操作键 (GyroPillButton)。
+ * Modern high-contrast solid capsule action button (GyroPillButton).
  *
- * 适用于倍速标签（如 "1.0x"）、选集入口等微胶囊，
- * 封装 ≥48dp 隐式靶心判定与 [expressivePress] 弹性微动效。
+ * Suited to small capsules such as speed labels ('1.0x') and episode pickers;
+ * wraps a >=48dp implicit touch target and the [expressivePress] spring micro-animation.
  */
 @Composable
 fun GyroPillButton(

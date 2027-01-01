@@ -12,8 +12,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 探测当前设备是否具备端侧 AI 字幕模型运行条件，并结合官方 `MEDIA_PERFORMANCE_CLASS`
- * 与实际硬件指标（ARM64、RAM、CPU `dotprod` 指令集、剩余存储）给出能力分级。
+ * Detects whether the device can run on-device AI subtitle models, grading capability from the official `MEDIA_PERFORMANCE_CLASS`
+ * and actual hardware signals (ARM64, RAM, CPU `dotprod` support, free storage).
  */
 interface OnDeviceAiCapabilityProvider {
     fun probe(): OnDeviceAiCapability

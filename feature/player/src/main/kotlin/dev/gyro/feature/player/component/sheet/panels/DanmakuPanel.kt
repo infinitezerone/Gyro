@@ -63,9 +63,7 @@ import kotlin.math.roundToLong
 
 private val AreaOptions = listOf(0.25f, 0.50f, 0.75f, 1.0f)
 
-/**
- * 「弹幕」二级设置面板：开关、在线/本地 XML 来源与分集匹配、时间偏移、显示与类型过滤。
- */
+/** 'Danmaku' subpage: toggle, online/local XML source and episode matching, time offset, display and type filters. */
 @Composable
 internal fun DanmakuPanelContent(
     state: PlayerDanmakuPanelUiState,
@@ -84,7 +82,7 @@ internal fun DanmakuPanelContent(
             .padding(top = 6.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
     ) {
-        // 1. 启用开关
+        // 1. Enable toggle
         GyroSettingsGroup {
             GyroSwitchRow(
                 title = stringResource(R.string.danmaku_enable),
@@ -99,7 +97,7 @@ internal fun DanmakuPanelContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
             ) {
-                // 2. 弹幕来源与匹配
+                // 2. Danmaku source and matching
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SheetSectionHeader(title = stringResource(R.string.danmaku_section_source))
                     GyroSettingsGroup {
@@ -143,7 +141,7 @@ internal fun DanmakuPanelContent(
                     }
                 }
 
-                // 3. 时间轴校准（复用 DelayCalibrationBlock）
+                // 3. Timeline calibration (reusing DelayCalibrationBlock)
                 GyroSettingsGroup {
                     DelayCalibrationBlock(
                         label = stringResource(R.string.danmaku_section_sync),
@@ -154,7 +152,7 @@ internal fun DanmakuPanelContent(
                     )
                 }
 
-                // 4. 显示与过滤
+                // 4. Display and filtering
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val isDisplayModified = display != DanmakuDisplaySettings()
                     SheetSectionHeader(

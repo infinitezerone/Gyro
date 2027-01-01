@@ -1,8 +1,6 @@
 package dev.gyro.core.model
 
-/**
- * 配套字幕文件的单一权威清单与命名匹配规则（本地扫描与远程抓取共用）。
- */
+/** Single authoritative list of companion subtitle file types and naming match rules (shared by local scanning and remote fetching). */
 object SubtitleFileTypes {
 
     private val EXTENSIONS = setOf("srt", "ass", "ssa", "vtt")
@@ -20,9 +18,9 @@ object SubtitleFileTypes {
     fun isSubtitleSubdirectory(dirName: String): Boolean =
         dirName.trim().lowercase() in SUBTITLE_SUBDIRS
 
-    /**
-     * [candidateName] 是否为视频基名 [videoBaseName] 的配套字幕：
-     * 基名完全一致，或以其为前缀并紧跟 `.` / `_` / `-` / 空格 / `[` / `(` 等分隔符。
+        /**
+     * Whether [candidateName] is a companion subtitle for the video base name [videoBaseName]:
+     * an exact base-name match, or it prefixes the base name directly followed by a separator such as `.` / `_` / `-` / space / `[` / `(`.
      */
     fun isMatchingSubtitle(candidateName: String, videoBaseName: String): Boolean {
         val dotIdx = candidateName.lastIndexOf('.')
@@ -35,13 +33,13 @@ object SubtitleFileTypes {
             candBase[videoBaseName.length] in MATCH_SEPARATORS
     }
 
-    /** 视频文件名 → 匹配用基名（去扩展名、小写）。 */
+    /** Video file name -> base name for matching (no extension, lowercase). */
     fun videoBaseName(fileName: String): String =
         fileName.substringBeforeLast('.').lowercase()
 
-    /**
-     * 同名字幕自动挂载优先级：
-     * 1. 带中文标记优先；2. 完全同名优先；3. 特效字幕（ASS/SSA）优先；4. 字母序。
+        /**
+     * Auto-attach priority for same-name subtitles:
+     * 1. Chinese-flagged first; 2. exact name match first; 3. effect subtitles (ASS/SSA) first; 4. alphabetical order.
      */
     fun companionPriorityComparator(videoBaseName: String): Comparator<String> {
         val normalizedBase = videoBaseName.lowercase()

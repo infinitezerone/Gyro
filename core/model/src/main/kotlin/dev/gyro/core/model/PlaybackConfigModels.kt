@@ -175,9 +175,9 @@ enum class GamutMappingMode(val persistedKey: String) {
 }
 
 /**
- * 去色带强度档位：关 / 轻 / 中 / 强。
- * 每档映射一组 mpv deband 参数（radius/iterations/thresholds/grain），
- * 中档即 mpv 默认值；引擎配置器与实时控制器共用同一映射，避免两处配方漂移。
+ * Debanding strength tier: off / light / medium / strong.
+ * Each tier maps to a set of mpv deband parameters (radius/iterations/thresholds/grain);
+ * medium equals the mpv defaults. The engine configurator and the live controller share this mapping so the two recipes do not drift.
  */
 enum class DebandStrength(val persistedKey: String) {
     OFF("off"),
@@ -230,10 +230,10 @@ const val RENDER_BACKEND_GPU = "gpu"
 const val RENDER_BACKEND_GPU_NEXT = "gpu-next"
 
 /**
- * 播放器进入及播放时的屏幕方向策略：
- * - [SYSTEM]: 跟随系统（竖屏进入，随系统重力/锁方向控制）
- * - [BY_VIDEO]: 按视频宽高比自动匹配（默认，横屏视频自动横屏，竖屏视频竖屏）
- * - [LANDSCAPE]: 始终以传感横屏播放（支持正反横屏自动翻转）
+ * Screen orientation policy on entering and during playback:
+ * - [SYSTEM]: follow system (enter in portrait, then follow gravity/orientation lock)
+ * - [BY_VIDEO]: match the video aspect ratio (default; landscape video goes landscape, portrait stays portrait)
+ * - [LANDSCAPE]: always play in sensor landscape (supports auto-flipping between both landscape orientations)
  */
 enum class PlaybackOrientation(val persistedKey: String) {
     SYSTEM("system"),

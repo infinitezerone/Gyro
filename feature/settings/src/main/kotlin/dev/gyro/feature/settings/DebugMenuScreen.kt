@@ -145,7 +145,7 @@ fun DebugMenuContent(
                 }
             }
 
-            // 1. 实验性渲染旋钮（A/B 对比，附一键重置）
+            // 1. Experimental render knobs (A/B comparison with one-tap reset)
             item {
                 val selectedBackend = settings.renderBackendMode
                 Column {
@@ -218,7 +218,7 @@ fun DebugMenuContent(
                 }
             }
 
-            // 2. mpv 外壳直通与开关
+            // 2. mpv shell passthrough and toggles
             item {
                 val mpvConfSummary = if (mpvConfOverriddenKeys.isNotEmpty()) {
                     stringResource(R.string.settings_mpv_conf_active_fmt, mpvConfOverriddenKeys.size)

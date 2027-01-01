@@ -3,9 +3,7 @@ package dev.gyro.core.model
 import dev.gyro.core.model.time.formatDuration
 import java.util.Locale
 
-/**
- * 本地视频媒体项数据模型
- */
+/** Local video media item data model */
 data class VideoMediaItem(
     val id: Long,
     val uriString: String,
@@ -17,43 +15,37 @@ data class VideoMediaItem(
     val dateModified: Long,
     val folderName: String,
     val mimeType: String? = null,
-    /**
-     * 所在文件夹的稳定标识，由数据源给出（MediaStore 用 RELATIVE_PATH，SAF 用父 document id）。
+        /**
+     * Stable identifier of the containing folder, provided by the data source (MediaStore uses RELATIVE_PATH, SAF uses the parent document id).
      *
-     * 为空表示来源没有提供，调用方需回落到从 uri 推导。不要用 [folderName] 代替它：
-     * 那是叶子目录名，不同父目录下的同名子目录会撞。
+     * Empty means the source did not provide one and the caller must derive it from the uri. Never substitute [folderName]:
+     * that is only the leaf directory name, so same-named subdirectories under different parents collide.
      */
     val folderKey: String? = null,
     val thumbnailUrl: String? = null,
     /** Per-item HTTP headers (for M3U entries: `#EXTVLCOPT` User-Agent / Referer). */
     val httpHeaders: Map<String, String> = emptyMap(),
 ) {
-    /**
-     * 与媒体库分组、隐藏、跳过标定完全一致的文件夹身份。
+        /**
+     * Folder identity fully consistent with library grouping, hiding and skip calibration.
      *
-     * 没有 folderKey 的行（历史数据、provider 缺列）退化为 `legacy:<目录名>`，
-     * 前缀必须与 SQL 里的 `COALESCE(folderKey, 'legacy:' || folderName)` 一致，
-     * 否则同一目录在「列表过滤」和「隐藏」两处会算出不同的 key。
+     * Rows without folderKey (legacy data, provider missing columns) degrade to `legacy:<dir name>`;
+     * the prefix must match SQL's `COALESCE(folderKey, 'legacy:' || folderName)`,
+     * otherwise the same directory computes different keys for list filtering and hiding.
      */
     val folderId: String get() = folderKey ?: "legacy:$folderName"
 
-    /** 强类型文件夹身份，用于导航与过滤边界。 */
+    /** Strongly typed folder identity for navigation and filtering boundaries. */
     val typedFolderId: FolderId get() = FolderId(folderId)
 
-    /**
-     * URI 字符串别名，便于直接使用字符串访问
-     */
+    /** URI string alias for direct string access */
     val uri: String get() = uriString
 
-    /**
-     * 格式化时长 (如 05:24 或 01:23:45)
-     */
+    /** Formats duration (e.g. 05:24 or 01:23:45) */
     val formattedDuration: String
         get() = formatDuration(durationMs)
 
-    /**
-     * 格式化文件大小 (如 125.4 MB, 1.2 GB)
-     */
+    /** Formats file size (e.g. 125.4 MB, 1.2 GB) */
     val formattedSize: String
         get() {
             if (sizeBytes <= 0) return "--"
@@ -67,9 +59,7 @@ data class VideoMediaItem(
             }
         }
 
-    /**
-     * 分辨率徽章 (如 4K, 2K, 1080P, 720P)
-     */
+    /** Resolution badge (e.g. 4K, 2K, 1080P, 720P) */
     val resolutionBadge: String?
         get() = formatResolutionLabel(width, height, uppercaseP = true)
 }

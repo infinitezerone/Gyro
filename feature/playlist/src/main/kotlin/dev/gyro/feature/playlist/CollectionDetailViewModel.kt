@@ -235,11 +235,11 @@ class CollectionDetailViewModel @AssistedInject constructor(
         ),
     )
 
-    /**
-     * 把本地选中的文件加入当前合集。
+        /**
+     * Adds locally selected files to the current collection.
      *
-     * 扩展名为 m3u/m3u8 的文件按播放列表展开成多条，其余一律作为单条快捷方式；非播放列表文件
-     * 不再交给 [M3uImportRepository] 去读，避免为一个大视频白读整份内容。
+     * Files with m3u/m3u8 extension expand into multiple entries as playlists; everything else becomes a single shortcut; non-playlist files
+     * are no longer handed to [M3uImportRepository] to read, avoiding reading a whole large video for nothing.
      */
     fun addFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -252,7 +252,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** 把网络地址加入当前合集；m3u/m3u8 链接按播放列表展开成多条。 */
+    /** Adds a network address to the current collection; m3u/m3u8 links expand into multiple entries as playlists. */
     fun addLink(rawUrl: String) {
         val parsed = StreamUrlParser.parseSmartInput(rawUrl) ?: return
         viewModelScope.launch {

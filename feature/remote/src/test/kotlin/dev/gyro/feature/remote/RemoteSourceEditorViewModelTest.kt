@@ -80,11 +80,11 @@ class RemoteSourceEditorViewModelTest {
         assertTrue(vm.state.value.testSucceeded)
         assertNull(vm.state.value.testError)
 
-        // 仅修改显示名称时，保留已通过的测试状态
+        // Changing only the display name keeps the passed test state
         vm.updateForm { it.copy(name = "Living Room NAS") }
         assertTrue(vm.state.value.testSucceeded)
 
-        // 修改主机地址等连接参数后，立即重置测试通过状态
+        // Changing connection parameters such as host address resets the passed test state immediately
         vm.updateForm { it.copy(host = "192.168.1.20") }
         assertFalse(vm.state.value.testSucceeded)
     }
@@ -110,7 +110,7 @@ class RemoteSourceEditorViewModelTest {
             sourceId = null,
         )
 
-        // 模拟逐字键入完整 URL
+        // Simulates typing a full URL character by character
         val url = "http://127.0.0.1:18088/dav"
         var buffer = ""
         for (ch in url) {
@@ -167,7 +167,7 @@ class RemoteSourceEditorViewModelTest {
         assertEquals("gyro@home", formAfterUrl.username)
         assertEquals(PasswordInputState.Editing("p@ss123"), formAfterUrl.passwordState)
 
-        // 用户清空名称后保存，应自动使用 host 兜底而不是阻断保存
+        // Saving after the user clears the name should fall back to host instead of blocking the save
         vm.updateForm { it.copy(name = "") }
         val savedId = vm.saveAndGetId()
         assertEquals("saved-1", savedId)
@@ -179,7 +179,7 @@ class RemoteSourceEditorViewModelTest {
         val vm = editorViewModel()
         vm.updateForm { it.copy(name = "My NAS") }
         vm.updateHostOrParseUrl("192.168.1.5:5005")
-        // 无协议头的裸地址不在输入时实时拆分，避免逐字输入被截断
+        // A bare address without a scheme is not split live while typing, avoiding truncation during character-by-character input
         assertEquals("192.168.1.5:5005", vm.state.value.form.host)
 
         vm.parseHostAddress()
@@ -287,7 +287,7 @@ class RemoteSourceEditorViewModelTest {
         assertEquals("192.168.1.5", form.host)
         assertEquals("5005", form.port)
         assertEquals("media", form.share)
-        // 保存时名称自动用解析后的主机兜底
+        // On save the name falls back to the parsed host automatically
         assertEquals("192.168.1.5", form.name)
     }
 
@@ -309,14 +309,14 @@ class RemoteSourceEditorViewModelTest {
         assertTrue(vm.state.value.hasInputError)
         coVerify(exactly = 0) { saveUseCase.invoke(any(), any()) }
 
-        // 测试连接同样被越界端口拦截
+        // The connection test is likewise rejected for an out-of-range port
         vm.updateForm { it.copy(port = "0") }
         vm.testConnection()
         advanceUntilIdle()
         assertFalse(vm.state.value.testSucceeded)
         assertTrue(vm.state.value.hasInputError)
 
-        // 边界端口合法，保存放行
+        // Boundary ports are valid and the save is allowed
         vm.updateForm { it.copy(port = "65535") }
         assertEquals("saved-1", vm.saveAndGetId())
     }
@@ -358,12 +358,12 @@ class RemoteSourceEditorViewModelTest {
         assertTrue(vm.state.value.pendingDuplicate)
         coVerify(exactly = 0) { saveUseCase.invoke(any(), any()) }
 
-        // 用户在弹窗点「仍然保存」→ force 重入绕过查重
+        // User taps 'save anyway' in the dialog -> force re-entry bypasses duplicate checking
         val savedId = vm.saveAndGetId(force = true)
         assertEquals("saved-1", savedId)
         assertFalse(vm.state.value.pendingDuplicate)
 
-        // 取消弹窗清除标记，后续正常保存不再拦
+        // Cancelling the dialog clears the flag; later saves are not blocked
         vm.dismissSaveConfirm()
         assertFalse(vm.state.value.pendingDuplicate)
     }
@@ -402,7 +402,7 @@ class RemoteSourceEditorViewModelTest {
         advanceUntilIdle()
         assertEquals("NAS", vm.state.value.form.name)
 
-        // 改名保存：地址未变且排除自身，不应触发重复确认
+        // Rename save: address unchanged and self excluded, so no duplicate confirmation should trigger
         vm.updateForm { it.copy(name = "Renamed NAS") }
         assertEquals("existing-1", vm.saveAndGetId())
         assertFalse(vm.state.value.pendingDuplicate)
@@ -444,17 +444,17 @@ class RemoteSourceEditorViewModelTest {
         )
         vm.updateForm { it.copy(host = "nas.local", port = "5005", isAnonymous = true) }
 
-        // 自动测试失败：不落库，挂起等确认
+        // Automatic test fails: nothing stored; suspend for confirmation
         assertNull(vm.saveAndGetId())
         assertTrue(vm.state.value.pendingTestFailure)
         assertFalse(vm.state.value.testSucceeded)
         coVerify(exactly = 0) { saveUseCase.invoke(any(), any()) }
 
-        // 取消弹窗清除标记
+        // Cancelling the dialog clears the flag
         vm.dismissSaveConfirm()
         assertFalse(vm.state.value.pendingTestFailure)
 
-        // 「仍然保存」force 重入跳过自检，直接落库
+        // 'Save anyway' force re-entry skips self-check and stores directly
         assertEquals("saved-1", vm.saveAndGetId(force = true))
         coVerify(exactly = 1) { saveUseCase.invoke(any(), any()) }
     }
@@ -473,7 +473,7 @@ class RemoteSourceEditorViewModelTest {
         vm.updateForm { it.copy(host = "nas.local", port = "5005", isAnonymous = true) }
         assertNotNull(vm.saveAndGetId())
 
-        // 仅改显示名称不影响连接签名：第二次保存不再重复测试
+        // Changing only the display name does not change the connection signature: the second save does not re-test
         vm.updateForm { it.copy(name = "My NAS") }
         assertNotNull(vm.saveAndGetId())
         coVerify(exactly = 1) { testUseCase.invoke(any(), any()) }

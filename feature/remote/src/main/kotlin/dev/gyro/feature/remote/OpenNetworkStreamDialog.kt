@@ -192,7 +192,7 @@ fun OpenNetworkStreamDialog(
 
     fun playResolved(url: String, headers: Map<String, String>) {
         if (favoriteChecked && (onSubmitNetworkLink != null || onAddFavorite != null)) {
-            // 先在当前弹窗流内选好目标合集，再跳转播放器，避免起播后选择器被压在底层。
+            // Pick the target collection inside the current dialog flow first, then jump to the player, so the picker is not buried underneath after playback starts.
             pendingFavoritePlay = url to headers
         } else {
             dispatchPlay(url, headers)

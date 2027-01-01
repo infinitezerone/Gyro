@@ -304,8 +304,8 @@ internal class PlayerAiSubtitleCoordinator(
 }
 
 /**
- * 过滤切集瞬间的陈旧 READY 状态与尚无 track-list 的过渡帧，
- * 避免 AI 字幕会话在切集时被连续拆建多次。
+ * Filters stale READY states at the instant of an episode switch and transitional frames with no track-list yet,
+ * avoiding repeated teardown/rebuild of the AI subtitle session during a switch.
  */
 internal class AiSubtitlePlaybackGate {
     private var lastUri: String? = null

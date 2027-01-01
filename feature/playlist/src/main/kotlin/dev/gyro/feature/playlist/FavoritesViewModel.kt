@@ -18,18 +18,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * 收藏夹浏览页状态。
- */
+/** Favorites browse page state. */
 data class FavoritesUiState(
-    /** 文件夹栈：栈顶为当前目录；根目录为空栈。 */
+    /** Folder stack: the top is the current directory; the root is an empty stack. */
     val stack: List<FavoritesViewModel.StackNode> = emptyList(),
     val children: List<FavoriteNode> = emptyList(),
-    /** 全树节点；供合集全库搜索与同级队列构造使用。 */
+    /** All tree nodes; used for collection-wide search and sibling queue building. */
     val allNodes: List<FavoriteNode> = emptyList(),
-    /** 全树文件夹；「移动到」目标选择的候选。 */
+    /** All tree folders; candidates for 'move to' target selection. */
     val allFolders: List<FavoriteNode> = emptyList(),
-    /** 每个播单文件夹下的直接子项数量。 */
+    /** Number of direct children under each playlist folder. */
     val childCounts: Map<String, Int> = emptyMap(),
     val isLoading: Boolean = false,
 )
@@ -143,7 +141,7 @@ class FavoritesViewModel @Inject constructor(
         }
     }
 
-    /** 「移动到」候选文件夹：排除自身与其整棵子树（仓库层也有环兜底，这里只管展示）。 */
+    /** 'Move to' candidate folders: excluding itself and its whole subtree (the repository also guards cycles; this is display only). */
     fun movableFoldersFor(nodeId: String, allFolders: List<FavoriteNode>): List<FavoriteNode> =
         movableFoldersFor(listOf(nodeId), allFolders)
 

@@ -1,11 +1,11 @@
-//! Gyro Engine 原生渲染子系统
+//! Gyro Engine native render subsystem
 //!
-//! 模块划分：
-//! - `types`: EGL / NDK 基础类型、常量定义与 FFI 外部链接
-//! - `egl`: EGL 上下文、SurfaceSlot 槽位与 EglRenderStrategy 策略实现
-//! - `frame`: 帧绘制、eglPresentationTime 硬件锁相、Fence 管理与上下文丢失恢复
-//! - `probe`: 显卡驱动环境离屏探针 (GPU 厂商、型号、零拷贝能力探测)
-//! - `thread`: 常驻渲染线程 `gyro-render`、命令队列与策略调度循环
+//! Module layout:
+//! - `types`: EGL / NDK base types, constants and FFI extern linkage
+//! - `egl`: EGL context, SurfaceSlot and the EglRenderStrategy implementation
+//! - `frame`: frame drawing, eglPresentationTime hardware phase-lock, Fence management and context-loss recovery
+//! - `probe`: offscreen GPU driver environment probe (vendor, model, zero-copy capability)
+//! - `thread`: resident render thread `gyro-render`, command queue and strategy dispatch loop
 
 pub mod blit;
 pub mod egl;
@@ -22,7 +22,7 @@ use std::sync::atomic::{
 };
 use std::sync::Mutex;
 
-// ---------- 重导出对外公共接口，保持向后完全兼容 ----------
+// ---------- Re-export public API, keeping full backward compatibility ----------
 
 pub use self::egl::{
     choose_egl_config, egl_error_name, window_ref, EglRenderStrategy, SurfaceSlot,
@@ -43,7 +43,7 @@ pub use self::transform::{get_content_transform, set_content_transform, ContentT
 pub use self::types::*;
 pub use crate::strategy::{DrawOutcome, RenderBackend, RenderStrategy};
 
-// ---------- 渲染线程会话状态 ----------
+// ---------- Render thread session state ----------
 
 pub struct SessionState {
     pub frames_drawn: AtomicU64,
@@ -69,28 +69,28 @@ pub struct SessionState {
     pub paused_for_cache: AtomicBool,
     pub pending_shader_restore: AtomicBool,
     pub shader_restore_due: AtomicBool,
-    /// 输出色彩空间，见 `OUTPUT_COLORSPACE_*`。替代了原先的 `hdr_output` 布尔量：HLG 与 PQ
-    /// 需要不同的 window surface colorspace，一个 bool 表达不了。
+    /// Output colorspace, see `OUTPUT_COLORSPACE_*`. Replaces the old `hdr_output` boolean: HLG and PQ
+    /// need different window surface colorspaces, which one bool cannot express.
     pub output_colorspace: AtomicU8,
     pub hdr_capable: AtomicBool,
-    /// EGL 扩展探测位掩码：`COLORSPACE_PROBED_BIT` 置位前其余位无意义。
+    /// EGL extension probe bitmask: bits other than `COLORSPACE_PROBED_BIT` are meaningless until it is set.
     pub hdr_colorspace_support: AtomicU8,
-    /// 用户期望的 mpv render backend (`MPV_RENDERER_GPU` = 0, `MPV_RENDERER_GPU_NEXT` = 1)。
+    /// Desired mpv render backend from the user (`MPV_RENDERER_GPU` = 0, `MPV_RENDERER_GPU_NEXT` = 1).
     pub desired_mpv_renderer: AtomicU8,
-    /// 当前活跃 mpv_render_context 实际使用的 backend。
+    /// Backend actually used by the currently active mpv_render_context.
     pub active_mpv_renderer: AtomicU8,
-    /// 最近一次创建 context 时实际尝试的配置值（无论成功或失败）。
+    /// Config value actually attempted at the last context creation (success or failure).
     ///
-    /// 名字是"尝试"而不是"已应用"：创建失败时这里同样会写入，它记录的是"这个配置值已经试过"，
-    /// 用来避免同一档配置失败后每次 attach 都重复拆建。
+    /// Named 'attempted' rather than 'applied': it is also written when creation fails, recording that 'this config value has been tried',
+    /// to avoid tearing down and recreating the same failing tier on every attach.
     pub attempted_mpv_renderer: AtomicU8,
-    /// 最近一次为"期望后端"创建 context 的 mpv 错误码；0 表示没有失败。
+    /// mpv error code of the last context creation for the desired backend; 0 means no failure.
     pub last_renderer_error: AtomicI32,
-    /// `mpv_render_context` 是否已建成。
+    /// Whether `mpv_render_context` has been created.
     ///
-    /// loadfile 必须等它为 true：mpv 的 render API 要求先有 context 才能初始化 vo，而
-    /// `AttachSurface` 是异步投递到渲染线程的，`gpu-next` 建 context 要 20+ms，这个窗口
-    /// 足够主线程把 loadfile 发下去，vo 初始化失败后会靠 rearm 重来（表现为一次黑帧）。
+    /// loadfile must wait for it to be true: mpv's render API requires a context before vo can initialize, and
+    /// `AttachSurface` is posted asynchronously to the render thread while `gpu-next` takes 20+ms to create the context; that window
+    /// is enough for the main thread to dispatch loadfile, making vo init fail and rearm retry (one black frame).
     pub render_context_ready: AtomicBool,
 }
 
@@ -181,11 +181,11 @@ impl SessionState {
     }
 }
 
-// ---------- mpv_render_context 后端选择 ----------
+// ---------- mpv_render_context backend selection ----------
 
 pub const MPV_RENDERER_GPU: u8 = 0;
 pub const MPV_RENDERER_GPU_NEXT: u8 = 1;
-/// 尚未尝试过任何配置值（session 重置后的初值），与"尝试过 gpu"区分开。
+/// No config value attempted yet (initial value after a session reset), distinct from 'tried gpu'.
 pub const MPV_RENDERER_UNKNOWN: u8 = 2;
 
 fn normalize_mpv_renderer(backend: u8) -> u8 {
@@ -261,11 +261,11 @@ pub fn update_render_backend(update: impl FnOnce(&mut RenderBackendSnapshot)) {
         .store(snapshot.context_ready, Ordering::Release);
 }
 
-/// 记录用户配置的 mpv render backend。
+/// Records the mpv render backend configured by the user.
 ///
-/// 后端是创建参数，运行中改不了：配置只在这里存值，真正的应用统一发生在
-/// `AttachSurface` 创建/复用 `mpv_render_context` 时。设置页改完值后，
-/// 用户返回播放页重新 attach 即生效；失败后不会自动换档，等待用户显式切换。
+/// Backend is a creation parameter and cannot change at runtime: the config is only stored here, and real application happens uniformly
+/// when `AttachSurface` creates/reuses `mpv_render_context`. After changing it in settings, returning to the player re-attaches and takes effect;
+/// failure never switches tier automatically and waits for an explicit user switch.
 pub fn set_desired_mpv_renderer(backend: u8) {
     let normalized = normalize_mpv_renderer(backend);
     update_render_backend(|snapshot| snapshot.desired = normalized);
@@ -276,7 +276,7 @@ pub fn desired_mpv_renderer() -> u8 {
 }
 
 pub fn set_active_mpv_renderer(backend: u8) {
-    // active 只能是实际建成的后端（gpu / gpu-next）。
+    // active can only be a backend that was really created (gpu / gpu-next).
     let actual = if backend == MPV_RENDERER_GPU_NEXT {
         MPV_RENDERER_GPU_NEXT
     } else {
@@ -289,7 +289,7 @@ pub fn active_mpv_renderer() -> u8 {
     G_SESSION.active_mpv_renderer.load(Ordering::Acquire)
 }
 
-/// 记录本次创建实际尝试的配置值（成功或失败都算一次尝试）。
+/// Records the config value actually attempted in this creation (success or failure both count as an attempt).
 pub fn set_attempted_mpv_renderer(backend: u8) {
     update_render_backend(|snapshot| snapshot.attempted = backend);
 }
@@ -298,7 +298,7 @@ pub fn attempted_mpv_renderer() -> u8 {
     G_SESSION.attempted_mpv_renderer.load(Ordering::Acquire)
 }
 
-/// 记录本次为期望后端创建 context 的 mpv 错误码（0 = 没有失败）。
+/// Records the mpv error code of this context creation for the desired backend (0 = no failure).
 pub fn set_last_renderer_error(code: i32) {
     update_render_backend(|snapshot| snapshot.error = code);
 }
@@ -307,41 +307,41 @@ pub fn last_renderer_error() -> i32 {
     G_SESSION.last_renderer_error.load(Ordering::Acquire)
 }
 
-/// 标记 `mpv_render_context` 是否已建成。
+/// Marks whether `mpv_render_context` has been created.
 ///
-/// Kotlin 侧在它变成 true 之前不允许下发 loadfile：render API 要求 vo 初始化时 context 已存在，
-/// 否则 vo 会打开失败并靠 rearm 重来一次（黑帧）。见 `MediaLoadCoordinator.attachSurface`。
+/// Kotlin may not dispatch loadfile before it turns true: the render API requires the context when vo initializes,
+/// otherwise vo fails to open and rearm retries once (black frame). See `MediaLoadCoordinator.attachSurface`.
 pub fn set_render_context_ready(ready: bool) {
     update_render_backend(|snapshot| snapshot.context_ready = ready);
 }
 
 pub fn is_render_context_ready() -> bool {
     let snapshot = render_backend_snapshot();
-    // 切换后端后旧 context 仍存在，直到下一次 attach 才会被重建；在此之前不得放行 loadfile，
-    // 否则 loadfile 会撞上正在 free+create 的 render context 并报 No render context set (-16)。
+    // After switching backends the old context still exists until the next attach rebuilds it; loadfile must not be released before that,
+    // otherwise loadfile hits a render context being freed+created and reports No render context set (-16).
     snapshot.context_ready && snapshot.attempted == snapshot.desired
 }
 
-// ---------- 输出色彩空间 ----------
+// ---------- Output colorspace ----------
 
-/// 默认 colorspace（SDR），mpv 侧对应 `target-trc=auto`。
+/// Default colorspace (SDR), `target-trc=auto` on the mpv side.
 pub const OUTPUT_COLORSPACE_SDR: u8 = 0;
-/// BT.2020 / PQ，`EGL_GL_COLORSPACE_BT2020_PQ_EXT`。
+/// BT.2020 / PQ, `EGL_GL_COLORSPACE_BT2020_PQ_EXT`.
 pub const OUTPUT_COLORSPACE_PQ: u8 = 1;
-/// BT.2020 / HLG，`EGL_GL_COLORSPACE_BT2020_HLG_EXT`。
+/// BT.2020 / HLG, `EGL_GL_COLORSPACE_BT2020_HLG_EXT`.
 pub const OUTPUT_COLORSPACE_HLG: u8 = 2;
 
-/// 探测完成标志位。置位前，其余位不可信。
+/// Probe-complete flag. Until set, the other bits are unreliable.
 pub const COLORSPACE_PROBED_BIT: u8 = 0x80;
-/// EGL 支持 BT.2020/PQ window surface。
+/// EGL supports BT.2020/PQ window surfaces.
 pub const COLORSPACE_PQ_BIT: u8 = 0x01;
-/// EGL 支持 BT.2020/HLG window surface。
+/// EGL supports BT.2020/HLG window surfaces.
 pub const COLORSPACE_HLG_BIT: u8 = 0x02;
 
 pub static G_SESSION: SessionState = SessionState::new();
 pub static G_RENDER_EPOCH: AtomicU64 = AtomicU64::new(0);
 
-/// 设置输出色彩空间。HLG 与 PQ 走的是不同 surface 属性，因此不再是布尔量。
+/// Sets the output colorspace. HLG and PQ use different surface attributes, so this is no longer a boolean.
 pub fn set_output_colorspace(colorspace: u8) {
     G_SESSION
         .output_colorspace
@@ -352,7 +352,7 @@ pub fn output_colorspace() -> u8 {
     G_SESSION.output_colorspace.load(Ordering::Acquire)
 }
 
-/// 是否处于 HDR 输出（PQ 或 HLG）。渲染侧只关心「是不是 HDR」的地方用它。
+/// Whether HDR output is active (PQ or HLG). For render-side code that only cares about 'is it HDR'.
 pub fn is_hdr_output() -> bool {
     output_colorspace() != OUTPUT_COLORSPACE_SDR
 }
@@ -365,7 +365,7 @@ pub fn is_hdr_capable() -> bool {
     G_SESSION.hdr_capable.load(Ordering::Acquire)
 }
 
-/// 记录 EGL colorspace 扩展探测结论。
+/// Records the EGL colorspace extension probe conclusion.
 pub fn set_hdr_colorspace_support(pq: bool, hlg: bool) {
     let mut mask = COLORSPACE_PROBED_BIT;
     if pq {
@@ -379,7 +379,7 @@ pub fn set_hdr_colorspace_support(pq: bool, hlg: bool) {
         .store(mask, Ordering::Release);
 }
 
-/// `None` 表示渲染线程尚未完成 EGL 探测，调用方应保持既有行为而不是关掉 HDR。
+/// `None` means the render thread has not finished probing EGL; callers should keep existing behavior instead of turning HDR off.
 pub fn hdr_colorspace_support() -> Option<(bool, bool)> {
     let mask = G_SESSION.hdr_colorspace_support.load(Ordering::Acquire);
     if mask & COLORSPACE_PROBED_BIT == 0 {
@@ -391,7 +391,7 @@ pub fn hdr_colorspace_support() -> Option<(bool, bool)> {
     ))
 }
 
-/// JNI 用的紧凑形式：`-1` 未探测，否则 bit0 = PQ、bit1 = HLG。
+/// Compact form for JNI: `-1` not probed, otherwise bit0 = PQ, bit1 = HLG.
 pub fn hdr_colorspace_support_mask() -> i32 {
     match hdr_colorspace_support() {
         None => -1,

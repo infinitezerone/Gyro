@@ -323,7 +323,7 @@ class GyroAppState(
         return backStack.removeAt(settingsIndex)
     }
 
-    /** 将栈顶页面原地替换为 [target]（例如新建服务器测试通过后「保存并打开」直接切换至远程浏览）。 */
+    /** Replaces the top of the stack in place with [target] (e.g. 'Save and open' after a new server test succeeds jumps straight to remote browsing). */
     fun replaceCurrentWith(target: Screen) {
         if (backStack.size > 1) {
             backStack[backStack.lastIndex] = target
@@ -332,7 +332,7 @@ class GyroAppState(
         }
     }
 
-    /** 删除远程来源后安全退出编辑页，并移除栈中所有引用该 [sourceId] 的远程浏览页。 */
+    /** Leaves the editor safely after deleting a remote source and removes every remote browser page in the stack that references [sourceId]. */
     fun popAfterRemoteSourceDeleted(sourceId: String?) {
         popBack()
         if (!sourceId.isNullOrEmpty()) {

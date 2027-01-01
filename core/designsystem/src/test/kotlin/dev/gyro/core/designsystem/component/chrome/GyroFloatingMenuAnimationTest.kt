@@ -36,13 +36,13 @@ class GyroFloatingMenuAnimationTest {
         composeRule.mainClock.advanceTimeBy(60L)
         composeRule.onNodeWithText(MENU_ITEM).assertExists()
 
-        // 进场未结束就关闭：内容必须还在（真实退场动画），不能当场卸载。
+        // Closing before the enter animation ends: content must still be there (a real exit animation), not removed immediately.
         expanded = false
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(20L)
         composeRule.onNodeWithText(MENU_ITEM).assertExists()
 
-        // 退场动画结束后才卸载窗口。
+        // Remove the window only after the exit animation finishes.
         composeRule.mainClock.advanceTimeBy(400L)
         composeRule.onNodeWithText(MENU_ITEM).assertDoesNotExist()
     }

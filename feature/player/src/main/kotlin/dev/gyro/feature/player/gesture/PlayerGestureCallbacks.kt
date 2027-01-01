@@ -38,9 +38,9 @@ interface PlayerGestureCallbacks {
     fun onVolumeUpdate(deltaRatio: Float) {}
     fun onPlayPrevious() {}
     fun onPlayNext() {}
-    /**
-     * 手势 HUD 的持有者，由组合层注入。手势只通过它 [GestureHudStateHolder.begin] / [end] /
-     * [flash]，不直接改状态，因此"谁负责让提示消失"只有一个答案。
+        /**
+     * Holder of the gesture HUD, injected from the composition layer. Gestures only go through [GestureHudStateHolder.begin] / [end] /
+     * [flash] instead of mutating state directly, so there is a single answer to 'who hides the hint'.
      */
     val hud: GestureHudStateHolder? get() = null
 
@@ -111,17 +111,17 @@ class DefaultPlayerGestureCallbacks(
      */
     private var appliedSystemVolume: Int = -1
 
-    /**
-     * 手势触觉反馈（切集），
-     * 统一走 decorView 的轻震动，不依赖额外权限。
+        /**
+     * Haptic feedback for the gesture hint (episode switch),
+     * uniformly using the decorView's light vibration without extra permissions.
      */
     private fun performHaptic() {
         activity?.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
-    /**
-     * 长按倍速专用极轻震动：在支持振幅控制的线性马达上使用最低可感知单脉冲（8ms / 振幅 15），
-     * 绕过部分 ROM 对 KEYBOARD_TAP 的重击映射；不支持振幅控制时降级为系统最轻刻度反馈。
+        /**
+     * Ultra-light vibration for long-press speed: use the lowest perceptible single pulse on linear motors with amplitude control (8ms / amplitude 15),
+     * bypassing some ROMs' heavy KEYBOARD_TAP mapping; without amplitude control, degrade to the system's lightest tick feedback.
      */
     @SuppressLint("MissingPermission")
     private fun performMinimalLongPressHaptic() {

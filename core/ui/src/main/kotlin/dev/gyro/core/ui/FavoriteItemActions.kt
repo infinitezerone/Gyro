@@ -7,21 +7,19 @@ import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.core.model.VideoMediaItem
 
-/**
- * 目录快捷方式：远程 URI 但末段不是可播视频文件名。
- */
+/** Directory shortcut: a remote URI whose last segment is not a playable video file name. */
 fun isDirectoryShortcut(node: FavoriteNode): Boolean {
     val path = RemoteUri.path(node.targetUri)
     return path != null && !VideoFileTypes.isPlayableVideo(path.substringAfterLast('/'))
 }
 
 /**
- * 收藏/播单条目被点击后的统一动作分发。
+ * Unified action dispatch after a favorite/playlist item is tapped.
  *
- * 同一条目可能指向本地文件、远程可播视频或远程目录，三者该走的出口完全不同，
- * 所以把判定收在一处：播单 Tab 与搜索结果页共用它，避免两边行为漂移。
+ * The same item may point at a local file, a playable remote video or a remote directory, each with a completely different exit;
+ * so the decision lives in one place: the playlist tab and the search results page share it to avoid drift.
  *
- * [siblings] 用来构造同目录播放队列；为空时退化为单曲播放。
+ * [siblings] builds the same-directory playback queue; when empty it degrades to single playback.
  */
 fun playFavoriteItem(
     node: FavoriteNode,

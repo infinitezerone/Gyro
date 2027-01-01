@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
- * 悬浮导航背后的底部渐隐层（与 [GyroTopChromeScrim] 首尾对称）。
+ * Bottom fade layer behind the floating navigation (mirror of [GyroTopChromeScrim]).
  *
- * 位于内容层之上、悬浮底栏之下：
- * - 底部安全区与悬浮下沉隙（solidHeight）保持 100% 页面底色，避免内容碎裂地卡在药丸下方缝隙里；
- * - 向上跨过悬浮药丸高度平滑渐隐至完全透明，不再向列表上方溢出大片暗雾。
+ * Sits above content and below the floating bottom bar:
+ * - the bottom safe area and the floating sink gap (solidHeight) keep 100% page background so content does not get stuck in the gap under the pill;
+ * - upward it fades smoothly to fully transparent across the floating pill height, instead of spilling a large dark haze above the list.
  */
 @Composable
 fun GyroFloatingChromeScrim(
@@ -28,7 +28,7 @@ fun GyroFloatingChromeScrim(
     solidHeight: Dp? = null,
 ) {
     val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // 24dp sink + 56dp pill = 80dp，向上留出 28dp 渐隐缓冲刚好对齐 ContentBottomClearance (108dp)
+    // 24dp sink + 56dp pill = 80dp; a 28dp upward fade buffer aligns exactly with ContentBottomClearance (108dp)
     val resolvedTotalHeight = height ?: (navBarHeight + 108.dp)
     val resolvedSolidHeight = solidHeight ?: (navBarHeight + 24.dp)
 

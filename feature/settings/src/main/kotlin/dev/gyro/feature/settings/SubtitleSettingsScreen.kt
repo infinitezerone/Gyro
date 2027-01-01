@@ -161,7 +161,7 @@ fun SubtitleSettingsContent(
                     )
                 }
             }
-            // 1. 字幕来源：加载策略、语言与在线源（字符编码属于单文件异常时临时切换，仅留在播放页抽屉）
+            // 1. Subtitle sources: loading policy, language and online sources (encoding is a per-file exceptional switch, kept in the player sheet only)
             item {
                 val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
                     val cfg = settings.onlineSubtitleSources[sourceId.key]
@@ -218,7 +218,7 @@ fun SubtitleSettingsContent(
                 }
             }
 
-            // 2. 字幕外观：预览舞台 + 预设 + 字体/字号/位置 + 色彩细节 + ASS 覆盖开关
+            // 2. Subtitle appearance: preview stage + presets + font/size/position + color details + ASS override toggle
             item {
                 SubtitleAppearanceSection(
                     settings = settings,
@@ -233,7 +233,7 @@ fun SubtitleSettingsContent(
                 )
             }
 
-            // 3. 字体库：独立资源管理入口（不混入字幕来源或选项弹层）
+            // 3. Font library: standalone resource management entry (not mixed into subtitle sources or option sheets)
             item {
                 GyroSettingsGroup {
                     GyroNavigationRow(
@@ -305,7 +305,7 @@ private fun SubtitleAppearanceSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
     ) {
-        // 独立预览舞台 + 紧贴其下的等宽预设芯片（带生效范围说明气泡）
+        // Standalone preview stage + monospace preset chips right below (with an active-scope explainer bubble)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             GyroSectionHeader(
                 title = stringResource(R.string.settings_sub_default_style),
@@ -351,7 +351,7 @@ private fun SubtitleAppearanceSection(
             }
         }
 
-        // 卡片 1：字体与版式（纯外观调整）
+        // Card 1: font and layout (appearance only)
         GyroSettingsGroup {
             GyroNavigationRow(
                 title = stringResource(R.string.sub_font_family_title),
@@ -397,7 +397,7 @@ private fun SubtitleAppearanceSection(
             )
         }
 
-        // 卡片 2：色彩细节（低频微调）
+        // Card 2: color details (low-frequency fine-tuning)
         GyroSettingsGroup {
             GyroSectionHeader(
                 title = stringResource(R.string.sub_color_title),
@@ -453,7 +453,7 @@ private fun SubtitleAppearanceSection(
             )
         }
 
-        // 卡片 3：上述外观是否应用到 ASS 特效字幕
+        // Card 3: whether the appearance above applies to ASS effect subtitles
         GyroSettingsGroup {
             GyroSectionHeader(
                 title = stringResource(R.string.sub_ass_override_mode_title),

@@ -596,7 +596,7 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         )
     }
     val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
-    // 画廊标定期间挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
+    // Suspend auto-skip while calibrating in the gallery: otherwise right after marking the intro, the playback position falls inside the new range and jumps instantly.
     val isSkipCalibrationOpen = scrubState.isPreciseSeeking && !isPipLayout && !hideChrome
     DisposableEffect(viewModel, isSkipCalibrationOpen) {
         viewModel.setSkipCalibrationOpen(isSkipCalibrationOpen)

@@ -71,7 +71,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
         dao.deleteById(id)
     }
 
-    /** 列表流用摘要模型：跳过 Keystore 解密，仅 [getSource] 单条读取时解密密码与自定义请求头。 */
+    /** List flows use the summary model: skips Keystore decryption and decrypts the password and custom headers only on single-item [getSource] reads. */
     private fun RemoteSourceEntity.toSummaryModel(): RemoteSource? =
         toModelInternal(decryptCredentials = false)
 
@@ -84,7 +84,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
         val storedParams = RemoteSourceParamsCodec.decode(paramsJson)
             ?.takeIf { it.kind == parsedType }
             ?: RemoteSourceParams.defaultFor(parsedType)
-        // customHeaders 敏感，单独加密存列：仅单条读取解密后回注到 params
+        // customHeaders are sensitive and stored in a separately encrypted column: decrypted and re-attached to params only on single-item reads
         val params = if (decryptCredentials && storedParams is RemoteSourceParams.WebDav) {
             storedParams.copy(customHeaders = cipher.decryptPrefixed(customHeaders))
         } else {
@@ -111,7 +111,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
         name = name,
         host = host,
         port = port,
-        // customHeaders 敏感：写侧从 params 剥离，单独加密落列
+        // customHeaders are sensitive: stripped from params on write and stored in a dedicated encrypted column
         paramsJson = RemoteSourceParamsCodec.encode(
             (params as? RemoteSourceParams.WebDav)?.copy(customHeaders = "") ?: params,
         ),

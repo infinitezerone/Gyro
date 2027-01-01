@@ -19,9 +19,7 @@ import dev.gyro.core.designsystem.component.control.GyroTextField
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.DanmakuConfig
 
-/**
- * 弹弹play 弹幕服务端点与开放平台凭据内联表单（设置页与播中抽屉二级页共用）。
- */
+/** Dandanplay danmaku service endpoint and open-platform credential inline form (shared by the settings page and a player sheet secondary page). */
 @Composable
 fun DanmakuServiceConfigForm(
     currentConfig: DanmakuConfig,

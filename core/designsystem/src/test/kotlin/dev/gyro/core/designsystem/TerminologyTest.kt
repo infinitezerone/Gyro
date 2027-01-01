@@ -8,14 +8,14 @@ import java.io.FileNotFoundException
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * 术语门禁：UI 文案只说用户会说的话，不暴露实现名词。
+ * Terminology gate: UI copy only says what users say and never leaks implementation nouns.
  *
- * 用户不需要知道 `hwdec`、`deband`、`copy-back` 是什么；他们只知道「硬件解码」「色带消除」。
- * 这类漂移靠人工 review 抓不住（改一个面板就会漏一个），所以固化成测试：命中即失败，
- * 并直接给出 key 与命中词。
+ * Users do not need to know what `hwdec`, `deband` or `copy-back` are; they know 'hardware decoding' and 'debanding'.
+ * Such drift escapes human review (fix one panel and miss another), so it is locked in a test: a hit fails
+ * the build and reports the key and matched word.
  *
- * 白名单只放「必须说实现名词」的位置：mpv.conf 编辑器、引擎诊断页 —— 这些是给高级用户
- * 精确配置用的，术语本身就是功能。
+ * The allowlist holds only places that must say implementation nouns: the mpv.conf editor and the engine diagnostics page -- those
+ * are precise configuration tools for advanced users, where the term itself is the feature.
  */
 class TerminologyTest {
 
@@ -36,7 +36,7 @@ class TerminologyTest {
         TermRule("去色带", Regex("去色带")),
     )
 
-    /** key 前缀白名单：面向高级用户的配置与诊断入口。 */
+    /** Allowlisted key prefixes: configuration and diagnostics surfaces for advanced users. */
     private val allowedKeyPrefixes = listOf(
         "mpv_config_",
         "settings_mpv_",

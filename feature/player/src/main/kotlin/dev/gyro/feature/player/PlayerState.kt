@@ -63,9 +63,9 @@ class PlayerState(
     val isAnySheetOpen: Boolean
         get() = activeSheetTab != null || externalSheetTokens.isNotEmpty()
 
-    /**
-     * 当前打开的抽屉导航状态，由 [PlayerSheetsHost] 挂载时写入、卸载时清空。
-     * 外部需要“抽屉当前在哪一页”时读 [SheetNavState.current]，不要再另存一份。
+        /**
+     * Navigation state of the currently open sheet, written when [PlayerSheetsHost] mounts and cleared on unmount.
+     * External code needing 'which page is the sheet on' reads [SheetNavState.current]; do not keep another copy.
      */
     var sheetNav by mutableStateOf<SheetNavState?>(null)
         internal set
@@ -141,9 +141,9 @@ class PlayerState(
         }
     }
 
-    /**
-     * 仅置位显隐标志。3.5s 自动隐藏计时统一由 PlayerScreen 的 LaunchedEffect 驱动
-     * （唯一权威计时器：覆盖交互重置、暂停保持、锁定/PiP/sheet 守卫），此处不再另起协程。
+        /**
+     * Only sets the visibility flag. The 3.5s auto-hide timer is uniformly driven by PlayerScreen's LaunchedEffect
+     * (the single authoritative timer covering interaction reset, pause hold, lock/PiP/sheet guards); no extra coroutine here.
      */
     fun showControls() {
         showControls = true
@@ -177,14 +177,14 @@ class PlayerState(
         showControls = false
     }
 
-    /** 退出已提交后置位：阻断转场中横竖屏变化对沉浸隐藏的重新触发。 */
+    /** Set after exit is committed: blocks re-triggering immersive hide from orientation changes during the transition. */
     private var isSystemUiReleased = false
 
-    /** 进入播放器前捕获的主题系统栏图标外观（浅色主题下为深色图标），退出时还原。 */
+    /** Theme system bar icon appearance captured before entering the player (dark icons in light theme), restored on exit. */
     private var lightStatusBarsBeforeImmersive: Boolean? = null
     private var lightNavBarsBeforeImmersive: Boolean? = null
 
-    /** 进入播放器前捕获的窗口色彩模式，用于退出提交瞬间同步回退 HDR 亮度。 */
+    /** Window color mode captured before entering the player, used to synchronously revert HDR brightness at the exit commit. */
     private var colorModeBeforeImmersive: Int? = null
 
     fun applySystemBars(isPipLayout: Boolean = false) {
@@ -193,8 +193,8 @@ class PlayerState(
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        // 播放器恒为深色背景：沉浸期间状态栏和导航栏图标均强制浅色，临时呼出或 PiP 下才可读。
-        // 外观只在 MainActivity 按主题设置，这里首次应用时捕获原值供退出还原。
+        // The player always has a dark background: system bar icons are forced light during immersive mode, readable only when temporarily revealed or in PiP.
+        // Appearance is only set in MainActivity per theme; here the original value is captured on first apply for restore on exit.
         if (lightStatusBarsBeforeImmersive == null) {
             lightStatusBarsBeforeImmersive = insetsController.isAppearanceLightStatusBars
         }
@@ -256,10 +256,10 @@ class PlayerState(
         }
     }
 
-    /**
-     * 退出已提交（预测返回手势被接受或 HUD 返回键）时的提前释放：立即恢复系统栏、主题图标外观、
-     * 窗口色彩模式并解除强制方向，让它们与 pop 转场并行恢复，而不是在组合销毁时串行排队。此后
-     * [applySystemBars] 与 [applyWindowColorMode] 直接短路；组合销毁时的恢复保留作幂等兜底。
+        /**
+     * Early release at exit commit (predictive back gesture accepted or HUD back button): immediately restore system bars, themed icon appearance,
+     * window color mode and release forced orientation so they recover in parallel with the pop transition instead of queuing serially at composition disposal.
+     * After that [applySystemBars] and [applyWindowColorMode] short-circuit; restore at composition disposal remains as an idempotent fallback.
      */
     fun releaseSystemUi() {
         if (isSystemUiReleased) return

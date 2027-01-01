@@ -1,17 +1,17 @@
 package dev.gyro.core.model
 
-/** 远程文件来源的协议类型。 */
+/** Protocol type of a remote file source. */
 enum class RemoteSourceType {
-    /** 支持 SMB2/3（不含 SMB1）。 */
+    /** Supports SMB2/3 (not SMB1). */
     SMB,
 
     WEBDAV,
 
-    /** OpenList / Alist v3 REST API。 */
+    /** OpenList / Alist v3 REST API. */
     OPENLIST,
 }
 
-/** 各协议的默认端口（来源未填端口时使用）。 */
+/** Default port per protocol (used when the source leaves port empty). */
 val RemoteSourceType.defaultPort: Int
     get() = when (this) {
         RemoteSourceType.SMB -> 445
@@ -20,11 +20,11 @@ val RemoteSourceType.defaultPort: Int
     }
 
 /**
- * 一个可浏览的远程文件来源配置。
+ * A browsable remote file source configuration.
  *
- * 协议特有字段统一收敛在 [params]（sealed），平铺访问器保留供下游渐进迁移。
- * 凭据（[username]/[password]）只在内存模型中为明文；持久化层负责用 Keystore 加密后落库。
- * 播放 URI 通过 [RemoteUri] 以 [id] 间接引用本配置，凭据永不进入 URI。
+ * Protocol-specific fields converge in [params] (sealed); flat accessors remain for gradual downstream migration.
+ * Credentials ([username]/[password]) are plaintext only in the in-memory model; the persistence layer encrypts them with Keystore.
+ * Playback URIs reference this config indirectly via [RemoteUri] using [id], so credentials never enter a URI.
  */
 data class RemoteSource(
     val id: String,
@@ -35,42 +35,42 @@ data class RemoteSource(
     val username: String = "",
     val password: String = "",
     val isAnonymous: Boolean = false,
-    /** 协议特有参数；构造方须保证其 [RemoteSourceParams.kind] 与 [type] 一致。 */
+    /** Protocol-specific parameters; constructors must keep [RemoteSourceParams.kind] consistent with [type]. */
     val params: RemoteSourceParams = RemoteSourceParams.defaultFor(type),
     val createdAtEpochMs: Long = 0L,
-    /** 是否已持久化非空密码；UI 层据此前置显示掩码态，无需持有明文密码。 */
+    /** Whether a non-empty password is persisted; the UI uses this to show a masked state without holding the plaintext password. */
     val hasPassword: Boolean = password.isNotEmpty(),
 ) {
-    // —— 协议特有字段的平铺兼容访问器：SMB/WebDAV 字段读其他协议时返回空值 ——
+    // -- Flat compatibility accessors for protocol-specific fields: SMB/WebDAV fields return empty for other protocols --
 
-    /** SMB 共享名（如 `media`）；其他协议为空串。 */
+    /** SMB share name (e.g. `media`); empty string for other protocols. */
     val share: String
         get() = (params as? RemoteSourceParams.Smb)?.share.orEmpty()
 
-    /** WebDAV / OpenList 起始路径（如 `/dav`）；其他协议为空串。 */
+    /** WebDAV / OpenList starting path (e.g. `/dav`); empty string for other protocols. */
     val basePath: String
         get() = (params as? RemoteSourceParams.WebDav)?.basePath
             ?: (params as? RemoteSourceParams.OpenList)?.basePath
             ?: ""
 
-    /** SMB 域/工作组；其他协议为空串。 */
+    /** SMB domain/workgroup; empty string for other protocols. */
     val domain: String
         get() = (params as? RemoteSourceParams.Smb)?.domain.orEmpty()
 
-    /** WebDAV / OpenList 走 HTTPS；SMB 恒为 false。 */
+    /** WebDAV / OpenList use HTTPS; always false for SMB. */
     val useTls: Boolean
         get() = (params is RemoteSourceParams.WebDav && params.useTls) ||
             (params is RemoteSourceParams.OpenList && params.useTls)
 
-    /** WebDAV 自定义请求头原文（每行 `Name: value`）；其他协议恒为空串。 */
+    /** Raw WebDAV custom request headers (one `Name: value` per line); always empty for other protocols. */
     val customHeaders: String
         get() = (params as? RemoteSourceParams.WebDav)?.customHeaders.orEmpty()
 
-    /** WebDAV / OpenList HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
+    /** Skip certificate validation for self-signed HTTPS on WebDAV / OpenList; always false for SMB. */
     val allowSelfSignedTls: Boolean
         get() = (params is RemoteSourceParams.WebDav && params.allowSelfSignedTls) ||
             (params is RemoteSourceParams.OpenList && params.allowSelfSignedTls)
-    /** 浏览与播放用的根显示路径。 */
+    /** Root display path used for browsing and playback. */
     val rootLabel: String
         get() = when (type) {
             RemoteSourceType.SMB -> if (share.isBlank()) "//$host" else "//$host/$share"
@@ -78,7 +78,7 @@ data class RemoteSource(
             RemoteSourceType.OPENLIST -> "${if (useTls) "https" else "http"}://$host:$port${basePath.ifBlank { "/" }}"
         }
 
-    /** 是否属于仅在局域网环境可达的主机地址（内网 IP / `.local` / `localhost`）。 */
+    /** Whether this is a host address reachable only on the local network (private IP / `.local` / `localhost`). */
     val isLocalAddress: Boolean
         get() = isPrivateOrLocalHost(host)
 
@@ -104,10 +104,10 @@ data class RemoteSource(
 }
 
 /**
- * 建立连接所需的全部参数，不含 [RemoteSource.name] 等纯展示字段。
+ * All parameters needed to connect, excluding presentation-only fields such as [RemoteSource.name].
  *
- * 保存配置时用它判断是否需要中断正在进行的播放：改名、排序之类的改动不应让用户
- * 重新连接并重新缓冲。
+ * Used when saving a config to decide whether ongoing playback must be interrupted: renaming or reordering should not
+ * make the user reconnect and rebuffer.
  */
 data class RemoteConnectionKey(
     val type: RemoteSourceType,

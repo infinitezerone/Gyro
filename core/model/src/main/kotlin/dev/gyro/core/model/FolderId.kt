@@ -9,12 +9,12 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * 媒体文件夹的强类型身份（如 `ms:Movies/Anime` 或 SAF tree document id）。
+ * Strongly typed identity of a media folder (e.g. `ms:Movies/Anime` or an SAF tree document id).
  *
- * 与用于展示的叶子目录名 `folderName: String` 在编译期彻底隔离，防止误把展示名传给
- * 目录详情、搜索预选或隐藏过滤等路由与查询参数。
- * 使用 `data class` 而非 `@JvmInline value class`，以便 Hilt `@AssistedFactory` 与 JavaPoet 无障碍生成工厂代码；
- * 同时通过 [FolderIdSerializer] 保持 DataStore JSON 原始字符串格式向后兼容。
+ * Completely separated at compile time from the display leaf name `folderName: String`, preventing the display name from being passed
+ * to folder detail, search preselect or hidden filtering routes and query parameters.
+ * Uses `data class` instead of `@JvmInline value class` so Hilt `@AssistedFactory` and JavaPoet generate factory code without issues;
+ * also keeps DataStore JSON string format backward compatible via [FolderIdSerializer].
  */
 @Serializable(with = FolderIdSerializer::class)
 data class FolderId(val value: String)

@@ -14,9 +14,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 持久单连接流式字幕流水线（生产者-消费者异步解耦）：
- * - 生产者持有单个 [AudioPcmStream] + 连续状态机 [StreamingVadSession]，按水位线背压持续吐出完整句子；
- * - 消费者并发从有界队列消费句子执行 ASR、两阶段原文上屏与小批量上下文翻译。
+ * Persistent single-connection streaming subtitle pipeline (producer-consumer async decoupling):
+ * - the producer holds one [AudioPcmStream] plus the stateful [StreamingVadSession] and emits complete sentences under watermark backpressure;
+ * - the consumer concurrently takes sentences from a bounded queue to run ASR, two-phase source text display and small-batch contextual translation.
  */
 internal class StreamingSubtitlePipeline(
     private val streamFactory: LookaheadAudioStreamFactory,

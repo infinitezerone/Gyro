@@ -4,13 +4,13 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * 读取 SFNT 字体（ttf / otf / ttc）的家族名。
+ * Reads the family name of an SFNT font (ttf / otf / ttc).
  *
- * libass 是按**家族名**匹配 `sub-font` 的，文件名不可靠（`SourceHanSans-Regular.ttf` 的家族名是
- * `Source Han Sans`），所以选字体必须以 name 表为准：优先 nameID 16（typographic family），
- * 回退 nameID 1；先找 Windows/UTF-16BE 记录，再回退 Mac Roman。
+ * libass matches `sub-font` by **family name**, and file names are unreliable (`SourceHanSans-Regular.ttf` has family
+ * `Source Han Sans`), so font selection must rely on the name table: prefer nameID 16 (typographic family),
+ * fall back to nameID 1; look for a Windows/UTF-16BE record first, then fall back to Mac Roman.
  *
- * 任何越界、截断或非 SFNT 文件都返回 null，调用方回退到文件名。
+ * Any out-of-range, truncated or non-SFNT file returns null and the caller falls back to the file name.
  */
 fun readSubtitleFontFamilyName(file: File): String? = runCatching {
     if (!file.isFile || file.length() < 12L) return null
@@ -30,8 +30,8 @@ private class TableDirectory(val offset: Long, val count: Int)
 private class TableRange(val offset: Long, val length: Int)
 
 /**
- * 定位表目录：SFNT 从 12 字节处开始；TTC 先取第一个字体的偏移表
- * （magic + version 占 8 字节，之后是 numFonts 与各字体偏移）。
+ * Locates the table directory: SFNT starts at byte 12; TTC first takes the offset table of its first font
+ * (magic + version take 8 bytes, followed by numFonts and each font's offset).
  */
 private fun resolveTableDirectory(raf: RandomAccessFile, header: ByteArray): TableDirectory? {
     if (String(header, 0, 4, Charsets.ISO_8859_1) != "ttcf") {

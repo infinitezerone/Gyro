@@ -49,10 +49,10 @@ sealed interface SearchUiEvent {
 }
 
 /**
- * 搜索页结果集：每个搜索域只产出自己那一种，页面按 [SearchScope] 分支渲染。
+ * Search page result set: each search domain produces only its own kind, and the page renders by [SearchScope] branch.
  *
- * 搜索域由进入时的入口决定（首页本地 / 网络 / 播单 / 文件夹内部），页面内不提供切换，
- * 因此不需要一个能把多源结果揉在一起的通用模型。
+ * The domain is decided by the entry point (home local / network / playlist / in-folder), with no in-page switching,
+ * so no generic model is needed to merge results from multiple sources.
  */
 data class SearchFolderFacet(
     val folderId: FolderId,
@@ -61,7 +61,7 @@ data class SearchFolderFacet(
 )
 
 sealed interface SearchResults {
-    /** 本地片库：目录命中 + 视频命中（沿用 `MediaFeedState` 的分页与播放进度）。 */
+    /** Local library: folder hits + video hits (reusing `MediaFeedState` paging and playback progress). */
     data class Local(
         val selectedFolder: FolderId? = null,
         val selectedFolderName: String? = null,
@@ -72,7 +72,7 @@ sealed interface SearchResults {
         val totalUnfilteredCount: Int = 0,
     ) : SearchResults
 
-    /** 播单域：收藏夹/播单里命中的目录与条目；[allNodes] 用于构造同目录播放队列。 */
+    /** Playlist domain: matched folders and items in favorites/playlists; [allNodes] builds the same-directory playback queue. */
     data class Playlist(
         val nodes: List<FavoriteNode> = emptyList(),
         val childCounts: Map<String, Int> = emptyMap(),
@@ -82,17 +82,17 @@ sealed interface SearchResults {
 
 data class SearchUiState(
     val scope: SearchScope = SearchScope.LOCAL,
-    /** 已提交的搜索词，结果与历史面板的显隐都由它决定。 */
+    /** Committed search query; both results and history panel visibility are decided by it. */
     val query: String = "",
     val recentSearches: List<String> = emptyList(),
     val results: SearchResults = SearchResults.Local(),
 )
 
 /**
- * 统一搜索 ViewModel：按 [scope] 只订阅本域的数据源。
+ * Unified search ViewModel: subscribes only to the data source of [scope]'s domain.
  *
- * 两个域共用同一份搜索词与最近搜索历史；本地域额外维护目录范围（`FolderId`）与分页，
- * 播单域是纯内存过滤，命中即全量返回。
+ * Both domains share the query and recent search history; the local domain additionally keeps the directory scope (`FolderId`) and paging,
+ * while the playlist domain is pure in-memory filtering, returning everything on a hit.
  */
 @HiltViewModel(assistedFactory = SearchViewModel.Factory::class)
 class SearchViewModel @AssistedInject constructor(
@@ -112,7 +112,7 @@ class SearchViewModel @AssistedInject constructor(
         fun create(initialFolder: FolderId?, scope: SearchScope): SearchViewModel
     }
 
-    /** 本地域才有分页与目录范围；其它域不创建它，避免白订阅媒体库。 */
+    /** Only the local domain has paging and directory scope; other domains do not create it, avoiding useless media library subscription. */
     private val queryState: MediaFeedQueryState? = if (scope == SearchScope.LOCAL) {
         MediaFeedQueryState(
             scope = viewModelScope,
@@ -286,9 +286,9 @@ class SearchViewModel @AssistedInject constructor(
         )
     }
 
-    /**
-     * 只更新输入框草稿。过滤发生在 [submitSearch]，所以逐键输入不会重建结果列表；
-     * 唯一例外是清空：清空等于撤销搜索，必须立刻回到全量，否则列表会停在上一词的结果上。
+        /**
+     * Only updates the input draft. Filtering happens in [submitSearch], so key-by-key typing does not rebuild the result list;
+     * the single exception is clearing: clearing equals undoing the search and must immediately show everything, otherwise the list would stay on the previous query's results.
      */
     fun onQueryChange(newQuery: String) {
         if (searchQueryState.text.toString() != newQuery) {

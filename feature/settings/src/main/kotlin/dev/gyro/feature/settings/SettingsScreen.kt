@@ -150,7 +150,7 @@ fun SettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 播放（纯开关分组）
+            // 1. Playback (toggles-only group)
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_playback))
@@ -184,7 +184,7 @@ fun SettingsContent(
                 }
             }
 
-            // 2. 音画与操控（四大核心子页统一收纳，入口保持干净不堆叠摘要）
+            // 2. Video, audio and controls (four core subpages in one place; entries stay clean without stacked summaries)
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_av_subtitles))
@@ -222,7 +222,7 @@ fun SettingsContent(
                 }
             }
 
-            // 3. 外观与语言
+            // 3. Appearance and language
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_appearance_language))
@@ -306,7 +306,7 @@ fun SettingsContent(
                 }
             }
 
-            // 4. 存储与高级
+            // 4. Storage and advanced
             item {
                 val localSourcesWarning = when {
                     permissionSnapshot.isPartial ->
@@ -357,7 +357,7 @@ fun SettingsContent(
                 }
             }
 
-            // 5. 关于
+            // 5. About
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_about))

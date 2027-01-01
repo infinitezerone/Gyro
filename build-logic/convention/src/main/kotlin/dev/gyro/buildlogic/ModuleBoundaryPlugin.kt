@@ -73,9 +73,9 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             }
         }
 
-        // feat 模块不得自建色板常量：颜色只能来自 :core:designsystem 的 token（含播放页 profile
-        // GyroPlayerTokens）。否则每个播放器组件都会长出自己的 HudPillFillDark 之流，主题一改就分裂。
-        // 与边界校验共用同一套「扫源码 + 挂 check」的基础设施，规则变多时再拆成独立插件。
+        // Feature modules must not define their own color constants: colors come only from :core:designsystem tokens (including the player profile
+        // GyroPlayerTokens). Otherwise every player component grows its own HudPillFillDark and the theme splits when it changes.
+        // Shares the same 'scan sources + register check' infrastructure with the boundary verification; split it into a separate plugin once rules multiply.
         val verifyUiTokens = tasks.register("verifyUiTokens") {
             group = "verification"
             description = "Checks that feature modules consume design tokens instead of declaring their own palette."
@@ -475,9 +475,9 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         }
     }
 
-    /**
-     * 叶子 Feature 的公共边界：不许碰持久化、引擎、播放器与协程调度器，也不许依赖任何同层
-     * Feature（自身包除外，避免前缀匹配误伤）。
+        /**
+     * Public boundary of leaf Feature modules: no persistence, engine, player or coroutine dispatchers, and no dependency on any Feature in the same layer
+     * (own package excepted, to avoid prefix-match false positives).
      */
     private fun leafFeatureBoundary(selfPackage: String): Boundary {
         val siblingFeatures = listOf(
@@ -610,7 +610,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             ),
             engineAllowlist = listOf("dev.gyro.engine.api.", "dev.gyro.engine.model."),
         ),
-        // 叶子业务模块：彼此零依赖，只能向下看见 core 层。
+        // Leaf business modules: zero dependencies on each other and only see the core layer below.
         ":feature:library" to leafFeatureBoundary("dev.gyro.feature.library"),
         ":feature:remote" to leafFeatureBoundary("dev.gyro.feature.remote"),
         ":feature:playlist" to leafFeatureBoundary("dev.gyro.feature.playlist"),

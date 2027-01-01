@@ -28,12 +28,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * 本地 HTTP Range 中继：把 [RemoteRangeReader] 可读的远端文件（目前 SMB / 带自定义头的 WebDAV）
- * 以 `http://127.0.0.1:<port>/<token>/<path>` 的形式喂给 mpv。mpv 的 Range 请求映射为
- * 远端偏移读，seek 天然成立；`http://127.0.0.1` 自动命中引擎现有的网络缓存分级（64MB demuxer）。
+ * Local HTTP Range relay: serves remote files readable by [RemoteRangeReader] (currently SMB / WebDAV with custom headers)
+ * to mpv as `http://127.0.0.1:<port>/<token>/<path>`. mpv's Range requests map to remote offset reads, so seeking works naturally;
+ * `http://127.0.0.1` automatically hits the engine's existing network cache tier (64MB demuxer).
  *
- * 安全边界：仅绑定 127.0.0.1、路径必须携带随机 token、随播放会话惰性启动并在
- * 空闲后自动关闭，不向局域网暴露任何端口。
+ * Security boundary: binds only 127.0.0.1, paths must carry a random token, starts lazily per playback session and stops
+ * automatically when idle; no port is exposed to the LAN.
  */
 @Singleton
 class RemoteRelayServer @Inject constructor(
@@ -63,7 +63,7 @@ class RemoteRelayServer @Inject constructor(
     @Volatile
     private var activeSession: RelaySession? = null
 
-    /** 确保中继已为 [source]（以 [reader] 读取）运行，返回基址 `http://127.0.0.1:<port>/<token>`。 */
+    /** Ensures the relay is running for [source] (read via [reader]) and returns the base URL `http://127.0.0.1:<port>/<token>`. */
     fun ensureStarted(source: RemoteSource, reader: RemoteRangeReader): String =
         synchronized(lock) {
             lastUsedMs.set(clock.nowEpochMs())
@@ -83,8 +83,8 @@ class RemoteRelayServer @Inject constructor(
                 reader = reader,
                 sessionJob = SupervisorJob(appScope.coroutineContext[Job]),
             )
-            // 必须显式绑定 IPv4 回环：部分设备的 getLoopbackAddress() 返回 ::1（IPv6），
-            // 而 baseUrl() 固定输出 127.0.0.1 — 绑错族会让 mpv 的 IPv4 连接全部 RST。
+            // Must explicitly bind the IPv4 loopback: on some devices getLoopbackAddress() returns ::1 (IPv6),
+            // while baseUrl() always emits 127.0.0.1 -- binding the wrong family makes all of mpv's IPv4 connections get RST.
             val socket = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
             serverSocket = socket
             activeSession = newSession
@@ -101,7 +101,7 @@ class RemoteRelayServer @Inject constructor(
         stopLocked()
     }
 
-    /** 若当前中继正在服务指定 [sourceId]，立即停止（供编辑或删除来源时清理活跃会话）。 */
+    /** Stops the relay immediately if it is serving [sourceId] (cleans up active sessions when a source is edited or deleted). */
     fun stopIfSource(sourceId: String) {
         if (sourceId.isBlank()) return
         synchronized(lock) {
@@ -139,8 +139,8 @@ class RemoteRelayServer @Inject constructor(
         idleJob?.cancel()
         val expectedGen = sessionGeneration
         idleJob = appScope.launch {
-            // 周期性检查而不是一次性 delay：窗口期内有活动就再来一轮，
-            // 直到真正空闲才 stop——一次性检查若碰上活动会让中继永不回收。
+            // Check periodically instead of a one-shot delay: if there was activity in the window, run another round,
+            // until truly idle; a one-shot check that hits activity would leave the relay unreclaimed forever.
             while (isActive) {
                 delay(IDLE_TIMEOUT_MS)
                 val stopped = synchronized(lock) {
@@ -168,8 +168,8 @@ class RemoteRelayServer @Inject constructor(
                 Log.w(TAG, "accept loop ended: closed=${socket.isClosed}")
                 return
             }
-            // 有连接进来就是活跃（mpv 在请求），空闲计时从此刻重新起算——
-            // 否则长时间暂停播放（无 Range 请求）会让空闲计时器关掉还活着的中继。
+            // An incoming connection means activity (mpv is requesting); restart the idle timer from now --
+            // otherwise a long pause (no Range requests) lets the idle timer kill a relay that is still alive.
             lastUsedMs.set(clock.nowEpochMs())
             Log.i(TAG, "accepted connection from ${client.remoteSocketAddress}")
             appScope.launch(ioDispatcher + session.sessionJob) {
@@ -180,7 +180,7 @@ class RemoteRelayServer @Inject constructor(
         }
     }
 
-    /** 单个 HTTP 请求：校验方法与 token → 解析 Range → 远端偏移读 → 分块转发 → 关闭。 */
+    /** Single HTTP request: validate method and token -> parse Range -> remote offset read -> chunked forward -> close. */
     private fun handle(socket: Socket, session: RelaySession) {
         session.activeSockets.add(socket)
         try {
@@ -225,7 +225,7 @@ class RemoteRelayServer @Inject constructor(
             }
         } catch (t: Exception) {
             Log.w(TAG, "relay request failed: ${t.javaClass.simpleName}: ${t.message}")
-            // 客户端断开或读流失败：连接由 use{} 关闭，mpv 会自行重试。
+            // Client disconnected or read failed: the connection is closed by use{}, and mpv retries on its own.
         } finally {
             session.activeSockets.remove(socket)
         }
@@ -296,9 +296,9 @@ class RemoteRelayServer @Inject constructor(
             session.reader.streamRange(session.source, relPath, start, contentLength, socket.getOutputStream())
             socket.getOutputStream().flush()
         } catch (_: ClientWriteAbortedException) {
-            // 客户端（如 mpv Seek）主动关闭了本次 HTTP 连接：保留 fileSizeCache 供下次 Seek 复用。
+            // The client (e.g. mpv seek) actively closed this HTTP connection: keep fileSizeCache for the next seek.
         } catch (_: Exception) {
-            // 远端读取失败：使该路径大小缓存失效，连接随 use{} 关闭由 mpv 重试。
+            // Remote read failed: invalidate the cached size for this path; the connection closes via use{} and mpv retries.
             session.fileSizeCache.remove(relPath)
         } finally {
             lastUsedMs.set(clock.nowEpochMs())
@@ -313,9 +313,9 @@ class RemoteRelayServer @Inject constructor(
         private const val MAX_HEADER_LINES = 64
         const val REQUEST_TIMEOUT_MS = 15_000
 
-        /**
-         * 空闲自毁阈值。必须覆盖「暂停远超预期」的场景：暂停期间 mpv 不发任何请求，
-         * 计时只靠 accept/serve 刷新。30 分钟足够宽，且中继只绑 127.0.0.1，多留无风险。
+                /**
+         * Idle self-destruct threshold. Must cover 'pauses far longer than expected': mpv sends no requests while paused,
+         * and the timer is only refreshed by accept/serve. 30 minutes is generous, and the relay binds only 127.0.0.1, so keeping it costs nothing.
          */
         const val IDLE_TIMEOUT_MS = 30 * 60_000L
 

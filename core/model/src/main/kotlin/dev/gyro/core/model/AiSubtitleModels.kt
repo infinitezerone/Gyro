@@ -3,8 +3,8 @@ package dev.gyro.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * 语音识别 / 翻译引擎所属的运行后端类型。
- * 上层编排仅依赖契约接口，通过此枚举区分能力展示与设置提示。
+ * Runtime backend kind of a speech recognition / translation engine.
+ * Upper orchestration depends only on the contract interface; this enum separates capability display from setting hints.
  */
 @Serializable
 enum class AiSubtitleBackendKind {
@@ -12,9 +12,7 @@ enum class AiSubtitleBackendKind {
     ON_DEVICE_LOCAL,
 }
 
-/**
- * 送入 VAD / ASR 流水线的原始单声道 PCM16 音频切片（带精确媒体时间区间）。
- */
+/** Raw mono PCM16 audio slice fed into the VAD / ASR pipeline (with an exact media time range). */
 data class AudioPcmSegment(
     val startMs: Long,
     val endMs: Long,
@@ -42,9 +40,7 @@ data class AudioPcmSegment(
     }
 }
 
-/**
- * AI 实时字幕的一条时间轴语句；支持原文、译文与未定稿流式态。
- */
+/** One timeline cue of AI live subtitles; supports source text, translation and an unfinalized streaming state. */
 data class LiveSubtitleCue(
     val startMs: Long,
     val endMs: Long,
@@ -53,9 +49,7 @@ data class LiveSubtitleCue(
     val isProvisional: Boolean = false,
 )
 
-/**
- * 超前解码与实时字幕流水线配置。
- */
+/** Configuration for lookahead decoding and the live subtitle pipeline. */
 data class AiSubtitleConfig(
     val sourceLanguage: String = "auto",
     val targetLanguage: String? = null,
@@ -117,19 +111,19 @@ fun formatTargetLanguageLabel(code: String): String {
     }
 }
 
-/** AI 字幕默认半透明黑底：提升亮背景可读性，并提示这是可拖动的独立字幕层。 */
+/** Default translucent black backing for AI subtitles: improves readability on bright backgrounds and signals this is a draggable independent subtitle layer. */
 const val AI_SUBTITLE_DEFAULT_BACKDROP_HEX = "#8C000000"
 
 /**
- * AI 字幕叠加层的显示、位置与样式配置。
- * 位置默认遵循避让规则；开启自由拖动并产生手动位置后忽略避让。
+ * Display, position and style configuration of the AI subtitle overlay.
+ * Position follows avoidance rules by default; once free dragging is enabled and a manual position exists, avoidance is ignored.
  */
 @Serializable
 data class AiSubtitleOverlaySettings(
     val visible: Boolean = true,
     val avoidNativeSubtitle: Boolean = true,
     val freeDrag: Boolean = false,
-    /** 手动拖动后的纵向顶边比例（0..1）；null 表示使用自动布局。 */
+    /** Vertical top-edge fraction after manual dragging (0..1); null means automatic layout. */
     val anchorFraction: Float? = null,
     val followSubtitleStyle: Boolean = true,
     val scale: Double = 1.0,
@@ -138,9 +132,7 @@ data class AiSubtitleOverlaySettings(
     val borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
 )
 
-/**
- * 持久化在 DataStore 中的 AI 实时字幕配置。
- */
+/** AI live subtitle configuration persisted in DataStore. */
 @Serializable
 data class AiSubtitleSettings(
     val enabled: Boolean = false,
@@ -231,9 +223,7 @@ data class AiSubtitleSettings(
     }
 }
 
-/**
- * 可按需下载的端侧离线 ASR 模型标识（基于 sherpa-onnx INT8 ONNX）。
- */
+/** On-demand downloadable on-device offline ASR model ids (sherpa-onnx INT8 ONNX). */
 @Serializable
 enum class OnDeviceAsrModelId {
     PARAKEET_TDT_JA_INT8,
@@ -282,8 +272,8 @@ data class OnDeviceAsrModelSpec(
 }
 
 /**
- * 可按需下载的端侧离线翻译模型标识。
- * 目前接入腾讯混元 Hy-MT3-1.8B 的 2bit GGUF（Q2_0C，约 573MB）。
+ * On-demand downloadable on-device offline translation model ids.
+ * Currently integrates Tencent Hunyuan Hy-MT3-1.8B 2bit GGUF (Q2_0C, about 573MB).
  */
 @Serializable
 enum class OnDeviceTranslationModelId {
@@ -533,9 +523,7 @@ object OnDeviceAsrModelCatalog {
     }
 }
 
-/**
- * 实时 AI 字幕会话对外暴露的状态机快照。
- */
+/** State machine snapshot exposed by a live AI subtitle session. */
 sealed interface AiSubtitleSessionState {
     data object Idle : AiSubtitleSessionState
 
@@ -554,8 +542,8 @@ sealed interface AiSubtitleSessionState {
 }
 
 /**
- * 将已定稿的 [LiveSubtitleCue] 序列导出为标准 UTF-8 SubRip (`.srt`) 文本，
- * 可直接写入 `ExternalSubtitleStore` 持久化并挂载到播放器。
+ * Exports finalized [LiveSubtitleCue] items as standard UTF-8 SubRip (`.srt`) text,
+ * directly writable to `ExternalSubtitleStore` for persistence and attaching to the player.
  */
 object SrtFormatter {
 

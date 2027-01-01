@@ -59,11 +59,11 @@ import kotlin.math.abs
 import kotlin.math.round
 
 /**
- * 播放页抽屉首页：
- * 1. 顶部快捷磁贴：画中画、后台听、投屏、加入合集；
- * 2. 核心领域（画面 / 声音 / 字幕）；
- * 3. 播放控制（倍速两行直选、循环模式单行直选、定时关闭、A-B 循环、跳过片头尾）；
- * 4. 开关与信息（后台播放、截图含字幕、性能浮层、媒体信息、应用设置）。
+ * Player sheet home:
+ * 1. Top quick tiles: picture-in-picture, background audio, cast, add to collection;
+ * 2. Core domains (video / audio / subtitles);
+ * 3. Playback controls (two-row speed picker, single-row repeat mode picker, sleep timer, A-B loop, skip intro/outro);
+ * 4. Switches and info (background playback, subtitles in screenshots, performance overlay, media info, app settings).
  */
 @Composable
 internal fun SettingsHubPanelContent(
@@ -175,7 +175,7 @@ private fun PlaybackModesGroup(
     )
 
     GyroSettingsGroup {
-        // 1. 倍速：两行式（上行标题进微调页，下行分段胶囊直选）
+        // 1. Speed: two rows (upper title goes to the fine-tune page, lower segmented capsules pick directly)
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -229,7 +229,7 @@ private fun PlaybackModesGroup(
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 2. 循环模式：52dp 单行直选
+        // 2. Repeat mode: 52dp single-row picker
         SheetInlineSelectRow(
             title = stringResource(R.string.loop_mode_title),
             icon = when (state.playlistRepeatMode) {
@@ -246,7 +246,7 @@ private fun PlaybackModesGroup(
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 3. 定时关闭：二级页（预设列表 + 底部自定义滚轮）
+        // 3. Sleep timer: subpage (preset list + bottom custom wheel)
         GyroNavigationRow(
             title = stringResource(R.string.sleep_timer_title),
             icon = GyroIcons.SleepTimer,
@@ -255,7 +255,7 @@ private fun PlaybackModesGroup(
             onClick = { onNavigate(PlayerSheetRoute.SLEEP_TIMER) },
         )
 
-        // 4. A-B 区间循环
+        // 4. A-B range loop
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         val abLoopSummary = when {
             state.abLoopASeconds >= 0 && state.abLoopBSeconds >= 0 ->
@@ -274,7 +274,7 @@ private fun PlaybackModesGroup(
             onClick = { callbacks.onOpenGalleryMode(GalleryRangeMode.AB_LOOP) },
         )
 
-        // 5. 跳过片头/片尾：直接打开逐帧画廊的对应工具组；过短的短视频或直播流不展示入口。
+        // 5. Skip intro/outro: opens the matching tool group in the frame-by-frame gallery directly; very short videos or live streams hide the entry.
         if (state.skipCalibrationAvailable && SkipTimeline.supportsCalibration(state.durationMs)) {
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 

@@ -227,7 +227,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     dev.gyro.feature.player.PortraitSheetMetrics.Empty
                 }
                 val sheetActive = sheetMetrics.visibleHeightPx > 0f
-                // 镜像必须走矩阵，否则 surface 层不跟着翻转 —— 见 shouldUseContentTransformPath。
+                // Mirroring must go through the matrix, otherwise the surface layer does not flip -- see shouldUseContentTransformPath.
                 val useContentTransform = shouldUseContentTransformPath(
                     isPipLayout = isPipLayout,
                     isTransformed = zoomState.isTransformed,
@@ -450,12 +450,12 @@ private class GlContentTransformSync {
 }
 
 /**
- * 是否必须把内容矩阵交给渲染器（非单位变换）。
+ * Whether the content matrix must be handed to the renderer (non-identity transform).
  *
- * 视频画面由 SurfaceView 独立成层合成，父级 graphicsLayer 的 scaleX 作用不到 surface
- * 内容上；只有 [RenderController.setContentTransform] 下发的矩阵（libmpv 经
- * MPV_RENDER_PARAM_OUTPUT_TRANSFORM 应用）才能真正翻转采样。因此除缩放/旋转、抽屉遮挡、
- * 非 FIT 之外，开启镜像也必须走矩阵，否则镜像会静默失效。
+ * Video is composited as its own SurfaceView layer, so the parent graphicsLayer scaleX does not affect surface
+ * content; only the matrix dispatched by [RenderController.setContentTransform] (applied by libmpv via
+ * MPV_RENDER_PARAM_OUTPUT_TRANSFORM) really mirrors sampling. So beyond scale/rotation, sheet occlusion and
+ * non-FIT, enabling mirroring must also use the matrix, otherwise mirroring silently has no effect.
  */
 internal fun shouldUseContentTransformPath(
     isPipLayout: Boolean,

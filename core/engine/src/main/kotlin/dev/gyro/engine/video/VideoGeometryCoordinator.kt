@@ -485,9 +485,9 @@ class VideoGeometryCoordinator(
         }
     }
 
-    /**
+        /**
      * Writes one [HdrOutputTarget] to the whole pipeline: the EGL surface selector, the mpv target
-     * colours, and the tone curve. Single writer, so "参数只改了一个" cannot happen again.
+     * colours, and the tone curve. Single writer, so 'only one parameter changed' cannot happen again.
      */
     private fun applyHdrTarget(format: HdrFormat, target: HdrOutputTarget) {
         val unchanged = _hdrFormat.value == format.label &&

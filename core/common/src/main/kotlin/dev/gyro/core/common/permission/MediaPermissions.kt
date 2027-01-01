@@ -7,13 +7,13 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.edit
 
-/** 本地媒体库权限快照；granted 含部分授权，isPartial 标记 Android 14+ 的「部分照片和视频」。 */
+/** Local media permission snapshot; granted includes partial grants and isPartial marks Android 14+'s 'selected photos and videos'. */
 data class MediaPermissionSnapshot(
     val granted: Boolean = false,
     val isPartial: Boolean = false,
 )
 
-/** 应用内统一的本地媒体权限状态（OS 授权快照 + 持久化的永久拒绝标记）。 */
+/** Unified in-app local media permission state (OS grant snapshot + persisted permanently-denied flag). */
 data class MediaPermissionState(
     val snapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
     val isPermanentlyDenied: Boolean = false,
@@ -67,10 +67,10 @@ data class PermissionRequestOutcome(
 )
 
 /**
- * 持久化管理媒体权限状态机：
- * 1. 同步「已授予 / 部分授权 / 拒绝一次 / 永久拒绝」状态，避免冷重启或切页后丢失永久拒绝标记；
- * 2. 区分首次弹窗被返回键取消（>=350ms 且 !wasRequestedBefore）与系统静默秒拒（<350ms 或已请求过），避免误跳设置；
- * 3. 在第 2 次拒绝变为永久拒绝时立即同步 UI 状态，不强行弹出设置打断用户。
+ * Persistent media permission state machine:
+ * 1. Syncs 'granted / partially granted / denied once / permanently denied' so the permanently-denied flag survives cold restarts and page switches;
+ * 2. Distinguishes a first dialog cancelled with Back (>=350ms and !wasRequestedBefore) from an instant silent denial (<350ms or already requested) to avoid wrongly jumping to settings;
+ * 3. On the second denial, which becomes permanent, updates UI state immediately without forcing the settings screen.
  */
 class MediaPermissionTracker(
     private val storage: MediaPermissionStorage,
@@ -128,7 +128,7 @@ class MediaPermissionTracker(
         }
         val elapsedMs = (nowElapsedMs - attempt.launchElapsedMs).coerceAtLeast(0L)
         if (attempt.rationaleBefore) {
-            // 用户刚在第二次系统弹窗里明确点了“不允许”，立即更新永久拒绝标记，等用户主动点「打开设置」。
+            // The user just explicitly tapped 'Don't allow' in the second system dialog; update the permanent-denial flag now and wait for them to tap 'Open settings'.
             storage.hasRequested = true
             storage.isPermanentlyDenied = true
             return PermissionRequestOutcome(
@@ -145,7 +145,7 @@ class MediaPermissionTracker(
                 shouldOpenSettings = true,
             )
         }
-        // 首次弹窗由用户通过返回键/点空白取消（未点拒绝），保持未永久拒绝状态，不误跳设置。
+        // The first dialog was dismissed with Back or an outside tap (no explicit deny), so it stays not-permanently-denied and does not jump to settings.
         return PermissionRequestOutcome(
             state = MediaPermissionState(snapshot = snapshot, isPermanentlyDenied = false),
             shouldOpenSettings = false,
@@ -157,7 +157,7 @@ class MediaPermissionTracker(
     }
 }
 
-/** 完整媒体读取权限（Android 13+ 为 READ_MEDIA_VIDEO，更低版本为 READ_EXTERNAL_STORAGE）。 */
+/** Full media read permission (READ_MEDIA_VIDEO on Android 13+, READ_EXTERNAL_STORAGE on older versions). */
 fun primaryMediaPermission(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_VIDEO
@@ -165,7 +165,7 @@ fun primaryMediaPermission(): String =
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-/** 请求本地媒体权限所需的完整权限组（Android 14+ 附带部分授权与音频播单读取常量）。 */
+/** Full permission set needed to request local media access (Android 14+ adds partial access and audio playlist read constants). */
 fun requiredMediaPermissions(): Array<String> =
     requiredMediaPermissionsForApi(Build.VERSION.SDK_INT)
 
@@ -184,7 +184,7 @@ internal fun requiredMediaPermissionsForApi(apiLevel: Int): Array<String> = when
     )
 }
 
-/** 直接向 OS 查询当前本地媒体权限真值；OS 是唯一事实来源，结果不缓存在此。 */
+/** Queries the OS directly for the current local media permission; the OS is the single source of truth and nothing is cached here. */
 fun readMediaPermission(context: Context): MediaPermissionSnapshot {
     val hasFull = context.checkSelfPermission(primaryMediaPermission()) ==
         PackageManager.PERMISSION_GRANTED
@@ -197,7 +197,7 @@ fun readMediaPermission(context: Context): MediaPermissionSnapshot {
     return MediaPermissionSnapshot(granted = hasPartial, isPartial = hasPartial)
 }
 
-/** 本地播单（.m3u/.m3u8/.pls）读取权限（Android 13+ 为 READ_MEDIA_AUDIO，更低版本为 READ_EXTERNAL_STORAGE）。 */
+/** Permission to read local playlists (.m3u/.m3u8/.pls) (READ_MEDIA_AUDIO on Android 13+, READ_EXTERNAL_STORAGE on older versions). */
 fun localPlaylistPermission(): String =
     localPlaylistPermissionForApi(Build.VERSION.SDK_INT)
 
@@ -208,6 +208,6 @@ internal fun localPlaylistPermissionForApi(apiLevel: Int): String =
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-/** 检查当前是否已授予读取本地 .m3u/.m3u8 播单文件所需的权限。 */
+/** Whether the app may read local .m3u/.m3u8 playlist files right now. */
 fun hasLocalPlaylistPermission(context: Context): Boolean =
     context.checkSelfPermission(localPlaylistPermission()) == PackageManager.PERMISSION_GRANTED

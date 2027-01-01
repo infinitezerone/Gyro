@@ -2,9 +2,7 @@ package android.net
 
 import android.os.Parcel
 
-/**
- * JVM 测试环境下替代 android.net.Uri 的开箱即用实现
- */
+/** Ready-to-use drop-in replacement for android.net.Uri in the JVM test environment */
 class TestUri(private val uriString: String = "content://media/1") : Uri() {
     private val schemePart: String? = if (uriString.contains("://")) uriString.substringBefore("://") else null
     private val rest: String = if (uriString.contains("://")) uriString.substringAfter("://") else uriString

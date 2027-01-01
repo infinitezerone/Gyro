@@ -82,10 +82,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * 统一搜索页。
+ * Unified search page.
  *
- * 搜索域由入口决定并锁定在 [SearchScope] 上，页面内不提供切换：首页「本地 / 网络 / 播单」
- * 三个 Tab 各进各的域，从文件夹详情页进来则是该目录内部的本地搜索。
+ * The search domain is decided by the entry point and locked to [SearchScope]; no in-page switching: home 'Local / Network / Playlists'
+ * each enter their own domain, and entering from folder detail gives in-folder local search.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -197,7 +197,7 @@ fun SearchScreen(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // 历史面板看「已提交」而不是草稿：打了字没提交时结果仍是全量，页面不该假装在搜。
+            // The history panel looks at 'committed', not the draft: typing without submitting leaves results full, so the page must not pretend to be searching.
             if (uiState.query.isBlank()) {
                 if (localResultsState != null && localResultsState.selectedFolder != null) {
                     item(key = "search_folder_context") {

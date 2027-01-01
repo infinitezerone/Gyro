@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
- * 顶部导航与状态栏背后的渐隐天幕层（参考 MiniBgm 规范）。
+ * Fade scrim behind the top navigation and status bar (following the MiniBgm spec).
  *
- * 位于内容层之上、顶栏控件之下：
- * - 顶部安全区（solidHeight，默认覆盖状态栏）保持 100% 页面底色，确保状态栏与顶栏元素具有清晰对比度；
- * - 安全区下方衔接平滑的多段衰减渐隐，使向上滚动的列表内容自然滑入消融，与悬浮顶栏融为一体。
+ * Sits above content and below top bar controls:
+ * - the top safe area (solidHeight, covering the status bar by default) keeps 100% page background so status bar and top bar elements keep clear contrast;
+ * - below it a smooth multi-stop fade lets scrolling list content dissolve upward into the floating top bar.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

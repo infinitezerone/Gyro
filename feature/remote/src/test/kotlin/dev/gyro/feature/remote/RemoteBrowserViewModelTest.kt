@@ -107,7 +107,7 @@ class RemoteBrowserViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("root.mkv"), vm.state.value.entries.map { it.name })
 
-        // 进入慢目录后立刻面包屑跳回根目录：慢请求不应把 stale.mkv 写回当前列表
+        // After entering a slow directory, immediately jump back to root via breadcrumb: the slow request must not write stale.mkv back into the current list
         vm.navigateTo("/slow")
         vm.navigateToBreadcrumb(0)
         slowGate.complete(Unit)
@@ -116,7 +116,7 @@ class RemoteBrowserViewModelTest {
         assertEquals(emptyList<String>(), vm.state.value.pathStack)
         assertEquals(listOf("root.mkv"), vm.state.value.entries.map { it.name })
 
-        // 删除该远程来源后自动触发 SourceDeleted 事件退出页面
+        // Deleting this remote source triggers SourceDeleted automatically and exits the page
         sourcesFlow.value = emptyList()
         advanceUntilIdle()
         assertTrue(events.contains(RemoteBrowserEvent.SourceDeleted))
@@ -172,7 +172,7 @@ class RemoteBrowserViewModelTest {
         assertEquals(listOf("a.mkv", "b.mkv"), vm.state.value.entries.map { it.name })
         assertNull(vm.state.value.nextOffset)
 
-        // 没有更多时再触发也不应重复请求或重复追加
+        // Triggering loadMore when there is no more must not re-request or append again
         vm.loadMore()
         advanceUntilIdle()
         assertEquals(listOf("a.mkv", "b.mkv"), vm.state.value.entries.map { it.name })

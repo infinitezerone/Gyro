@@ -70,9 +70,7 @@ import kotlinx.coroutines.delay
 
 private val FieldShape = RoundedCornerShape(14.dp)
 
-/**
- * 点击空白区域自动清除当前焦点并收起软键盘，不影响子控件点击与滚动。
- */
+/** Tapping empty space clears focus and hides the soft keyboard without affecting child clicks or scrolling. */
 @Composable
 fun Modifier.clearFocusOnTap(): Modifier {
     val focusManager = LocalFocusManager.current
@@ -82,8 +80,8 @@ fun Modifier.clearFocusOnTap(): Modifier {
 }
 
 /**
- * 统一柔和填充输入框（基于 Compose Foundation [TextFieldState]）：
- * 外置标签 + 清晰描边 + 聚焦/错误状态 + 内置清空、原生 [BasicSecureTextField] 密码显隐、焦点与 IME 跳转支持。
+ * Unified soft-filled input field (based on Compose Foundation [TextFieldState]):
+ * external label + clear border + focus/error states + built-in clear, native [BasicSecureTextField] password toggle, and focus/IME navigation support.
  */
 @Composable
 fun GyroTextField(
@@ -100,7 +98,7 @@ fun GyroTextField(
     isPassword: Boolean = false,
     showClearButton: Boolean = false,
     trailingContent: (@Composable () -> Unit)? = null,
-    /** 声明字段内容类型（如 [ContentType.Username]），让系统自动填充与密码管理器能识别并填入凭据。 */
+    /** Declares the field content type (e.g. [ContentType.Username]) so autofill and password managers can recognize and fill credentials. */
     contentType: ContentType? = null,
     focusRequester: FocusRequester? = null,
     onFocusLost: (() -> Unit)? = null,
@@ -302,8 +300,8 @@ fun GyroTextField(
 }
 
 /**
- * 统一悬浮胶囊搜索框（基于 [TextFieldState]）：
- * 全圆角 + [aquamorphicShadow] + 垂直居中 `BasicTextField` + 清空按钮。
+ * Unified floating capsule search field (based on [TextFieldState]):
+ * full radius + [aquamorphicShadow] + vertically centered `BasicTextField` + clear button.
  */
 @Composable
 fun GyroSearchBar(

@@ -38,9 +38,7 @@ enum class GyroButtonStyle {
     Destructive,
 }
 
-/**
- * 统一全胶囊按钮：圆角 [CircleShape] + [expressivePress] 物理微缩手感，替代分散的原生 Material3 按钮。
- */
+/** Unified full-capsule button: [CircleShape] radius + [expressivePress] physical shrink feel, replacing scattered native Material3 buttons. */
 @Composable
 fun GyroButton(
     text: String,

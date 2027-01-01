@@ -1,4 +1,4 @@
-//! 渲染策略模式抽象（OpenGL ES 渲染后端接口）
+//! Render strategy pattern abstraction (OpenGL ES render backend interface)
 
 use std::ffi::c_void;
 

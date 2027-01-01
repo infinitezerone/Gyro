@@ -447,8 +447,8 @@ fun rememberPlayerPipState(
     val isInPipMode = rememberIsInPipMode()
     val isPipWindow = rememberIsPipWindow(activity)
     val isTransitioning = rememberIsTransitioningToPip(activity, isInPipMode, onControlsHide)
-    // 系统只在「播放中 + 开启自动画中画」时自动进小窗（autoEnter = isPlaying && autoPipEnabled），
-    // 暂停时按 Home 不会进小窗，此时不应收起控制层。
+    // The system only auto-enters PiP on 'playing + auto PiP enabled' (autoEnter = isPlaying && autoPipEnabled),
+    // pressing Home while paused does not enter PiP, so the controls must not be hidden then.
     val isLeavingForeground = rememberUserLeavingHint(onControlsHide, enabled = autoPipEnabled && isPlaying)
 
     val latestOnPipDismissed by rememberUpdatedState(onPipDismissed)

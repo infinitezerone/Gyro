@@ -56,7 +56,7 @@ internal fun PlayerSheetsHost(
     onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
     onHidden: () -> Unit,
 ) {
-    // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
+    // The single state source for sheet-internal navigation: created with the sheet instance; closing and reopening returns to the initial page.
     val resources = LocalResources.current
     val sheetNav = rememberSheetNavState(tab)
     val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST
@@ -71,14 +71,14 @@ internal fun PlayerSheetsHost(
             )
         }
     }
-    // 跳过片头/片尾的标定已迁到逐帧画廊：面板自己暂停播放，这里不再临时暂停。
+    // Intro/outro calibration moved to the frame-by-frame gallery: the panel pauses playback itself, so no temporary pause here.
     DisposableEffect(sheetNav) {
         playerState.sheetNav = sheetNav
         onDispose {
             if (playerState.sheetNav === sheetNav) playerState.sheetNav = null
         }
     }
-    // 系统返回直接关闭整块播中抽屉（回看视频），不在二级页逐层回退。
+    // System back closes the whole in-player sheet at once (back to the video), no step-by-step back through secondary pages.
     BackHandler(enabled = visible) {
         playerState.activeSheetTab = null
     }
@@ -320,7 +320,7 @@ internal fun createPlayerSheetCallbacks(
         onImportSubtitleFonts = onImportSubtitleFonts,
         onGrantSubtitleFolder = onGrantSubtitleFolder,
         onToggleAudioPassthrough = viewModel::setAudioPassthrough,
-        // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
+        // Leaving the player for settings: pause first so audio does not keep playing (and draining battery) outside the playback context.
         onOpenFullSettings = pauseCloseSheetAndRun(viewModel, playerState, onOpenFullSettings),
         onOpenOnlineSubtitleSources = pauseCloseSheetAndRun(viewModel, playerState, onOpenOnlineSubtitleSources),
         onOpenAiSubtitleSettings = pauseCloseSheetAndRun(viewModel, playerState, onOpenAiSubtitleSettings),

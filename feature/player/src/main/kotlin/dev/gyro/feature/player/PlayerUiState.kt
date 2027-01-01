@@ -15,9 +15,9 @@ import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.RenderBackendState
 
 /**
- * 播放列表的 UI 投影。
+ * UI projection of the playlist.
  *
- * [hasNext] 与 `Playlist.hasNext` 同义：由当前索引与列表长度推导，不在 UI 侧再摸 `Playlist`。
+ * [hasNext] is synonymous with `Playlist.hasNext`: derived from the current index and list length, never reaching into `Playlist` from the UI.
  */
 @Immutable
 data class PlayerPlaylistUiState(
@@ -30,12 +30,12 @@ data class PlayerPlaylistUiState(
 }
 
 /**
- * 主屏播放器的慢变投影：直接持有 UI 可消费的 [PlaybackSnapshot]，不再逐字段复制；
- * 会话独立慢流只补充 snapshot 没有的字段。
+ * Slow-changing projection of the main player screen: directly holds the UI-consumable [PlaybackSnapshot] instead of copying field by field;
+ * the session's independent slow flows only add fields missing from snapshot.
  *
- * 高频时钟（timePosMs / bufferedPosMs）刻意放在 [PlayerTimelineUiState]，
- * 睡眠定时器的 1Hz 倒计时放在 [PlayerSleepTimerUiState]（避免每秒触发整屏重组），
- * 诊断遥测仍走独立的 `PlaybackDiagnostics`，不进入本对象。
+ * High-frequency clocks (timePosMs / bufferedPosMs) deliberately live in [PlayerTimelineUiState],
+ * and the 1Hz sleep timer countdown in [PlayerSleepTimerUiState] (avoiding full-screen recomposition every second);
+ * diagnostic telemetry stays in its own `PlaybackDiagnostics` and does not enter this object.
  */
 @Immutable
 data class PlayerPlaybackUiState(
@@ -50,14 +50,14 @@ data class PlayerPlaybackUiState(
     val castDevices: List<CastDevice> = emptyList(),
     val isCastScanning: Boolean = false,
     val playlist: PlayerPlaylistUiState = PlayerPlaylistUiState(),
-    /**
-     * false 只出现在 `stateIn` 的初始占位值：投影尚未从会话收到第一帧。
-     * 首帧用它压住空态浮层，避免重进播放页时闪一帧"无内容"。
+        /**
+     * false only appears as the initial placeholder of `stateIn`: the projection has not yet received the first frame from the session.
+     * The first frame uses it to suppress the empty-state overlay, avoiding a flash of 'no content' when re-entering the player.
      */
     val isHydrated: Boolean = false,
 )
 
-/** 高频进度时钟：mpv `time-pos` / 缓存进度按帧级变化，必须与 [PlayerPlaybackUiState] 分开。 */
+/** High-frequency progress clock: mpv `time-pos` / buffered progress change per frame and must stay separate from [PlayerPlaybackUiState]. */
 @Immutable
 data class PlayerTimelineUiState(
     val timePosMs: Long = 0L,
@@ -65,8 +65,8 @@ data class PlayerTimelineUiState(
 )
 
 /**
- * 睡眠定时器的独立投影：`AfterDuration` 的倒计时每秒变化，不能放进主投影；
- * 只在定时器相关 UI 可见时被采集。
+ * Separate projection for the sleep timer: the `AfterDuration` countdown changes every second and cannot live in the main projection;
+ * only collected while timer-related UI is visible.
  */
 @Immutable
 data class PlayerSleepTimerUiState(
@@ -74,9 +74,7 @@ data class PlayerSleepTimerUiState(
     val secondsRemaining: Long = 0L,
 )
 
-/**
- * [PlayerPlaybackUiState] 中不来自 [PlaybackSnapshot] 的会话字段，供 ViewModel 的 combine 聚合。
- */
+/** Session fields in [PlayerPlaybackUiState] that do not come from [PlaybackSnapshot], for the ViewModel combine. */
 internal data class PlayerPlaybackExtras(
     val failureReason: PlaybackFailureReason? = null,
     val isRetrying: Boolean = false,
@@ -92,9 +90,7 @@ internal data class PlayerPlaybackExtras(
     val playlistRepeatMode: PlaylistRepeatMode = PlaylistRepeatMode.SEQUENTIAL,
 )
 
-/**
- * 纯映射：快照 + 会话独立流 → 主屏 UI 投影。不做任何 IO 或状态缓存。
- */
+/** Pure mapping: snapshot + session-specific flows -> main screen UI projection. No IO or state caching. */
 internal fun PlaybackSnapshot.toPlayerPlaybackUiState(
     extras: PlayerPlaybackExtras,
 ): PlayerPlaybackUiState = PlayerPlaybackUiState(
@@ -117,8 +113,8 @@ internal fun PlaybackSnapshot.toPlayerPlaybackUiState(
 )
 
 /**
- * 片头/片尾设定按剧集（所在文件夹）保存；识别不到文件夹标识的视频不参与标定，
- * 抽屉和逐帧画廊都要隐藏入口，因此判定只留这一处。
+ * Intro/outro calibration is saved per series (containing folder); videos without an identifiable folder do not take part,
+ * so both the sheet and the frame-by-frame gallery must hide the entry; therefore the decision lives in this single place.
  */
 internal fun isSkipCalibrationAvailable(
     activeUri: Uri?,

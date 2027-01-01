@@ -1,4 +1,4 @@
-//! 帧绘制、时间戳锁相、GL Fence 管理与渲染上下文生命周期
+//! Frame drawing, timestamp phase-locking, GL Fence management and render context lifecycle
 
 #![cfg_attr(
     not(target_os = "android"),
@@ -151,7 +151,7 @@ pub(crate) unsafe extern "C" fn gl_proc_address(
     }
 }
 
-// ---------- eglPresentationTimeANDROID 硬件锁相支持 ----------
+// ---------- eglPresentationTimeANDROID hardware phase-lock support ----------
 
 pub type EglPresentationTimeAndroidFn =
     unsafe extern "C" fn(dpy: EGLDisplay, surface: EGLSurface, time: i64) -> EGLint;
@@ -208,7 +208,7 @@ pub fn compute_monotonic_presentation_ns(
     Some(now_mono_ns.saturating_add(delta_ns))
 }
 
-// ---------- 探针与 Pbuffer 目标 ----------
+// ---------- Probe and Pbuffer target ----------
 
 pub(crate) enum ProbeTarget {
     Surfaceless,
@@ -270,7 +270,7 @@ pub(crate) unsafe fn bind_probe_target(
     Some(ProbeTarget::Pbuffer(surface))
 }
 
-// ---------- 防御层 3：GL 上下文丢失重建 (Context Recovery) ----------
+// ---------- Defense layer 3: GL context loss recovery (Context Recovery) ----------
 
 pub static G_RECOVERY: Mutex<ContextRecovery> = Mutex::new(ContextRecovery::with_defaults());
 
@@ -388,14 +388,14 @@ pub unsafe fn recover_gl_context(
     true
 }
 
-// ---------- 渲染上下文生命周期 ----------
+// ---------- Render context lifecycle ----------
 
-// ---------- 调试用强制失败 ----------
+// ---------- Debug forced failure ----------
 
-/// 解析 `debug.gyro.force_renderer` 的取值，判断某次后端创建是否应当被强制失败。
+/// Parses `debug.gyro.force_renderer` to decide whether a backend creation attempt should be forced to fail.
 ///
-/// 取值：`gpu-next` / `gpu` / `all`。只由 shell/root 可写的 `debug.*` 属性驱动，正常安装的
-/// 用户无法设置，用于在真机上复现"创建失败 → 错误卡片 → 切换后端 → 恢复"整条链路。
+/// Values: `gpu-next` / `gpu` / `all`. Driven only by the shell/root-writable `debug.*` property, which normal installs
+/// cannot set, to reproduce the whole 'creation failed -> error card -> switch backend -> recover' chain on device.
 fn force_failure_matches(flag: &str, backend: u8) -> bool {
     match flag.trim() {
         "all" => true,
@@ -410,7 +410,7 @@ fn force_failure_configured(backend: u8) -> bool {
     extern "C" {
         fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
     }
-    // PROP_VALUE_MAX = 92，属性值超过会被截断，这里只承载三个短字符串。
+    // PROP_VALUE_MAX = 92; longer property values get truncated, so only three short strings live here.
     let mut buf = [0 as c_char; 92];
     let len =
         unsafe { __system_property_get(c"debug.gyro.force_renderer".as_ptr(), buf.as_mut_ptr()) };
@@ -429,10 +429,10 @@ fn force_failure_configured(_backend: u8) -> bool {
     false
 }
 
-/// 把一次创建尝试的原始返回值归一成"该上报的错误码"。
+/// Normalizes the raw return value of a creation attempt into 'the error code to report'.
 ///
-/// `rc == 0` 但上下文仍为空属于"mpv 声称成功却没给出指针"：这种情况必须合成一个非零错误码，
-/// 否则调用方看到 `error == 0` 会当成成功，表现为画面全黑且没有任何提示。
+/// `rc == 0` with a still-null context means 'mpv claims success but gave no pointer': synthesize a non-zero error code,
+/// otherwise callers see `error == 0` and treat it as success, showing a black screen with no hint.
 fn resolve_renderer_error(rc: c_int, created: bool) -> c_int {
     if created {
         MPV_ERROR_SUCCESS
@@ -519,11 +519,11 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             (api.mpv_render_context_create)(out_ctx, handle, params.as_mut_ptr())
         };
 
-        // 选定的后端不回退：失败时保留错误码和 attempted 事实，由错误卡片让用户显式切换。
+        // The chosen backend does not fall back: on failure keep the error code and attempted fact, and let the error card let the user switch explicitly.
         let rc = try_create(desired, mpv_render_ctx);
-        // 成功 = 返回 0 且真的拿到了上下文；只判 rc 会把"返回 0 但指针为空"当成成功。
+        // Success = returns 0 and really got a context; checking only rc would treat '0 with null pointer' as success.
         let created = rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null();
-        // 整批一次写完：读写在同一把锁里。五次独立 JNI 读之间若插进一次创建，会读到半新半旧的值。
+        // Write the whole batch at once: reads and writes share one lock. A creation inserted between five separate JNI reads would yield half-new half-old values.
         super::update_render_backend(|snapshot| {
             snapshot.context_ready = created;
             if created {
@@ -545,7 +545,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         } else {
             nlog(&format!("EGL: mpv_render_context 创建失败 rc={rc}"));
         }
-        // 失败也必须通知：UI 只在事件里读错误码和 attempted，不通知就等于失败没有用户可见入口。
+        // Failure must notify too: the UI only reads the error code and attempted from the event; no notification means no user-visible path for the failure.
         crate::events::notify_render_backend_changed();
 
         if created {
@@ -991,7 +991,7 @@ pub unsafe fn draw_frame_native(
     DrawOutcome::Skipped
 }
 
-/// 将截图宽高限制在 `[1, max_dim]` 内，超过上限时等比缩放。
+/// Clamps screenshot dimensions to `[1, max_dim]`, scaling proportionally when above the limit.
 pub fn clamp_screenshot_dimensions(width: i32, height: i32, max_dim: i32) -> Option<(i32, i32)> {
     if width <= 0 || height <= 0 || max_dim <= 0 {
         return None;
@@ -1006,8 +1006,8 @@ pub fn clamp_screenshot_dimensions(width: i32, height: i32, max_dim: i32) -> Opt
     Some((w, h))
 }
 
-/// 在渲染线程当前 EGL 上下文中创建临时离屏 FBO，调用 `mpv_render_context_render`
-/// 按视频原始显示分辨率渲染当前帧并通过 `glReadPixels` 读回顶部朝上的 RGBA 像素。
+/// Creates a temporary offscreen FBO in the render thread's current EGL context and calls `mpv_render_context_render`
+/// to render the current frame at the video's native display resolution and read back top-up RGBA pixels via `glReadPixels`.
 ///
 /// # Safety
 /// Must be called on the render thread with a current GL context and valid `ctx` pointer.
@@ -1083,7 +1083,7 @@ pub unsafe fn capture_frame_native(
                 h,
                 internal_format: 0,
             };
-            // FLIP_Y = 0 使 glReadPixels 的第 0 行直接对应画面顶部，免去 CPU 垂直翻转。
+            // FLIP_Y = 0 makes glReadPixels row 0 map directly to the top of the frame, avoiding a CPU vertical flip.
             let flip: c_int = 0;
             let block_for_target: c_int = 0;
             let skip_subtitles: c_int = if include_subtitles { 0 } else { 1 };
@@ -1220,13 +1220,13 @@ mod renderer_error_tests {
 
     #[test]
     fn success_requires_a_real_context_pointer() {
-        // 返回 0 + 指针有效：成功，错误码必须是 0。
+        // Returns 0 with a valid pointer: success, the error code must be 0.
         assert_eq!(MPV_ERROR_SUCCESS, resolve_renderer_error(0, true));
     }
 
     #[test]
     fn rc_zero_with_null_context_is_reported() {
-        // 返回 0 但没给上下文：必须合成非零错误码，否则 UI 会以为成功而黑屏无提示。
+        // Returns 0 but gave no context: must synthesize a non-zero error code, otherwise the UI thinks it succeeded and shows a black screen with no hint.
         let code = resolve_renderer_error(0, false);
         assert_ne!(MPV_ERROR_SUCCESS, code);
         assert_eq!(MPV_ERROR_GENERIC, code);
@@ -1239,7 +1239,7 @@ mod renderer_error_tests {
 
     #[test]
     fn non_zero_rc_with_valid_context_is_still_success() {
-        // 指针有效即视为建成：不要把"返回了非零但给出了上下文"当成失败。
+        // A valid pointer means created: do not treat 'non-zero return with a context' as failure.
         assert_eq!(MPV_ERROR_SUCCESS, resolve_renderer_error(-13, true));
     }
 
@@ -1257,7 +1257,7 @@ mod renderer_error_tests {
         assert!(force_failure_matches("gpu", gpu));
         assert!(!force_failure_matches("gpu", gpu_next));
 
-        // 未设置的属性读到空串，必须一个都不命中。
+        // An unset property reads as an empty string and must match none of them.
         assert!(!force_failure_matches("", gpu));
         assert!(!force_failure_matches("", gpu_next));
         assert!(!force_failure_matches("nonsense", gpu));

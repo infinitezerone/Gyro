@@ -23,8 +23,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 /**
- * 声明式管理媒体列表查询条件与分页窗口：
- * 隐藏目录与权限快照变更均通过流组合/折叠派生，避免在 ViewModel.init 中命令式回写 StateFlow。
+ * Declaratively manages media list query conditions and paging windows:
+ * hidden folders and permission snapshot changes are derived by combining/folding flows, avoiding imperative writes back to StateFlow in ViewModel.init.
  */
 class MediaFeedQueryState(
     scope: CoroutineScope,

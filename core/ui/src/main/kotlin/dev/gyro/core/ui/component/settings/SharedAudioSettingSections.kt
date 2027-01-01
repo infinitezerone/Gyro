@@ -28,11 +28,9 @@ import kotlin.math.round
 import dev.gyro.core.designsystem.component.control.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.control.GyroVerticalSlider
 
-/**
- * 全局音频设置与播放页抽屉共用的 10 段均衡器预设曲线。
- */
+/** 10-band equalizer preset curves shared by global audio settings and the player sheet. */
 val GyroEqPresets: List<Pair<Int, List<Double>>> = listOf(
-    // 频点顺序对应 EQUALIZER_BANDS：31 / 62 / 125 / 250 / 500 / 1k / 2k / 4k / 8k / 16k
+    // Frequency order matches EQUALIZER_BANDS: 31 / 62 / 125 / 250 / 500 / 1k / 2k / 4k / 8k / 16k
     R.string.audio_equalizer_flat to listOf(
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
     ),
@@ -58,9 +56,7 @@ fun findMatchedEqPresetIndex(gainsDb: List<Double>): Int {
     }
 }
 
-/**
- * 全局设置与播放页共用的 10 段均衡器预设 + 竖向推子区块。
- */
+/** 10-band equalizer presets and vertical fader section shared by global settings and the player page. */
 @Composable
 fun EqualizerControlSection(
     gainsDb: List<Double>,

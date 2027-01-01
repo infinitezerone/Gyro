@@ -393,7 +393,7 @@ class DefaultPlaybackSession internal constructor(
             if (isSettingA) engine.setAbLoopA(seconds) else engine.setAbLoopB(seconds)
             return true
         }
-        // mpv 只在 A < B 时才会循环，落在另一端外侧时交换并强制保持最小有效区间。
+        // mpv only loops when A < B; when falling outside the other end, swap and enforce a minimum valid range.
         val a = minOf(seconds, otherSeconds)
         val b = maxOf(seconds, otherSeconds)
         if (b - a < MIN_AB_LOOP_DURATION_SECONDS) {

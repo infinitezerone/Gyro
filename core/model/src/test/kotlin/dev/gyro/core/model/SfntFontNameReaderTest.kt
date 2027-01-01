@@ -46,9 +46,9 @@ class SfntFontNameReaderTest {
         assertNull(readSubtitleFontFamilyName(tooShort))
     }
 
-    /**
-     * 构造一个只含 name 表的最小 SFNT，用于验证解析逻辑（不是真实可渲染字体）。
-     * 字符串统一用 Windows 平台 + UTF-16BE，与真实字体一致。
+        /**
+     * Builds a minimal SFNT containing only a name table to verify parsing (not a real renderable font).
+     * Strings uniformly use the Windows platform + UTF-16BE, matching real fonts.
      */
     private fun sfnt(familyRecords: List<Pair<Int, String>>): ByteArray {
         val sortedRecords = familyRecords.sortedBy { it.first }
@@ -73,7 +73,7 @@ class SfntFontNameReaderTest {
             cursor += bytes.size
         }
 
-        val tableOffset = 28 // 12 字节 sfnt 头 + 1 条 16 字节表记录
+        val tableOffset = 28 // 12-byte sfnt header + 1 table record of 16 bytes
         val font = ByteArray(tableOffset + nameTable.size)
         font[1] = 0x01 // sfntVersion 0x00010000
         putU16(font, 4, 1) // numTables

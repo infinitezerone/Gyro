@@ -6,8 +6,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
 /**
- * mDNS (NsdManager) 搜索局域网中的 SMB 主机，以 Flow 实时发射去重排序后的主机列表供编辑页展示。
- * 保留此 UseCase 以隔离 `:feature:remote` 与 `:core:network` 的直接依赖。
+ * mDNS (NsdManager) discovery of SMB hosts on the local network, emitting a deduplicated sorted host list as a Flow for the editor.
+ * Kept as a UseCase to isolate `:feature:remote` from a direct dependency on `:core:network`.
  */
 class DiscoverSmbHostsUseCase @Inject constructor(
     private val remoteAccessRepository: RemoteAccessRepository,

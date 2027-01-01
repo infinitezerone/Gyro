@@ -80,8 +80,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
- * 本地文件夹详情页（独立的二级路由 Screen）。
- * [FolderDetailViewModel.folderId] 为 null 时作为「全部视频」平铺浏览页。
+ * Local folder detail page (standalone secondary route Screen).
+ * When [FolderDetailViewModel.folderId] is null it acts as the flat 'All videos' browse page.
  */
 @Composable
 fun FolderDetailScreen(
@@ -193,7 +193,7 @@ fun FolderDetailScreen(
         viewModel.toggleSearch(false)
     }
 
-    // 收藏弹窗
+    // Favorite dialog
     if (showFavoritePicker && favoriteTargetItem != null) {
         val target = favoriteTargetItem!!
         FavoriteTargetPickerSheet(

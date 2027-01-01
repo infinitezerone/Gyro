@@ -1,9 +1,9 @@
 package dev.gyro.feature.player.component.common
 
 /**
- * 双端区间编辑中被操作的那一端。
+ * The endpoint being manipulated in dual-endpoint range editing.
  *
- * 抽屉里的标定滑块与逐帧画廊的端点行共用同一套语义，因此归在 `component/common`
- * 而不是某一侧的 `sheet/common` 里。
+ * The sheet's calibration slider and the frame-by-frame gallery's endpoint row share this semantic, so it lives in `component/common`
+ * rather than one side's `sheet/common`.
  */
 internal enum class RangeEndpoint { START, END }

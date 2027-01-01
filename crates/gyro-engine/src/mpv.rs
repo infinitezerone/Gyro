@@ -1,4 +1,4 @@
-//! libmpv FFI 绑定、动态加载与安全生命周期封装
+//! libmpv FFI bindings, dynamic loading and safe lifecycle wrappers
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
@@ -10,7 +10,7 @@ use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard};
 
 use crate::nlog;
 
-// ---------- libmpv 常量与类型 ----------
+// ---------- libmpv constants and types ----------
 
 pub const MPV_FORMAT_NONE: c_int = 0;
 pub const MPV_FORMAT_STRING: c_int = 1;
@@ -61,12 +61,12 @@ pub type MpvAudioPacketTapFn = unsafe extern "C" fn(*mut c_void, *const MpvAudio
 /// mpv's own ids stop well below 1000, so the app-defined range is free above it; the Kotlin side
 /// declares the same constant.
 pub const JAVA_EVENT_FIRST_FRAME: jint = 1002;
-/// `mpv_render_context` 创建完成后发布实际后端与失败事实，UI 靠它刷新而不是轮询。
+/// Publishes the actual backend and failure fact once `mpv_render_context` creation completes; the UI refreshes from it instead of polling.
 pub const JAVA_EVENT_RENDER_BACKEND: jint = 1003;
 
 pub const MPV_ERROR_SUCCESS: c_int = 0;
-/// mpv 的通用失败码。仅用于"`mpv_render_context_create` 返回成功却没给出上下文"这类
-/// 需要上报、但 mpv 没有给出具体错误码的兜底场景。
+/// Generic mpv failure code. Only for fallback cases such as '`mpv_render_context_create` returned success but gave no context',
+/// which must be reported but for which mpv provides no specific error code.
 pub const MPV_ERROR_GENERIC: c_int = -20;
 pub const MPV_RENDER_PARAM_API_TYPE: c_int = 1;
 pub const MPV_RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
@@ -177,7 +177,7 @@ pub struct MpvApi {
 unsafe impl Send for MpvApi {}
 unsafe impl Sync for MpvApi {}
 
-// ---------- 全局状态与符号解析 ----------
+// ---------- Global state and symbol resolution ----------
 
 pub static G_MPVP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 /// Protects synchronous JNI operations (`command`, `setOptionString`, `getProperty*`,

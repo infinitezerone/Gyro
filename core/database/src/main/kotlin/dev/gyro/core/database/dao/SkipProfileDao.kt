@@ -11,7 +11,7 @@ interface SkipProfileDao {
     @Query("SELECT * FROM skip_profile WHERE scopeKey = :scopeKey")
     suspend fun get(scopeKey: String): SkipProfileEntity?
 
-    /** 一次取出当前媒体命中的两个作用域（单集 + 剧集），由调用方决定优先级。 */
+    /** Loads both scopes matching the current media (episode + series) at once; the caller decides precedence. */
     @Query("SELECT * FROM skip_profile WHERE scopeKey IN (:scopeKeys)")
     suspend fun getAll(scopeKeys: List<String>): List<SkipProfileEntity>
 

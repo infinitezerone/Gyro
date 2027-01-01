@@ -26,15 +26,15 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlin.math.abs
 
 /**
- * 拖动中的最小下发间隔：下游是滤镜图重建 / JNI 属性写入 / 落盘，比渲染贵得多。
- * 50ms 足够跟手，又能把下发次数压到 20/s 量级。竖向推子与横向微调行共用。
+ * Minimum dispatch interval while dragging: downstream work is filter-graph rebuild / JNI property write / disk save, far more expensive than drawing.
+ * 50ms stays responsive while capping dispatches at about 20/s. Shared by vertical faders and horizontal stepper rows.
  */
 internal const val SLIDER_EMIT_INTERVAL_MS = 50L
 
 /**
- * 竖向微调滑杆，为均衡器这类多段并排的「推子」场景设计。
- * 双极视觉：从中线向拇指方向填充，向上为正、向下为负；
- * [snapValue]（通常为 0）处画横向刻度线；双击回到 [snapValue]。
+ * Vertical fine-tune slider designed for side-by-side faders such as equalizer bands.
+ * Bipolar visual: fills from the center line toward the thumb, positive upward and negative downward;
+ * a horizontal tick at [snapValue] (usually 0); double tap to return to [snapValue].
  */
 @Composable
 fun GyroVerticalSlider(
@@ -54,10 +54,10 @@ fun GyroVerticalSlider(
         label = "verticalSliderThumbRadius",
     )
 
-    // Canvas 绘制lambda 与 pointerInput 作用域都不能调用 @Composable 主题读取，先在组合期取好。
+    // Neither Canvas draw lambdas nor pointerInput scopes can read @Composable theme values, so capture them during composition.
     val trackColor = GyroColors.PanelTrack
     val fillColor = GyroColors.Primary
-    // 0dB 中线是推子的唯一参照，TextMuted 55% 在 132dp 高的轨道上几乎不可见。
+    // The 0dB center line is the fader's only reference; TextMuted at 55% is nearly invisible on a 132dp track.
     val tickColor = GyroColors.TextSecondary.copy(alpha = 0.55f)
     val thumbBorderColor = GyroColors.PanelCard
     val thumbColor = GyroColors.PrimaryLight
@@ -66,12 +66,12 @@ fun GyroVerticalSlider(
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
 
-    // 拖动期间的本地值：引擎确认回环有延迟，拇指若直接跟随 value 就会落后于手指。
+    // Local value while dragging: the engine confirmation round-trip lags, so a thumb following value directly would trail the finger.
     var dragValue by remember { mutableStateOf<Float?>(null) }
     var lastEmitAtMs by remember { mutableLongStateOf(0L) }
     val displayValue = dragValue ?: value
 
-    // 每次跨档都下发会重建成串的音频滤镜图，因此节流；抬手时再强制落地最终值。
+    // Every step change dispatches would rebuild the whole audio filter graph, so throttle; on release force the final value through.
     fun emit(resolved: Float, immediate: Boolean) {
         dragValue = resolved
         val now = SystemClock.uptimeMillis()
@@ -81,7 +81,7 @@ fun GyroVerticalSlider(
         }
     }
 
-    // 引擎回环到达后交还控制权；拖动期间的回环不回填，避免拇指在拖动中被下拉。
+    // Hand control back once the engine round-trip arrives; ignore round-trips during a drag so the thumb is not pulled down mid-drag.
     LaunchedEffect(value) {
         if (!isDragging && dragValue != null) dragValue = null
     }
@@ -101,7 +101,7 @@ fun GyroVerticalSlider(
 
     fun flushPendingDrag() {
         isDragging = false
-        // 节流窗口内抬手或被滚动截断时，最后一次拖动值必须补发并触发完成回调。
+        // A release inside the throttle window or a scroll-cancelled drag must still flush the last drag value and fire the finished callback.
         val finalValue = dragValue
         if (finalValue != null) {
             latestOnValueChange(finalValue)
@@ -156,7 +156,7 @@ fun GyroVerticalSlider(
         val centerTickY = size.height - padPx - usableHeight * centerValueFraction.coerceIn(0f, 1f)
         val corner = CornerRadius(trackWidthPx / 2f, trackWidthPx / 2f)
 
-        // 底轨
+        // Track
         drawRoundRect(
             color = trackColor,
             topLeft = Offset(centerX - trackWidthPx / 2f, padPx),
@@ -164,7 +164,7 @@ fun GyroVerticalSlider(
             cornerRadius = corner,
         )
 
-        // 双极填充：从中线到拇指
+        // Bipolar fill: from the center line to the thumb
         val fillTop = minOf(thumbY, centerTickY)
         val fillHeight = abs(thumbY - centerTickY)
         if (fillHeight > 0.5f) {
@@ -176,7 +176,7 @@ fun GyroVerticalSlider(
             )
         }
 
-        // 中线刻度（0 位）
+        // Center tick (0 position)
         val tickHeightPx = 1.5.dp.toPx()
         drawRoundRect(
             color = tickColor,
@@ -185,7 +185,7 @@ fun GyroVerticalSlider(
             cornerRadius = corner,
         )
 
-        // 拇指
+        // Thumb
         val thumbRadiusPx = thumbRadiusDp.dp.toPx()
         drawCircle(
             color = thumbBorderColor,

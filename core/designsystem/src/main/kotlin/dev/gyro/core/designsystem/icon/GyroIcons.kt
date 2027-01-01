@@ -7,24 +7,22 @@ import androidx.compose.ui.res.vectorResource
 import dev.gyro.core.designsystem.R
 
 /**
- * 全局唯一图标集，取自 Material Symbols Rounded。
+ * The single icon set for the app, sourced from Material Symbols Rounded.
  *
- * 所有图标均以标准 Android VectorDrawable XML（`res/drawable/ic_*.xml`）形式存放：
- * - 字形轴统一为 `style=rounded`、`fill=1`（实心）、`wght=500`（厚实）、`grade=0`；
- *   开关关闭态提供 `fill=0` 轮廓变体（如 [SubtitlesOutline]）。
- * - 统一采用 `24dp` 画布与 `960×960` viewBox，`fillColor="#FFFFFFFF"`，不依赖 `?attr/`
- *   等平台主题属性，既支持 Compose `Icon(tint = ...)` 着色与 IDE 实时预览，也便于后续直接迁入
- *   KMP / Compose Multiplatform `composeResources`。
- * - 方向性图标在 XML 上声明了 `android:autoMirrored="true"`，在 RTL 语言下自动水平镜像。
- * - 系统级 API（如画中画 `RemoteAction`）可直接引用 [GyroIcons.Res] 中的 `@DrawableRes`。
+ * All icons are stored as standard Android VectorDrawable XML (`res/drawable/ic_*.xml`):
+ * - every axis is unified to `style=rounded`, `fill=1` (solid), `wght=500` (bold) and `grade=0`;
+ *   the off state provides a `fill=0` outline variant (e.g. [SubtitlesOutline]).
+ * - all use a `24dp` canvas and a `960x960` viewBox with `fillColor="#FFFFFFFF"`, relying on no `?attr/`
+ *   or other platform theme attributes, so Compose `Icon(tint = ...)` tinting and IDE live preview work, and direct migration to
+ *   KMP / Compose Multiplatform `composeResources` stays easy.
+ * - directional icons declare `android:autoMirrored="true"` in XML, mirroring automatically in RTL languages.
+ * - system-level APIs (e.g. PiP `RemoteAction`) can reference the `@DrawableRes` entries in [GyroIcons.Res] directly.
  */
 object GyroIcons {
 
-    /**
-     * 供系统级 API（如 PiP `RemoteAction`、通知或快捷方式）使用的 `@DrawableRes` 索引。
-     */
+    /** `@DrawableRes` index for system-level APIs (e.g. PiP `RemoteAction`, notifications or shortcuts). */
     object Res {
-        // region 播放控制
+        // region Playback controls
         /** Material Symbols `play_arrow` · fill=1 · wght=500 */
         @DrawableRes val Play: Int = R.drawable.ic_play
 
@@ -53,7 +51,7 @@ object GyroIcons {
         @DrawableRes val RepeatOne: Int = R.drawable.ic_repeat_one
         // endregion
 
-        // region 播放器悬浮层
+        // region Player overlays
         /** Material Symbols `fullscreen` · fill=1 · wght=500 */
         @DrawableRes val FullscreenEnter: Int = R.drawable.ic_fullscreen_enter
 
@@ -76,7 +74,7 @@ object GyroIcons {
         @DrawableRes val Cast: Int = R.drawable.ic_cast
         // endregion
 
-        // region 手势反馈与定时/同步
+        // region Gesture feedback and timer/sync
         /** Material Symbols `light_mode` · fill=1 · wght=500 */
         @DrawableRes val Brightness: Int = R.drawable.ic_brightness
 
@@ -96,7 +94,7 @@ object GyroIcons {
         @DrawableRes val Sync: Int = R.drawable.ic_sync
         // endregion
 
-        // region 导航与通用动作
+        // region Navigation and common actions
         /** Material Symbols `arrow_back_ios_new` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val Back: Int = R.drawable.ic_back
 
@@ -151,7 +149,7 @@ object GyroIcons {
         /** Material Symbols `language` / `public` · fill=0 · wght=500 */
         @DrawableRes val Globe: Int = R.drawable.ic_globe
 
-        /** Material Symbols `language` / `public` · fill=1 实心变体 */
+        /** Material Symbols `language` / `public` · fill=1 solid variant */
         @DrawableRes val GlobeFilled: Int = R.drawable.ic_globe_filled
 
         /** Material Symbols `cloud` · fill=1 · wght=500 */
@@ -161,11 +159,11 @@ object GyroIcons {
         @DrawableRes val CloudOutline: Int = R.drawable.ic_cloud_outline
         // endregion
 
-        // region 文件与编辑器
+        // region Files and editor
         /** Material Symbols `folder` · fill=1 · wght=500 */
         @DrawableRes val Folder: Int = R.drawable.ic_folder
 
-        /** Material Symbols `folder` · fill=0 · wght=500（未选中态） */
+        /** Material Symbols `folder` · fill=0 · wght=500 (unselected state) */
         @DrawableRes val FolderOutline: Int = R.drawable.ic_folder_outline
 
         /** Material Symbols `folder_open` · fill=1 · wght=500 */
@@ -211,14 +209,14 @@ object GyroIcons {
         @DrawableRes val Flip: Int = R.drawable.ic_flip
         // endregion
 
-        // region 音视频参数
-        /** Material Symbols `closed_caption` · fill=1 · wght=500（字幕开启态） */
+        // region Audio/video parameters
+        /** Material Symbols `closed_caption` · fill=1 · wght=500 (subtitles on state) */
         @DrawableRes val Subtitles: Int = R.drawable.ic_subtitles
 
-        /** Material Symbols `closed_caption` · fill=0 · wght=500（开关关闭态） */
+        /** Material Symbols `closed_caption` · fill=0 · wght=500 (switch off state) */
         @DrawableRes val SubtitlesOutline: Int = R.drawable.ic_subtitles_outline
 
-        /** 自定义：Material Symbols `closed_caption` 同款圆角框 + Noto Sans SC Medium (OFL)「弹」字转曲 · fill=1 */
+        /** Custom: Material Symbols `closed_caption` rounded frame with the 'dan' glyph from Noto Sans SC Medium (OFL) outlined · fill=1 */
         @DrawableRes val Danmaku: Int = R.drawable.ic_danmaku
 
         /** Material Symbols `playlist_play` · fill=1 · wght=500 · autoMirrored */
@@ -298,7 +296,7 @@ object GyroIcons {
         // endregion
     }
 
-    // region 播放控制
+    // region Playback controls
 
     val Play: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Play)
@@ -329,7 +327,7 @@ object GyroIcons {
 
     // endregion
 
-    // region 播放器悬浮层
+    // region Player overlays
 
     val FullscreenEnter: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.FullscreenEnter)
@@ -354,7 +352,7 @@ object GyroIcons {
 
     // endregion
 
-    // region 手势反馈与定时/同步
+    // region Gesture feedback and timer/sync
 
     val Brightness: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Brightness)
@@ -376,7 +374,7 @@ object GyroIcons {
 
     // endregion
 
-    // region 导航与通用动作
+    // region Navigation and common actions
 
     val Back: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Back)
@@ -443,7 +441,7 @@ object GyroIcons {
 
     // endregion
 
-    // region 文件与编辑器
+    // region Files and editor
 
     val Folder: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Folder)
@@ -489,7 +487,7 @@ object GyroIcons {
 
     // endregion
 
-    // region 音视频参数
+    // region Audio/video parameters
 
     val Subtitles: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Subtitles)

@@ -52,18 +52,14 @@ data class MediaDetailSection(
     val rows: List<MediaDetailRow>,
 )
 
-/**
- * 将 Unix 秒或毫秒时间戳格式化为本地 `yyyy-MM-dd HH:mm`；非正数返回 `null`。
- */
+/** Formats a Unix seconds or milliseconds timestamp as local `yyyy-MM-dd HH:mm`; returns `null` for non-positive values. */
 fun formatMediaDateTime(timestamp: Long): String? {
     if (timestamp <= 0L) return null
     val millis = if (timestamp < 10_000_000_000L) timestamp * 1000L else timestamp
     return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
 }
 
-/**
- * 统一媒体详情弹窗（单列平铺重载）。
- */
+/** Unified media details dialog (single-column flat overload). */
 @Composable
 fun GyroMediaDetailsDialog(
     title: String,
@@ -81,10 +77,10 @@ fun GyroMediaDetailsDialog(
 }
 
 /**
- * 统一媒体详情弹窗（分组重载）。
+ * Unified media details dialog (grouped overload).
  *
- * 仅对标记了 [MediaDetailRow.copyable] 的行（如文件名与路径）开启长按划选高亮与末尾一键复制按钮，
- * 其余只读元数据保持纯净展示。
+ * Only rows marked with [MediaDetailRow.copyable] (e.g. file name and path) enable long-press selection and a copy button at the end;
+ * other read-only metadata stays purely informational.
  */
 @Composable
 fun GyroMediaDetailsDialog(
@@ -98,7 +94,7 @@ fun GyroMediaDetailsDialog(
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val copiedMessage = stringResource(R.string.media_details_copied)
-    // 复制反馈落在被点的那一行上，1.2s 后自动复原：比 Toast 更能说明"复制了哪一条"。
+    // Copy feedback lands on the row that was tapped and resets after 1.2s: clearer than a toast about which row was copied.
     var copiedKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(copiedKey) {
         if (copiedKey == null) return@LaunchedEffect

@@ -134,7 +134,7 @@ class TrackAndChapterManagerTest {
         assertTrue(manager.chapters.value.isEmpty())
     }
 
-    // region 次字幕（双语）
+    // region Secondary subtitle (dual subtitles)
 
     private fun seedTwoSubtitleTracks(primaryId: Long = 1L) {
         bridge.properties["track-list/count"] = 2L
@@ -226,7 +226,7 @@ class TrackAndChapterManagerTest {
         seedTwoSubtitleTracks()
         manager.selectSecondarySubtitle(2)
 
-        // 新文件里同一条轨道号变成了主字幕（mpv 会复用 track id）。
+        // In the new file the same track number became the primary subtitle (mpv reuses track ids).
         bridge.properties["track-list/0/selected"] = false
         bridge.properties["track-list/1/selected"] = true
         manager.refreshTracks()
@@ -240,7 +240,7 @@ class TrackAndChapterManagerTest {
         seedTwoSubtitleTracks()
         manager.selectSecondarySubtitle(2)
 
-        // "no" 等非数值值会以 MPV_FORMAT_NONE（无数据）回调到 PropertyChanged。
+        // Non-numeric values such as "no" reach PropertyChanged as MPV_FORMAT_NONE (no data).
         manager.onEvent(dev.gyro.engine.MpvEvent.PropertyChanged("secondary-sid"))
 
         assertEquals(0, manager.secondarySubId.value)
@@ -258,7 +258,7 @@ class TrackAndChapterManagerTest {
 
     // endregion
 
-    // region 字幕轨类型检测（codec → SubtitleTrackKind）
+    // region Subtitle track kind detection (codec -> SubtitleTrackKind)
 
     @Test
     fun refreshTracks_classifiesSubtitleKindFromCodec() {

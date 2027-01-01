@@ -12,7 +12,7 @@ import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 
-/** 将网络/SMB/WebDAV 底层异常归一为语义化 [RemoteError]。 */
+/** Normalizes low-level network/SMB/WebDAV exceptions into a semantic [RemoteError]. */
 fun Throwable.toRemoteError(): RemoteError {
     if (this is RemoteOperationException) return error
 

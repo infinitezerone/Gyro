@@ -1,4 +1,4 @@
-//! EGL / NDK 底层类型、常量与 FFI 外部链接声明
+//! EGL / NDK low-level types, constants and FFI extern declarations
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_imports))]
 
@@ -46,7 +46,7 @@ pub const EGL_CONTEXT_LOST: EGLint = 0x300E;
 pub const EGL_SLOW_CONFIG: EGLint = 0x3050;
 pub const EGL_NON_CONFORMANT_CONFIG: EGLint = 0x3051;
 
-/// `ANativeWindow` 的 10-bit buffer 格式，判断 window 是否已具备深色深输出能力。
+/// 10-bit buffer format of `ANativeWindow`, used to tell whether the window supports deep-color output.
 pub const WINDOW_FORMAT_RGBA_FP16: i32 = 0x16;
 pub const WINDOW_FORMAT_RGBA_1010102: i32 = 0x2B;
 
@@ -184,7 +184,7 @@ extern "C" {
     ) -> *mut ANativeWindow;
     pub fn ANativeWindow_acquire(window: *mut ANativeWindow);
     pub fn ANativeWindow_release(window: *mut ANativeWindow);
-    /// 当前 window 的 buffer 格式（`WINDOW_FORMAT_*`），用于判断是否已切到 10-bit。
+    /// Buffer format of the current window (`WINDOW_FORMAT_*`), used to tell whether 10-bit is active.
     pub fn ANativeWindow_getFormat(window: *mut ANativeWindow) -> i32;
     pub fn ANativeWindow_getWidth(window: *mut ANativeWindow) -> i32;
     pub fn ANativeWindow_getHeight(window: *mut ANativeWindow) -> i32;

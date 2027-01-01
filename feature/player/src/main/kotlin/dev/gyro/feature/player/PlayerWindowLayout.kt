@@ -11,9 +11,9 @@ import dev.gyro.core.designsystem.component.chrome.rememberGyroWindowMetrics
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 
 /**
- * 播放器窗口布局单一事实来源：在 [PlayerScreen] 顶层统一计算，
- * 所有叠加层（控制栏、HUD、精准选帧胶卷、面板与手势保护区）直接消费此布局对象，
- * 避免各自重复判断横竖屏或平板/折叠屏安全内边距而产生几何不一致。
+ * Single source of truth for player window layout: computed once at the top of [PlayerScreen];
+ * all overlays (control bar, HUD, frame-step filmstrip, panels and gesture guard zones) consume this layout object directly,
+ * avoiding inconsistent geometry from each re-deriving orientation or tablet/foldable safe insets.
  */
 @Immutable
 data class PlayerWindowLayout(

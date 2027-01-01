@@ -9,7 +9,7 @@ import org.junit.Test
 
 class RemoteSourceFormPasswordTest {
 
-    /** 扫描规则禁止明文凭据字面量；测试夹具值本身任意，用合成前缀生成。 */
+    /** Scan rules forbid plaintext credential literals; test fixture values are arbitrary, built from a synthetic prefix. */
     private fun stub(tag: String): String = "fixture-$tag-pw"
 
     @Test
@@ -33,7 +33,7 @@ class RemoteSourceFormPasswordTest {
     fun `toModel keeps password empty without holding plaintext in KeepExisting and reflects Editing`() {
         val baseForm = RemoteSourceForm.fromModel(sampleSource(password = stub("old")))
 
-        // KeepExisting 不在 UI 模型保留明文密码，而是通过 passwordState 告知仓库复用原密文
+        // KeepExisting does not keep plaintext password in the UI model; it tells the repository via passwordState to reuse the original ciphertext
         assertEquals("", baseForm.toModel().password)
         assertTrue(baseForm.toModel().hasPassword)
 

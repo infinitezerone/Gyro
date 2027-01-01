@@ -65,10 +65,10 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * 「字幕」领域二级页：
- * 按「选字幕 → 补字幕（外挂 / 在线 / AI）→ 调当前字幕」渐进式分层展示：
- * - 主/次字幕收在同卡内，次字幕改用单行弹层选择，避免多轨视频列表翻倍拉长；
- * - 未选中字幕轨时隐藏无效的延迟/样式/字体块；选中位图轨时隐藏字体与编码块。
+ * 'Subtitles' domain subpage:
+ * Layered progressively as 'pick subtitles -> add subtitles (external / online / AI) -> adjust current subtitle':
+ * - primary/secondary subtitles share one card, with the secondary subtitle using a single-line sheet picker to avoid doubling multi-track video lists;
+ * - hides useless delay/style/font blocks when no subtitle track is selected; hides font and encoding blocks for bitmap tracks.
  */
 @Composable
 internal fun SubtitleSettingsPanelContent(
@@ -451,8 +451,8 @@ private fun SubtitleStyleSection(
     state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
-    // 样式可用性由「选中轨类型 × 覆盖模式」决定：位图轨永远不可调；
-    // ASS 轨在尊重脚本时全部不可调，仅缩放时只有字号生效，强制时全部生效。
+    // Style availability depends on 'selected track type x override mode': bitmap tracks are never adjustable;
+    // ASS tracks are fully locked in respect mode, only font size in scale mode, and fully effective in force mode.
     val kind = state.selectedSubtitleKind
     val mode = state.subAssOverrideMode
     val scaleApplies = when (kind) {
@@ -542,7 +542,7 @@ private fun SubtitleFontsEncodingSection(
             scopeLabel = stringResource(R.string.player_scope_global),
         )
         GyroSettingsGroup {
-            // 与全局设置页保持同一套交互：选择类配置一律「行 → 弹层」。
+            // Same interaction as the global settings page: selection-type settings always go 'row -> sheet'.
             GyroNavigationRow(
                 title = stringResource(R.string.sub_font_family_title),
                 subtitle = if (
@@ -621,7 +621,7 @@ private fun SubtitleFontsEncodingSection(
     }
 }
 
-/** 轨道类型徽标文案：文本 / 特效 / 位图，拼在轨道行的语言标签前。 */
+/** Track type badge label: text / effect / bitmap, prefixed to the row's language label. */
 @Composable
 private fun subtitleKindLabel(kind: SubtitleTrackKind): String = when (kind) {
     SubtitleTrackKind.TEXT_PLAIN -> stringResource(R.string.sub_kind_text)

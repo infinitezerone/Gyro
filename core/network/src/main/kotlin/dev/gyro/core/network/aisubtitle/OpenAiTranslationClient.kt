@@ -29,8 +29,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * OpenAI 兼容 `/v1/chat/completions` 上下文翻译客户端。
- * 传入最近几条已定稿台词作为上下文窗口，保证人称、术语与语气连贯。
+ * OpenAI-compatible `/v1/chat/completions` contextual translation client.
+ * Passes the last few finalized cues as context to keep person, terms and tone consistent.
  */
 @Singleton
 class OpenAiTranslationClient @Inject constructor(

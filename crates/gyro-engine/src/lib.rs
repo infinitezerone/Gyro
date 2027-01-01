@@ -1,11 +1,11 @@
-//! Gyro Engine: libmpv 核心 JNI 桥与完全下沉的纯原生 EGL 渲染管线
+//! Gyro Engine: libmpv core JNI bridge and a fully lowered pure-native EGL render pipeline
 //!
-//! 模块职责划分：
-//! - `logic`: 纯状态机与数值决策算法（纯 Rust，无外部依赖，宿主可单测）
-//! - `mpv`: libmpv 动态加载表、FFI 绑定与生命周期守卫
-//! - `render`: EGL / OpenGL ES 渲染管线、常驻渲染线程、Surface 绑定与 VSync 硬件时间戳
-//! - `events`: Kotlin 回调与 mpv 事件泵线程
-//! - `jni`: 对外导出的 JNI 原生方法 (`GyroNative`)
+//! Module responsibilities:
+//! - `logic`: pure state machines and numeric decision algorithms (pure Rust, no external deps, host-testable)
+//! - `mpv`: libmpv dynamic loading table, FFI bindings and lifecycle guards
+//! - `render`: EGL / OpenGL ES render pipeline, resident render thread, Surface binding and VSync hardware timestamps
+//! - `events`: Kotlin callbacks and the mpv event pump thread
+//! - `jni`: exported JNI native methods (`GyroNative`)
 
 pub mod audio_tap;
 pub mod events;
@@ -127,7 +127,7 @@ pub fn tracelog(stage: &str, details: &str) {
     let _ = (stage, details);
 }
 
-// ---------- Android NDK 原生 ATrace (Systrace / Perfetto) 支持 ----------
+// ---------- Android NDK native ATrace (Systrace / Perfetto) support ----------
 #[cfg(target_os = "android")]
 pub mod atrace {
     use std::ffi::{c_char, c_int, c_void, CStr};
@@ -317,16 +317,16 @@ pub unsafe fn safe_terminate_engine(api: &mpv::MpvApi, handle: *mut std::ffi::c_
     }
     nlog("safe_terminate_engine: 开始按序安全释放播放器引擎实例");
 
-    // 1. 停止并等待事件泵退出
+    // 1. Stop and wait for the event pump to exit
     mpv::HANDLE_VALID.store(false, Ordering::Release);
     crate::audio_tap::detach_all_for_mpv(handle);
     unsafe { events::stop_event_thread(api, handle) };
     work::stop();
 
-    // 2. 必须在 mpv_destroy 前释放 render context
+    // 2. Must release the render context before mpv_destroy
     render::destroy_render_context_sync();
 
-    // 3. 安全销毁 mpv 句柄
+    // 3. Safely destroy the mpv handle
     (api.mpv_terminate_destroy)(handle);
     nlog("safe_terminate_engine: mpv_terminate_destroy 顺利完成");
 }
@@ -567,7 +567,7 @@ mod tests {
     fn test_playback_switch_lifecycle_state_machine_and_first_frame_gate() {
         use crate::logic::FirstFrameGate;
 
-        // 阶段 1：模拟旧文件播放稳定态（1920x1080 横屏，HLG HDR 播放）
+        // Phase 1: simulate the old file stably playing (1920x1080 landscape, HLG HDR playback)
         render::G_SESSION
             .cached_dwidth
             .store(1920, Ordering::Release);
@@ -584,11 +584,11 @@ mod tests {
         render::set_output_colorspace(render::OUTPUT_COLORSPACE_PQ);
         let old_epoch = events::current_epoch();
 
-        // 阶段 2：换片开始（MPV_EVENT_START_FILE 到来）
+        // Phase 2: switch starts (MPV_EVENT_START_FILE arrives)
         let new_epoch = events::next_epoch();
         assert!(new_epoch > old_epoch, "纪元必须严格单调递增");
 
-        // START_FILE 业务不变量：清零旧几何、重置装载与首帧门控、降级 HDR 输出、绑定新纪元
+        // START_FILE invariant: zero old geometry, reset load and first-frame gating, downgrade HDR output, bind the new epoch
         render::G_SESSION.cached_dwidth.store(0, Ordering::Release);
         render::G_SESSION.cached_dheight.store(0, Ordering::Release);
         render::G_SESSION.cached_rotate.store(0, Ordering::Release);
@@ -601,7 +601,7 @@ mod tests {
         render::set_output_colorspace(render::OUTPUT_COLORSPACE_SDR);
         render::G_RENDER_EPOCH.store(new_epoch, Ordering::Release);
 
-        // 不变量断言 1：旧几何必须完全清零，HDR 输出必须恢复 false，杜绝陈旧尺寸与色域泄露
+        // Invariant 1: old geometry must be fully zeroed and HDR output restored to false, preventing stale size and gamut leaks
         assert_eq!(render::G_SESSION.cached_dwidth.load(Ordering::Acquire), 0);
         assert_eq!(render::G_SESSION.cached_dheight.load(Ordering::Acquire), 0);
         assert!(
@@ -609,8 +609,8 @@ mod tests {
             "换片初期 HDR 输出状态必须严格归零"
         );
 
-        // 阶段 3：通路 C 先到（首帧脉冲到达渲染线程，但新尺寸与 FILE_LOADED 尚未就绪）
-        // 模拟渲染线程读取：此时 file_loaded=false，aspect_mismatch=true（由于无有效几何）
+        // Phase 3: path C arrives first (first-frame impulse reaches the render thread, but the new size and FILE_LOADED are not ready)
+        // Simulate a render thread read: file_loaded=false, aspect_mismatch=true (no valid geometry)
         let gate_c_first = FirstFrameGate::should_signal(
             render::G_SESSION
                 .file_loaded_reached
@@ -620,37 +620,37 @@ mod tests {
             true,  // aspect_mismatch
             20,    // waited_ms (< 600ms)
         );
-        // 不变量断言 2：文件未装载且比例未就绪时，首帧必须被严格扣押！
+        // Invariant 2: with the file not loaded and aspect not ready, the first frame must be strictly held back!
         assert!(!gate_c_first, "首帧先于元数据到达时绝不允许触发上屏信号");
 
-        // 阶段 4：换片瞬间的上一部残余画面重绘（is_redraw = true）
+        // Phase 4: redraw of the previous video's residual frame at the switch instant (is_redraw = true)
         let gate_redraw = FirstFrameGate::should_signal(
-            true,  // 假装已经 loaded
+            true,  // Pretend it is loaded already
             false, // force
             true,  // is_redraw = true
             false, 50,
         );
-        // 不变量断言 3：重绘帧绝不能作为首帧
+        // Invariant 3: a redraw frame must never be treated as the first frame
         assert!(!gate_redraw, "重绘帧绝不允许判定为首帧");
 
-        // 阶段 5：通路 D 先到（事件泵收到新文件的真实尺寸，如 720x1280 竖屏）
+        // Phase 5: path D arrives first (the event pump receives the new file's real size, e.g. 720x1280 portrait)
         events::update_cached_video_geometry("dwidth", 720);
         events::update_cached_video_geometry("dheight", 1280);
         events::update_cached_video_geometry("video-params/rotate", 0);
 
-        // 不变量断言 4：几何缓存已安全更新为新视频尺寸
+        // Invariant 4: the geometry cache has safely updated to the new video size
         assert_eq!(render::G_SESSION.cached_dwidth.load(Ordering::Acquire), 720);
         assert_eq!(
             render::G_SESSION.cached_dheight.load(Ordering::Acquire),
             1280
         );
 
-        // 阶段 6：FILE_LOADED 到达
+        // Phase 6: FILE_LOADED arrives
         render::G_SESSION
             .file_loaded_reached
             .store(true, Ordering::Release);
 
-        // 阶段 7：渲染线程在正确尺寸下完成真实帧绘制（Surface 比例与视频一致）
+        // Phase 7: the render thread draws a real frame at the right size (Surface aspect matches the video)
         let file_loaded = render::G_SESSION
             .file_loaded_reached
             .load(Ordering::Acquire);
@@ -670,10 +670,10 @@ mod tests {
             aspect_mismatch,
             80,
         );
-        // 不变量断言 5：合法首帧、新几何完备、比例吻合，门控放行
+        // Invariant 5: valid first frame, complete new geometry, matching aspect, gate releases
         assert!(gate_valid_frame, "合法首帧必须被正确放行");
 
-        // 阶段 8：原子消费保证与幂等性验证
+        // Phase 8: atomic consumption guarantee and idempotency verification
         let claimed_first = render::G_SESSION
             .awaiting_first_frame
             .swap(false, Ordering::AcqRel);
@@ -684,12 +684,12 @@ mod tests {
             .swap(false, Ordering::AcqRel);
         assert!(!claimed_again, "重复消费等待首帧标记必须被拒绝，保证幂等性");
 
-        // 阶段 9：跨纪元过期信号防守
+        // Phase 9: cross-epoch stale signal defense
         let expired_frame_epoch = new_epoch;
-        let _ = events::next_epoch(); // 再次切片，纪元推进
+        let _ = events::next_epoch(); // Slice again, advancing the epoch
         let current_now = events::current_epoch();
         assert!(expired_frame_epoch < current_now);
-        // 渲染线程的纪元拦截
+        // Render thread epoch interception
         assert!(
             expired_frame_epoch < current_now,
             "迟到的跨纪元首帧必须被丢弃"

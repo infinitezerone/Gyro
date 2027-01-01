@@ -134,7 +134,7 @@ class SubtitleSettingsPanelTest {
         val importTitle = composeRule.activity.getString(R.string.sub_fonts_import_action)
         composeRule.onNodeWithText(importTitle).performScrollTo().assertIsDisplayed()
 
-        // 展开字体弹层并切换到「跟随字幕」，确认选择会回传。
+        // Expand the font sheet and switch to 'Follow subtitle'; confirm the selection is sent back.
         composeRule.onNodeWithText(fontRowTitle).performScrollTo().performClick()
         val followSubtitle = composeRule.activity.getString(R.string.sub_font_family_default)
         composeRule.onNodeWithText(followSubtitle).performClick()

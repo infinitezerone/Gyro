@@ -206,10 +206,10 @@ interface PlayerEngine {
     val engineCoreInfo: StateFlow<EngineCoreInfo>
         get() = DEFAULT_ENGINE_CORE_INFO
 
-    /**
-     * 渲染后端当前事实的唯一读取口。
+        /**
+     * The only reading port for current render backend facts.
      *
-     * 只描述"这一次创建的结果"，不代表设备能力，也不改变持久化的配置项。
+     * Describes only 'the outcome of this creation', not device capability, and never changes persisted settings.
      */
     val renderBackendState: StateFlow<RenderBackendState>
         get() = DEFAULT_RENDER_BACKEND_STATE

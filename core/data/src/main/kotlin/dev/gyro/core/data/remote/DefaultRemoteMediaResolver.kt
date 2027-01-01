@@ -23,12 +23,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * 应用内远程播放 URI → mpv 可打开的目标：
- * - WebDAV：直连改写为真实 http(s) URL，凭据以 per-file `http-header-fields` 注入；
- *   带自定义请求头的来源改走本地中继（mpv per-file 选项串装不下多头部）；
- * - SMB：改写为本地 Range 中继 URL；
- * - OpenList：通过 `/api/fs/get` 获取真实直链与可选请求头后直连播放。
- * 凭据只存在于本次 loadfile 的选项里，不进全局引擎状态、不进日志与历史。
+ * In-app remote playback URI -> a target mpv can open:
+ * - WebDAV: direct connections rewrite to the real http(s) URL with credentials injected via per-file `http-header-fields`;
+ * sources with custom request headers go through the local relay (mpv per-file option strings cannot hold multiple headers);
+ * - SMB: rewrites to a local Range relay URL;
+ * - OpenList: fetches the real direct link and optional headers via `/api/fs/get`, then plays directly.
+ * Credentials exist only in this loadfile's options, never in global engine state, logs or history.
  */
 @Singleton
 class DefaultRemoteMediaResolver @Inject constructor(
@@ -95,8 +95,8 @@ class DefaultRemoteMediaResolver @Inject constructor(
         if (source.useTls && source.allowSelfSignedTls) {
             options += "tls-verify" to "no"
         }
-        // 自定义请求头时改走本地中继：mpv per-file 选项串不支持多头部（+= 语法在此
-        // libmpv 的选项解析里不存在，已实测），中继侧用 OkHttp 注入头部，绕开一切转义限制。
+        // Custom request headers go through the local relay: mpv per-file options cannot hold multiple headers (+= syntax does not
+        // exist in libmpv's option parser, verified empirically); the relay injects headers with OkHttp, bypassing all escaping limits.
         if (RemoteSourceHeaders.parse(source.customHeaders).isNotEmpty()) {
             return resolveViaRelay(source, path, webDavRangeReader)
         }

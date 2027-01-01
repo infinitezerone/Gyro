@@ -93,7 +93,7 @@ data class UserSettings(
     val subtitleColor: String = SUBTITLE_COLOR_WHITE,
     val subtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val subtitleBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
-    /** 字幕字体家族名；空串表示跟随字幕/系统默认（mpv 的 sub-font）。 */
+    /** Subtitle font family name; an empty string follows the subtitle/system default (mpv's sub-font). */
     val subtitleFontFamily: String = "",
     val debandStrength: String = "off",
     val deinterlace: Boolean = false,
@@ -104,10 +104,10 @@ data class UserSettings(
     val skipOutroSeconds: Int = 0,
     val autoSkipIntroOutro: Boolean = false,
     val playlistRepeatMode: String = "",
-    /**
-     * 被隐藏的文件夹**身份**（`folderId`），不是目录名。
+        /**
+     * Identity of a hidden folder (`folderId`), not its directory name.
      *
-     * 目录名可以重复，按名字存会把同名的另一个目录一起隐藏。
+     * Directory names can repeat; storing by name would hide another folder with the same name.
      */
     val hiddenFolders: Set<FolderId> = emptySet(),
     val recentSearchQueries: List<String> = emptyList(),

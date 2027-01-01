@@ -24,11 +24,11 @@ import androidx.navigation3.scene.SceneStrategyScope
 import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
- * 大屏（`Expanded >= 840dp`）双栏列表-详情导航策略。
+ * Large-screen (`Expanded >= 840dp`) two-pane list-detail navigation policy.
  *
- * - 标记了 [listPane] 的列表页与标记了匹配 [detailPane] 的详情页在栈中相邻或上下匹配时，合并为左右双栏 [GyroTwoPaneScene]。
- * - 若列表页带了 `placeholder`（如设置首页）且当前就在栈顶，也会自动在右侧显示占位视图，避免大屏单栏留白。
- * - `Player`、`Search` 等未标注元数据或非匹配页面会自动回退为全屏单栏。
+ * - A list page tagged [listPane] and a detail page tagged with the matching [detailPane] merge into side-by-side [GyroTwoPaneScene] when adjacent on the stack or matched vertically.
+ * - If the list page carries a `placeholder` (such as the settings home) and is currently on top, a placeholder view is shown on the right to avoid a blank half.
+ * - `Player`, `Search` and other pages without metadata or a match fall back to a full-screen single pane.
  */
 class GyroListDetailSceneStrategy<T : Any>(
     private val isTwoPaneEnabled: Boolean,

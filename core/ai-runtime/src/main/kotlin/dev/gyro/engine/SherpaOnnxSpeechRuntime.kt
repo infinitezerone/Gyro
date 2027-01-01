@@ -26,9 +26,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 基于 sherpa-onnx 的端侧离线 Silero VAD 与多模型 ASR 运行时。
+ * On-device offline Silero VAD and multi-model ASR runtime built on sherpa-onnx.
  *
- * 懒加载并按路径/模型 ID 缓存原生实例；切换模型或释放时安全销毁旧实例。
+ * Lazily loads and caches native instances by path/model ID; safely destroys the old instance when switching models or releasing.
  */
 class SherpaOnnxSpeechRuntime @JvmOverloads constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,

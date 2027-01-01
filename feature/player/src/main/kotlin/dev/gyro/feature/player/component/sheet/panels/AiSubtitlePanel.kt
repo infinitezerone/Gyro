@@ -44,8 +44,8 @@ import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 
 /**
- * 「AI 字幕」二级页：集中承载文本字幕翻译与无字幕时的音轨实时识别，
- * 避免在字幕主面板和在线搜索面板中平铺过多低频 AI 控件。
+ * 'AI subtitle' subpage: centralizes text subtitle translation and live audio-track recognition when no subtitles exist,
+ * avoiding piling low-frequency AI controls into the main subtitle panel and online search panel.
  */
 @Composable
 internal fun AiSubtitlePanelContent(

@@ -5,23 +5,23 @@ import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 
 /**
- * 把「用户刚拖动/点选了某个手柄」翻译成一段候选区间，之后再交给
- * `SkipTimeline.clampRangeForBar` 做合法化夹紧。
+ * Translates 'the user just dragged/tapped a handle' into a candidate range, which is then clamped for validity by
+ * `SkipTimeline.clampRangeForBar`.
  *
- * 它回答的是纯交互问题：只动一端时，另一端应该粘在哪里才符合直觉。90 秒的默认跨度
- * 是让滑块一开始就有个可读范围，属于编辑手感而非业务规则，因此不下沉到 `:core:model`。
+ * It answers a pure interaction question: when only one end moves, where should the other end stick to feel natural. The 90-second default span
+ * gives the slider a readable range from the start; that is editing feel, not a business rule, so it is not lowered into `:core:model`.
  *
- * 真正的领域约束——片头/片尾不许重叠、必须留出正片——仍然在 `SkipTimeline` 里。
+ * The real domain constraints -- intro/outro must not overlap and must leave main content -- still live in `SkipTimeline`.
  */
 internal object SkipRangeResolver {
 
-    /** 尚未标定过的片头/片尾先给出一个可读的默认跨度，避免另一端粘死在 0 或片尾。 */
+    /** Gives a readable default span to an uncalibrated intro/outro so the other end does not stick at 0 or the end of the video. */
     const val FALLBACK_SPAN_MS: Long = 90_000L
 
-    /**
-     * @param handle 本次被拖动的是起点还是终点手柄。
-     * @param existing 该区段当前已生效的区间；为 null 表示尚未标定。
-     * @return 起止点的候选值（未夹紧），顺序恒为 `start to end`。
+        /**
+     * @param handle whether the start or end handle is being dragged.
+     * @param existing the currently effective range of this segment; null means not calibrated yet.
+     * @return candidate start/end values (unclamped), always ordered `start to end`.
      */
     fun resolveCandidateBounds(
         kind: SkipSegmentKind,

@@ -201,9 +201,9 @@ interface MpvNativeBridge {
      */
     fun getActiveRenderBackend(): Int = 0
 
-    /**
-     * `mpv_render_context` 是否已建成。mpv 的 render API 要求 vo 初始化时 context 已存在：
-     * attach 是异步的，`gpu-next` 建 context 要 20+ms，loadfile 必须等它。
+        /**
+     * Whether `mpv_render_context` has been created. mpv's render API requires the context to exist when vo initializes:
+     * attach is asynchronous and `gpu-next` takes 20+ms to create the context, so loadfile must wait for it.
      */
     fun isRenderContextReady(): Boolean = false
 
@@ -272,10 +272,10 @@ interface MpvNativeBridge {
 }
 
 /**
- * Native 渲染后端事实的一次性快照（`0 = gpu`、`1 = gpu-next`、`2 = 从未尝试`）。
+ * One-shot native render backend snapshot (`0 = gpu`, `1 = gpu-next`, `2 = never attempted`).
  *
- * 与 domain 层的 `RenderBackendState` 分开命名：这一层只搬运 native 说了什么，不做任何
- * 状态映射或 UI 判断。
+ * Named separately from the domain `RenderBackendState`: this layer only transports what native said, with no
+ * state mapping or UI judgment.
  */
 data class RenderBackendFacts(
     val desired: Int = 0,

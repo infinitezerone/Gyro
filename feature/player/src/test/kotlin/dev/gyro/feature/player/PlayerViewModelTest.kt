@@ -830,7 +830,7 @@ class PlayerViewModelTest {
 
     @Test
     fun testRenderBackendNoticeMappingCoversExplicitFailuresAndNone() {
-        // 两种显式后端和空状态全部走同一条纯映射，不需要构造 ViewModel 或引擎。
+        // Both explicit backends and the empty state go through the same pure mapping; no ViewModel or engine needed.
         assertEquals(
             RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = true),
             renderBackendNoticeOf(

@@ -36,10 +36,10 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 
 /**
- * 首页顶栏。
+ * Home top bar.
  *
- * 放大镜把用户送进统一搜索页，搜索域由当前 Tab 决定（本地 / 网络 / 播单），
- * 顶栏本身不再承载内联搜索态。
+ * The magnifier sends the user to the unified search page; the search domain is decided by the current tab (Local / Network / Playlists),
+ * and the top bar no longer carries an inline search state.
  */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -66,7 +66,7 @@ fun HomeTopBar(
 ) {
     val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val showSearch = currentTab != HomeTab.NETWORK // 远程内容在 RemoteBrowser 的「当前目录」里搜索
+    val showSearch = currentTab != HomeTab.NETWORK // Remote content is searched inside RemoteBrowser's 'current directory'
     val selectionProgress by animateFloatAsState(
         targetValue = if (isSelectionMode) 1f else 0f,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -152,7 +152,7 @@ fun HomeTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    // 网络 Tab 无全库搜索；「浏览采集」与「网络播放直链」均在右下角 FAB 快捷菜单中单手可达。
+                    // The network tab has no full-library search; 'browse discoveries' and 'network playback URL' both sit in the bottom-right FAB menu, reachable one-handed.
                     if (showSearch) {
                         GyroFloatingTopBarActionButton(
                             onClick = { if (!isSelectionMode) onOpenSearch() },

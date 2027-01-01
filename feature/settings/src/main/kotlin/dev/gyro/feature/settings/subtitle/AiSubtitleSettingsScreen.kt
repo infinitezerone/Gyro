@@ -266,7 +266,7 @@ internal fun AiSubtitleSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 总开关与就绪状态卡（关闭时隐藏后续配置，也不提示缺项）
+            // 1. Master switch and readiness status card (hides later settings and missing-item hints when off)
             item {
                 GyroSettingsGroup {
                     GyroSwitchRow(
@@ -288,7 +288,7 @@ internal fun AiSubtitleSettingsContent(
                 }
             }
 
-            // 2. 语言与显示（先决定「要什么效果」，再决定「用什么引擎跑」）
+            // 2. Language and display (decide 'what effect' first, then 'which engine runs it')
             item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         GyroSectionHeader(title = stringResource(R.string.ai_subtitle_language_display_section))
@@ -324,7 +324,7 @@ internal fun AiSubtitleSettingsContent(
                     }
                 }
 
-                // 3. 引擎与模型（运行方式与对应模型/API 合在同一张卡内，原地联动）
+                // 3. Engine and model (mode of operation and its model/API share one card, linked in place)
                 item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         GyroSectionHeader(title = stringResource(R.string.ai_subtitle_engine_section))

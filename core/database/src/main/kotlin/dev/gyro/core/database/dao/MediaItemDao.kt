@@ -13,7 +13,7 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_item WHERE isVisible = 1 ORDER BY dateModified DESC")
     fun observeVisible(): Flow<List<MediaItemEntity>>
 
-    /** 文件夹身份（不是显示名）：同名的不同文件夹必须各算一个。 */
+    /** Folder identity (not the display name): different folders sharing a name must count separately. */
     @Query(
         """
         SELECT DISTINCT COALESCE(folderKey, 'legacy:' || folderName) AS folderId

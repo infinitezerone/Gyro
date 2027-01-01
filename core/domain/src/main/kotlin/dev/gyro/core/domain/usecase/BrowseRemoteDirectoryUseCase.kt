@@ -11,9 +11,7 @@ import dev.gyro.core.model.PageRequest
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
-/**
- * 浏览远程目录：解析来源配置 → 按协议列出条目 → 目录优先、同类型按名称排序。
- */
+/** Browses a remote directory: resolve source config -> list entries by protocol -> folders first, then same-type entries sorted by name. */
 class BrowseRemoteDirectoryUseCase @Inject constructor(
     private val sourceRepository: RemoteSourceRepository,
     private val remoteAccessRepository: RemoteAccessRepository,
@@ -41,9 +39,9 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
         }
     }
 
-    /**
-     * 按页浏览当前目录。返回未排序的原始页：跨页顺序由调用方累积后统一排序决定，
-     * 每页各自排序会打乱已加载内容的次序。
+        /**
+     * Browses the current directory page by page. Returns the raw unsorted page: cross-page order is decided after the caller accumulates and sorts,
+     * since sorting each page separately would scramble already loaded items.
      */
     suspend fun page(
         sourceId: String,
@@ -69,9 +67,9 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
         }
     }
 
-    /**
-     * 只读缓存：返回上次浏览的结果（可能过期），无缓存返回 null。不发起网络请求，
-     * 供 UI 做「先渲染缓存、后台静默刷新」的秒开体验。排序规则与 [invoke] 一致。
+        /**
+     * Read-only cache: returns the last browsing result (possibly stale) or null when uncached. Makes no network request,
+     * for UIs that render cache first and refresh silently for an instant-open feel. Sorting matches [invoke].
      */
     suspend fun peek(sourceId: String, path: String): List<RemoteFileEntry>? {
         val source = sourceRepository.getSource(sourceId) ?: return null

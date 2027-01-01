@@ -13,16 +13,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 手势 HUD 的唯一持有者，形态对齐 [PlayerZoomState] 与 Compose 官方的 `DrawerState` / `LazyListState`。
+ * Single owner of the gesture HUD, shaped like [PlayerZoomState] and Compose's `DrawerState` / `LazyListState`.
  *
- * 三个约束让"提示该不该消失"不再靠各处自觉：
- * - 状态只读（[current] 没有公开 setter），外部只能通过 [begin] / [end] / [flash] / [hide] 改；
- * - 计时器由本类持有，只有 [begin] / [end] / [flash] 能重置它，不存在第二个取消点；
- * - 生命周期跟随 composition（[rememberGestureHudState] 用的是 `rememberCoroutineScope`），
- *   页面退出时自动取消，不需要手动收尾。
+ * Three constraints stop 'should the hint hide' from relying on everyone's discipline:
+ * - state is read-only ([current] has no public setter); the outside can only change it via [begin] / [end] / [flash] / [hide];
+ * - the timer is owned here, only [begin] / [end] / [flash] can reset it, and there is no second cancellation point;
+ * - lifecycle follows composition ([rememberGestureHudState] uses `rememberCoroutineScope`),
+ * so leaving the page cancels automatically with no manual cleanup.
  *
- * 关键区分：手势"进行中"与"结束"是事件，不是超时。[begin] 之后 HUD 会一直留着，即使手指按着不动
- * 不再产生更新；只有 [end] 才收起。用"多久没更新"推断手势结束会让静止调音量时提示自己消失。
+ * Key distinction: gesture 'in progress' and 'ended' are events, not timeouts. After [begin] the HUD stays
+ * as long as the finger holds still without updates; only [end] hides it. Inferring gesture end from 'how long since the last update'
+ * would make the hint vanish on its own while holding still to adjust volume.
  */
 @Stable
 class GestureHudStateHolder(private val scope: CoroutineScope) {
@@ -32,14 +33,14 @@ class GestureHudStateHolder(private val scope: CoroutineScope) {
 
     private var pending: Job? = null
 
-    /** 手势进行中：常驻，不设超时。重复调用只更新内容。 */
+    /** Gesture in progress: persistent with no timeout. Repeated calls only update content. */
     fun begin(state: GestureHudState) {
         pending?.cancel()
         pending = null
         current = state
     }
 
-    /** 手势结束：留一小段时间让读数被看清，再收起。 */
+    /** Gesture ended: linger briefly so the readout stays readable, then hide. */
     fun end(lingerMs: Long = DEFAULT_LINGER_MS) {
         pending?.cancel()
         pending = scope.launch {
@@ -48,7 +49,7 @@ class GestureHudStateHolder(private val scope: CoroutineScope) {
         }
     }
 
-    /** 一次性闪现（例如双击累加提示）：没有任何"手势结束"事件可依赖，只能定时收起。 */
+    /** One-shot flash (e.g. double-tap accumulation hint): no 'gesture ended' event exists to rely on, so it hides on a timer. */
     fun flash(state: GestureHudState, holdMs: Long) {
         pending?.cancel()
         current = state
@@ -58,7 +59,7 @@ class GestureHudStateHolder(private val scope: CoroutineScope) {
         }
     }
 
-    /** 立即收起，不等 linger。 */
+    /** Hides immediately without waiting for linger. */
     fun hide() {
         pending?.cancel()
         pending = null
@@ -66,7 +67,7 @@ class GestureHudStateHolder(private val scope: CoroutineScope) {
     }
 
     companion object {
-        /** 抬手到提示消失之间的视觉停留；只为看清数字，不承担任何状态判断。 */
+        /** Visual linger between release and the hint disappearing; only to read the number, it carries no state logic. */
         const val DEFAULT_LINGER_MS = 260L
     }
 }

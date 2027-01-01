@@ -125,9 +125,9 @@ class FolderDetailViewModel @AssistedInject constructor(
         ),
     )
 
-    /**
-     * 标题用的可读名。[folderId] 为文件夹强类型身份（`ms:` 相对路径 / SAF document id），
-     * 直接显示会露出内部标识，所以从该身份对应的条目反查叶子目录名。
+        /**
+     * Readable name for the title. [folderId] is the strongly typed folder identity (`ms:` relative path / SAF document id);
+     * showing it directly would leak internal identifiers, so the leaf directory name is looked up from the items under that identity.
      */
     val displayName: StateFlow<String?> = uiState.map { state ->
         if (folderId == null) {

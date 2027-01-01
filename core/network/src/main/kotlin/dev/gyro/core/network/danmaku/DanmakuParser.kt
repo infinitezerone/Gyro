@@ -18,9 +18,7 @@ internal data class DandanCommentResponseDto(
     val comments: List<DandanCommentDto> = emptyList(),
 )
 
-/**
- * 弹幕正文解析结果：将“解析失败（截断/非 JSON）”与“本集确实 0 条弹幕”显式区分开。
- */
+/** Danmaku body parse result: explicitly separates 'parse failure (truncated/not JSON)' from 'this episode really has 0 danmaku'. */
 sealed interface DanmakuParseResult {
     data class Success(
         val items: List<DanmakuItem>,
@@ -31,9 +29,7 @@ sealed interface DanmakuParseResult {
     ) : DanmakuParseResult
 }
 
-/**
- * 弹幕正文与分集号解析器，支持弹弹play JSON 与 Bilibili / 本地 XML (`<d p="...">`)。
- */
+/** Danmaku body and episode number parser supporting Dandanplay JSON and Bilibili / local XML (`<d p="...">`). */
 object DanmakuParser {
 
     private val json = Json {
@@ -108,9 +104,7 @@ object DanmakuParser {
         }.sortedBy { it.timeMs }.toList()
     }
 
-    /**
-     * 从弹弹play 分集标题（如 `"第04话 标题"`、`"[12]"`、`"EP03"`）中提取集数。
-     */
+    /** Extracts the episode number from a Dandanplay episode title (e.g. an 'Episode 04 title' style title, `"[12]"`, `"EP03"`). */
     fun episodeNumberFromLabel(label: String): Float? {
         val text = label.trim()
         if (text.isEmpty()) return null

@@ -214,7 +214,7 @@ class DefaultMediaRepositoryTest {
             add(MediaStore.Video.Media.DATE_MODIFIED)
             add(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
             add(MediaStore.Video.Media.MIME_TYPE)
-            // 新列追加在末尾，既有行数组不必重排；越界一律读成空值，等价于“provider 没给这两列”。
+            // The new columns are appended at the end so existing row arrays need no reshuffling; out-of-range reads return empty, same as a provider not returning these columns.
             add(MediaStore.Video.Media.RELATIVE_PATH)
             add(MediaStore.Video.Media.BUCKET_ID)
         }

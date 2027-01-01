@@ -61,10 +61,10 @@ data class PlaybackSnapshot(
     val shaderState: GlslShaderState = GlslShaderState(),
     val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,
 
-    // 次字幕轨 id（双语同屏；0 = 关闭）
+    // Secondary subtitle track id (dual subtitles on screen; 0 = off)
     val secondarySubId: Int = 0,
 
-    // A-B loop（秒；-1.0 = 未设置）
+    // A-B loop (seconds; -1.0 = unset)
     val abLoopASeconds: Double = -1.0,
     val abLoopBSeconds: Double = -1.0,
 

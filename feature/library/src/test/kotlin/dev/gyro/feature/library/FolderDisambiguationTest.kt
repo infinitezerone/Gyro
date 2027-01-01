@@ -7,8 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 同名文件夹在按身份分组后仍会显示成两个一模一样的卡片，这里锁定区分规则：
- * 取**能区分开的最短父路径后缀**，只在真的重名时才出现。
+ * Same-named folders would still render as two identical cards after grouping by identity; this locks down the rule:
+ * use the **shortest distinguishing parent-path suffix**, only on real name collisions.
  */
 class FolderDisambiguationTest {
 
@@ -42,7 +42,7 @@ class FolderDisambiguationTest {
 
     @Test
     fun `identical parents widen the suffix until it is unique`() {
-        // 父目录同名时只看一级还不够，必须继续往前扩，否则仍然两张一样的卡片。
+        // When the parent directory names match, one level is not enough; keep extending or the two cards stay identical.
         val result = listOf(
             summary("ms:Anime/A/Show/S1", "S1"),
             summary("ms:Anime/B/Show/S1", "S1"),
@@ -59,7 +59,7 @@ class FolderDisambiguationTest {
             summary("ms:X/B/Show/S1", "S1"),
         ).withFolderPathHints()
 
-        // 每个成员各自取最短的唯一后缀，不需要统一长度。
+        // Each member takes its own shortest unique suffix; lengths need not match.
         assertEquals(
             listOf("X/A/Show", "Y/A/Show", "B/Show"),
             result.map { it.folderPathHint },
@@ -68,7 +68,7 @@ class FolderDisambiguationTest {
 
     @Test
     fun `an opaque saf id still yields a distinguishable hint`() {
-        // document id 不透明，按官方口径不解析；用短哈希保证两个同名目录仍能分开。
+        // Document ids are opaque and not parsed by official definition; a short hash still tells two same-named directories apart.
         val result = listOf(
             summary("saf:primary%3AShowA%2FS1", "S1"),
             summary("saf:primary%3AShowB%2FS1", "S1"),
@@ -95,7 +95,7 @@ class FolderDisambiguationTest {
             summary("ms:Movies/Show2/S1", "S1"),
         ).withFolderPathHints()
 
-        // 路径在主标题里，副标题仍然只表达数量。
+        // The path lives in the title; the subtitle still only expresses the count.
         assertEquals("Show1/S1", first.cardTitle("Unknown"))
         assertEquals("Show2/S1", second.cardTitle("Unknown"))
     }
@@ -116,12 +116,12 @@ class FolderDisambiguationTest {
 
     @Test
     fun `folder identity becomes a readable title`() {
-        // 导航参数装的是身份，直接显示会把 ms: 前缀和编码暴露给用户。
+        // The nav argument carries the identity; showing it directly would expose the ms: prefix and encoding to users.
         assertEquals("Movies/Show1/S1", folderReadableLabel("ms:Movies/Show1/S1", "S1"))
         assertEquals("S1", folderReadableLabel("legacy:S1", "S1"))
-        // SAF 的 document id 不可读，回落到目录名。
+        // SAF document ids are unreadable; fall back to the directory name.
         assertEquals("S1", folderReadableLabel("saf:primary%3AShow%2FS1", "S1"))
-        // 身份缺失时回落目录名；「全部视频」这个特例由调用方用 null 身份另行判断。
+        // Missing identity falls back to the directory name; the special 'All videos' case is handled by the caller via a null identity.
         assertEquals("S1", folderReadableLabel(null, "S1"))
         assertNull(folderReadableLabel(null, null))
     }

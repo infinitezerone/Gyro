@@ -18,20 +18,20 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-// —— Gyro 品牌色阶：中性白黑灰基底 + 暮光灰紫 Dusk Lavender（mpv / 杰洛）+ 赛博薄荷绿（铁球 / 技术引擎） ——
-val DuskLavender = Color(0xFF8264C2) // 暗色主交互 / 进度条 / 开关轨道（低饱和暮光紫，兼顾白字 4.61:1 可读与低眩光）
-val DuskLavenderSoft = Color(0xFFB59CE6) // 暗色文本与细图标高亮（7.32:1 on #1A1A1E）
-val DuskLavenderDeep = Color(0xFF6B4FA8) // 浅色高对比主色（6.35:1 on white & white-on-primary）
+// -- Gyro brand scale: neutral white/black/gray base + Dusk Lavender (mpv) + cyber mint (engine tech) --
+val DuskLavender = Color(0xFF8264C2) // Dark primary interaction / progress / switch track (low-saturation dusk purple; 4.61:1 with white text, low glare)
+val DuskLavenderSoft = Color(0xFFB59CE6) // Dark text and thin icon highlight (7.32:1 on #1A1A1E)
+val DuskLavenderDeep = Color(0xFF6B4FA8) // Light high-contrast primary (6.35:1 on white & white-on-primary)
 val DuskLavenderTint = Color(0xFFE4DCF5)
 
-val CyberMint = Color(0xFF34D399) // 暗色技术状态徽标（HW+ / Anime4K / 性能健康）
-val CyberMintDark = Color(0xFF047857) // 浅色高对比技术状态徽标（5.48:1 on white）
-val CyberMintTint = Color(0xFF10B981) // 浅色软胶囊底衬基色
+val CyberMint = Color(0xFF34D399) // Dark technical-state badge (HW+ / Anime4K / performance health)
+val CyberMintDark = Color(0xFF047857) // Light high-contrast technical-state badge (5.48:1 on white)
+val CyberMintTint = Color(0xFF10B981) // Light soft capsule backing base color
 
-val SpinGold = Color(0xFFFBBF24) // 警示 / Dolby Vision / 未保存标记点缀
-val SpinGoldDark = Color(0xFFB45309) // 浅色高对比暖琥珀（5.02:1 on white，避免白底偏亮发黄）
+val SpinGold = Color(0xFFFBBF24) // Warning / Dolby Vision / unsaved marker accent
+val SpinGoldDark = Color(0xFFB45309) // Light high-contrast warm amber (5.02:1 on white, avoiding a yellowish tint on light backgrounds)
 
-// 向后兼容别名
+// Backward-compatible alias
 val ElectricIris = DuskLavender
 val SoftIris = DuskLavenderSoft
 val DeepIris = DuskLavenderDeep
@@ -75,7 +75,7 @@ data class GyroColorScheme(
 val DarkGyroColorScheme = GyroColorScheme(
     isDark = true,
     isMonochrome = false,
-    background = Color(0xFF0B0B0D), // 纯净中性深黑基底
+    background = Color(0xFF0B0B0D), // Pure neutral deep black base
     surface = Color(0xFF141417),
     surfaceVariant = Color(0xFF1C1C20),
     topBarBackground = Color(0xFF0B0B0D),
@@ -103,12 +103,12 @@ val DarkGyroColorScheme = GyroColorScheme(
 val LightGyroColorScheme = GyroColorScheme(
     isDark = false,
     isMonochrome = false,
-    background = Color(0xFFF7F7F9), // 纯净中性浅灰白基底
+    background = Color(0xFFF7F7F9), // Pure neutral light gray-white base
     surface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFFEFEFF3),
     topBarBackground = Color(0xFFFFFFFF),
     primary = DuskLavenderDeep,
-    primaryLight = DuskLavenderDeep, // 浅色小字与图标统一使用高对比 DuskLavenderDeep (6.35:1)
+    primaryLight = DuskLavenderDeep, // Small text and icons in light mode uniformly use high-contrast DuskLavenderDeep (6.35:1)
     onPrimary = Color.White,
     secondary = SpinGoldDark,
     accentOrange = SpinGoldDark,
@@ -128,9 +128,7 @@ val LightGyroColorScheme = GyroColorScheme(
     overlayStroke = Color.White.copy(alpha = 0.12f),
 )
 
-/**
- * 播放页专用光学中性纯黑白灰主题：去除所有品牌色相偏色，保证 HDR / 电影画面白平衡零干扰。
- */
+/** Player-only optically neutral black/white/gray theme: strips all brand hue so HDR / movie white balance has zero interference. */
 val MonochromePlayerColorScheme = GyroColorScheme(
     isDark = true,
     isMonochrome = true,
@@ -190,8 +188,8 @@ object GyroColors {
 }
 
 /**
- * 基于中性白黑灰基底生成自定义强调色主题，供后续“自定义主题色”功能直接复用：
- * 背景、文字、分割线与播放页光学中性面板保持不变，仅替换交互主色与状态徽标色阶。
+ * Generates a custom accent theme from the neutral base, ready for a future 'custom accent color' feature:
+ * background, text, dividers and the optically neutral player surfaces stay unchanged; only the primary interaction and technical badge scale are replaced.
  */
 fun createGyroColorScheme(
     darkTheme: Boolean,

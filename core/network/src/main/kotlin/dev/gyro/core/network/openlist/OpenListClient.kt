@@ -31,11 +31,11 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * OpenList / Alist v3 REST API 客户端。
+ * OpenList / Alist v3 REST API client.
  *
- * - 使用 `/api/auth/login` 获取并按来源凭据缓存 JWT token（遇到业务码 401 时自动刷新重登一次）；
- * - `/api/fs/list` 返回目录条目与云端 `thumb` 封面地址；
- * - `/api/fs/get` 返回真实播放直链 `raw_url`（为空时回退 `/d/<path>?sign=<sign>`）及可选请求头。
+ * - Uses `/api/auth/login` to obtain and cache a JWT token per source credentials (auto-refreshes and re-logs once on business code 401);
+ * - `/api/fs/list` returns directory entries and cloud `thumb` cover URLs;
+ * - `/api/fs/get` returns the real playback direct link `raw_url` (falling back to `/d/<path>?sign=<sign>` when empty) and optional request headers.
  */
 @Singleton
 class OpenListClient @Inject constructor(
@@ -93,7 +93,7 @@ class OpenListClient @Inject constructor(
         tokenCache.keys.removeIf { it.sourceId == sourceId }
     }
 
-    /** 一页目录结果；[total] 为服务端给出的条目总数（可能为空）。 */
+    /** One page of directory results; [total] is the server-provided total count (may be null). */
     data class OpenListPage(val entries: List<RemoteFileEntry>, val total: Int?)
 
     fun testConnection(source: RemoteSource) {
@@ -103,7 +103,7 @@ class OpenListClient @Inject constructor(
     fun list(source: RemoteSource, path: String): List<RemoteFileEntry> =
         fetchPage(source, path, page = 1, perPage = 0).entries
 
-    /** 服务端分页列举；[offset] 必须是 [limit] 的整数倍，页码由它换算。 */
+    /** Server-side paging; [offset] must be a multiple of [limit], from which the page number is derived. */
     fun listPage(source: RemoteSource, path: String, offset: Int, limit: Int): OpenListPage =
         fetchPage(source, path, page = offset / limit + 1, perPage = limit)
 

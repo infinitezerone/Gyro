@@ -39,8 +39,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
- * 端侧离线 AI 字幕模型管理器：
- * 负责 Silero VAD 与 sherpa-onnx INT8 ASR 模型包的按需下载、断点续传、取消、本地导入与空间清理。
+ * On-device offline AI subtitle model manager:
+ * handles on-demand download, resume, cancel, local import and cleanup of the Silero VAD and sherpa-onnx INT8 ASR model packages.
  */
 interface AiSubtitleModelManager {
     val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>
@@ -652,7 +652,7 @@ class DefaultAiSubtitleModelManager internal constructor(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Exception) {
-            // 归档损坏时清理坏包，避免后续断点续传继续踩到损坏数据
+            // Clean up the corrupted archive so later resumes do not keep hitting broken data
             archiveFile.delete()
             throw t
         }

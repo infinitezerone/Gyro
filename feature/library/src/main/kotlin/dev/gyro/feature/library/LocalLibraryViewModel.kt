@@ -51,9 +51,7 @@ data class OfflineDownloadsSummary(
     val hasAny: Boolean get() = completedCount > 0 || activeCount > 0
 }
 
-/**
- * 首页「本地」Tab 的 UI 状态。
- */
+/** UI state of the home 'Local' tab. */
 data class LocalLibraryUiState(
     /** Starts as [MediaFeedState.Loading]: the library is unknown until the first snapshot. */
     val mediaFeed: MediaFeedState = MediaFeedState.Loading,
@@ -68,9 +66,7 @@ data class LocalLibraryUiState(
     val offlineDownloads: OfflineDownloadsSummary = OfflineDownloadsSummary(),
 )
 
-/**
- * 首页「本地」Tab 独立 ViewModel：管理媒体权限、本地目录扫描、排序/视图偏好与继续播放队列。
- */
+/** Standalone ViewModel for the home 'Local' tab: media permissions, local directory scanning, sort/view preferences and the continue-watching queue. */
 @HiltViewModel
 class LocalLibraryViewModel @Inject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
@@ -323,9 +319,9 @@ private data class LocalDisplayPrefs(
 )
 
 /**
- * 判断选中的文件是不是 M3U/M3U8 播放列表。
+ * Whether the selected file is an M3U/M3U8 playlist.
  *
- * 只按文件名后缀判断，不去读内容：非播放列表的大视频不应该为了判断类型白读整份文件。
+ * Checked by file extension only without reading the content: a large non-playlist video should not be read whole just to determine its type.
  */
 internal fun isPlaylistFile(uri: Uri, displayName: String? = null): Boolean {
     val fileName = (displayName ?: uri.lastPathSegment ?: uri.toString())

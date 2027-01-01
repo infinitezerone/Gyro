@@ -103,12 +103,12 @@ internal fun rememberPlayerBottomPadding(isLandscape: Boolean): Dp {
 }
 
 /**
- * 沉浸式底部控制栏 (PlayerBottomBar)
+ * Immersive bottom control bar (PlayerBottomBar)
  *
- * - 竖屏专属辅助行（仅竖屏显示）：左 [锁屏]、右 [截图]，无圆形底框纯白图标下沉收拢至下半区；
- * - 进度条左上角行：[当前时间 / 总时长或剩余时间]，有章节时在右侧以 `·` 衔接可点击的当前章节入口；
- * - 进度条行：全宽通栏自适应弹性进度条；
- * - 核心操作行：左 [播放/暂停/重播]，右 [字幕(横)] + [比例(横)] + [选集] + [倍速] + [全屏/退出全屏]。
+ * - Portrait-only auxiliary row: [lock] on the left, [screenshot] on the right, borderless pure white icons pulled down into the lower half;
+ * - Row above the progress bar: current time / total or remaining time, plus a tappable current-chapter entry joined with `·` on the right when chapters exist;
+ * - Progress row: full-width adaptive elastic progress bar;
+ * - Core action row: [play/pause/replay] on the left; [subtitles (landscape)] + [aspect ratio (landscape)] + [episodes] + [speed] + [fullscreen/exit fullscreen] on the right.
  */
 @Composable
 fun PlayerBottomBar(
@@ -154,7 +154,7 @@ fun PlayerBottomBar(
     onPlayNext: () -> Unit = {},
     editions: List<EditionInfo> = emptyList(),
 ) {
-    // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
+    // Easier to reach by finger in portrait, so scaled up and raised overall; landscape has more room, so stay compact and avoid rounded corners and cutouts.
     val barBottomPadding = rememberPlayerBottomPadding(isLandscape = isLandscape)
     val controlRowHeight = if (isLandscape) 48.dp else PortraitControlRowHeight
     val actionSize = if (isLandscape) LandscapeActionButtonSize else PortraitActionButtonSize
@@ -191,7 +191,7 @@ fun PlayerBottomBar(
         }
         val displayPos = if (activeOrPendingFraction == null && previewPosMs == null && isEnded && totalMs > 0L) totalMs else rawPos
 
-        // 1. 竖屏先放临时胶囊（还原画面 / A-B 清除），再放锁屏/截图行，避免窄屏下与左右按钮挤压重叠。
+        // 1. In portrait the temporary capsule (restore view / clear A-B) goes first, then the lock/screenshot row, avoiding crowding against the side buttons on narrow screens.
         if (!isLandscape) {
             BottomBarTransientPills(
                 isVisible = isVisible,
@@ -246,7 +246,7 @@ fun PlayerBottomBar(
             )
         }
 
-        // 2. 进度条左上方：时间（当前 / 总时长或剩余时间）+ 章节入口（有章节时点右侧「· 章节名 ›」）
+        // 2. Above the progress bar: time (current / total or remaining) + chapter entry (tapping the right '· chapter ›' when chapters exist)
         var showRemainingTime by remember { mutableStateOf(false) }
         val padHours = totalMs >= 3_600_000L
         val currentText = formatDuration(displayPos, padHours = padHours)
@@ -351,7 +351,7 @@ fun PlayerBottomBar(
             }
         }
 
-        // 3. 通栏全宽进度条
+        // 3. Full-width progress bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -378,7 +378,7 @@ fun PlayerBottomBar(
             )
         }
 
-        // 4. 操作控制行
+        // 4. Action control row
         if (isLandscape) {
             Spacer(modifier = Modifier.height(2.dp))
         }
@@ -394,7 +394,7 @@ fun PlayerBottomBar(
                     .padding(horizontal = if (isLandscape) LandscapeBarHorizontalExtra else 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 播放 / 暂停 / 重播
+                // Play / pause / replay
                 GyroCircleActionButton(
                     onClick = onTogglePlayPause,
                     icon = when {
@@ -415,7 +415,7 @@ fun PlayerBottomBar(
                     hasDiffuseShadow = false
                 )
 
-                // 下一个（仅存在下一集或开启列表循环时显示）
+                // Next (shown only when a next episode exists or playlist loop is on)
                 if (showNextButton) {
                     Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
                     GyroCircleActionButton(
@@ -433,7 +433,7 @@ fun PlayerBottomBar(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // 选集入口（仅播放列表超过 1 项时显示，单文件播放不占位）
+                // Episode entry (shown only when the playlist has more than one item; single-file playback takes no space)
                 if (showPlaylistButton) {
                     GyroCircleActionButton(
                         onClick = { onOpenSheetTab(PlayerSheetRoute.PLAYLIST) },
@@ -449,7 +449,7 @@ fun PlayerBottomBar(
                     Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
                 }
 
-                // 弹幕入口（仅在弹幕开启时显示；单击直接打开弹幕设置面板）
+                // Danmaku entry (shown only when danmaku is on; tap opens the danmaku settings panel directly)
                 if (showDanmakuButton) {
                     GyroCircleActionButton(
                         onClick = { onOpenSheetTab(PlayerSheetRoute.DANMAKU) },
@@ -465,7 +465,7 @@ fun PlayerBottomBar(
                     Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
                 }
 
-                // 字幕快开钮（短按开关字幕，长按打开字幕面板；置于高频参数区与清晰度/倍速相邻）
+                // Subtitle quick toggle (tap toggles subtitles, long-press opens the subtitle panel; placed in the high-frequency parameter area next to quality/speed)
                 GyroCircleActionButton(
                     onClick = onToggleSubtitle,
                     onLongClick = { onOpenSheetTab(PlayerSheetRoute.SUBTITLES) },
@@ -480,7 +480,7 @@ fun PlayerBottomBar(
                 )
                 Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
 
-                // 清晰度（多码率/多版本流时在横屏及宽屏竖屏显示；窄屏竖屏收口至「更多」菜单）
+                // Quality (shown in landscape and wide portrait when multi-bitrate/multi-version streams exist; narrow portrait folds it into the 'More' menu)
                 val qualityLabel = remember(editions) { currentEditionShortLabel(editions) }
                 if (qualityLabel != null && showInlineQuality) {
                     PlayerTextActionButton(
@@ -490,14 +490,14 @@ fun PlayerBottomBar(
                     Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
                 }
 
-                // 倍速
+                // Speed
                 val speedLabel = if (speed == 1.0f) "1.0x" else "${speed}x"
                 PlayerTextActionButton(
                     text = speedLabel,
                     onClick = { onOpenSheetTab(PlayerSheetRoute.SPEED) }
                 )
 
-                // 全屏 / 退出全屏（仅在紧凑屏显示；大屏/展开折叠屏由系统窗口管理）
+                // Fullscreen / exit fullscreen (shown only on compact screens; large screens/unfolded foldables are handled by the system window)
                 if (showOrientationToggle) {
                     Spacer(modifier = Modifier.width(2.dp))
 
@@ -523,10 +523,10 @@ fun PlayerBottomBar(
 }
 
 /**
- * 纯平通透文字功能按键 (PlayerTextActionButton)
- * - 纯文字呈现，杜绝外嵌厚重胶囊和实线描边；
- * - 携带底层文字阴影保证高光背景下依然清晰；
- * - 支持平滑水波触控反馈。
+ * Flat, borderless text action button (PlayerTextActionButton)
+ * - Pure text, no heavy capsule or outline;
+ * - Carries a subtle text shadow so it stays legible on bright backgrounds;
+ * - Supports a smooth ripple touch feedback.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

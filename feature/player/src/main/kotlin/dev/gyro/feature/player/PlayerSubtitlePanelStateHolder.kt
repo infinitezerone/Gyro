@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-/** 字幕 / 弹幕 / 在线字幕面板的状态。 */
+/** State of subtitle / danmaku / online subtitle panels. */
 internal class PlayerSubtitlePanelStateHolder(
     scope: CoroutineScope,
     playback: StateFlow<PlayerPlaybackUiState>,

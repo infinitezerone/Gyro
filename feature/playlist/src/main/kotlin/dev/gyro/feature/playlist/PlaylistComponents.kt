@@ -170,7 +170,7 @@ internal fun FavoriteItemGridCard(
     }
 }
 
-/** 播单新建/重命名共用的文本输入对话框（委托给 [GyroNameInputDialog]）。 */
+/** Text input dialog shared by playlist create/rename (delegates to [GyroNameInputDialog]). */
 @Composable
 internal fun NameInputDialog(
     title: String,

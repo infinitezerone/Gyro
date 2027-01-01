@@ -11,24 +11,24 @@ data class RemoteRangeProbe(
 )
 
 /**
- * 下游输出流写失败（如播放器 Seek 主动关闭本地 HTTP 连接），
- * 供上层区分「远端 SMB 故障」与「本地客户端断开」，避免误清连接与缓存。
+ * Downstream output stream write failure (e.g. the player's seek actively closing the local HTTP connection),
+ * so upper layers can tell a remote SMB failure from a local client disconnect and avoid wrongly clearing connections and caches.
  */
 internal class ClientWriteAbortedException(cause: IOException) : IOException(cause)
 
-/** 上游 HTTP 探测或读流返回非 2xx 状态码，供中继向 mpv 透传准确的错误状态。 */
+/** Upstream HTTP probe or stream read returned a non-2xx status, so the relay can pass the exact error status to mpv. */
 internal class UpstreamHttpException(
     val statusCode: Int,
     message: String,
 ) : IOException(message)
 
 /**
- * 本地中继按偏移读取远端文件的统一接口（目前 SMB），
- * 让「mpv 无法直连」的协议复用同一条 Range 中继链路，为将来扩展协议预留。
+ * Unified interface for local relays to read remote files by offset (currently SMB),
+ * so protocols mpv cannot reach directly reuse the same Range relay path and future protocols can plug in.
  */
 interface RemoteRangeReader {
 
-    /** [path]（相对来源根）的字节数；不可得或不存在时返回 <=0。 */
+    /** Byte size of [path] (relative to the source root); <=0 when unavailable or missing. */
     fun fileSize(source: RemoteSource, path: String): Long
 
     /**
@@ -38,9 +38,9 @@ interface RemoteRangeReader {
     fun probe(source: RemoteSource, path: String): RemoteRangeProbe =
         RemoteRangeProbe(sizeBytes = fileSize(source, path), version = null)
 
-    /**
-     * 从 [start] 起向 [output] 写入 [source] 上 [path] 的至多 [length] 字节，返回实际写入数。
-     * 传输层失败抛异常，由中继统一处理（连接关闭、mpv 自行重试）。
+        /**
+     * Writes at most [length] bytes of [path] on [source] into [output] starting at [start], returning the actual count.
+     * Transport failures throw and are handled uniformly by the relay (connection closed, mpv retries on its own).
      */
     fun streamRange(source: RemoteSource, path: String, start: Long, length: Long, output: OutputStream): Long
 }

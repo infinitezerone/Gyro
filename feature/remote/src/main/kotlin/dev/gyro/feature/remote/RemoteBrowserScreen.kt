@@ -89,12 +89,12 @@ import dev.gyro.core.ui.component.media.localizedMessage
 import kotlinx.coroutines.launch
 
 /**
- * 远程来源目录浏览页：与首页同一套骨架（[GyroFloatingPageScaffold] + [MediaFolderRow] /
- * [MediaItemCard]），顶栏与首页文件夹详情一致（返回=上一级、当前目录名 + 数量徽标）。
- * 支持横向路径面包屑快捷跳转、目录/视频「加入合集」快捷方式、以及结构化错误提示。
+ * Remote source directory browser page: same skeleton as home ([GyroFloatingPageScaffold] + [MediaFolderRow] /
+ * [MediaItemCard]), with a top bar consistent with home folder detail (back = parent, current directory name + count badge).
+ * Supports horizontal breadcrumb jumps, folder/video 'add to collection' shortcuts, and structured error hints.
  */
 @OptIn(ExperimentalLayoutApi::class)
-/** 距离列表末尾还剩几项时开始预取下一页。 */
+/** Starts prefetching the next page when this many items remain before the list end. */
 private const val LOAD_MORE_PREFETCH = 8
 
 @Composable
@@ -162,7 +162,7 @@ fun RemoteBrowserScreen(
         }
     }
 
-    // 搜索中先退出搜索；目录栈非空时拦截系统返回先回到上一级目录。
+    // During search, exit search first; when the directory stack is non-empty, intercept system back to return to the parent directory first.
     BackHandler(enabled = state.isSearching || state.pathStack.isNotEmpty()) {
         if (state.isSearching) {
             viewModel.toggleSearch(false)
@@ -171,7 +171,7 @@ fun RemoteBrowserScreen(
         }
     }
 
-    // 顶栏返回直接退出目录浏览页；逐级回退交给系统返回手势与面包屑栏。
+    // Top bar back exits the directory browser page directly; step-by-step back is left to the system back gesture and breadcrumbs.
     val onHeaderBack: () -> Unit = onBack
     val headerTitle = state.source?.let { source ->
         state.currentFolderName.ifEmpty { source.name }
@@ -183,7 +183,7 @@ fun RemoteBrowserScreen(
     )
 
     fun playEntry(entry: RemoteFileEntry) {
-        // 播放 URI 的 scheme 必须来自已加载的来源；source 未就绪时忽略点击。
+        // The playback URI scheme must come from a loaded source; ignore taps while the source is not ready.
         state.source?.let { source ->
             val videos = state.entries
                 .filter { it.isPlayableVideo }
@@ -439,7 +439,7 @@ fun RemoteBrowserScreen(
                     )
                 }
 
-                // 远端目录不会自己推更新，下拉即重列当前目录（远端有新文件时立即可见）。
+                // Remote directories do not push updates; pull-to-refresh re-lists the current directory (new remote files appear immediately).
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = viewModel::refreshFromUser,
@@ -545,8 +545,8 @@ fun RemoteBrowserScreen(
                                 bodyPadding
                             }
 
-                            // 服务端分页：滚到接近末尾时预取下一页；无更多或正在加载时 loadMore 内部直接忽略。
-                            // snapshotFlow 自身只在该索引变化时发射，不需要额外 distinctUntilChanged。
+                            // Server-side paging: prefetch the next page when scrolling near the end; loadMore ignores calls internally when there is no more or a load is in flight.
+                            // snapshotFlow only emits when this index changes; no extra distinctUntilChanged needed.
                             LaunchedEffect(activeGridState, itemCount, state.nextOffset) {
                                 snapshotFlow {
                                     activeGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -725,7 +725,7 @@ fun RemoteBrowserScreen(
                                                         MediaFolderRow(
                                                             name = entry.name,
                                                             subtitle = rowSubtitle,
-                                                            // 非视频文件不可播放：置灰、不可点。
+                                                            // Non-video files are not playable: dimmed and not clickable.
                                                             onClick = {},
                                                             enabled = false,
                                                             showDivider = false,

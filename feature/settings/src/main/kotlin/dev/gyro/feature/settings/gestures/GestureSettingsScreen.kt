@@ -179,7 +179,7 @@ fun GestureSettingsContent(
 
             if (gesturesEnabled) {
 
-                // 1. 垂直滑动手势（分段选择模式 + 条件显示音量/亮度细项）
+                // 1. Vertical swipe gestures (segmented mode picker + conditionally shown volume/brightness detail rows)
                 item {
                 val isVolBright = config.verticalSwipeMode == VerticalSwipeMode.BRIGHTNESS_AND_VOLUME
                 Column {
@@ -237,7 +237,7 @@ fun GestureSettingsContent(
                 }
             }
 
-            // 2. 水平与快进手势（开启双击快进时直接展开就地步长芯片，关闭即收起）
+            // 2. Horizontal and fast-forward gestures (enabling double-tap skip expands inline step chips; disabling collapses them)
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_gesture_group_horizontal))
@@ -287,7 +287,7 @@ fun GestureSettingsContent(
                 }
             }
 
-            // 3. 播放控制手势（开启长按倍速时直接展开就地倍速芯片，关闭即收起）
+            // 3. Playback control gestures (enabling long-press speed expands inline speed chips; disabling collapses them)
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_gesture_group_playback))
@@ -319,8 +319,8 @@ fun GestureSettingsContent(
                                     options = availableSpeedMultipliers.map {
                                         stringResource(R.string.settings_gesture_speed_multiplier_val, it)
                                     },
-                                    // 存储值不在档位里时收敛到最近档，避免退化成高亮第一档
-                                    // （UI 显示 1.5x、实际仍按原值播放）。
+                                    // When the stored value is not a tier, converge to the nearest tier instead of highlighting the first
+                                    // (the UI would show 1.5x while actually playing at the original value).
                                     selectedIndex = availableSpeedMultipliers.indexOf(
                                         PlaybackSpeed.nearest(config.longPressSpeed, availableSpeedMultipliers),
                                     ),
@@ -349,7 +349,7 @@ fun GestureSettingsContent(
         }
     }
 
-    // 破坏性重置保留二次确认对话框
+    // Destructive reset keeps a second confirmation dialog
     if (showResetConfirmDialog) {
         GyroConfirmDialog(
             title = stringResource(R.string.settings_gesture_reset_dialog_title),

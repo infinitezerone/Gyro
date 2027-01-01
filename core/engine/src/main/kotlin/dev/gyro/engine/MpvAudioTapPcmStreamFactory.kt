@@ -45,9 +45,9 @@ internal object GyroMpvAudioTapBridge : MpvAudioTapBridge {
 }
 
 /**
- * 基于主 `libmpv` demuxer 音频压缩包分流（Packet Tap）的 [AudioPcmStreamFactory]。
+ * [AudioPcmStreamFactory] based on tapping the main `libmpv` demuxer audio packets.
  *
- * 复用主播放器单一网络连接与预读缓冲，不二次拉流、不翻倍消耗流量。
+ * Reuses the main player's single network connection and read-ahead buffer: no second fetch, no doubled traffic.
  */
 class MpvAudioTapPcmStreamFactory internal constructor(
     private val bridge: MpvAudioTapBridge = GyroMpvAudioTapBridge,
@@ -147,9 +147,7 @@ private class MpvAudioTapPcmStream(
         }
     }
 
-    /**
-     * 被动分流跟随主 `libmpv` 的 demuxer，不主动发起 Seek。
-     */
+    /** Passive tap following the main `libmpv` demuxer, never issuing its own seeks. */
     override suspend fun seek(positionMs: Long): Boolean = false
 
     override fun cancel() {

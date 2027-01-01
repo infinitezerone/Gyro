@@ -12,9 +12,7 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 
-/**
- * 全局设置与播放页抽屉共用的字幕字符编码清单与显示文案。
- */
+/** Subtitle character encoding list and labels shared by global settings and the player sheet. */
 val GyroSubtitleCodepageOptions: List<Pair<String, Int>> = listOf(
     SUBTITLE_CODEPAGE_AUTO to R.string.sub_codepage_auto,
     "utf-8" to R.string.sub_codepage_utf8,
@@ -35,9 +33,7 @@ fun gyroSubtitleCodepageLabel(codepage: String): String = when (codepage.trim().
     else -> codepage.trim().uppercase()
 }
 
-/**
- * 全局设置与播放页抽屉共用的字幕字符编码 3×2 网格选择器。
- */
+/** Subtitle character encoding 3x2 grid selector shared by global settings and the player sheet. */
 @Composable
 fun SubtitleCodepageGrid(
     selectedCodepage: String,

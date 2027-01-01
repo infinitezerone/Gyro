@@ -18,9 +18,7 @@ enum class FolderSortField {
     }
 }
 
-/**
- * 文件夹列表排序维度。
- */
+/** Folder list sort dimension. */
 enum class FolderSortOrder {
     NAME_ASC,
     NAME_DESC,
@@ -64,9 +62,7 @@ enum class FolderSortOrder {
     }
 }
 
-/**
- * 本地媒体目录摘要模型，按目录聚合视频数量、累计体积与最新修改时间。
- */
+/** Local media directory summary model aggregating video count, total size and latest modification time per directory. */
 data class LocalFolderSummary(
     val folderId: FolderId,
     val folderName: String,
@@ -74,13 +70,11 @@ data class LocalFolderSummary(
     val totalSizeBytes: Long,
     val latestModified: Long,
     val previewUriString: String? = null,
-    /** 仅当同一屏出现同名文件夹时才有值：用来把两个「S1」区分开的父路径后缀。 */
+    /** Non-null only when same-named folders appear on the same screen: the parent-path suffix that tells two 'S1' folders apart. */
     val folderPathHint: String? = null,
 )
 
-/**
- * 按目录名聚合并依 [sortOrder] 排列本地视频目录，同分值时按名称 A-Z 稳定兜底。
- */
+/** Aggregates local video directories by directory name and orders them by [sortOrder], with a stable A-Z name tie-break. */
 fun buildLocalFolderSummaries(
     videos: List<VideoMediaItem>,
     sortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
@@ -104,14 +98,14 @@ fun buildLocalFolderSummaries(
 }
 
 /**
- * 同名文件夹的显示名去歧义。
+ * Disambiguates display names of same-named folders.
  *
- * 只靠 `folderName`（叶子目录名）区分不了 `/Anime/Show1/S1` 与 `/Anime/Show2/S1`，
- * 两张卡片会一模一样。这里给冲突组里的每个成员算一个**能区分开的最短父路径后缀**：
- * 先比最后一级，撞了就往前扩一级，直到组内唯一。
+ * `folderName` (the leaf directory name) alone cannot tell `/Anime/Show1/S1` from `/Anime/Show2/S1` --
+ * both cards would look identical. For each member of a conflicting group this computes the **shortest distinguishing parent-path suffix**:
+ * compare the last level first, extend one level up on collision, until unique within the group.
  *
- * 身份不稳定或不可读的来源（SAF 的 document id 是不透明串）退化为短哈希，保证仍然可区分。
- * 只在真的出现重名时才产生提示，正常情况下副标题不变。
+ * Sources with unstable or unreadable identity (SAF document ids are opaque strings) fall back to a short hash, staying distinguishable.
+ * A hint is produced only on real name collisions; otherwise the subtitle is unchanged.
  */
 fun List<LocalFolderSummary>.withFolderPathHints(): List<LocalFolderSummary> {
     val duplicated = groupingBy { it.folderName.trim().lowercase(Locale.US) }
@@ -120,7 +114,7 @@ fun List<LocalFolderSummary>.withFolderPathHints(): List<LocalFolderSummary> {
         .keys
     if (duplicated.isEmpty()) return this
 
-    // 每个成员的候选路径段；不可读的来源用它自己的短哈希当唯一段。
+    // Candidate path segments per member; unreadable sources use their own short hash as the unique segment.
     val segmentsById = associate { summary ->
         summary.folderId to folderPathSegments(summary.folderId.value)
     }
@@ -136,11 +130,11 @@ fun List<LocalFolderSummary>.withFolderPathHints(): List<LocalFolderSummary> {
 }
 
 /**
- * 卡片主标题：正常情况下就是目录名；只有同名冲突时补上父路径，成为 `Show1/S1`。
+ * Card main title: normally the directory name; on a name collision the parent path is appended, making it `Show1/S1`.
  *
- * 路径放主标题而不是副标题——副标题一行只有约 18 个字符的宽度，且默认从尾部省略，
- * 恰好会把用来区分的那一段截掉。主标题才是扫视时的第一落点，而且冲突时它替换掉的正是
- * 那个重复的名字，不会丢失信息。
+ * The path goes in the title rather than the subtitle -- a subtitle line only fits about 18 characters and truncates from the tail,
+ * which would cut off exactly the distinguishing segment. The title is the first stop when scanning, and in a collision it replaces
+ * the duplicated name itself, losing no information.
  */
 fun LocalFolderSummary.cardTitle(unknownTitle: String): String {
     val name = folderName.ifBlank { unknownTitle }
@@ -149,10 +143,10 @@ fun LocalFolderSummary.cardTitle(unknownTitle: String): String {
 }
 
 /**
- * 文件夹身份 → 给人看的标题。
+ * Folder identity -> human-readable title.
  *
- * `ms:` 后面本来就是相对路径，去掉前缀即可；SAF 的 document id 不可读，回落到目录名；
- * `legacy:` 同理。调用方负责区分「全部视频」（身份为 null）。
+ * `ms:` is already a relative path, so drop the prefix; SAF document ids are unreadable, so fall back to the directory name;
+ * same for `legacy:`. Callers are responsible for distinguishing 'All videos' (null identity).
  */
 fun folderReadableLabel(folderId: String?, fallbackName: String?): String? = when {
     folderId.isNullOrBlank() -> fallbackName
@@ -162,8 +156,8 @@ fun folderReadableLabel(folderId: String?, fallbackName: String?): String? = whe
 }
 
 /**
- * MediaStore 的 key 就是相对路径，可以直接读；
- * SAF 的 document id 按官方口径是不透明标识，不去拆它，用短哈希替代显示。
+ * MediaStore keys are relative paths and can be read directly;
+ * SAF document ids are opaque by official definition, so they are not parsed and a short hash is shown instead.
  */
 private fun folderPathSegments(folderId: String): List<String> = when {
     folderId.startsWith("ms:") -> folderId.removePrefix("ms:")
@@ -213,9 +207,7 @@ fun sortLocalFolderSummaries(
     return summaries.sortedWith(comparator)
 }
 
-/**
- * 格式化累计目录体积（如 `4.2 GB`、`256.0 MB`），与 [VideoMediaItem.formattedSize] 保持一致。
- */
+/** Formats the total directory size (e.g. `4.2 GB`, `256.0 MB`), consistent with [VideoMediaItem.formattedSize]. */
 fun formatTotalSize(bytes: Long): String {
     if (bytes <= 0L) return "--"
     val kb = bytes / 1024.0

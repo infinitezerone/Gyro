@@ -57,7 +57,7 @@ internal data class AiSubtitleVisualStyle(
     val backColorHex: String = AI_SUBTITLE_DEFAULT_BACKDROP_HEX,
     val borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val positionPercent: Long = 100L,
-    /** 未显式设置背景色时是否回退到默认半透明黑底（跟随普通字幕时启用）。 */
+    /** Whether to fall back to the default translucent black backing when no background color is set explicitly (enabled when following normal subtitles). */
     val useDefaultBackdrop: Boolean = true,
 )
 
@@ -87,9 +87,9 @@ internal fun resolveAiSubtitleContainerColor(
 }
 
 /**
- * 解析双语/单语字幕槽位文本：
- * 开启双语且开启翻译时，原文固定在次行槽位，译文到达后填入主行槽位，
- * 避免“原文先大字居中、译文到来后突然缩小下跳”的排版跳动。
+ * Resolves bilingual/monolingual subtitle slot text:
+ * with bilingual and translation both on, source text stays in the secondary slot while the translation fills the primary slot once it arrives,
+ * avoiding the layout jump of 'source centered large, then shrinking and dropping when the translation arrives'.
  */
 internal fun resolveOverlayDisplayLines(
     cue: LiveSubtitleCue?,
@@ -143,9 +143,9 @@ internal fun canAnchorAiSubtitleBelowVideo(
     containerHeightDp - videoBottomDp >= AI_PORTRAIT_BELOW_VIDEO_MIN_SPACE_DP
 
 /**
- * 播放器 AI 实时字幕叠加层。
+ * Player AI live subtitle overlay.
  *
- * 默认允许非交互地透传手势；开启自由拖动后仅在字幕区域内接管纵向拖动。
+ * By default lets gestures pass through non-interactively; with free dragging on, it intercepts vertical drags only inside the subtitle area.
  */
 @Composable
 internal fun AiLiveSubtitleOverlay(
@@ -172,7 +172,7 @@ internal fun AiLiveSubtitleOverlay(
 
     val lines = resolveOverlayDisplayLines(
         cue = displayCue,
-        // 原生字幕已显示原文时，AI 层只画译文，避免同一句原文出现两遍。
+        // When native subtitles already show the source text, the AI layer draws only the translation, avoiding duplicate source lines.
         showBilingual = showBilingual && !nativeSubtitleVisible,
         translationEnabled = translationEnabled,
     )
@@ -356,8 +356,8 @@ private const val AI_AUTO_FIT_MIN_SCALE = 0.65f
 private const val AI_AUTO_FIT_STEP = 0.04f
 
 /**
- * 单行字幕排版：在可用宽度内按步长缩小字号，最低到基准字号的 65%；
- * 仍放不下才以省略号截断，保证每条字幕永远只占一行。
+ * Single-line subtitle layout: shrinks font size within the available width down to 65% of the base size;
+ * only then truncates with an ellipsis, keeping every subtitle on exactly one line.
  */
 @Composable
 private fun AutoFitSingleLineText(

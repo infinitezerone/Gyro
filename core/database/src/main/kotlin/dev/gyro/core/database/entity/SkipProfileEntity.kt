@@ -4,10 +4,10 @@ import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
 /**
- * 跳过片头/片尾的标定记录，按作用域 key 唯一。
+ * Skip-intro/outro marker record, unique by scope key.
  *
- * 作用域只有一层：媒体所在文件夹。区间以两个端点存储而非长度——片头可能不是从 0 开始，
- * 片尾也可能到不了时长末尾。任一区间为 `null` 表示该段未设置。
+ * Scope is a single level: the folder containing the media. Ranges are stored as two endpoints rather than a length -- intro may not
+ * start at 0 and outro may not reach the end of the duration. Either range being `null` means it is not set.
  */
 @Entity(tableName = "skip_profile")
 data class SkipProfileEntity(

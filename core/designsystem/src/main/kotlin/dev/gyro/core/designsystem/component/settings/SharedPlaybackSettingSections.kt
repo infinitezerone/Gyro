@@ -5,9 +5,7 @@ import androidx.compose.ui.res.stringResource
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 
-/**
- * 全局设置与播放页抽屉共用的「后台播放」开关行，保证两端文案与图标单一来源。
- */
+/** Background playback switch row shared by global settings and the player sheet, keeping copy and icons from a single source. */
 @Composable
 fun BackgroundPlaybackSwitchRow(
     checked: Boolean,
@@ -23,9 +21,7 @@ fun BackgroundPlaybackSwitchRow(
     )
 }
 
-/**
- * 全局设置与播放页抽屉共用的「截图包含字幕」开关行。
- */
+/** Subtitles-in-screenshot switch row shared by global settings and the player sheet. */
 @Composable
 fun ScreenshotIncludeSubtitlesSwitchRow(
     checked: Boolean,

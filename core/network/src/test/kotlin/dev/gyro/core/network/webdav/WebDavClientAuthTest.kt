@@ -15,9 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * WebDAV 客户端认证装配的接线测试：
- * - 预置 Basic 拦截器：服务器接受 Basic 时一次通过，不重试；
- * - Digest 回退：服务器拒绝 Basic 并下发 Digest 挑战时，由 authenticator 按 RFC2617 重试。
+ * WebDAV client auth wiring test:
+ * - Preemptive Basic interceptor: passes on the first attempt when the server accepts Basic, with no retry;
+ * - Digest fallback: when the server rejects Basic and sends a Digest challenge, the authenticator retries per RFC2617.
  */
 class WebDavClientAuthTest {
 

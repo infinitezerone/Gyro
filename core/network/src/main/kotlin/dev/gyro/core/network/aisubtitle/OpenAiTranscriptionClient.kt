@@ -27,8 +27,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * OpenAI 兼容 `/v1/audio/transcriptions` 客户端。
- * 支持 Whisper / Groq / SiliconFlow / 自建 Faster-Whisper 等 `verbose_json` 时间戳片段输出。
+ * OpenAI-compatible `/v1/audio/transcriptions` client.
+ * Supports Whisper / Groq / SiliconFlow / self-hosted Faster-Whisper `verbose_json` timestamp segment output.
  */
 @Singleton
 class OpenAiTranscriptionClient @Inject constructor(

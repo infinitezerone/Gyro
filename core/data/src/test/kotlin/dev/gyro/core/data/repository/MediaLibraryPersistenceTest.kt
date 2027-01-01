@@ -120,7 +120,7 @@ class MediaLibraryPersistenceTest {
     @Test
     fun missingPermission_safScanIncludesVideosPreviouslyCachedInMediaStore_andHidesMediaStore() = runTest(dispatcher) {
         val fixture = Fixture(scope = this, dispatcher = dispatcher, permissionGranted = false)
-        // 曾经扫描过但如今无权限或已软删除的 MediaStore 记录不应把 SAF 目录的同名文件去重掉
+        // A MediaStore record that was scanned before but is now unauthorized or soft-deleted must not dedup a same-named file in an SAF folder
         fixture.seedVisible(id = 1L, name = "kept.mkv", durationMs = 10_000L)
         fixture.seedInvisible(id = 2L, name = "heytap.mp4", durationMs = 20_000L, sizeBytes = 14_432_296L)
         fixture.markSyncedAt(0L)

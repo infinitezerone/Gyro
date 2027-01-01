@@ -1,4 +1,4 @@
-//! 原生渲染命令、常驻渲染线程与策略调度循环
+//! Native render commands, resident render thread and strategy dispatch loop
 
 #![cfg_attr(
     not(target_os = "android"),
@@ -22,7 +22,7 @@ pub enum RenderCommand {
     DetachSurface(Option<std::sync::mpsc::SyncSender<()>>),
     /// Recreate the window surface on the same window, honouring the current HDR colourspace.
     RebuildSurface,
-    /// 期望后端发生变化：把 `mpv_render_context` 收敛到当前期望值（见 `reconcile_render_context`）。
+    /// Desired backend changed: converge `mpv_render_context` to the current desired value (see `reconcile_render_context`).
     ReconcileRenderContext,
     Redraw,
     NotifyFrame,
@@ -36,26 +36,26 @@ pub enum RenderCommand {
     Shutdown,
 }
 
-/// `mpv_render_context` 收敛的两种触发来源。二者的区别就是行为的区别，因此必须显式区分。
+/// The two trigger sources for `mpv_render_context` convergence. Their difference is a behavioral difference, so they must be distinct.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReconcileTrigger {
-    /// 新 surface 上来：先补建缺失的 ctx，再看配置值是否相对上次尝试变了。
+    /// New surface arrived: first build a missing ctx, then check whether the config value changed since the last attempt.
     SurfaceAttached,
-    /// 配置值变了：只补建缺失的 ctx（上一次创建失败的恢复路径），已有 ctx 不动 ——
-    /// 后端是创建参数，配置只在下一次 attach 时生效，避免运行中反复拆建。
+    /// Config value changed: only build a missing ctx (the recovery path after a failed creation); leave an existing ctx alone --
+    /// backend is a creation parameter, config only takes effect on the next attach, avoiding repeated teardown at runtime.
     DesiredChanged,
 }
 
-/// 渲染上下文唯一的收敛点，也是唯一允许创建 `mpv_render_context` 的地方。
+/// The single convergence point for the render context and the only place allowed to create `mpv_render_context`.
 ///
-/// 合法触发只有三个：`AttachSurface`（`SurfaceAttached`）、期望后端变化
-/// （`DesiredChanged`），以及显式重试（同样走 `DesiredChanged`，ctx 为空即补建）。
-/// 热路径（`Redraw` / `NotifyFrame` / `RebuildSurface`）只画不建，见
-/// [`render_pipeline_frame`]。
+/// Only three legal triggers: `AttachSurface` (`SurfaceAttached`), desired backend change
+/// (`DesiredChanged`), and explicit retry (also `DesiredChanged`; builds when ctx is empty).
+/// Hot paths (`Redraw` / `NotifyFrame` / `RebuildSurface`) only draw, never build; see
+/// [`render_pipeline_frame`].
 ///
-/// 之前"补建"和"按配置重建"分散在 attach 分支和一个一次性命令里，谁都不完整：attach 负责
-/// 重建却不管失败恢复，命令负责补建却不认配置变化。这里把两者合成一次收敛，触发来源只影响
-/// 是否允许重建已有 ctx，不再影响"要不要建"。
+/// Previously 'rebuild' and 'rebuild on config' were scattered across the attach branch and a one-shot command, neither complete: attach
+/// rebuilt but ignored failure recovery, the command rebuilt but ignored config changes. They now converge in one place; the trigger source only decides
+/// whether an existing ctx may be rebuilt, no longer whether to build at all.
 #[cfg(target_os = "android")]
 unsafe fn reconcile_render_context(
     strategy: &mut Box<dyn RenderStrategy>,
@@ -76,8 +76,8 @@ unsafe fn reconcile_render_context(
     if trigger == ReconcileTrigger::DesiredChanged {
         return;
     }
-    // 后端是创建参数：只在"配置值相对上次尝试发生了变化"时重建一次。
-    // 不用 active 判断，否则失败配置在每次 attach 都会重复失败一遍。
+    // Backend is a creation parameter: rebuild once only when 'the config value changed relative to the last attempt'.
+    // Do not use active to decide, otherwise a failing config would fail again on every attach.
     if super::attempted_mpv_renderer() != super::desired_mpv_renderer()
         && strategy.recreate_render_context(mpv_render_ctx)
     {
@@ -138,7 +138,7 @@ pub fn render_sender() -> Option<Sender<RenderCommand>> {
         .and_then(|guard| guard.as_ref().map(|h| h.sender.clone()))
 }
 
-/// 期望后端变化后的收敛请求（幂等：已有 ctx 时什么都不做，等下一次 attach 生效）。
+/// Convergence request after the desired backend changes (idempotent: no-op with an existing ctx, effective on the next attach).
 pub fn request_reconcile_render_context() {
     if let Some(sender) = render_sender() {
         let _ = sender.send(RenderCommand::ReconcileRenderContext);
@@ -254,7 +254,7 @@ fn boost_render_thread_priority() {
             prio: std::ffi::c_int,
         ) -> std::ffi::c_int;
     }
-    // PRIO_PROCESS = 0, who = 0 (当前调用线程), -4 对应 Android 的 THREAD_PRIORITY_DISPLAY
+    // PRIO_PROCESS = 0, who = 0 (current calling thread), -4 maps to Android's THREAD_PRIORITY_DISPLAY
     unsafe {
         let rc = setpriority(0, 0, -4);
         if rc == 0 {
@@ -267,11 +267,11 @@ fn boost_render_thread_priority() {
     }
 }
 
-/// 渲染管线模板执行器：统一管理就绪检查、渲染执行与跳帧兜底。
+/// Render pipeline template executor: centralizes readiness checks, render execution and frame-skip fallback.
 ///
-/// 这里**只画不建**：`mpv_render_context` 的创建只允许发生在
-/// [`reconcile_render_context`]（attach / 期望后端变化 / 显式重试三个入口）。
-/// 创建失败后 ctx 为空时本函数直接跳过，避免每次重绘都重新尝试创建一次。
+/// **Draw only, never build** here: `mpv_render_context` creation may only happen in
+/// [`reconcile_render_context`] (attach / desired backend change / explicit retry).
+/// After a failed creation with ctx empty, this function skips immediately so every redraw does not retry creation.
 #[inline]
 fn render_pipeline_frame(
     strategy: &mut Box<dyn RenderStrategy>,
@@ -394,8 +394,8 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                             ));
                             render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
                             if mpv_render_ctx.is_null() {
-                                // 重建本身成功但上下文缺失：只画不建的路径会跳过绘制，
-                                // 不打出这句的话"Surface 已重建"会误导排查方向。
+                                // Rebuild itself succeeded but the context is missing: the draw-only path skips drawing,
+                                // without this message 'Surface rebuilt' would mislead debugging.
                                 nlog(&format!(
                                     "{}: Surface 已重建但 render context 缺失，跳过绘制",
                                     strategy.name()
@@ -494,7 +494,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
     use std::sync::Arc;
 
-    /// 记录"是否被创建/绘制/跳帧"，用于守住"热路径只画不建"。
+    /// Records 'created / drew / skipped', guarding the 'hot paths only draw' rule.
     #[derive(Default)]
     struct Counters {
         created: AtomicUsize,
@@ -563,15 +563,15 @@ mod tests {
         })
     }
 
-    /// 一个"非空但不解引用"的哨兵指针：本模块只判断 `is_null`，从不访问其指向内存。
+    /// A sentinel pointer that is non-null but never dereferenced: this module only checks `is_null` and never reads its memory.
     fn non_null_ctx() -> *mut std::ffi::c_void {
         std::ptr::NonNull::<std::ffi::c_void>::dangling().as_ptr()
     }
 
     #[test]
     fn pipeline_never_creates_render_context() {
-        // 创建失败后 ctx 为空：Redraw / NotifyFrame / 着色器恢复超时都只允许跳过，
-        // 不允许在失败状态下一遍遍重试 mpv_render_context_create。
+        // ctx is empty after a failed creation: Redraw / NotifyFrame / shader recovery timeout may only skip,
+        // Must not retry mpv_render_context_create over and over in the failed state.
         let counters = Arc::new(Counters::default());
         let mut strategy = strategy(true, &counters);
         let mut ctx: *mut std::ffi::c_void = std::ptr::null_mut();

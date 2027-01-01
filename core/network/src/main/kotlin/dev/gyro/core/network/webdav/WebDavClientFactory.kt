@@ -10,8 +10,8 @@ import javax.inject.Singleton
 import okhttp3.OkHttpClient
 
 /**
- * 按来源派生 WebDAV 客户端：从共享基座（@BaseHttpClient）`newBuilder()` 出发，
- * 连接池复用；按认证/TLS/请求头配置摘要缓存客户端，避免每次 Range 请求重建 `SSLContext`。
+ * Derives a WebDAV client per source: starts from `newBuilder()` on the shared base (@BaseHttpClient),
+ * reusing the connection pool; caches clients by a digest of auth/TLS/header config so `SSLContext` is not rebuilt on every Range request.
  */
 @Singleton
 class WebDavClientFactory @Inject constructor(
@@ -31,7 +31,7 @@ class WebDavClientFactory @Inject constructor(
             size > MAX_CACHED_CLIENTS
     }
 
-    /** 构造或复用 [source] 的客户端：双层认证（预置 Basic + Digest 401 重试）+ 可选信任自签 TLS。 */
+    /** Builds or reuses the client for [source]: dual-layer auth (preemptive Basic + Digest 401 retry) + optional trust of self-signed TLS. */
     fun create(source: RemoteSource): OkHttpClient {
         val key = ClientKey(
             username = source.username,
@@ -55,7 +55,7 @@ class WebDavClientFactory @Inject constructor(
         .apply {
             val parsedHeaders = RemoteSourceHeaders.parse(source.customHeaders)
             if (parsedHeaders.isNotEmpty()) {
-                // 使用 header() 覆盖基座的同名头（例如自定义 User-Agent 覆盖默认 Gyro-android）。
+                // header() overrides same-named headers on the base (e.g. a custom User-Agent overriding the default Gyro-android).
                 addInterceptor { chain ->
                     val builder = chain.request().newBuilder()
                     for ((name, value) in parsedHeaders) {
@@ -65,8 +65,8 @@ class WebDavClientFactory @Inject constructor(
                 }
             }
             if (source.username.isNotEmpty()) {
-                // 双层认证：拦截器预置 Basic（多数服务器一次通过）；对要求 Digest 的
-                // 服务器（部分 NAS），401 挑战后由 authenticator 按 RFC2617 重试。
+                // Dual-layer auth: the interceptor preemptively sets Basic (passes on most servers); for servers requiring Digest
+                // (some NAS devices), the authenticator retries per RFC2617 after a 401 challenge.
                 val token = java.util.Base64.getEncoder().encodeToString(
                     "${source.username}:${source.password}".toByteArray(Charsets.UTF_8)
                 )

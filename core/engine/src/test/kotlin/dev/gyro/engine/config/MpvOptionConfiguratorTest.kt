@@ -416,7 +416,7 @@ class MpvOptionConfiguratorTest {
         configurator.apply(withFont, emptyMap(), UserSettings(subtitleFontFamily = "Source Han Sans"))
         assertEquals("Source Han Sans", withFont.options["sub-font"])
 
-        // 用户 mpv.conf 仍然可以覆盖 GUI 选择（Layer 3 在 Layer 2 之后）。
+        // The user's mpv.conf can still override the GUI choice (Layer 3 runs after Layer 2).
         val overrideBridge = FakeMpvNativeBridge()
         configurator.apply(
             overrideBridge,

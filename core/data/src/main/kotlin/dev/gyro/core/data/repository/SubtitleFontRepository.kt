@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 interface SubtitleFontRepository {
     val fonts: Flow<List<SubtitleFont>>
     suspend fun importFonts(uris: List<Uri>): SubtitleFontImportResult
-    /** 导入前预扫描：给出可导入数量、被忽略的非字体数量、是否超上限。 */
+    /** Pre-import scan: reports importable count, ignored non-font count and whether the limit is exceeded. */
     suspend fun scanFontFolder(treeUri: Uri): SubtitleFontFolderScan
     suspend fun importFontsFromFolder(treeUri: Uri): SubtitleFontImportResult
     suspend fun deleteFont(fileName: String): Boolean

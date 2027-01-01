@@ -25,8 +25,8 @@ import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 
 /**
- * AI 字幕「外观」面板：避让、自由拖动、独立样式覆盖。
- * 位置仅保存在 AI 字幕自己的设置里，不触碰原生字幕轨或全局 mpv 样式。
+ * AI subtitle 'appearance' panel: avoidance, free dragging, independent style overrides.
+ * Position is stored only in AI subtitle settings and never touches native subtitle tracks or global mpv styles.
  */
 @Composable
 internal fun AiSubtitleAppearanceSheet(

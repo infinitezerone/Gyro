@@ -81,7 +81,7 @@ class ScreenSerializationTest {
             Screen.FolderDetail(null),
             Screen.Search(FolderId("ms:Anime")),
             Screen.Search(null),
-            // 非 LOCAL 作用域也必须完整往返，否则 Navigation 3 保存/恢复后会退回本地搜索。
+            // Non-LOCAL scopes must round-trip completely, otherwise Navigation 3 falls back to local search after save/restore.
             Screen.Search(scope = SearchScope.PLAYLIST),
             Screen.Search(FolderId("ms:Anime"), SearchScope.PLAYLIST),
             Screen.RemoteSourceEditor(),

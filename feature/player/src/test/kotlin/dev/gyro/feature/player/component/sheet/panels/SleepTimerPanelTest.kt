@@ -119,7 +119,7 @@ class SleepTimerPanelTest {
 
         val startLabel = composeRule.activity.getString(R.string.action_start_timer)
 
-        // 点选 01 小时 46 分钟 (106 分钟) 并确认
+        // Tap 01 hours 46 minutes (106 minutes) and confirm
         composeRule.onAllNodesWithText("01").onFirst().performClick()
         composeRule.onNodeWithText("46").performClick()
         composeRule.onNodeWithText(
@@ -142,7 +142,7 @@ class SleepTimerPanelTest {
             }
         }
 
-        // 初始 00 小时 01 分钟，向上点 "00" 后总时长归 0，"开启定时" 应禁用
+        // Starts at 00 hours 01 minute; tapping "00" up brings the total to 0, so "Start timer" should be disabled
         composeRule.onAllNodesWithText("00").onLast().performClick()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_start_timer))
             .assertIsNotEnabled()

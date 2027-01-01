@@ -30,9 +30,7 @@ private const val MAX_VISIBLE_DANMAKU = 80
 private const val MIN_SCROLL_DURATION_MS = 3_000L
 private const val MAX_SCROLL_DURATION_MS = 24_000L
 
-/**
- * 经过弹道排版预计算后的弹幕实例。
- */
+/** Danmaku instance after trajectory layout precomputation. */
 internal data class PositionedDanmaku(
     val item: DanmakuItem,
     val trackIndex: Int,
@@ -40,9 +38,7 @@ internal data class PositionedDanmaku(
     val durationMs: Long,
 )
 
-/**
- * 恒定像素速度模型下判定滚动弹道对于候选弹幕是否安全（前一条尾巴已完全离开右边界并留出间距）。
- */
+/** Under the constant pixel-speed model, decides whether a scrolling track is safe for a candidate danmaku (the previous tail has fully left the right edge with spacing). */
 internal fun isScrollTrackSafe(
     lastTimeMs: Long,
     lastWidth: Float,
@@ -56,8 +52,8 @@ internal fun isScrollTrackSafe(
 }
 
 /**
- * 基于恒定像素速度与防重叠弹道分配算法，为整组弹幕预计算弹道、时长与排版。
- * 弹道全部占满时跳过溢出弹幕，避免高能片段多层糊成一团。
+ * Precomputes track, duration and layout for a whole batch of danmaku using constant pixel speed and anti-overlap track allocation.
+ * Overflow danmaku are skipped when all tracks are full, avoiding a smeared mess during intense scenes.
  */
 internal fun computeDanmakuLayout(
     danmakus: List<DanmakuItem>,
@@ -120,9 +116,7 @@ internal fun computeDanmakuLayout(
     return result
 }
 
-/**
- * 二分查找当前活跃时间窗口的已排版弹幕，并限制单帧最大绘制条数。
- */
+/** Binary-searches laid-out danmaku in the current active time window and caps the number drawn per frame. */
 internal fun findActivePositionedDanmakus(
     danmakus: List<PositionedDanmaku>,
     currentMs: Long,
@@ -157,9 +151,7 @@ internal fun findActivePositionedDanmakus(
     return result
 }
 
-/**
- * 高性能 Compose Canvas 弹幕渲染层。
- */
+/** High-performance Compose Canvas danmaku render layer. */
 @Composable
 fun DanmakuOverlay(
     danmakus: List<DanmakuItem>,

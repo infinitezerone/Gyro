@@ -24,13 +24,13 @@ import dev.gyro.core.designsystem.component.overlay.GyroAlertDialog
 import dev.gyro.core.designsystem.component.settings.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.settings.GyroOptionItem
 
-/** 合集目标文件夹的轻量 UI 选项。 */
+/** Lightweight UI option for a collection target folder. */
 data class FavoriteFolderOption(
     val id: String,
     val title: String,
 )
 
-/** 合集/目录共用的单行文本输入对话框。 */
+/** Single-line text input dialog shared by collections and directories. */
 @Composable
 fun GyroNameInputDialog(
     title: String,
@@ -79,9 +79,7 @@ fun GyroNameInputDialog(
     )
 }
 
-/**
- * 统一的「添加到合集」目标选择弹窗（选择已有合集，或「＋ 新建合集」）。
- */
+/** Unified 'Add to collection' target dialog (pick an existing collection or '+ New collection'). */
 @Composable
 fun FavoriteTargetPickerSheet(
     folders: List<FavoriteFolderOption>,
@@ -139,7 +137,7 @@ fun FavoriteTargetPickerSheet(
     }
 }
 
-/** 将结构化 [RemoteError] 映射为面向用户的本地化错误说明。 */
+/** Maps a structured [RemoteError] to a user-facing localized error message. */
 @Composable
 fun RemoteError.localizedMessage(): String = when (this) {
     RemoteError.AuthFailed -> stringResource(R.string.remote_error_auth_failed)

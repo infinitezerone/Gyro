@@ -33,9 +33,9 @@ data class MediaItemEntity(
     val height: Int,
     val dateModified: Long,
     val folderName: String,
-    /**
-     * 所在文件夹的稳定标识：MediaStore 取 RELATIVE_PATH，SAF 留空由 uri 推导。
-     * 媒体库与文件夹设置都以它为分组依据，不能用只有叶子名的 `folderName`。
+        /**
+     * Stable identifier of the containing folder: MediaStore uses RELATIVE_PATH while SAF leaves it empty and derives it from the uri.
+     * Both the library and folder settings group by it; never use `folderName`, which only holds the leaf name.
      */
     val folderKey: String? = null,
     val mimeType: String?,

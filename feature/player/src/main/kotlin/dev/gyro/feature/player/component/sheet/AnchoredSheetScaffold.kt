@@ -238,7 +238,7 @@ internal class AnchoredSheetState(
 
     fun updateBounds(distancePx: Float, landscape: Boolean) {
         if (distancePx <= 0f) return
-        // 退场阶段冻结锚点：避免竖屏恢复系统栏或外层重组触发 updateAnchors 抢锁瞬移/打断退场弹簧。
+        // Freeze anchors during exit: avoids portrait system-bar restore or outer recomposition triggering updateAnchors and causing a snap/jump that breaks the exit spring.
         if (isClosing && !anchoredState.offset.isNaN()) return
         val uninitialized = anchoredState.offset.isNaN()
         val orientationChanged = isLandscape != landscape
@@ -370,8 +370,8 @@ private fun Modifier.anchoredSheetLayout(
 }
 
 /**
- * 统一的自定义锚点抽屉外壳：基于 Compose 1.12 [AnchoredDraggableState] + [snapFlingBehavior]，
- * 统一接管入场/退场动画、跟手拖拽、速度敏感 Fling、蒙层透明度及竖屏视频避让联动。
+ * Unified custom-anchor sheet shell built on Compose 1.12 [AnchoredDraggableState] + [snapFlingBehavior],
+ * taking over enter/exit animations, drag tracking, velocity-sensitive fling, scrim alpha and portrait video avoidance.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -459,8 +459,8 @@ internal fun AnchoredSheetScaffold(
         }
     }
 
-    // 竖屏下内容列表与抽屉共享纵向滑动：列表消费到顶后的余量下拉抽屉，
-    // 抽屉离开 Open 后的一切上下拖拽与甩手都优先由抽屉消费。
+    // In portrait the content list and sheet share vertical scroll: leftover scroll at the list top pulls the sheet down,
+    // and once the sheet leaves Open, all vertical drags and flings belong to the sheet.
     val nestedScrollConnection = remember(sheetState, isLandscape, notifyContentScroll) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -511,8 +511,8 @@ internal fun AnchoredSheetScaffold(
         }
     }
 
-    // 横屏抽屉宽度自适应：跟窗口宽度走（42%），下限 340dp 保证 10 段均衡器与控件不挤，
-    // 上限 400dp 避免占掉半屏遮挡视频。
+    // Landscape sheet width follows the window (42%); a 340dp lower bound keeps the 10-band equalizer and controls uncrowded,
+    // a 400dp upper bound avoids covering half the screen and blocking video.
     val landscapeDrawerWidth = with(LocalDensity.current) {
         val windowWidth = LocalWindowInfo.current.containerSize.width.toDp()
         minOf(400.dp, maxOf(340.dp, windowWidth * 0.42f))
@@ -528,7 +528,7 @@ internal fun AnchoredSheetScaffold(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 透明全屏点击层：保留点空白处关闭抽屉，不再压暗视频画面。
+        // Transparent full-screen tap layer: tapping empty space still closes the sheet without dimming the video.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -540,7 +540,7 @@ internal fun AnchoredSheetScaffold(
                 )
         )
 
-        // anchoredDraggable 必须位于 anchoredSheetLayout 之前，保证触摸坐标系固定不抖动。
+        // anchoredDraggable must precede anchoredSheetLayout so the touch coordinate system stays stable without jitter.
         Box(
             modifier = sheetModifier
                 .preferredFrameRate(if (isMotionActive) FrameRateCategory.High else FrameRateCategory.Default)
@@ -576,7 +576,7 @@ internal fun AnchoredSheetScaffold(
                     GyroShapes.Sheet
                 },
                 color = if (isLandscape) {
-                    // 横屏浮在视频上，用播放页 profile 的半透明面板；不手调 alpha。
+                    // Landscape floats over video: use the player profile translucent panel; never hand-tune alpha.
                     GyroPlayer.Tokens.sheetBackgroundTranslucent
                 } else {
                     GyroPlayer.Tokens.sheetBackground
@@ -609,9 +609,9 @@ internal fun AnchoredSheetScaffold(
                                             .union(WindowInsets.statusBars)
                                             .only(WindowInsetsSides.Top),
                                     )
-                                    // 横屏是整高侧边抽屉，底部只避让「实际可见」的导航条（并兼顾 180° 倒置底边挖孔）。
-                                    // IgnoringVisibility 在沉浸播放（导航条已隐藏）时仍按条高留白，
-                                    // 再叠加内容自身的底部留白，就成了明显的空档。
+                                    // Landscape uses a full-height side sheet; the bottom only avoids the actually visible navigation bar (also handling the 180-degree reversed cutout edge).
+                                    // IgnoringVisibility keeps reserving the bar height even during immersive playback (bar hidden),
+                                    // which stacks with the content's own bottom padding to create an obvious empty gap.
                                     .windowInsetsPadding(
                                         WindowInsets.displayCutout
                                             .union(WindowInsets.navigationBars)
@@ -622,9 +622,9 @@ internal fun AnchoredSheetScaffold(
                             }
                         )
                 ) {
-                    // 关闭内容 overscroll：列表到顶后继续下拉直接进入 nestedScroll 驱动抽屉，
-                    // 避免先触发拉伸回弹导致手感滞后。
-                    // 横屏抽屉浮在视频上时，统一提供半透明抽屉色板，让内部卡片与组件同步半透明。
+                    // Disable content overscroll: continued pulls at the list top go straight to nestedScroll driving the sheet,
+                    // avoiding a stretch-rebound that makes the feel lag.
+                    // When the landscape sheet floats over video, provide the translucent sheet palette uniformly so inner cards and components match.
                     val baseScheme = LocalGyroColorScheme.current
                     val playerTokens = GyroPlayer.Tokens
                     val contentColorScheme = remember(isLandscape, baseScheme, playerTokens) {

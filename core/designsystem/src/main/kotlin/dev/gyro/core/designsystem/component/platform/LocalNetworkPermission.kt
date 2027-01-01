@@ -14,11 +14,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
 /**
- * 统一的本地网络权限（`ACCESS_LOCAL_NETWORK`，Android 16+ 本地网络保护）申请包装。
- * 首页打开远程来源、编辑页测试连接 / SMB 扫描共用这一个入口，避免各页自带一套 launcher。
+ * Unified wrapper for requesting local network permission (`ACCESS_LOCAL_NETWORK`, Android 16+ local network protection).
+ * The home remote sources entry and the editor's connection test / SMB scan share this single entry instead of each page owning a launcher.
  */
 fun interface LocalNetworkPermissionRunner {
-    /** 已授权（或低版本无需权限）时同步执行 [onGranted]；否则弹系统窗，按结果二选一回调。 */
+    /** Calls [onGranted] synchronously when granted (or when older versions need no permission); otherwise shows the system dialog and invokes one of the two callbacks. */
     operator fun invoke(onGranted: () -> Unit, onDenied: () -> Unit)
 }
 

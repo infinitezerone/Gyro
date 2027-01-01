@@ -24,11 +24,11 @@ data class PlayerScrubSnapshot(
 )
 
 /**
- * 逐帧画廊里正在编辑的区间类型。
+ * Range type being edited in the frame-by-frame gallery.
  *
- * 一次只编辑单段区间（A-B 循环 / 片头 / 片尾），避免多组手柄和动作行同时堆叠。
- * 它只描述「当前编辑哪一段」，不含区间数据本身；区间仍由 A-B 状态 / SkipProfile 持有。
- * 纯 UI 展开状态、只服务播放器，因此留在 `:feature:player` 而不是 `:core:model`。
+ * Only one range is edited at a time (A-B loop / intro / outro), avoiding stacked handles and action rows.
+ * It only describes 'which segment is being edited' and holds no range data; ranges stay in A-B state / SkipProfile.
+ * Pure UI expansion state serving only the player, so it lives in `:feature:player` rather than `:core:model`.
  */
 enum class GalleryRangeMode {
     AB_LOOP,
@@ -107,7 +107,7 @@ class PlayerScrubState internal constructor(
         )
     }
 
-    /** 入口菜单里切换到另一类区间；传 null 表示收起所有区间控件，只看胶卷。 */
+    /** Switches to another range type in the entry menu; null collapses all range controls and shows only the filmstrip. */
     fun selectRangeMode(mode: GalleryRangeMode?) {
         if (!state.isPreciseSeeking) return
         state = state.copy(rangeMode = mode)

@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.theme.GyroPlayer
 
 /**
- * 逐帧画廊的内联双端点操作条：`[起点] [终点] [清除]`。
+ * Inline two-endpoint action row of the frame-by-frame gallery: `[start] [end] [clear]`.
  *
- * 与底部时间码同处一行，A-B 循环、片头、片尾三组共用同一套紧凑胶囊。
+ * Shares a row with the bottom timecode; the same compact capsule is used by A-B loop, intro and outro.
  */
 @Composable
 internal fun GalleryRangeActionRow(
@@ -81,9 +81,7 @@ internal fun GalleryRangeActionRow(
     }
 }
 
-/**
- * 单个端点胶囊：未设置时显示「设 A」这类引导文案，设置后显示时间并高亮。
- */
+/** Single endpoint capsule: shows guidance like 'Set A' when unset, and the time highlighted once set. */
 @Composable
 private fun GalleryRangeChip(
     label: String,

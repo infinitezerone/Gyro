@@ -39,21 +39,19 @@ enum class HistoryPlaybackFilter {
     REMOTE,
 }
 
-/**
- * Gyro 全局类型安全页面路由定义 (Navigation 3)
- */
+/** Gyro global type-safe screen route definitions (Navigation 3) */
 @Serializable
 sealed interface Screen : NavKey {
 
-    /** 首页「本地」一级目的地。 */
+    /** Home 'Local' top-level destination. */
     @Serializable
     data object Local : Screen
 
-    /** 首页「网络」一级目的地。 */
+    /** Home 'Network' top-level destination. */
     @Serializable
     data object Network : Screen
 
-    /** 首页「播单」一级目的地。 */
+    /** Home 'Playlists' top-level destination. */
     @Serializable
     data object Playlist : Screen
 
@@ -102,7 +100,7 @@ sealed interface Screen : NavKey {
     @Serializable
     data object DanmakuSettings : Screen
 
-    /** 自定义字幕字体的独立管理页。 */
+    /** Standalone management page for custom subtitle fonts. */
     @Serializable
     data object SubtitleFonts : Screen
 
@@ -112,16 +110,16 @@ sealed interface Screen : NavKey {
     @Serializable
     data object AiSubtitleSettings : Screen
 
-    /** 远程来源目录浏览页（SMB / WebDAV）；[initialPath] 用于收藏夹的目录快捷方式直达。 */
+    /** Remote source directory browser (SMB / WebDAV); [initialPath] jumps straight to a folder shortcut target. */
     @Serializable
     data class RemoteBrowser(
         val sourceId: String,
         val initialPath: String? = null,
     ) : Screen
 
-    /**
-     * 远程来源编辑页；[sourceId] 为 null 表示新增，[initialType] 只对新增生效。
-     * [browseAfterSave] 为 false 时新建保存后返回上一页（备份页），为 true 时直接进入远程浏览。
+        /**
+     * Remote source editor page; [sourceId] null means new, and [initialType] only applies to new sources.
+     * [browseAfterSave] false returns to the previous page after saving (backup page); true goes straight to remote browsing.
      */
     @Serializable
     data class RemoteSourceEditor(
@@ -130,13 +128,13 @@ sealed interface Screen : NavKey {
         val browseAfterSave: Boolean = true,
     ) : Screen
 
-    /** 播放历史独立浏览页。 */
+    /** Standalone playback history page. */
     @Serializable
     data class History(
         val initialFilter: HistoryPlaybackFilter = HistoryPlaybackFilter.ALL,
     ) : Screen
 
-    /** 浏览采集独立访问历史页。 */
+    /** Standalone visit history page for browsing discoveries. */
     @Serializable
     data object BrowserHistory : Screen
 
@@ -150,19 +148,19 @@ sealed interface Screen : NavKey {
         val initialUrl: String? = null,
     ) : Screen
 
-    /** 本地播单虚拟目录页（汇总设备上自动扫描到的 M3U/M3U8/PLS 播单）。 */
+    /** Local playlist virtual directory page (aggregates M3U/M3U8/PLS playlists auto-discovered on the device). */
     @Serializable
     data object LocalPlaylists : Screen
 
-    /** 本地文件夹详情页（浏览指定 [FolderId] 下的全部视频；为 null 表示全部视频）。 */
+    /** Local folder detail page (browses all videos under [FolderId]; null means all videos). */
     @Serializable
     data class FolderDetail(
         val folderId: FolderId? = null,
     ) : Screen
 
-    /**
-     * 统一搜索页。搜索域由入口决定，页面内不再切换：
-     * 首页「本地」进 [SearchScope.LOCAL]，收藏播单进 [SearchScope.PLAYLIST]；[initialFolder] 非空时把本地检索预选到该目录（文件夹内部搜索）。
+        /**
+     * Unified search page. The search domain is decided by the entry point and not switched in-page:
+     * Home 'Local' enters [SearchScope.LOCAL], favorites/playlists enter [SearchScope.PLAYLIST]; a non-null [initialFolder] preselects that folder for local search (in-folder search).
      */
     @Serializable
     data class Search(
@@ -170,7 +168,7 @@ sealed interface Screen : NavKey {
         val scope: SearchScope = SearchScope.LOCAL,
     ) : Screen
 
-    /** 合集详情页（浏览指定合集/子合集下的全部条目）。 */
+    /** Collection detail page (browses all items under a collection/sub-collection). */
     @Serializable
     data class CollectionDetail(
         val folderId: String,
@@ -178,6 +176,6 @@ sealed interface Screen : NavKey {
     ) : Screen
 }
 
-/** 是否为首页三大一级目的地（本地 / 网络 / 播单）。 */
+/** Whether this is one of the three top-level home destinations (Local / Network / Playlists). */
 val Screen.isHomeDestination: Boolean
     get() = this is Screen.Local || this is Screen.Network || this is Screen.Playlist

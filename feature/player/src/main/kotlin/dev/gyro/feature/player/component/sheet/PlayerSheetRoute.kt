@@ -5,9 +5,9 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.playback.session.PlaylistRepeatMode
 
 /**
- * 播放页抽屉的唯一路由来源（抽屉首页 <-> 专注单层子页，最多 2 层，无返回键）。
+ * The single route source for the player sheet (sheet home <-> focused single-level subpage, at most 2 levels, no back button).
  *
- * [titleRes] 同时作为二级页标题，[parent] 始终为 null 或 [SETTINGS_HUB]，[key] 用于调试与状态标识。
+ * [titleRes] doubles as the subpage title, [parent] is always null or [SETTINGS_HUB], and [key] is used for debugging and state identity.
  */
 sealed class PlayerSheetRoute(
     @StringRes val titleRes: Int,
@@ -31,9 +31,7 @@ sealed class PlayerSheetRoute(
     data object CHAPTERS : PlayerSheetRoute(R.string.page_chapters, SETTINGS_HUB, "chapters")
 }
 
-/**
- * 循环切换列表播放模式：单集播放 -> 顺序连播 -> 列表循环 -> 单片循环 -> 单集播放。
- */
+/** Cycles the playlist play mode: single -> sequential -> playlist loop -> single-track loop -> single. */
 internal fun nextPlaylistRepeatMode(current: PlaylistRepeatMode): PlaylistRepeatMode = when (current) {
     PlaylistRepeatMode.STOP -> PlaylistRepeatMode.SEQUENTIAL
     PlaylistRepeatMode.SEQUENTIAL -> PlaylistRepeatMode.LOOP_ALL

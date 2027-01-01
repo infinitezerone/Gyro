@@ -33,13 +33,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * SMB2/3 浏览器（smbj）。
+ * SMB2/3 browser (smbj).
  *
- * - 支持显式指定共享名或留空自动枚举：`source.share` 为空时，根目录通过 `IPC$`/`srvsvc`
- *   列出可见磁盘共享文件夹，进入后按首段路由到对应共享；
- * - 按 `(source, shareName)` 维护持久连接池，只在获取/重建 [DiskShare] 时加锁，实际文件读流与
- *   目录列举在锁外并发执行，Seek 与配套字幕拉取互不阻塞；
- * - 搭载 [RemoteListingCache] 内存目录缓存（5 分钟 TTL），支持 SWR 快速秒开。
+ * - Supports an explicit share name or auto-enumeration when empty: with `source.share` empty, the root uses `IPC$`/`srvsvc`
+ * to list disk share folders and routes to the share by first path segment;
+ * - Maintains a persistent connection pool per `(source, shareName)`, locking only when acquiring/rebuilding [DiskShare]; actual file reads and
+ * directory listings run concurrently outside the lock, so seeking and subtitle fetching never block each other;
+ * - Ships [RemoteListingCache] in-memory listing cache (5 minute TTL) for fast SWR opens.
  */
 @Singleton
 class SmbBrowser @Inject constructor(
@@ -119,7 +119,7 @@ class SmbBrowser @Inject constructor(
 
     private val sourceGenerations = mutableMapOf<String, Long>()
 
-    /** 使指定来源的目录缓存与 SMB 长连接失效（例如来源配置被修改或删除）。 */
+    /** Invalidates the directory cache and SMB connections for the given source (e.g. after its config is edited or deleted). */
     override fun invalidateSource(sourceId: String) {
         if (sourceId.isBlank()) return
         listingCache.invalidateSource(sourceId)
@@ -151,7 +151,7 @@ class SmbBrowser @Inject constructor(
         }
     }
 
-    /** 使全部缓存的 SMB 连接及目录缓存失效。 */
+    /** Invalidates all cached SMB connections and directory caches. */
     internal fun invalidateConnection() {
         val entries = synchronized(poolLock) {
             sharePool.values.toList().also { sharePool.clear() }
@@ -163,7 +163,7 @@ class SmbBrowser @Inject constructor(
         }
     }
 
-    /** 远程文件大小（供中继计算 Content-Range）。 */
+    /** Remote file size (for the relay to compute Content-Range). */
     override fun fileSize(source: RemoteSource, path: String): Long {
         val (shareName, subPath) = resolveShareAndRelativePath(source, path)
             ?: throw IllegalArgumentException("SMB share missing in path: $path")
@@ -174,10 +174,10 @@ class SmbBrowser @Inject constructor(
         }
     }
 
-    /**
-     * 从 [start] 起向 [output] 写入 [length] 字节（中继的单个 HTTP 请求体）。
-     * 返回实际写入字节数；仅 SMB 传输层失败会失效连接，下游 [output] 写入失败（如客户端 seek 断开）
-     * 抛出 [ClientWriteAbortedException] 且不销毁 SMB 连接。
+        /**
+     * Writes [length] bytes of [path] into [output] from [start] (one relay HTTP response body).
+     * Returns the actual byte count; only SMB transport failures invalidate the connection, while downstream [output] write failures (e.g. a client seek disconnect)
+     * throw [ClientWriteAbortedException] without destroying the SMB connection.
      */
     override fun streamRange(
         source: RemoteSource,
@@ -220,7 +220,7 @@ class SmbBrowser @Inject constructor(
         }
     }
 
-    /** 在连接锁外执行 [block]，避免长流占锁阻塞并发 Seek、列目录或配套字幕拉取。 */
+    /** Runs [block] outside the connection lock so long streams do not hold it and block concurrent seeks, listings or subtitle fetches. */
     private fun <T> withShare(source: RemoteSource, shareName: String, block: (DiskShare) -> T): T {
         val share = getOrConnectShare(source, shareName)
         return try {
@@ -324,7 +324,7 @@ class SmbBrowser @Inject constructor(
     }
 
     private fun openAuthenticatedSession(source: RemoteSource): Pair<Connection, Session> {
-        // 端口 0（未配置）时回退 smbj 默认 445；否则尊重来源里填的端口（NAS 端口映射场景）。
+        // Port 0 (unconfigured) falls back to smbj's default 445; otherwise honor the port configured on the source (NAS port mapping).
         val connection = if (source.port > 0) {
             smbClient.connect(source.host, source.port)
         } else {
@@ -344,8 +344,8 @@ class SmbBrowser @Inject constructor(
                 connection.authenticate(auth)
             } catch (t: Throwable) {
                 if (!source.isAnonymous) throw t
-                // 部分 NAS 的「匿名」实际是 guest 账号：NULL session 被拒时降级 guest 重试，
-                // 仍失败则抛出原始异常（错误语义不变）。
+                // On some NAS devices 'anonymous' is really a guest account: when the NULL session is rejected, retry as guest,
+                // and rethrow the original exception if that still fails (error semantics unchanged).
                 try {
                     connection.authenticate(AuthenticationContext("guest", charArrayOf(), null))
                 } catch (_: Throwable) {
@@ -389,13 +389,13 @@ class SmbBrowser @Inject constructor(
         const val CHUNK_BYTES = 512 * 1024
         const val READ_BUFFER_BYTES = 1024 * 1024
 
-        /** SMB2 协议路径要求反斜杠分隔且无首尾斜杠。 */
+        /** SMB2 protocol paths require backslash separators with no leading or trailing slash. */
         internal fun toSmbPath(path: String): String = path.trim('/').replace('/', '\\')
 
-        /**
-         * 解析 `(shareName, 共享内相对路径)`：
-         * - 显式配置了 `source.share` 时，直接返回 `(share, path.trim('/'))`；
-         * - `source.share` 为空时，根目录返回 `null`（触发枚举共享名），非空路径以第一段为共享名。
+                /**
+         * Resolves `(shareName, path relative to share)`:
+         * - with `source.share` configured explicitly, returns `(share, path.trim('/'))` directly;
+         * - with `source.share` empty, the root returns `null` (triggering share enumeration), and a non-empty path takes its first segment as the share name.
          */
         internal fun resolveShareAndRelativePath(
             source: RemoteSource,

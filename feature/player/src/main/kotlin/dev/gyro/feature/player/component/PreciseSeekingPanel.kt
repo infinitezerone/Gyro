@@ -95,12 +95,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
 /**
- * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
+ * YouTube-style frame-step filmstrip panel (PreciseSeekingPanel)
  *
- * 纯声明式 Compose UI 组件：
- * - 绝不在此处执行 I/O、解码、节流计时或句柄创建，纯粹只响应状态并派发用户事件；
- * - 拖动进度条或滑动缩略图胶卷时，派发 [onPreciseSeek] 事件给 `PlayerScrubState` 节流调度；
- * - 缩略图由业务层通过 [loadThumbnail] 提供。
+ * Purely declarative Compose UI component:
+ * - never performs IO, decoding, throttle timing or handle creation here; only reacts to state and dispatches user events;
+ * - dragging the progress bar or scrolling the thumbnail filmstrip dispatches [onPreciseSeek] to `PlayerScrubState` for throttling;
+ * - thumbnails are provided by the business layer via [loadThumbnail].
  */
 @Composable
 fun PreciseSeekingPanel(
@@ -142,7 +142,7 @@ fun PreciseSeekingPanel(
         val effectiveIsLandscape = windowLayout.isLandscape
         val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
-        // 关键帧自适应分档：契合常规视频 3~5s 关键帧间隔，大幅减少相同重复帧并实现极速渲染
+        // Adaptive keyframe bracketing: matches the typical 3-5s keyframe interval, cutting duplicate frames and rendering fast
         val stepMs = remember(durationMs) { filmstripStepMs(durationMs) }
         val totalSteps = remember(durationMs, stepMs) { filmstripStepCount(durationMs, stepMs) }
 
@@ -166,7 +166,7 @@ fun PreciseSeekingPanel(
 
         val latestTimePosProvider by rememberUpdatedState(timePosMsProvider)
 
-        // 首次进入精准微调时，重置单一时间驱动源并滚动对齐至当前位置
+        // On first entry to frame-step mode, reset the single time driver and scroll-align to the current position
         LaunchedEffect(scrubState.isPreciseSeeking, durationMs) {
             val targetMs = if (scrubState.isActive && durationMs > 0L) {
                 (scrubState.fraction * durationMs).toLong().coerceIn(0L, durationMs)
@@ -184,7 +184,7 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 1. 拖动上方进度条时（TIMELINE_DRAG），单向联动水平滚动缩略图胶卷条
+        // 1. Dragging the upper progress bar (TIMELINE_DRAG) one-way syncs the horizontal filmstrip scroll
         LaunchedEffect(scrubState.fraction, timeController.driver) {
             if (timeController.driver == GalleryTimeDriver.TIMELINE_DRAG &&
                 !listState.isScrollInProgress && durationMs > 0L
@@ -199,7 +199,7 @@ fun PreciseSeekingPanel(
             computedStateOf { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }
         }
 
-        // 2. 缩略图胶卷条当前指示的时间（以 LazyRow 视口正中心线对齐为准，起点=首帧左沿，终点=末帧右沿）
+        // 2. Time at the filmstrip's center indicator (aligned to the LazyRow viewport center; start = first frame's left edge, end = last frame's right edge)
         val currentScrollTimeMs by remember(durationMs, stepMs, slotWidthPx) {
             derivedStateOf {
                 val layoutInfo = listState.layoutInfo
@@ -286,7 +286,7 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 引擎驱动（暂停/逐帧）：单向同步胶卷条与时间轴进度，不回发 seek
+        // Engine driven (pause/frame-step): one-way sync the filmstrip and timeline progress without seeking back
         val externalTimeMs = latestTimePosProvider()
         LaunchedEffect(externalTimeMs, timeController.driver) {
             timeController.clearPendingSeekIfReached(externalTimeMs)
@@ -318,7 +318,7 @@ fun PreciseSeekingPanel(
         }
 
         val padHours = durationMs >= 3_600_000L
-        // 片头/片尾标定既要求视频能定位到所在文件夹（设定按剧集保存），也要求时长足够长。
+        // Intro/outro calibration requires both an identifiable containing folder (settings are saved per series) and a long enough duration.
         val skipToolsAvailable = rangeState.skipCalibrationAvailable && SkipTimeline.supportsCalibration(durationMs)
 
         val loopAccent = GyroPlayer.Tokens.timelineLoopAccent
@@ -365,7 +365,7 @@ fun PreciseSeekingPanel(
                 existing = existing,
                 durationMs = durationMs,
             )
-            // 领域约束（不许重叠、必须留出正片）仍由 SkipTimeline 兜底，画廊只负责「另一端粘在哪」。
+            // Domain constraints (no overlap, main content margin) remain enforced by SkipTimeline; the gallery only decides where the other end sticks.
             val clamped = SkipTimeline.clampRangeForBar(
                 kind = kind,
                 candidateStartMs = candStartMs,
@@ -380,7 +380,7 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 只有真实用户手势驱动（FILMSTRIP_DRAG）才允许向引擎发 seek，彻底杜绝程序同步滚动引起的回环。
+        // Only real user gestures (FILMSTRIP_DRAG) may seek the engine, completely preventing feedback loops from programmatic scrolling.
         LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, timeController.driver) {
             if (timeController.driver == GalleryTimeDriver.FILMSTRIP_DRAG &&
                 hasLaidOutItems && durationMs > 0L
@@ -402,7 +402,7 @@ fun PreciseSeekingPanel(
         val abConfigured = rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0
 
         Box(modifier = Modifier.fillMaxSize()) {
-            // 点击画面空白处直接切换播放 / 暂停试听
+            // Tapping empty space toggles play / pause preview
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -775,7 +775,7 @@ fun PreciseSeekingPanel(
                             .height(itemHeightDp),
                     )
 
-                    // 中心高亮标尺指针线：圆润纯白细针 + 柔和阴影，高对比同时不显生硬
+                    // Center highlight ruler pointer line: a rounded thin white needle with a soft shadow, high contrast without harshness
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = Color.White,

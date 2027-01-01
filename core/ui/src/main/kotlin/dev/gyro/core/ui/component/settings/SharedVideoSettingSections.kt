@@ -34,9 +34,7 @@ fun hwdecShortLabel(mode: HwdecMode): String = when (mode) {
     HwdecMode.SOFTWARE -> stringResource(R.string.hwdec_badge_sw)
 }
 
-/**
- * 全局设置与播放页共用的解码模式分段选择器（统一使用 HW / HW+ / SW），可选展示当前选中模式的一行说明。
- */
+/** Decoding mode segmented control shared by global settings and the player page (uniformly HW / HW+ / SW), with an optional one-line description of the selected mode. */
 @Composable
 fun HwdecSelectorControl(
     selectedMode: HwdecMode,
@@ -69,9 +67,7 @@ fun HwdecSelectorControl(
     }
 }
 
-/**
- * 全局设置与播放页共用的去色带强度分段选择器。
- */
+/** Debanding strength segmented control shared by global settings and the player page. */
 @Composable
 fun DebandSelectorControl(
     selectedStrength: DebandStrength,

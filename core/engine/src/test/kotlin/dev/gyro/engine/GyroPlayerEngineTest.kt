@@ -734,14 +734,14 @@ class GyroPlayerEngineTest {
         engine.load(TestUri("file:///tmp/second.mp4"))
         assertTrue(fakeBridge.currentEpoch() > staleEpoch)
 
-        // RENDER_BACKEND 描述的是渲染上下文，不属于某一次加载：epoch 过期也必须采纳，
-        // 否则切集/冷启动把这个事件丢掉之后，它不会再发第二次。
+        // RENDER_BACKEND describes the render context, not a single load: it must be accepted even when the epoch is stale,
+        // otherwise after an episode switch/cold start drops it, it is never sent a second time.
         fakeBridge.attemptedRenderBackendResult =
             dev.gyro.core.model.RenderBackendMode.GPU_NEXT.nativeCode
         fakeBridge.renderBackendFailureResult = -13
         fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND, epoch = staleEpoch)
 
-        // 失败与档位必须来自同一次快照，不要在测试里分别读两个字段再拼。
+        // The failure and the attempted tier must come from the same snapshot; do not read and combine the two fields separately in tests.
         val state = engine.renderBackendState.value
         assertEquals(-13, state.failure?.errorCode)
         assertEquals(dev.gyro.core.model.RenderBackendMode.GPU_NEXT, state.failure?.attempted)

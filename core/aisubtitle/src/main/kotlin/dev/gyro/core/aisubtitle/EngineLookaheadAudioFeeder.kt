@@ -6,9 +6,7 @@ import dev.gyro.engine.api.AudioPcmExtractor
 import dev.gyro.engine.api.AudioPcmStream
 import dev.gyro.engine.api.AudioPcmStreamFactory
 
-/**
- * 将 `:core:engine-api` 的 [AudioPcmExtractor] 适配为 AI 实时字幕编排器的 [LookaheadAudioFeeder]。
- */
+/** Adapts `:core:engine-api`'s [AudioPcmExtractor] to the AI live subtitle orchestrator's [LookaheadAudioFeeder]. */
 class EngineLookaheadAudioFeeder(
     private val extractor: AudioPcmExtractor,
     private val httpHeadersProvider: () -> String? = { null },
@@ -41,9 +39,7 @@ class EngineLookaheadAudioFeeder(
     )
 }
 
-/**
- * 将 `:core:engine-api` 的 [AudioPcmStreamFactory] 适配为 [LookaheadAudioStreamFactory]。
- */
+/** Adapts `:core:engine-api`'s [AudioPcmStreamFactory] to [LookaheadAudioStreamFactory]. */
 class EngineLookaheadAudioStreamFactory(
     private val factory: AudioPcmStreamFactory,
     private val httpHeadersProvider: () -> String? = { null },

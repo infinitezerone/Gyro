@@ -57,11 +57,11 @@ class MediaPermissionController internal constructor(
     private val onOpenSettings: () -> Unit,
     private val onShowPartialSheet: () -> Unit,
 ) {
-    /**
-     * 根据当前授权状态自动分支：
-     * - Android 14+ 部分授权：弹出增选 / 进设置抽屉；
-     * - 永久拒绝（或已全量授权且设置了 [openSettingsWhenGranted]）：直达系统设置页；
-     * - 其余情况：发起系统运行时权限请求弹窗。
+        /**
+     * Branches automatically on the current grant state:
+     * - Android 14+ partial grant: open the partial-selection drawer / settings;
+     * - permanently denied (or fully granted with [openSettingsWhenGranted]): go straight to system settings;
+     * - otherwise: show the system runtime permission dialog.
      */
     fun requestOrManage(openSettingsWhenGranted: Boolean = true) {
         when {
@@ -77,9 +77,9 @@ class MediaPermissionController internal constructor(
 }
 
 /**
- * 轻量级本地媒体权限 UI 触发器：
- * 状态统一来自仓库层（SSOT），此处只负责发起系统弹窗、保存配置变更期间的请求上下文、
- * 展示部分授权抽屉及跳转系统设置页。
+ * Lightweight local media permission UI trigger:
+ * state comes from the repository (SSOT); this only shows the system dialog, keeps the request context across configuration changes,
+ * and renders the partial-grant drawer and the jump to system settings.
  */
 @Composable
 fun rememberMediaPermissionController(
@@ -186,8 +186,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * 尽量直达本应用的系统权限管理页（部分国产 ROM 支持），失败或受系统收紧限制时
- * 安全回落到标准「应用详情」页（[Settings.ACTION_APPLICATION_DETAILS_SETTINGS]）。
+ * Opens this app's system permission management page directly where the OEM ROM supports it, and falls back safely to the standard
+ * 'App details' page ([Settings.ACTION_APPLICATION_DETAILS_SETTINGS]) on failure or tightened system restrictions.
  */
 fun openAppPermissionSettings(context: Context) {
     val candidates = buildList {
@@ -228,14 +228,12 @@ fun openAppPermissionSettings(context: Context) {
             context.startActivity(intent)
             return
         } catch (_: Exception) {
-            // ActivityNotFoundException / SecurityException 时尝试下一兜底方案
+            // Try the next fallback on ActivityNotFoundException / SecurityException
         }
     }
 }
 
-/**
- * Android 14+ 部分媒体访问授权管理抽屉：明确区分“增选视频”与“前往设置更改权限范围”。
- */
+/** Android 14+ partial media access drawer: clearly separates 'select more videos' from 'change permission scope in settings'. */
 @Composable
 fun PartialPermissionActionSheet(
     onSelectMore: () -> Unit,

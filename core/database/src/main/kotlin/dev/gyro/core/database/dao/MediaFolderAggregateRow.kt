@@ -2,7 +2,7 @@ package dev.gyro.core.database.dao
 
 /** Projection of the per-folder totals query in [MediaItemDao]. */
 data class MediaFolderAggregateRow(
-    /** 文件夹身份，用于分组与过滤；不能拿显示名代替。 */
+    /** Folder identity used for grouping and filtering; never substitute the display name. */
     val folderId: String,
     val folderName: String,
     val videoCount: Int,

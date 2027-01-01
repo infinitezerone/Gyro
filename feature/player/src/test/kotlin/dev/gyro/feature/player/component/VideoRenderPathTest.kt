@@ -28,7 +28,7 @@ class VideoRenderPathTest {
 
     @Test
     fun `mirror flips the renderer to the matrix path`() {
-        // 表面层不跟随 graphicsLayer 的 scaleX，镜像只有走矩阵才生效。
+        // The surface layer does not follow graphicsLayer scaleX; mirroring only works through the matrix.
         assertTrue(needsTransform(hFlip = true))
     }
 
@@ -46,7 +46,7 @@ class VideoRenderPathTest {
 
     @Test
     fun `picture in picture never uses the matrix path`() {
-        // PiP 由系统壳层缩放，矩阵在窗口内没有意义。
+        // PiP is scaled by the system shell; a matrix is meaningless inside the window.
         assertFalse(needsTransform(isPipLayout = true))
         assertFalse(needsTransform(isPipLayout = true, hFlip = true))
         assertFalse(needsTransform(isPipLayout = true, sheetActive = true, isTransformed = true))

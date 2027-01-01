@@ -96,15 +96,15 @@ data class ManualOrientationOverride(
     }
 }
 
-/** 渲染后端相关的独立 UI 状态，不与播放错误状态合并。 */
+/** Independent UI state for the render backend, not merged with playback error state. */
 sealed interface RenderBackendNotice {
     data object None : RenderBackendNotice
 
-    /**
-     * 后端创建失败：gpu 或 gpu-next 失败都要透出，否则就是黑屏且没有任何提示。
+        /**
+     * Backend creation failure: both gpu and gpu-next failures must surface, otherwise it is a black screen with no hint.
      *
-     * [canSwitchToGpu] 只在显式 gpu-next 失败时为真；gpu 档自身失败无从切换，
-     * 此时给出"切换到 gpu"只会是无效操作。
+     * [canSwitchToGpu] is true only for an explicit gpu-next failure; a gpu tier failure has nothing to switch to,
+     * so offering 'switch to gpu' would be a no-op.
      */
     data class Failed(
         val errorCode: Int,
@@ -112,7 +112,7 @@ sealed interface RenderBackendNotice {
     ) : RenderBackendNotice
 }
 
-/** 后端快照 → 展示状态的纯映射。 */
+/** Pure mapping from backend snapshot to display state. */
 internal fun renderBackendNoticeOf(state: RenderBackendState): RenderBackendNotice {
     val failure = state.failure ?: return RenderBackendNotice.None
     return RenderBackendNotice.Failed(
@@ -217,10 +217,10 @@ class PlayerViewModel @Inject constructor(
     fun toggleCastMute() = session.cast.toggleMute()
     fun disconnectCast(resumeLocal: Boolean = false) = session.cast.disconnect(resumeLocal)
 
-    /**
-     * [PlayerPlaybackUiState] 中不来自 [PlaybackSnapshot] 的会话字段。
+        /**
+     * Session fields in [PlayerPlaybackUiState] that do not come from [PlaybackSnapshot].
      *
-     * 必须声明在 [playbackUiState] 之前：属性初始化按文本顺序执行。
+     * Must be declared before [playbackUiState]: property initialization runs in textual order.
      */
     private val playbackExtras: Flow<PlayerPlaybackExtras> = combine(
         combine(
@@ -279,11 +279,11 @@ class PlayerViewModel @Inject constructor(
         )
     }
 
-    /**
-     * 主屏播放状态投影：把 `PlaybackSnapshot` 与 session 的独立慢流收成一个 StateFlow。
+        /**
+     * Main screen playback state projection: folds `PlaybackSnapshot` and the session's independent slow flows into one StateFlow.
      *
-     * 真相源仍是 session；这里做的是字段裁剪 + 合并，UI 不再直接读 session 内部结构。
-     * 高频时间轴见 [timeline]；诊断遥测保持独立（[diagnostics]）。
+     * The session is still the source of truth; this only trims and merges fields, so the UI no longer reads session internals.
+     * High-frequency timeline is [timeline]; diagnostics stays separate ([diagnostics]).
      */
     val playbackUiState: StateFlow<PlayerPlaybackUiState> =
         combine(session.state, playbackExtras) { snapshot, extras ->
@@ -294,7 +294,7 @@ class PlayerViewModel @Inject constructor(
             PlayerPlaybackUiState(),
         )
 
-    /** 高频进度时钟投影（timePosMs / bufferedPosMs）。 */
+    /** High-frequency progress clock projection (timePosMs / bufferedPosMs). */
     val timeline: StateFlow<PlayerTimelineUiState> =
         combine(session.timePosMs, session.bufferedPosMs) { timePosMs, bufferedPosMs ->
             PlayerTimelineUiState(timePosMs = timePosMs, bufferedPosMs = bufferedPosMs)
@@ -309,9 +309,7 @@ class PlayerViewModel @Inject constructor(
     val bufferedPosMs: StateFlow<Long> get() = session.bufferedPosMs
     fun currentTimePosMs(): Long = session.timePosMs.value
 
-    /**
-     * 睡眠定时器投影：倒计时每秒变化，与主投影分开，只让定时器相关 UI 采集。
-     */
+    /** Sleep timer projection: the countdown changes every second and is separate from the main projection, collected only by timer-related UI. */
     val sleepTimerUiState: StateFlow<PlayerSleepTimerUiState> =
         combine(session.sleepTimerMode, session.sleepTimerSecondsRemaining) { mode, seconds ->
             PlayerSleepTimerUiState(mode = mode, secondsRemaining = seconds)
@@ -321,16 +319,16 @@ class PlayerViewModel @Inject constructor(
             PlayerSleepTimerUiState(),
         )
 
-    /**
-     * 睡眠定时器的当前值。自定义定时滚轮只在首次组合时读取初始分钟数，不能依赖
-     * [sleepTimerUiState] 订阅后的首帧，因此这里直接从会话取权威值。
+        /**
+     * Current sleep timer value. The custom timer wheel reads its initial minutes only on first composition and cannot rely
+     * on the first frame after [sleepTimerUiState] subscribes, so the authoritative value is read from the session directly.
      */
     fun currentSleepTimerState(): PlayerSleepTimerUiState = PlayerSleepTimerUiState(
         mode = session.sleepTimerMode.value,
         secondsRemaining = session.sleepTimerSecondsRemaining.value,
     )
 
-    /** 诊断遥测：高频且刻意独立于播放快照，原样透出。 */
+    /** Diagnostic telemetry: high-frequency and deliberately separate from the playback snapshot, passed through as-is. */
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
 
     val renderController: RenderController get() = session.render
@@ -413,7 +411,7 @@ class PlayerViewModel @Inject constructor(
         ioDispatcher = ioDispatcher,
     )
 
-    /** 面板状态持有者：按面板拆分投影，UI 只采集当前可见面板对应的 flow。 */
+    /** Panel state holders: projections split per panel; the UI collects only the flow for the visible panel. */
     private val sheetStateHolder = PlayerSheetStateHolder(
         scope = viewModelScope,
         playback = playbackUiState,
@@ -442,9 +440,9 @@ class PlayerViewModel @Inject constructor(
     private var initializedUri: Uri? = null
     private var mediaInfoJob: Job? = null
 
-    /**
-     * 用户在失败卡片里确认：把持久化的渲染后端改成 gpu。
-     * 不抢先清空失败提示，由 native 的 `RENDER_BACKEND` 结果驱动恢复。
+        /**
+     * User confirms in the failure card: persist the render backend as gpu.
+     * Do not clear the failure hint preemptively; recovery is driven by native's `RENDER_BACKEND` result.
      */
     fun switchRenderBackendToGpu() = persistSetting { setRenderBackend(RenderBackendMode.GPU) }
 
@@ -716,7 +714,7 @@ class PlayerViewModel @Inject constructor(
     fun frameStep(forward: Boolean) = session.frameStep(forward)
     fun setSpeed(speed: Float) = session.setSpeed(speed)
 
-    // ---- session 命令的 ViewModel 入口（UI 不再直接持有 session 引用） ----
+    // ---- ViewModel entry points for session commands (the UI no longer holds session references directly) ----
 
     fun setHwdec(mode: HwdecMode) = session.setHwdec(mode)
     fun setResizeMode(mode: ResizeMode) = session.setResizeMode(mode)
@@ -884,9 +882,7 @@ class PlayerViewModel @Inject constructor(
     fun setAbLoopB(seconds: Double): Boolean = session.setAbLoopB(seconds)
     fun clearAbLoop() = session.clearAbLoop()
 
-    /**
-     * 离开播放页时清理会话级临时控制。直接读会话权威值，不经过按订阅启停的 UI 投影。
-     */
+    /** Cleans up session-scoped temporary controls when leaving the player page. Reads authoritative session values directly, not subscription-gated UI projections. */
     fun resetTransientControlsOnExit() {
         val playback = session.state.value
         if (playback.abLoopASeconds >= 0.0 || playback.abLoopBSeconds >= 0.0) {

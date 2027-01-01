@@ -4,9 +4,9 @@ import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
 /**
- * 单个媒体的弹幕绑定与偏移记忆（以规范化 `mediaUri` 为主键）：
- * - 可绑定用户手动选择的弹弹play 分集，或绑定用户显式导入的本地 `.xml` 弹幕 URI；
- * - 独立记忆该视频的弹幕时间偏移 [timeOffsetMs]（毫秒）。
+ * Danmaku binding and offset memory for a single media item (keyed by normalized `mediaUri`):
+ * - can bind a manually chosen Dandanplay episode, or a local `.xml` danmaku URI the user imported explicitly;
+ * - remembers the per-video danmaku time offset [timeOffsetMs] (milliseconds) independently.
  */
 @Entity(tableName = "danmaku_binding")
 data class DanmakuBindingEntity(

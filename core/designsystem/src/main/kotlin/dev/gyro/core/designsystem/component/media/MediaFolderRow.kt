@@ -42,10 +42,10 @@ fun DefaultMediaFolderIcon(modifier: Modifier = Modifier) {
 }
 
 /**
- * 来源无关的全幅平铺目录行（同时服务本地文件夹与 SMB / WebDAV 远程目录）。
+ * Source-agnostic full-bleed folder row (serves local folders and SMB / WebDAV remote directories alike).
  *
- * [trailing] 为名称右侧、chevron 之前的附加件（如来源类型徽标）；[enabled] = false 表示
- * 不可点击的内容（如目录里的非视频文件）：隐藏 chevron、整行降透明度并禁用点击。
+ * [trailing] is an extra element right of the name, before the chevron (e.g. a source type badge); [enabled] = false marks
+ * non-clickable content (e.g. non-video files in a directory): the chevron is hidden, the row dims and taps are disabled.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

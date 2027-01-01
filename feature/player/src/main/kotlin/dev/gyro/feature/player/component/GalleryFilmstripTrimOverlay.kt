@@ -12,11 +12,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 
 /**
- * 胶卷上的纯视觉区间指示层：
- * - Spotlight 聚光：区间外压暗、区间内全亮 + 顶部/底部强调色边框 + 起止边界线
- * - 单点标记：仅设置 A 或 B 时在对应帧位置画竖线标记
+ * Purely visual range indicator layer over the filmstrip:
+ * - Spotlight: dims outside the range, fully bright inside + accent borders top/bottom + start/end boundary lines
+ * - Single-point markers: draws a vertical line at the corresponding frame when only A or only B is set
  *
- * 中心时间仅在 `Canvas` 绘制阶段读取，滚动或播放期间零重组。
+ * The center time is read only during the `Canvas` draw phase, with zero recomposition while scrolling or playing.
  */
 @Composable
 internal fun GalleryFilmstripTrimOverlay(

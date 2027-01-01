@@ -22,8 +22,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.w3c.dom.Element
 
 /**
- * 轻量 WebDAV 客户端：PROPFIND 列目录 + DOM 解析 multistatus，以及面向备份的 MKCOL / PUT / GET，
- * Basic/Digest 认证与自签 TLS 由 [WebDavClientFactory] 提供。
+ * Lightweight WebDAV client: PROPFIND listing + DOM multistatus parsing, plus backup-oriented MKCOL / PUT / GET,
+ * with Basic/Digest auth and self-signed TLS provided by [WebDavClientFactory].
  */
 class WebDavClient @Inject constructor() {
 
@@ -32,14 +32,14 @@ class WebDavClient @Inject constructor() {
         val isDirectory: Boolean,
         val sizeBytes: Long,
         val lastModifiedMs: Long,
-        /** ETag（服务器支持时才有值）：将来做条件 GET / 缓存失效的凭据。 */
+        /** ETag (only when the server supports it): usable for conditional GET / cache invalidation later. */
         val etag: String? = null,
     )
 
-    /** 对 [httpUrl] 执行 Depth:1 PROPFIND，返回目录下全部条目（含已按完整路径过滤的自引用校验）。 */
+    /** Performs Depth:1 PROPFIND on [httpUrl], returning all entries in the directory (with a self-reference check filtered by full path). */
     fun list(client: OkHttpClient, httpUrl: HttpUrl): List<DavEntry> = propfind(httpUrl, depth = 1, client = client)
 
-    /** Depth:0 探测，仅校验可达与认证。 */
+    /** Depth:0 probe, validating reachability and authentication only. */
     fun probe(client: OkHttpClient, httpUrl: HttpUrl): List<DavEntry> = propfind(httpUrl, depth = 0, client = client)
 
     /** Creates a WebDAV collection at [httpUrl]; treats existing-collection 405 as idempotent success. */
@@ -173,9 +173,9 @@ class WebDavClient @Inject constructor() {
         }
     }
 
-    /**
-     * 解析 multistatus。[requestEncodedPath] 为请求 URL 的编码路径，用于按完整路径精确
-     * 剔除集合自身的自引用条目（兼容完整 URL 形式与相对路径形式的 `<D:href>`）。
+        /**
+     * Parses multistatus. [requestEncodedPath] is the encoded path of the request URL, used to precisely exclude the collection's
+     * own self-referencing entry by full path (supporting both full-URL and relative `<D:href>` forms).
      */
     internal fun parseMultistatus(xml: String, requestEncodedPath: String): List<DavEntry> {
         val factory = newSecureXmlFactory()
@@ -284,7 +284,7 @@ class WebDavClient @Inject constructor() {
         else -> "unreachable or not a WebDAV endpoint"
     }
 
-    /** Depth:1 PROPFIND 的请求体（只取 Gyro 需要的属性）。 */
+    /** Request body for Depth:1 PROPFIND (only the properties Gyro needs). */
     fun propfindBody(): RequestBody =
         PROPFIND_BODY.toRequestBody("application/xml".toMediaType())
 
@@ -293,7 +293,7 @@ class WebDavClient @Inject constructor() {
         const val DEFAULT_MAX_GET_BYTES: Long = 64L * 1024L * 1024L
         private val DEFAULT_BINARY_MEDIA_TYPE: MediaType = "application/zip".toMediaType()
 
-        /** 用 HttpUrl.Builder 参数化拼出目录 URL（segments 为解码后的路径段列表）。 */
+        /** Builds the directory URL with parameterized HttpUrl.Builder (segments is the list of decoded path segments). */
         fun buildUrl(
             host: String,
             port: Int,

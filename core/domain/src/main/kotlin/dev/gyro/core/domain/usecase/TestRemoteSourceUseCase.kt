@@ -10,8 +10,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
 /**
- * 测试远程来源连通性（用于保存前校验）：按来源类型选择协议浏览器并尝试列根目录。
- * 当 [preserveExistingPassword] 为 true 时由本层按需读取已存凭据，避免明文密码下发到 UI。
+ * Tests remote source connectivity (pre-save validation): picks the protocol browser for the source type and lists the root directory.
+ * When [preserveExistingPassword] is true this layer reads stored credentials on demand, so plaintext passwords never reach the UI.
  */
 class TestRemoteSourceUseCase @Inject constructor(
     private val remoteAccessRepository: RemoteAccessRepository,

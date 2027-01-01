@@ -36,16 +36,14 @@ enum class HistoryNotice {
     PLAYBACK_CLEARED,
 }
 
-/** 播放历史页的一次性事件：动作结果提示与普通文案提示。 */
+/** One-shot events of the playback history page: action result hints and plain message hints. */
 sealed interface HistoryUiEvent {
     data class ActionFeedback(val outcome: MediaItemActionOutcome) : HistoryUiEvent
     data class ShowMessage(val message: String) : HistoryUiEvent
     data class Notice(val notice: HistoryNotice) : HistoryUiEvent
 }
 
-/**
- * 播放历史页独立 ViewModel：负责可读历史过滤、删除与清空历史及收藏操作。
- */
+/** Standalone playback history ViewModel: readable history filtering, deleting/clearing history and favoriting. */
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val playbackHistoryRepository: PlaybackHistoryRepository,

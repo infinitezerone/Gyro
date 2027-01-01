@@ -51,13 +51,13 @@ private val PlayerPillCorner = RoundedCornerShape(999.dp)
 private val ActionPillCorner = RoundedCornerShape(999.dp)
 
 /**
- * 双人格全局 Snackbar 容器：
- * - 普通页面（`isPlayerStyle = false`）：遵循 Material 3 Expressive 反色高对比浮条
- *   （浅色下深底、深色下自动提亮），带语义图标、轻阴影与大热区胶囊按钮；
- * - 播放页（`isPlayerStyle = true`）：克制的深色半透明 HUD 药丸胶囊 + 微弱白边，
- *   绝不在全屏暗底视频上弹出刺眼亮块。
+ * Dual-persona global snackbar container:
+ * - normal pages (`isPlayerStyle = false`): Material 3 Expressive inverse high-contrast bar
+ * (dark surface in light mode, auto-lightened in dark mode) with semantic icon, light shadow and large-target capsule button;
+ * - player pages (`isPlayerStyle = true`): restrained dark translucent HUD pill with a faint white border,
+ * never a harsh bright block over a full-screen dark video.
  *
- * 两种模式共享同一套队列（[LocalSnackbarHostState]）、弹性浮入/滑出动效与左右手势划掉。
+ * Both modes share one queue ([LocalSnackbarHostState]), spring enter/slide exit motion and swipe-to-dismiss.
  */
 @Composable
 fun GyroSnackbarHost(

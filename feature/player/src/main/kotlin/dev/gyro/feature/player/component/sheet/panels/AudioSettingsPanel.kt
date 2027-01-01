@@ -57,9 +57,7 @@ import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import kotlin.math.abs
 import kotlin.math.round
 
-/**
- * 「声音」二级页：按分块标题（音频轨道、音量增强、音效与均衡器、同步与输出）直接平铺全部音频设置。
- */
+/** 'Sound' subpage: lays out all audio settings under section headers (audio track, volume boost, effects and equalizer, sync and output). */
 @Composable
 internal fun AudioSettingsPanelContent(
     state: PlayerAudioSettingsPanelUiState,

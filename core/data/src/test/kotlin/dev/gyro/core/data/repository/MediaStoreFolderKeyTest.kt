@@ -6,8 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 取值来自 Pixel 10 / Android 17 模拟器上的真实 MediaStore 行：`RELATIVE_PATH` 带尾斜杠，
- * 根目录是 `/`，`BUCKET_DISPLAY_NAME` 只有叶子名。
+ * Values come from real MediaStore rows on a Pixel 10 / Android 17 emulator: `RELATIVE_PATH` has a trailing slash,
+ * the root is `/`, and `BUCKET_DISPLAY_NAME` holds only the leaf name.
  */
 class MediaStoreFolderKeyTest {
 
@@ -23,7 +23,7 @@ class MediaStoreFolderKeyTest {
 
     @Test
     fun `a root level file falls back to the bucket id`() {
-        // 根目录的 RELATIVE_PATH 是 "/"，trim 后为空，只能退到 bucket id。
+        // The root RELATIVE_PATH is '/', which is empty after trimming, so it can only fall back to the bucket id.
         assertEquals("ms:bucket:1389444597", mediaStoreFolderKey("/", 1389444597L))
         assertEquals("ms:bucket:1389444597", mediaStoreFolderKey("", 1389444597L))
         assertEquals("ms:bucket:1389444597", mediaStoreFolderKey(null, 1389444597L))

@@ -3,10 +3,10 @@ package dev.gyro.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * 弹幕显示模式：
- * - [SCROLL] 自右向左滚动
- * - [TOP] 顶部居中固定
- * - [BOTTOM] 底部居中固定（字幕避让区上方）
+ * Danmaku display modes:
+ * - [SCROLL] scrolls right to left
+ * - [TOP] fixed centered at the top
+ * - [BOTTOM] fixed centered at the bottom (above the subtitle avoidance area)
  */
 @Serializable
 enum class DanmakuMode {
@@ -15,9 +15,7 @@ enum class DanmakuMode {
     BOTTOM,
 }
 
-/**
- * 单条弹幕数据模型。
- */
+/** Single danmaku item model. */
 @Serializable
 data class DanmakuItem(
     val timeMs: Long,
@@ -27,11 +25,11 @@ data class DanmakuItem(
 )
 
 /**
- * 弹弹play 聚合弹幕服务配置。
+ * Dandanplay aggregated danmaku service configuration.
  *
- * - [endpoint] 由用户自行填写兼容服务地址；留空表示未配置，不自动访问任何内置在线服务。
- * - [appId] / [appSecret] 为开放平台凭据（仅用于本地计算 SHA256 签名请求头），弹弹play
- *   官方接口要求自行申请后填写。
+ * - [endpoint] is a compatible service URL entered by the user; empty means unconfigured and no built-in online service is contacted automatically.
+ * - [appId] / [appSecret] are open-platform credentials (used only to compute the local SHA256 signature header); the Dandanplay
+ * official API requires applying for and filling in your own.
  */
 @Serializable
 data class DanmakuConfig(
@@ -49,9 +47,7 @@ data class DanmakuConfig(
         get() = appId.isNotBlank() && appSecret.isNotBlank()
 }
 
-/**
- * 弹幕视觉与过滤偏好（持久化在 `UserSettings` 中）。
- */
+/** Danmaku visual and filtering preferences (persisted in `UserSettings`). */
 @Serializable
 data class DanmakuDisplaySettings(
     val alpha: Float = DEFAULT_ALPHA,
@@ -72,18 +68,14 @@ data class DanmakuDisplaySettings(
     }
 }
 
-/**
- * 弹幕分集匹配置信状态。
- */
+/** Confidence state of danmaku episode matching. */
 enum class DanmakuMatchState {
     USER_OVERRIDE,
     AUTO_MATCHED,
     FALLBACK,
 }
 
-/**
- * 弹弹play 搜索返回的分集候选条目。
- */
+/** Episode candidate returned by Dandanplay search. */
 @Serializable
 data class DanmakuEpisodeCandidate(
     val animeId: Long,
@@ -92,27 +84,21 @@ data class DanmakuEpisodeCandidate(
     val episodeTitle: String,
 )
 
-/**
- * 分集匹配结果：包含实际采用候选、全部候选及置信状态。
- */
+/** Episode match result: the chosen candidate, all candidates and the confidence state. */
 data class DanmakuMatch(
     val chosen: DanmakuEpisodeCandidate?,
     val candidates: List<DanmakuEpisodeCandidate>,
     val state: DanmakuMatchState,
 )
 
-/**
- * 弹幕来源类型。
- */
+/** Danmaku source kind. */
 enum class DanmakuSourceType {
     NONE,
     DANDANPLAY,
     LOCAL_XML,
 }
 
-/**
- * 弹幕加载结果（Fail-Open：失败时通过 [errorMessage] 透出可观测原因，不抛未捕获异常）。
- */
+/** Danmaku load result (fail-open: failures surface an observable reason via [errorMessage] instead of throwing). */
 data class DanmakuResult(
     val items: List<DanmakuItem>,
     val match: DanmakuMatch? = null,

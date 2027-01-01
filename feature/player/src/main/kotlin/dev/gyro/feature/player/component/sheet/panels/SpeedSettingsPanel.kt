@@ -21,9 +21,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerSpeedSettingsPanelUiState
 import kotlin.math.abs
 
-/**
- * 播放倍速微调子面板（供底栏 `1.0x` 直达或从抽屉首页进入）。
- */
+/** Playback speed fine-tune subpanel (reached from the bottom bar `1.0x` or the sheet home). */
 @Composable
 internal fun SpeedSettingsPanelContent(
     state: PlayerSpeedSettingsPanelUiState,

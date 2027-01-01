@@ -1,6 +1,6 @@
 package dev.gyro.core.model
 
-/** 局域网自动发现的远程服务器信息（SMB / WebDAV）。 */
+/** Locally discovered LAN server information (SMB / WebDAV). */
 data class DiscoveredSmbHost(
     val name: String,
     val host: String,

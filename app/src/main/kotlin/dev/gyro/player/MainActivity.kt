@@ -287,8 +287,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 生命周期宿主驱动权限重查：覆盖权限弹窗关闭与「系统设置返回」等所有恢复时机，
-        // 同步 OS 权限快照与 rationale 状态，各页面经 MediaRepository.mediaPermission 跟随。
+        // The lifecycle host drives permission re-checks, covering every resume path such as closing the
+        // permission dialog or returning from system settings; it syncs the OS permission snapshot and rationale state, which every screen follows via MediaRepository.mediaPermission.
         mediaRepository.refreshMediaPermission(
             shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
                 this,

@@ -23,7 +23,7 @@ class RemoteListingCacheTest {
         )
         cache.put("src1", "/movies", entries)
 
-        // 路径格式不同但等价：规范化后应能命中
+        // Different path formats but equivalent: should hit after normalization
         val cached1 = cache.get("src1", "/movies")
         val cached2 = cache.get("src1", "movies/")
         val cached3 = cache.get("src1", "movies")
@@ -38,11 +38,11 @@ class RemoteListingCacheTest {
         val entries = listOf(RemoteFileEntry(name = "a.mkv", path = "/a.mkv", isDirectory = false))
         cache.put("src1", "/", entries)
 
-        // 还在 5 分钟内 (4分59秒)
+        // Still within 5 minutes (4m59s)
         currentTime += 4 * 60 * 1000L + 59_000L
         assertNotNull(cache.get("src1", "/"))
 
-        // 超过 5 分钟
+        // Beyond 5 minutes
         currentTime += 2_000L
         assertNull(cache.get("src1", "/"))
     }
@@ -73,14 +73,14 @@ class RemoteListingCacheTest {
 
     @Test
     fun lru_evictsOldestWhenCapacityExceeded() {
-        // 依次插入 65 个目录 (DEFAULT_MAX_ENTRIES 为 64)
+        // Insert 65 directories in order (DEFAULT_MAX_ENTRIES is 64)
         for (i in 0..64) {
             cache.put("src1", "/dir$i", listOf(RemoteFileEntry(name = "f$i", path = "/dir$i/f$i", isDirectory = false)))
         }
 
-        // 最早的 /dir0 应被驱逐淘汰
+        // The oldest /dir0 should be evicted
         assertNull(cache.get("src1", "/dir0"))
-        // 最近的 /dir64 依然存在
+        // The newest /dir64 must still exist
         assertNotNull(cache.get("src1", "/dir64"))
     }
 }

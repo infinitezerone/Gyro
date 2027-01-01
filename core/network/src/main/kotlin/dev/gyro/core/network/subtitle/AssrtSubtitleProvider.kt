@@ -27,7 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * ASSRT (射手网伪网) official REST API v1 provider (`https://api.assrt.net/v1`).
+ * ASSRT (assrt.net) official REST API v1 provider (`https://api.assrt.net/v1`).
  * Requires a user-configured API Token.
  */
 @Singleton

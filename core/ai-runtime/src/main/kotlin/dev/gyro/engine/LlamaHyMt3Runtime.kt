@@ -3,8 +3,8 @@ package dev.gyro.engine
 import dev.gyro.engine.api.OnDeviceTranslationRuntime
 
 /**
- * Hy-MT3 2bit GGUF 的 llama.cpp JNI 桥接。
- * 注意：2bit 模型使用 Q2_0C 量化，需要带 llama.cpp PR #19357 的原生库。
+ * llama.cpp JNI bridge for the Hy-MT3 2bit GGUF model.
+ * Note: the 2bit model uses Q2_0C quantization and requires a native library that includes llama.cpp PR #19357.
  */
 internal object GyroLlamaNative {
     @Volatile

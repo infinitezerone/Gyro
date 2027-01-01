@@ -45,7 +45,7 @@ class PlaybackSpeedTest {
         assertEquals(2.0f, PlaybackSpeed.nearest(2.1f, PlaybackSpeed.longPress), 0.001f)
         assertEquals(3.0f, PlaybackSpeed.nearest(2.6f, PlaybackSpeed.longPress), 0.001f)
         assertEquals(4.0f, PlaybackSpeed.nearest(4f), 0.001f)
-        // 空列表时至少夹在合法区间内，而不是返回 NaN 或原始越界值。
+        // With an empty list still clamp to the valid range rather than returning NaN or the raw out-of-range value.
         assertEquals(PlaybackSpeed.MAX, PlaybackSpeed.nearest(9f, emptyList()), 0.001f)
     }
 

@@ -5,9 +5,7 @@ import androidx.compose.ui.graphics.Color
 import dev.gyro.core.model.SkipRange
 import dev.gyro.feature.player.GalleryRangeMode
 
-/**
- * 画廊模式只读区间与标定状态，收拢零散的 A-B 与片头/片尾参数。
- */
+/** Read-only range and calibration state for gallery mode, gathering the scattered A-B and intro/outro parameters. */
 @Immutable
 data class GalleryRangeState(
     val abLoopASeconds: Double = -1.0,
@@ -19,9 +17,7 @@ data class GalleryRangeState(
     val skipCalibrationAvailable: Boolean = false,
 )
 
-/**
- * 画廊模式对外派发的操作回调集合，避免多层透传参数膨胀。
- */
+/** Action callback set dispatched by gallery mode, avoiding parameter bloat through many layers. */
 @Immutable
 data class GalleryPanelActions(
     val onPreciseSeek: (targetMs: Long, isScrubbing: Boolean) -> Unit,

@@ -35,10 +35,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface PasswordInputState {
-    /** 保持服务端已存储的原密码（UI 展示固定长度掩码，不可直接拼接修改）。 */
+    /** Keeps the server's stored original password (the UI shows a fixed-length mask that cannot be concatenated into). */
     data object KeepExisting : PasswordInputState
 
-    /** 用户处于主动输入态（新建服务器或点击修改后录入新密码；空字符串代表真无密码）。 */
+    /** The user is actively typing (new server, or entering a new password after tapping edit; empty string really means no password). */
     data class Editing(val value: String = "") : PasswordInputState
 }
 
@@ -50,7 +50,7 @@ sealed interface RemoteTestError {
 
 data class RemoteSourceForm(
     val sourceId: String? = null,
-    /** 协议参数：唯一事实来源，[type] 由其派生，结构上保证类型与协议参数一致。 */
+    /** Protocol parameters: the single source of truth; [type] is derived from it, structurally keeping type and params consistent. */
     val params: RemoteSourceParams = RemoteSourceParams.Smb(),
     val name: String = "",
     val host: String = "",
@@ -62,37 +62,37 @@ data class RemoteSourceForm(
     val type: RemoteSourceType
         get() = params.kind
 
-    // 协议特有字段的平铺兼容读取（写入请通过 updateSmbParams / updateWebDavParams）
+    // Flat compatibility reads for protocol-specific fields (write via updateSmbParams / updateWebDavParams)
 
-    /** SMB 共享名；其他协议为空串。 */
+    /** SMB share name; empty string for other protocols. */
     val share: String
         get() = (params as? RemoteSourceParams.Smb)?.share.orEmpty()
 
-    /** WebDAV / OpenList 起始路径；其他协议为空串。 */
+    /** WebDAV / OpenList starting path; empty string for other protocols. */
     val basePath: String
         get() = (params as? RemoteSourceParams.WebDav)?.basePath
             ?: (params as? RemoteSourceParams.OpenList)?.basePath
             ?: ""
 
-    /** SMB 域/工作组；其他协议为空串。 */
+    /** SMB domain/workgroup; empty string for other protocols. */
     val domain: String
         get() = (params as? RemoteSourceParams.Smb)?.domain.orEmpty()
 
-    /** WebDAV / OpenList 走 HTTPS；SMB 恒为 false。 */
+    /** WebDAV / OpenList use HTTPS; always false for SMB. */
     val useTls: Boolean
         get() = (params is RemoteSourceParams.WebDav && params.useTls) ||
             (params is RemoteSourceParams.OpenList && params.useTls)
 
-    /** WebDAV 自定义请求头原文；其他协议恒为空串。 */
+    /** Raw WebDAV custom request headers; always empty for other protocols. */
     val customHeaders: String
         get() = (params as? RemoteSourceParams.WebDav)?.customHeaders.orEmpty()
 
-    /** WebDAV / OpenList HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
+    /** Skip certificate validation for self-signed HTTPS on WebDAV / OpenList; always false for SMB. */
     val allowSelfSignedTls: Boolean
         get() = (params is RemoteSourceParams.WebDav && params.allowSelfSignedTls) ||
             (params is RemoteSourceParams.OpenList && params.allowSelfSignedTls)
 
-    /** 连接测试与远端可达性依赖的字段签名（排除显示名称 [name]）。 */
+    /** Signature of the fields connection tests and remote reachability depend on (excluding the display name [name]). */
     fun connectionSignature(): Any = listOf(
         params,
         host.trim(),
@@ -124,9 +124,9 @@ data class RemoteSourceForm(
     )
 
     companion object {
-        /**
-         * 端口留空表示走协议默认值；非空则必须落在 1..65535。
-         * `0` 或越界值此前会被原样入库、直到连接时才报难懂的错，故在表单层即时拦截。
+                /**
+         * An empty port means the protocol default; a non-empty one must be within 1..65535.
+         * `0` or out-of-range values were previously stored verbatim and only failed later at connect time with cryptic errors, so they are rejected right in the form.
          */
         fun isPortValid(raw: String): Boolean {
             val trimmed = raw.trim()
@@ -247,15 +247,15 @@ data class RemoteSourceEditorUiState(
     val testSucceeded: Boolean = false,
     val testError: RemoteTestError? = null,
     val hasInputError: Boolean = false,
-    /** 保存的地址与已有服务器相同（type|host|port 命中）时为 true，由确认弹窗决定「仍然保存」或取消。 */
+    /** True when the saved address equals an existing server (type|host|port match); the confirmation dialog decides 'Save anyway' or cancel. */
     val pendingDuplicate: Boolean = false,
-    /** 保存前自检未通过（自动测试失败或本地网络权限被拒）时为 true，由确认弹窗决定是否仍要保存。 */
+    /** True when the pre-save self-check fails (automatic test failed or local network permission denied); the confirmation dialog decides whether to save anyway. */
     val pendingTestFailure: Boolean = false,
     val isDiscoveringSmb: Boolean = false,
     val discoveredSmbHosts: List<DiscoveredSmbHost> = emptyList(),
     val smbDiscoveryEmpty: Boolean = false,
     val smbDiscoveryError: String? = null,
-    /** 已保存来源的 `type|host|port -> sourceId` 映射，便于扫描列表中直接跳转已添加设备。 */
+    /** `type|host|port -> sourceId` map of saved sources, so the scan list can jump straight to already-added devices. */
     val savedHostIds: Map<String, String> = emptyMap(),
 ) {
     companion object {
@@ -394,7 +394,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         updateForm { it.copy(passwordState = PasswordInputState.KeepExisting) }
     }
 
-    /** 更新 SMB 协议参数；当前非 SMB 时按 SMB 兜底（调用方保证与界面分支一致）。 */
+    /** Updates SMB protocol params; falls back to SMB when the current type is not SMB (callers keep this consistent with the UI branch). */
     fun updateSmbParams(transform: (RemoteSourceParams.Smb) -> RemoteSourceParams.Smb) {
         updateForm { form ->
             val current = form.params as? RemoteSourceParams.Smb ?: RemoteSourceParams.Smb()
@@ -402,7 +402,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         }
     }
 
-    /** 更新 WebDAV 协议参数；当前非 WebDAV 时按 WebDAV 兜底（调用方保证与界面分支一致）。 */
+    /** Updates WebDAV protocol params; falls back to WebDAV when the current type is not WebDAV (callers keep this consistent with the UI branch). */
     fun updateWebDavParams(transform: (RemoteSourceParams.WebDav) -> RemoteSourceParams.WebDav) {
         updateForm { form ->
             val current = form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav()
@@ -410,7 +410,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         }
     }
 
-    /** 更新 OpenList 协议参数；当前非 OpenList 时按 OpenList 兜底。 */
+    /** Updates OpenList protocol params; falls back to OpenList when the current type is not OpenList. */
     fun updateOpenListParams(transform: (RemoteSourceParams.OpenList) -> RemoteSourceParams.OpenList) {
         updateForm { form ->
             val current = form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList()
@@ -433,9 +433,9 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         fields.applyFrom(_state.value.form)
     }
 
-    /**
-     * 若用户在「主机地址」中粘贴完整 URL（一次增量 > 2 字符），立即自动拆分协议、TLS、主机、端口、路径/共享名；
-     * 若逐字符手打 `http://...`，则保留完整输入直到测试或保存时再统一拆解，避免输完第一个主机字符就被截断。
+        /**
+     * If the user pastes a full URL into 'host address' (a single change > 2 chars), immediately split scheme, TLS, host, port and path/share name;
+     * a typed `http://...` character by character keeps the full input until test or save, avoiding truncation after the first host character.
      */
     fun updateHostOrParseUrl(raw: String) {
         val currentHost = _state.value.form.host
@@ -471,7 +471,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         return true
     }
 
-    /** 失焦时归一化主机地址：完整 URL 或裸 `host:port(/path)` 统一拆分到各字段。 */
+    /** Normalizes the host field on blur: a full URL or bare `host:port(/path)` is split into the individual fields. */
     fun parseHostAddress() {
         normalizeHostInputIfNeeded()
     }
@@ -487,7 +487,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     }
 
     companion object {
-        /** 识别剪贴板内容是否为合法的远程服务器地址，返回标准化展示文案。 */
+        /** Detects whether clipboard content is a valid remote server address and returns normalized display text. */
         fun extractClipboardServerUrl(raw: String?): String? =
             RemoteAddressParser.extractClipboardServerUrl(raw)
     }
@@ -496,11 +496,11 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         _state.update {
             val currentType = it.form.type
             val port = it.form.port
-            // 端口为空或仍是旧协议默认值时才随协议切换，不覆盖用户自定义端口
+            // Only switch the port when it is empty or still the previous protocol's default; never overwrite a user-defined port
             val staleDefault = port.isEmpty() || port.toIntOrNull() == currentType.defaultPort
             it.copy(
                 form = it.form.copy(
-                    // 协议切换即换用新协议的默认参数（协议特有字段不可跨协议复用）
+                    // Switching protocol swaps in the new protocol's default params (protocol-specific fields cannot be reused across protocols)
                     params = RemoteSourceParams.defaultFor(type),
                     port = if (staleDefault) type.defaultPort.toString() else port,
                 ),
@@ -512,13 +512,13 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         fields.applyFrom(_state.value.form)
     }
 
-    /**
-     * 校验并保存；若未填写显示名称则自动使用主机地址兜底，成功时返回保存后的服务器 id。
+        /**
+     * Validates and saves; an empty display name falls back to the host address; returns the saved server id on success.
      *
-     * 保存前自检（[force] = false 时）：
-     * - 连接测试未通过或从未测试 → 先自动跑一次测试，通过才继续；失败置 [pendingTestFailure]
-     *   挂起等待确认，弹窗「仍然保存」以 force = true 重入跳过全部自检（离线配置场景的出口）；
-     * - 地址与已有服务器相同 → 置 [pendingDuplicate] 挂起等待确认。
+     * Pre-save self-check (when [force] = false):
+     * - connection test failed or never run -> run one test first and continue only on pass; on failure set [pendingTestFailure]
+     *   and suspend for confirmation; the 'save anyway' dialog re-enters with force = true skipping all checks (the offline setup exit);
+     * - address duplicates an existing server -> set [pendingDuplicate] and suspend for confirmation.
      */
     suspend fun saveAndGetId(force: Boolean = false): String? {
         if (_state.value.isSaving) return null
@@ -558,17 +558,17 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
 
     suspend fun save(): Boolean = saveAndGetId() != null
 
-    /** 本地网络权限被拒等无法发起测试的场景：直接挂起等待「仍然保存」确认。 */
+    /** Scenarios where no test can run, such as local network permission denied: suspend directly and wait for the 'save anyway' confirmation. */
     fun markTestFailurePending() {
         _state.update { it.copy(pendingTestFailure = true) }
     }
 
-    /** 用户在保存确认弹窗（重复地址 / 测试未通过）中选择取消。 */
+    /** User cancels in the save confirmation dialog (duplicate address / failed test). */
     fun dismissSaveConfirm() {
         _state.update { it.copy(pendingDuplicate = false, pendingTestFailure = false) }
     }
 
-    /** 按 `type|host|port`（端口空走协议默认值）匹配已保存来源，命中即视为重复地址。 */
+    /** Matches a saved source by `type|host|port` (empty port uses the protocol default); a hit counts as a duplicate address. */
     private fun findDuplicateId(form: RemoteSourceForm): String? {
         val resolvedPort = form.port.trim().toIntOrNull() ?: form.type.defaultPort
         return _state.value.savedHostIds[RemoteSourceEditorUiState.hostKey(form.type, form.host, resolvedPort)]
@@ -667,10 +667,10 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         viewModelScope.launch { runConnectionTest() }
     }
 
-    /**
-     * 执行一次连接测试，结果（isTesting / testSucceeded / testError）写入 [state]。
-     * 返回是否通过；表单未就绪（缺主机/用户名、端口越界、请求头格式错）同样返回 false 并置
-     * [RemoteSourceEditorUiState.hasInputError]。保存流程在未测试时也用它做保存前自检。
+        /**
+     * Runs one connection test and writes the result (isTesting / testSucceeded / testError) into [state].
+     * Returns whether it passed; an incomplete form (missing host/username, port out of range, malformed headers) also returns false and sets
+     * [RemoteSourceEditorUiState.hasInputError]. The save flow reuses it for pre-save self-check when untested.
      */
     suspend fun runConnectionTest(): Boolean {
         if (_state.value.isTesting) return false

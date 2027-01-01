@@ -6,7 +6,7 @@ import dev.gyro.core.data.repository.RemoteAccessRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import javax.inject.Inject
 
-/** 删除远程来源配置，并同步清理该来源的目录缓存、长连接池、活跃中继与离线字幕缓存。 */
+/** Deletes a remote source config and cleans up its directory cache, connection pool, active relays and offline subtitle cache. */
 class DeleteRemoteSourceUseCase @Inject constructor(
     private val repository: RemoteSourceRepository,
     private val statusStore: RemoteConnectionStatusStore,

@@ -52,10 +52,10 @@ import dev.gyro.core.designsystem.component.settings.GyroGroupDivider
 import dev.gyro.core.designsystem.component.settings.GyroSettingsGroup
 
 /**
- * 本地视频与远程来源（SMB / WebDAV）共用的全幅平铺媒体行。
+ * Full-bleed media row shared by local videos and remote sources (SMB / WebDAV).
  *
- * 「左 16:9 封面槽 + 中 与封面等高的顶对齐标题/底对齐元数据 + 右 更多操作」，
- * 支持缩进至正文起点的极弱发丝分隔线与物理微弹性按压。
+ * Left 16:9 cover slot + centered title/meta block matching the cover height (title top-aligned, meta bottom-aligned) + trailing more-actions,
+ * supporting an inset hairline divider and a physical spring press.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -105,7 +105,7 @@ fun MediaItemCard(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 1. 左侧 16:9 封面视觉槽
+            // 1. Left 16:9 cover visual slot
             val thumbnailWidth = 124.dp
             val thumbnailHeight = 70.dp
             Box(
@@ -170,7 +170,7 @@ fun MediaItemCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // 2. 中部文字块与 16:9 封面等高：标题顶对齐封面顶部，元数据底对齐封面底部
+            // 2. Center text block matches the 16:9 cover height: title top-aligned to the cover top, meta bottom-aligned to the cover bottom
             val hasMetaRow = !accentBadge.isNullOrBlank() || subtitle.isNotBlank()
             Column(
                 modifier = Modifier
@@ -219,7 +219,7 @@ fun MediaItemCard(
                 }
             }
 
-            // 3. 右侧操作/选择槽
+            // 3. Right action/selection slot
             if (trailing != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 trailing()
@@ -248,9 +248,7 @@ fun MediaItemCard(
     }
 }
 
-/**
- * 媒体卡片底部操作菜单项模型。
- */
+/** Action menu item model for the bottom sheet of a media card. */
 data class MediaActionItem(
     val label: String,
     val icon: ImageVector,
@@ -258,9 +256,7 @@ data class MediaActionItem(
     val onClick: () -> Unit,
 )
 
-/**
- * 媒体卡片统一底部操作抽屉（由 `⋮` 按钮或长按触发）。
- */
+/** Unified bottom action sheet for media cards (triggered by the `⋮` button or a long press). */
 @Composable
 fun MediaActionBottomSheet(
     title: String,

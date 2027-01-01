@@ -10,10 +10,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 
 /**
- * 构建当前列表上下文（首页 / 文件夹详情 / 搜索）下的完整连续播放队列。
+ * Builds the complete continuous playback queue for the current list context (home / folder detail / search).
  *
- * 队列直接由 SQL 层过滤隐藏文件夹与排序条件，与列表展示共用单一真实口径；
- * 已加载全部页面时直接复用 `readyFeed.filteredVideos`，避免多余查询。
+ * The queue itself is filtered for hidden folders and ordered at the SQL layer, sharing one source of truth with the list;
+ * when all pages are loaded it reuses `readyFeed.filteredVideos` directly to avoid extra queries.
  */
 class GetPlaybackQueueUseCase @Inject constructor(
     private val mediaRepository: MediaRepository,

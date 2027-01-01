@@ -40,9 +40,7 @@ private const val DELAY_MIN_SEC = -10.0
 private const val DELAY_MAX_SEC = 10.0
 private const val DELAY_SLIDER_LIMIT = 10f
 
-/**
- * 音轨/字幕延迟校准复用块（音频延迟与字幕延迟共用）。
- */
+/** Audio/subtitle delay calibration block shared by audio delay and subtitle delay. */
 @Composable
 internal fun DelayCalibrationBlock(
     label: String,
@@ -186,9 +184,7 @@ internal fun MediaInfoRow(
     }
 }
 
-/**
- * 格式化码率字符串 (bps -> Mbps / kbps)
- */
+/** Formats a bitrate string (bps -> Mbps / kbps) */
 internal fun formatBitrate(bps: Long): String {
     if (bps <= 0) return "--"
     val mbps = bps / 1_000_000.0

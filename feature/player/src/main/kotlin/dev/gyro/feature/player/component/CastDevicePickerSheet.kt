@@ -41,8 +41,8 @@ import dev.gyro.feature.player.component.sheet.AnchoredSheetScaffold
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 
 /**
- * 播中 DLNA / UPnP 投屏设备选择抽屉：复用 [AnchoredSheetScaffold] 与 [SheetToolHeader]，
- * 在竖屏下贴底半屏展开、横屏下右侧锚定抽屉展开，保持播中纯黑白灰光学中性主题。
+ * In-player DLNA / UPnP cast device picker sheet: reuses [AnchoredSheetScaffold] and [SheetToolHeader],
+ * docked bottom half-screen in portrait and anchored to the right in landscape, keeping the in-player neutral black/white/gray theme.
  */
 @Composable
 internal fun CastDevicePickerSheet(

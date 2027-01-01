@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * scheme 收敛后的单一入口：所有"这是不是远程播放 URI"的判断都必须经过 [RemoteUri]，
- * 因此这里的映射覆盖决定了播放、历史、收藏、缓存分级的全部行为。
+ * The single entry after schemes converged: every 'is this a remote playback URI' decision must go through [RemoteUri],
+ * so the mapping covered here determines all behavior in playback, history, favorites and cache tiering.
  */
 class RemoteUriSchemeTest {
 

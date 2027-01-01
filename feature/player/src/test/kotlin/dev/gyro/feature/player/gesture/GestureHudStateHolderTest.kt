@@ -8,10 +8,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 手势 HUD 的生命周期不变量。
+ * Lifecycle invariants of the gesture HUD.
  *
- * 这些用例针对的正是旧实现的失败模式：靠"多久没更新"推断手势结束，会让静止按住的手势
- * 自己消失；靠外部 job 清理，会让"谁负责让提示消失"变成多个答案。
+ * These cases target the exact failure modes of the old implementation: inferring gesture end from 'how long since last update' makes a
+ * held-still gesture vanish on its own; cleaning up via an external job gives 'who hides the hint' multiple answers.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GestureHudStateHolderTest {

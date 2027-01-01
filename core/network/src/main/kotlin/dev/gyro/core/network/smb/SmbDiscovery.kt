@@ -41,10 +41,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 局域网 mDNS（`_smb._tcp.` / `_webdav._tcp.` / `_webdavs._tcp.`）与 WS-Discovery 主机自动发现。
+ * LAN mDNS (`_smb._tcp.` / `_webdav._tcp.` / `_webdavs._tcp.`) and WS-Discovery host auto-discovery.
  *
- * 群晖、威联通、飞牛、macOS 与开启 Avahi 的 Linux 会自动广播 mDNS；
- * 开启网络发现与共享的 Windows 主机通过 WS-Discovery (UDP 3702) 探测。
+ * Synology, QNAP, Feiniu, macOS and Linux with Avahi broadcast mDNS automatically;
+ * Windows hosts with network discovery and sharing enabled are probed via WS-Discovery (UDP 3702).
  */
 @Singleton
 class SmbDiscovery @Inject constructor(
@@ -54,9 +54,9 @@ class SmbDiscovery @Inject constructor(
 
     private val resolveMutex = Mutex()
 
-    /**
-     * 在 [timeoutMs] 内以 [Flow] 形式持续监听并实时发射最新发现的局域网主机列表。
-     * 每解析成功一台设备即刻发射，UI 可实时展示发现进度，无需死等超时。
+        /**
+     * Continuously listens as a [Flow] for [timeoutMs] and emits the latest discovered host list.
+     * Each resolved device is emitted immediately so the UI shows discovery progress without waiting for the timeout.
      */
     fun discoverHosts(timeoutMs: Long = DEFAULT_DISCOVER_TIMEOUT_MS): Flow<List<DiscoveredSmbHost>> =
         callbackFlow {
@@ -84,7 +84,7 @@ class SmbDiscovery @Inject constructor(
                         it.type == host.type && it.host == host.host && it.port == host.port
                     }
                     if (index >= 0) {
-                        // 若已有项名字是 IP 地址，而新项有具体主机名，优先用更具体的主机名
+                        // If the existing entry's name is an IP address and the new one has a real hostname, prefer the more specific hostname
                         if (resolved[index].name == resolved[index].host && host.name != host.host) {
                             resolved[index] = host
                         }
@@ -151,7 +151,7 @@ class SmbDiscovery @Inject constructor(
                 }.getOrDefault(false)
             }
 
-            // 并发启动 WS-Discovery 探测（探测开启了网络发现与共享的 Windows 电脑）
+            // Start WS-Discovery probing in parallel (for Windows machines with network discovery and sharing enabled)
             val wsdJob = launch(ioDispatcher) {
                 probeWsDiscovery { host ->
                     Log.i(TAG, "WS-Discovery discovered host: $host")
@@ -189,14 +189,14 @@ class SmbDiscovery @Inject constructor(
             }
         }.flowOn(ioDispatcher)
 
-    /** 一次性挂起扫描（保留向后兼容），在 [timeoutMs] 后返回最终收集到的主机列表。 */
+    /** One-shot suspend scan (kept for backward compatibility), returning the final host list after [timeoutMs]. */
     suspend fun discover(timeoutMs: Long = DEFAULT_DISCOVER_TIMEOUT_MS): List<DiscoveredSmbHost> =
         withContext(ioDispatcher) {
             discoverHosts(timeoutMs).lastOrNull() ?: emptyList()
         }
 
-    // Android 14+ (API 34) registerServiceInfoCallback 在系统服务遇到空 TXT 记录（如 macOS SMB）时
-    // 会内部抛出异常并静默丢弃回调，因此统一使用稳定的 resolveService 解析。
+    // On Android 14+ (API 34) registerServiceInfoCallback throws internally and silently drops callbacks when the system service
+    // sees an empty TXT record (e.g. macOS SMB), so resolveService is used uniformly for stability.
     @Suppress("DEPRECATION")
     private suspend fun resolveService(
         nsdManager: NsdManager,
@@ -220,7 +220,7 @@ class SmbDiscovery @Inject constructor(
                     override fun onServiceResolved(info: NsdServiceInfo) {
                         Log.i(TAG, "NSD onServiceResolved: '${info.serviceName}', host=${info.host}, port=${info.port}")
                         val rawAddr = info.host?.takeIf { !it.isLoopbackAddress }
-                        // macOS 注册 mDNS 时常用 IPv6 link-local 作为首选主机，若为 IPv6 尝试通过主机名解析其 IPv4 地址
+                        // macOS often registers IPv6 link-local as the preferred host in mDNS; for IPv6 try resolving an IPv4 address by hostname
                         val bestAddr = if (rawAddr != null && (rawAddr !is Inet4Address || rawAddr.isLinkLocalAddress)) {
                             val hostName = rawAddr.hostName.takeIf { !it.isNullOrBlank() && it != rawAddr.hostAddress }
                                 ?: "${info.serviceName}.local"
@@ -383,13 +383,13 @@ class SmbDiscovery @Inject constructor(
         private const val WS_DISCOVERY_TIMEOUT_MS = 4_000L
 
         internal fun parseWsDiscoveryName(xml: String): String? {
-            // 1. 匹配 Windows 在 Scopes 中发布的计算机名称：http://www.microsoft.com/windows/netbios/name/COMPUTER_NAME
+            // 1. Match the computer name published by Windows in Scopes: http://www.microsoft.com/windows/netbios/name/COMPUTER_NAME
             Regex("""/windows/netbios/name/([^\s<]+)""", RegexOption.IGNORE_CASE)
                 .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
-            // 2. 泛用 netbios 前缀
+            // 2. Generic netbios prefix
             Regex("""netbios(?:/name/|:)([^\s<]+)""", RegexOption.IGNORE_CASE)
                 .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
-            // 3. 匹配 ComputerName 标签
+            // 3. Match the ComputerName label
             Regex("""<[^:]*:?ComputerName>([^<]+)</""", RegexOption.IGNORE_CASE)
                 .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
             return null

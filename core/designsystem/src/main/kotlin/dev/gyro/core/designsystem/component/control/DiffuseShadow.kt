@@ -10,14 +10,14 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 /**
- * 现代 Compose 原生 [dropShadow] 扩展封装（参考 MiniBgm 规范）。
+ * Wrapper around modern Compose native [dropShadow] (following the MiniBgm spec).
  *
- * 直接调用 Compose 1.9+ 原生 [androidx.compose.ui.draw.dropShadow] 与 [Shadow]：
- * - [color]: 阴影基色；
- * - [alpha]: 阴影透明度；
- * - [blur]: 高斯模糊半径；
- * - [offsetY] / [offsetX]: 纵向与横向偏移；
- * - [spread]: 外扩尺寸。
+ * Calls Compose 1.9+ native [androidx.compose.ui.draw.dropShadow] and [Shadow] directly:
+ * - [color]: shadow base color;
+ * - [alpha]: shadow opacity;
+ * - [blur]: Gaussian blur radius;
+ * - [offsetY] / [offsetX]: vertical and horizontal offsets;
+ * - [spread]: spread size.
  */
 fun Modifier.diffuseDropShadow(
     shape: Shape = CircleShape,
@@ -41,11 +41,11 @@ fun Modifier.diffuseDropShadow(
     )
 
 /**
- * ChatGPT / ColorOS 15 级双层复合弥散晕染阴影 (Aquamorphic Diffuse Shadow)。
+ * ChatGPT / ColorOS 15 style two-layer composite diffuse shadow (Aquamorphic Diffuse Shadow).
  *
- * 基于 Compose 原生 [dropShadow] 构建的双层叠加：
- * 第一层：大半径环境漫反射 (Ambient Bloom)；
- * 第二层：近身柔和承托 (Key Soft Shadow)。
+ * Built from Compose native [dropShadow] in two layers:
+ * layer one: large-radius ambient bloom;
+ * layer two: soft close-range key support shadow.
  */
 fun Modifier.aquamorphicShadow(
     shape: Shape = CircleShape,

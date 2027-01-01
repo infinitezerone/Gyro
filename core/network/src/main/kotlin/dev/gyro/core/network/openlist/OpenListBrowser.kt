@@ -15,9 +15,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * OpenList / Alist v3 目录浏览器。
+ * OpenList / Alist v3 directory browser.
  *
- * 目录列表缓存复用 [RemoteListingCache]（5 分钟 TTL），失效时同步清理 [OpenListClient] 缓存的 JWT token。
+ * Directory listing cache reuses [RemoteListingCache] (5 minute TTL); invalidation also clears the JWT token cached by [OpenListClient].
  */
 @Singleton
 class OpenListBrowser @Inject constructor(
@@ -43,8 +43,8 @@ class OpenListBrowser @Inject constructor(
         path: String,
         page: PageRequest,
     ): Page<RemoteFileEntry> = withContext(ioDispatcher) {
-        // 服务端按 1-based 页码取，offset 未与 limit 对齐时回落到客户端切片，
-        // 避免请求一页错位的数据。
+        // The server pages by 1-based page number; when offset is not aligned to limit, fall back to client slicing,
+        // avoiding a misaligned page request.
         if (page.offset % page.limit != 0) {
             return@withContext super.listPage(source, path, page)
         }

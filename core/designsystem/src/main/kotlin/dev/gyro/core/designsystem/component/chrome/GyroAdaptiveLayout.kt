@@ -6,18 +6,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * 窗口宽度断点分类（对齐 Material 3 WindowSizeClass 常用阈值）。
- */
+/** Window width breakpoint categories (aligned with the common Material 3 WindowSizeClass thresholds). */
 enum class GyroWindowWidthClass {
     Compact,
     Medium,
     Expanded,
 }
 
-/**
- * 当前窗口的响应式尺寸快照，用于手机横屏与折叠屏/平板布局适配。
- */
+/** Responsive size snapshot of the current window, used to adapt layouts for phone landscape and foldables/tablets. */
 @Immutable
 data class GyroWindowMetrics(
     val widthDp: Dp,
@@ -25,14 +21,12 @@ data class GyroWindowMetrics(
     val widthClass: GyroWindowWidthClass,
     val isCompactHeight: Boolean,
 ) {
-    /** 最小边 >= 600dp 的大屏窗口（展开态折叠屏、平板、桌面窗口），Android 16+ 会忽略强转方向。 */
+    /** Large-screen window with min side >= 600dp (unfolded foldables, tablets, desktop windows); Android 16+ ignores forced orientation there. */
     val isLargeScreen: Boolean
         get() = minOf(widthDp, heightDp) >= 600.dp
 }
 
-/**
- * 根据窗口宽高（dp）计算响应式断点的纯函数，便于单元测试覆盖。
- */
+/** Pure function computing responsive breakpoints from window width/height (dp) so unit tests can cover it. */
 fun classifyGyroWindowMetrics(
     widthDp: Dp,
     heightDp: Dp,
@@ -50,9 +44,7 @@ fun classifyGyroWindowMetrics(
     )
 }
 
-/**
- * 读取当前窗口尺寸并返回 [GyroWindowMetrics]。
- */
+/** Reads the current window size and returns [GyroWindowMetrics]. */
 @Composable
 fun rememberGyroWindowMetrics(): GyroWindowMetrics {
     val containerSize = LocalWindowInfo.current.containerSize
@@ -62,9 +54,7 @@ fun rememberGyroWindowMetrics(): GyroWindowMetrics {
     return classifyGyroWindowMetrics(widthDp = widthDp, heightDp = heightDp)
 }
 
-/**
- * 大屏与横屏场景下各页面类型的内容最大可读宽度默认值。
- */
+/** Default maximum readable content width per page type on large screens and in landscape. */
 object GyroAdaptiveWidthDefaults {
     val SettingsFormMaxWidth: Dp = 720.dp
     val MediaListMaxWidth: Dp = 840.dp

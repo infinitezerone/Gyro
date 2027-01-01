@@ -68,11 +68,11 @@ import dev.gyro.core.model.defaultPort
 import kotlinx.coroutines.launch
 
 /**
- * 远程服务器编辑页：
- * - 新建模式首屏同时展示「局域网设备」手动扫描区（空态提示入口，不自动扫描）、剪贴板 URL 智能嗅探与默认展开的手动配置表单；
- * - 卡片内用下拉选择器切换 `SMB` / `WebDAV` / `OpenList`，并展示当前类型说明；编辑模式协议为只读展示，换协议请走「添加服务器」；
- * - 端口外置不再挤开高级选项，高级选项仅收敛共享名/域或自定义请求头等低频参数；
- * - 删除入口统一收敛在顶栏红色图标（带确认弹窗），表单尾部不重复提供。
+ * Remote server editor page:
+ * - New mode's first screen shows the 'LAN devices' manual scan area (empty-state entry, no auto-scan), clipboard URL smart sniffing and an expanded manual form;
+ * - The card uses a dropdown to switch `SMB` / `WebDAV` / `OpenList` and shows the current type description; in edit mode the protocol is read-only, use 'Add server' to change it;
+ * - Port moved out so it no longer crowds advanced options; advanced options only hold low-frequency parameters such as share/domain or custom request headers;
+ * - Delete is unified in a red top-bar icon (with confirmation dialog) and not repeated at the end of the form.
  */
 @Composable
 fun RemoteSourceEditorScreen(
@@ -92,8 +92,8 @@ fun RemoteSourceEditorScreen(
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    // 保存成功后的统一收尾：新建且测试已通过时走「保存并浏览」，否则返回上一页。
-    // 保存按钮与「地址重复确认」弹窗共用，force = true 表示用户已确认重复仍要保存。
+    // Unified post-save finish: if new and the test passed, 'Save and browse', otherwise go back.
+    // Shared by the save button and the 'duplicate address' confirmation dialog; force = true means the user confirmed to save anyway.
     val saveAndNavigate: (Boolean) -> Unit = { force ->
         scope.launch {
             val savedId = viewModel.saveAndGetId(force = force)
@@ -112,7 +112,7 @@ fun RemoteSourceEditorScreen(
 
     LaunchedEffect(state.isNew) {
         if (state.isNew) {
-            // 仅做剪贴板嗅探；局域网扫描不自动发起，由「扫描局域网」按钮手动触发
+            // Clipboard sniffing only; LAN scanning is not started automatically, triggered manually by the 'Scan LAN' button
             clipboardServerUrl = RemoteSourceEditorViewModel.extractClipboardServerUrl(
                 clipboard.readPlainText(),
             )
@@ -121,7 +121,7 @@ fun RemoteSourceEditorScreen(
 
     val form = state.form
 
-    // 匿名开关关闭后自动聚焦用户名，省一次手动点击
+    // Focus the username automatically when anonymous is switched off, saving a manual tap
     val usernameFocusRequester = remember { FocusRequester() }
     var focusUsernameWhenShown by remember { mutableStateOf(false) }
     LaunchedEffect(focusUsernameWhenShown, form.isAnonymous) {
@@ -138,7 +138,7 @@ fun RemoteSourceEditorScreen(
     } else {
         null
     }
-    // 连接测试错误文案：状态卡片与「测试未通过仍要保存」确认弹窗共用
+    // Connection test error copy: shared by the status card and the 'save anyway after failed test' confirmation dialog
     val testErrorText: String? = state.testError?.let { error ->
         when (error) {
             is RemoteTestError.HeaderFormat -> when (error.error) {
@@ -199,7 +199,7 @@ fun RemoteSourceEditorScreen(
                     .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // 1. 新建模式下首屏顶部：局域网设备扫描与剪贴板一键填入（不折叠下方表单）
+                // 1. Top of the first screen in new mode: LAN device scan and one-tap clipboard fill (without collapsing the form below)
                 if (state.isNew) {
                     DiscoveryDevicesSection(
                         state = state,
@@ -289,8 +289,8 @@ fun RemoteSourceEditorScreen(
                                             keyboardType = KeyboardType.Number,
                                             imeAction = ImeAction.Next,
                                             errorText = portErrorText,
-                                            // 端口框本就窄（主机/端口同行 2.25:1），清空按钮一出现会挤掉三位数字；
-                                            // 数字场景退格键足够，把宽度还给内容
+                                            // The port field is already narrow (host/port share a row 2.25:1); a clear button would squeeze out three digits;
+                                            // Backspace is enough for a numeric field, giving the width back to the content
                                             showClearButton = false,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -448,7 +448,7 @@ fun RemoteSourceEditorScreen(
                                             .padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        // 穷尽 when：新增协议类型时编译器强制在此补齐高级选项字段，避免静默走错分支
+                                        // Exhaustive when: adding a protocol type forces completing the advanced option fields here instead of silently taking a wrong branch
                                         when (form.type) {
                                             RemoteSourceType.SMB -> {
                                                 EditorField(
@@ -521,7 +521,7 @@ fun RemoteSourceEditorScreen(
                                     ),
                                     onClick = {
                                         focusManager.clearFocus()
-                                        // 保存流程内含自动测试，需要本地网络权限；被拒时仍允许走「仍然保存」确认后保存
+                                        // The save flow includes an automatic test and needs local network permission; if denied, 'Save anyway' confirmation still allows saving
                                         withLocalNetworkPermission(
                                             onGranted = { saveAndNavigate(false) },
                                             onDenied = {
@@ -539,7 +539,7 @@ fun RemoteSourceEditorScreen(
 
                     }
 
-                    // 删除入口统一收敛在顶栏（红色图标 + 确认弹窗），不在表单尾部重复提供
+                    // Delete entry is unified in the top bar (red icon + confirmation dialog), not repeated at the end of the form
                     Spacer(Modifier.height(16.dp))
                 }
             },
@@ -565,7 +565,7 @@ fun RemoteSourceEditorScreen(
         )
     }
 
-    // 地址与已有服务器重复：确认后仍可保存，取消则回表单调整（换地址或直接使用已有条目）
+    // Address duplicates an existing server: confirm still saves, cancel returns to the form to adjust (change address or use the existing entry)
     if (state.pendingDuplicate) {
         GyroConfirmDialog(
             title = stringResource(R.string.remote_duplicate_title),
@@ -580,7 +580,7 @@ fun RemoteSourceEditorScreen(
         )
     }
 
-    // 连接测试未通过（或本地网络权限被拒）：默认建议先解决连通性，「仍然保存」留给离线配置场景
+    // Connection test failed (or local network permission denied): by default suggest fixing connectivity first; 'Save anyway' stays for offline setup
     if (state.pendingTestFailure) {
         GyroConfirmDialog(
             title = stringResource(R.string.remote_test_fail_save_title),

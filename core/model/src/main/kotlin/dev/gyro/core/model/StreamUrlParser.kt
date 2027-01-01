@@ -24,9 +24,7 @@ enum class StreamUrlKind {
     UNKNOWN_HTTP,
 }
 
-/**
- * 网络流智能解析与格式识别工具：支持纯 URL、混合文本提取、cURL 命令拆分、无协议地址补全及标题推导。
- */
+/** Smart network stream parsing and format detection: plain URLs, extraction from mixed text, cURL command splitting, schemeless address completion and title derivation. */
 object StreamUrlParser {
 
     val SUPPORTED_SCHEMES = setOf(

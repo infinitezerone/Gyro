@@ -1,4 +1,4 @@
-//! JNI 导出函数（供 Kotlin/Java 层 GyroNative 调用）
+//! JNI exported functions (called by Kotlin/Java GyroNative)
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_imports))]
 
@@ -130,10 +130,10 @@ fn jstr_to_cstring(env: &mut JNIEnv, s: &JString) -> Result<CString, String> {
     CString::new(jstr.to_bytes()).map_err(|_| "interior nul".into())
 }
 
-/// 把 `hdr-output` 伪选项映射成输出色彩空间。
+/// Maps the `hdr-output` pseudo-option to an output colorspace.
 ///
-/// 取值与 Kotlin 写入的 `target-trc` 是同一套 token，这样 EGL surface 的 colorspace 与 mpv
-/// 编码进去的曲线不可能指向不同目标。`yes`/`auto` 保留给旧调用点，等价于 PQ。
+/// Uses the same token set as the `target-trc` written by Kotlin, so the EGL surface colorspace and the curve
+/// mpv encodes into cannot target different things. `yes`/`auto` remain for old call sites and equal PQ.
 fn parse_output_colorspace(value: &str) -> u8 {
     match value {
         "pq" | "yes" | "auto" | "true" | "1" => crate::render::OUTPUT_COLORSPACE_PQ,
@@ -165,7 +165,7 @@ where
     }
 }
 
-/// JNI 统一安全网关切面：自动注入异常拦截与日志屏障，杜绝任何裸奔入口
+/// JNI unified safety-net aspect: auto-injects exception interception and a log barrier, leaving no bare entry point
 macro_rules! jni_fn {
     (
         $(#[$meta:meta])*
@@ -526,9 +526,9 @@ jni_fn! {
                 Ok(h) => h,
                 Err(_) => return,
             };
-            // 调试开关：优先应用内设置的日志级别，其次 `adb shell setprop debug.gyro.mpv_log_level v`。
-            // 只抬 request 级别不够：msg-level 不放开，verbose 消息在进 log 回调前就被丢掉。
-            // 非 Android 目标（host 单元测试）没有 __system_property_get，保持默认级别。
+            // Debug switch: prefer the in-app log level, then `adb shell setprop debug.gyro.mpv_log_level v`.
+            // Raising only request is not enough: unless msg-level is opened up, verbose messages are dropped before reaching the log callback.
+            // Non-Android targets (host unit tests) lack __system_property_get; keep the default level.
             let log_level = resolve_effective_log_level();
             crate::events::set_curl_log_promotion(matches!(
                 log_level.as_str(),
@@ -726,10 +726,10 @@ jni_fn! {
         } else {
             crate::render::MPV_RENDERER_GPU
         };
-        // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
+        // Backend is a creation parameter: only record the config here; actual application happens when attach creates the render context.
         crate::render::set_desired_mpv_renderer(target);
-        // 期望值变了就请求一次收敛：ctx 缺失时补建（显式后端创建失败后切档位的恢复路径），
-        // 已有 ctx 时不动，等下一次 attach 生效。
+        // When the desired value changes, converge once: rebuild ctx if missing (the recovery path after switching tiers from an explicit backend creation failure),
+        // leave an existing ctx alone and apply on the next attach.
         crate::render::thread::request_reconcile_render_context();
     }
 }
@@ -748,13 +748,13 @@ jni_fn! {
         _env: JNIEnv,
         _class: JClass
     ) -> jboolean, default = 0; {
-        // loadfile 的前置条件：mpv 的 render API 要求 vo 初始化时 context 已存在。
+        // Precondition for loadfile: mpv's render API requires the context to exist when vo initializes.
         crate::render::is_render_context_ready() as jboolean
     }
 }
 
 jni_fn! {
-    /// 最近一次为期望后端创建 render context 的 mpv 错误码；0 表示没有失败。
+    /// mpv error code of the last render context creation for the desired backend; 0 means no failure.
     fn native_get_render_backend_failure(
         _env: JNIEnv,
         _class: JClass
@@ -764,7 +764,7 @@ jni_fn! {
 }
 
 jni_fn! {
-    /// 一次读回全部渲染后端状态，打包进一个 `jlong`，避免调用方连读五次时读到半新半旧的值：
+    /// Reads all render backend state in one call, packed into one `jlong`, avoiding callers reading five times and getting half-new half-old values:
     ///
     /// ```text
     /// bits  0..8    desired
@@ -772,7 +772,7 @@ jni_fn! {
     /// bits 16..24   attempted
     /// bit  24       reserved (0)
     /// bit  25       context_ready
-    /// bits 32..64   error（i32 按位保留符号）
+    /// bits 32..64   error (i32 keeps its sign)
     /// ```
     fn native_get_render_backend_snapshot(
         _env: JNIEnv,
@@ -807,7 +807,7 @@ jni_fn! {
 
             const STACK_MAX: usize = 8;
             if (count as usize) <= STACK_MAX {
-                // 栈快速路径：针对绝大多数 mpv 控制命令（参数 <= 8）实现零堆内存申请
+                // Stack fast path: zero heap allocation for the vast majority of mpv control commands (<= 8 args)
                 let mut c_args_buf: [Option<CString>; STACK_MAX] = Default::default();
                 let mut ptrs_buf: [*mut c_char; STACK_MAX + 1] = [std::ptr::null_mut(); STACK_MAX + 1];
 
@@ -839,7 +839,7 @@ jni_fn! {
                     nlog(&format!("mpv_command 失败: rc={rc}"));
                 }
             } else {
-                // 兜底路径：超长参数回退到动态 Vec 分配
+                // Fallback path: very long argument lists fall back to dynamic Vec allocation
                 let mut c_args: Vec<CString> = Vec::with_capacity(count as usize);
                 for i in 0..count {
                     let item = match env.get_object_array_element(&args, i) {
@@ -1172,7 +1172,7 @@ jni_fn! {
 }
 
 jni_fn! {
-    /// EGL 能创建哪些 BT.2020 window surface：`-1` 未探测，否则 bit0 = PQ、bit1 = HLG。
+    /// Which BT.2020 window surfaces EGL can create: `-1` not probed yet, otherwise bit0 = PQ, bit1 = HLG.
     fn native_hdr_colorspace_support(
         _env: JNIEnv,
         _class: JClass

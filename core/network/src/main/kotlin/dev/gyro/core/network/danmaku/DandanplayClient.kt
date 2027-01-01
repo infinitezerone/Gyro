@@ -48,9 +48,7 @@ sealed interface DandanCommentsOutcome {
     data class Error(val message: String, val authRequired: Boolean = false) : DandanCommentsOutcome
 }
 
-/**
- * 弹弹play v2 API HTTP 客户端，派生自全 app 共享的 `@BaseHttpClient` 连接池。
- */
+/** Dandanplay v2 API HTTP client, derived from the app-wide shared `@BaseHttpClient` connection pool. */
 @Singleton
 class DandanplayClient @Inject constructor(
     @BaseHttpClient baseClient: OkHttpClient,

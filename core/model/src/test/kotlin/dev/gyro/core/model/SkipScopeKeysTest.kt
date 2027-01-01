@@ -63,7 +63,7 @@ class SkipScopeKeysTest {
         val second = SkipScopeKeys.series("content://media/external/video/media/102", "Anime S1")
         val other = SkipScopeKeys.series("content://media/external/video/media/103", "Movies")
 
-        // 同一个 bucket 的条目必须共享剧集 key，绝不能落到共同的 content://media/... 虚拟目录上。
+        // Entries in the same bucket must share the series key and never fall into the shared content://media/... virtual directory.
         assertEquals("series:folder:Anime S1", first)
         assertEquals(first, second)
         assertNotEquals(first, other)
@@ -71,7 +71,7 @@ class SkipScopeKeysTest {
 
     @Test
     fun `an explicit folder key from the source wins over uri derivation`() {
-        // MediaStore 只有叶子目录名，uri 里也没有目录；唯一能区分同名子目录的是数据源给的 key。
+        // MediaStore only has the leaf folder name and the uri carries no directory; the only way to tell same-named subfolders apart is the key from the data source.
         val showOne = SkipScopeKeys.series(
             uriString = "content://media/external/video/media/101",
             folderName = "S1",
@@ -97,7 +97,7 @@ class SkipScopeKeysTest {
 
     @Test
     fun `a file with neither parent nor folder name has no series scope`() {
-        // 没有可用的文件夹标识时不产生标定作用域：宁可回落到章节/全局，也不退化成共享的空 key。
+        // With no usable folder identity no calibration scope is created: better to fall back to chapters/global than degrade into a shared empty key.
         assertNull(SkipScopeKeys.series("primary%3Aep01.mkv", " "))
         assertNull(SkipScopeKeys.series("primary%3Aep01.mkv", ""))
     }

@@ -26,8 +26,8 @@ import dev.gyro.core.designsystem.component.control.GyroButton
 import dev.gyro.core.designsystem.component.control.GyroButtonStyle
 
 /**
- * 统一规范的弹窗容器，收口圆角（20dp）、表面底色与标题/正文色阶，
- * 避免业务页面各自调用默认 Material3 [AlertDialog] 造成暗/浅色割裂。
+ * Unified dialog container centralizing corner radius (20dp), surface color and title/body color levels,
+ * so screens do not call the default Material3 [AlertDialog] and end up with inconsistent dark/light styling.
  */
 @Composable
 fun GyroAlertDialog(
@@ -80,9 +80,7 @@ fun GyroAlertDialog(
     )
 }
 
-/**
- * 统一确认弹窗：自动应用标题/正文规范字号，并使用胶囊 [GyroButton] 作为主确认按钮（支持危险操作红底）。
- */
+/** Unified confirmation dialog: applies the standard title/body sizes and uses a capsule [GyroButton] as the primary action (supports a red destructive background). */
 @Composable
 fun GyroConfirmDialog(
     title: String,
@@ -135,8 +133,8 @@ fun GyroConfirmDialog(
 }
 
 /**
- * 技术/引擎状态柔和胶囊徽标（如 HW+、Anime4K、HDR、Live）：
- * 使用薄荷绿软透明底 + 高对比翡翠绿文字，兼顾舒适观感与技术辨识度。
+ * Soft capsule badge for technical/engine state (e.g. HW+, Anime4K, HDR, Live):
+ * mint translucent background + high-contrast emerald text for both comfort and technical legibility.
  */
 @Composable
 fun GyroTechBadge(

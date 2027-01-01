@@ -23,9 +23,9 @@ import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 
 /**
- * 收藏/播单条目行：本地文件走真实缩略图，远程/网络条目走来源图标占位。
+ * Favorite/playlist item row: local files use real thumbnails, remote/network entries use a source icon placeholder.
  *
- * 播单 Tab 与搜索结果页共用，保证同一条目在两处看起来完全一致。
+ * Shared by the playlist tab and the search results page so an item looks identical in both.
  */
 @Composable
 fun FavoriteItemRow(

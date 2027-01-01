@@ -1,4 +1,4 @@
-//! 防御层 1：冷启动离屏环境探针 (Static Env Probe)
+//! Defense layer 1: cold-start offscreen environment probe (Static Env Probe)
 
 #![cfg_attr(
     not(target_os = "android"),

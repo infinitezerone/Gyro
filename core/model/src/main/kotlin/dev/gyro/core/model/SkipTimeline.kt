@@ -1,15 +1,15 @@
 package dev.gyro.core.model
 
-/** 生效区间的来源。 */
+/** Source of an effective range. */
 enum class SkipOrigin { CALIBRATED, GLOBAL }
 
-/** 一段生效的区间及其来源。 */
+/** One effective range and its source. */
 data class PlannedSkip(
     val range: SkipRange,
     val origin: SkipOrigin,
 )
 
-/** 抽屉单段双端滑块的可视时间窗口 `[startMs, endMs]`。 */
+/** Visible time window `[startMs, endMs]` of the dual-handle slider for one segment in the sheet. */
 data class SkipBarWindow(
     val startMs: Long,
     val endMs: Long,
@@ -18,9 +18,9 @@ data class SkipBarWindow(
 }
 
 /**
- * 一次解析出的完整计划：片头与片尾各自最多一个区间。
+ * A fully resolved plan: at most one range each for intro and outro.
  *
- * 两段独立解析，任一可为空；为空表示既没有标定，也没有全局默认秒数。
+ * Both segments resolve independently and either may be null; null means neither calibration nor a global default seconds value exists.
  */
 data class SkipPlan(
     val intro: PlannedSkip? = null,
@@ -30,14 +30,14 @@ data class SkipPlan(
         get() = intro != null || outro != null
 }
 
-/** 当前位置命中的可跳区间。 */
+/** Skippable range the current position falls in. */
 data class ActiveSkip(
     val kind: SkipSegmentKind,
     val range: SkipRange,
     val origin: SkipOrigin,
 )
 
-/** 即将进入的可跳区间（用于自动跳过前的倒计时预告）。 */
+/** Skippable range about to be entered (for the countdown hint before auto-skip). */
 data class UpcomingSkip(
     val kind: SkipSegmentKind,
     val range: SkipRange,
@@ -46,40 +46,40 @@ data class UpcomingSkip(
 )
 
 /**
- * 跳过片头/片尾的时间轴解析，纯函数、无副作用，全部逻辑都在 `:core:model` 内闭环。
+ * Skip-intro/outro timeline resolution, pure and side-effect free, fully self-contained in `:core:model`.
  *
- * 与视频章节完全解耦：每段按「按文件夹保存的片头/片尾设定 > 全局默认秒数」解析，
- * 再校验时长上限与正片留白。
+ * Completely decoupled from video chapters: each segment resolves as 'folder calibration > global default seconds',
+ * then validates the max duration and the main-content margin.
  */
 object SkipTimeline {
 
-    /** 单段区间的硬上限，防止误标整片。 */
+    /** Hard cap for one segment, preventing a mis-calibrated whole film. */
     const val MAX_SEGMENT_MS: Long = MAX_SKIP_SECONDS * 1_000L
 
-    /** 跳过之后至少还要留下这么长的正片，否则视为误标。 */
+    /** At least this much main content must remain after skipping, otherwise it counts as mis-calibrated. */
     const val MIN_MAIN_CONTENT_MS: Long = 30_000L
 
-    /** 低于 1 分钟的短视频或直播/未知时长流不显示跳过片头/片尾入口。 */
+    /** Videos shorter than 1 minute, or live/unknown-duration streams, do not show skip-intro/outro entries. */
     const val MIN_CALIBRATABLE_DURATION_MS: Long = 60_000L
 
-    /** 8 分钟以内全片显示；更长视频在设置条中分别放大到前/后 6 分钟窗口，兼顾冷开场与片尾预告定位。 */
+    /** Films up to 8 minutes show the whole range; longer videos narrow the sheet to the first/last 6 minutes, covering cold opens and outro previews. */
     const val CALIBRATION_WINDOW_THRESHOLD_MS: Long = 480_000L
     const val CALIBRATION_WINDOW_MAX_MS: Long = 360_000L
     const val MIN_BAR_RANGE_MS: Long = 3_000L
     private const val WINDOW_EXPAND_PADDING_MS: Long = 30_000L
 
-    /** 距离区间末端这么近时不再提示跳过，避免刚跳完又立刻弹一次。 */
+    /** Do not prompt a skip this close to the range end, avoiding a prompt right after a skip. */
     private const val END_GUARD_MS: Long = 1_000L
 
-    /** 自动跳过前提前预告的引导窗口（3 秒倒计时）。 */
+    /** Lead window for the pre-skip countdown hint (3 second countdown). */
     const val UPCOMING_LEAD_MS: Long = 3_000L
 
     fun supportsCalibration(durationMs: Long): Boolean = durationMs >= MIN_CALIBRATABLE_DURATION_MS
 
-    /**
-     * 计算抽屉内片头或片尾双端滑块的时间窗口：
-     * - 8 分钟以内的视频覆盖 `[0, durationMs]`；
-     * - 更长视频聚焦片头前 6 分钟 / 片尾后 6 分钟；若已有设定越过默认窗口则自动包住。
+        /**
+     * Computes the time window for the intro or outro dual-handle slider in the sheet:
+     * - videos up to 8 minutes cover `[0, durationMs]`;
+     * - longer videos focus on the first 6 minutes for intro / last 6 minutes for outro, widening to include an existing setting that falls outside.
      */
     fun segmentWindow(
         kind: SkipSegmentKind,
@@ -106,11 +106,11 @@ object SkipTimeline {
         }
     }
 
-    /**
-     * 钳制抽屉内双端滑块拖拽后的区间：
-     * - 单段最长 [MAX_SEGMENT_MS]；
-     * - 片头与片尾之间、以及到正片边缘至少保留 [MIN_MAIN_CONTENT_MS]；
-     * - 两端合拢到小于 [MIN_BAR_RANGE_MS] 时返回 `null`（即关闭该段跳过）。
+        /**
+     * Clamps the range after dragging the dual-handle slider in the sheet:
+     * - max [MAX_SEGMENT_MS] per segment;
+     * - at least [MIN_MAIN_CONTENT_MS] between intro and outro, and from the main content edge;
+     * - returns `null` when both handles close below [MIN_BAR_RANGE_MS] (disabling skip for that segment).
      */
     fun clampRangeForBar(
         kind: SkipSegmentKind,
@@ -203,9 +203,9 @@ object SkipTimeline {
         return null
     }
 
-    /**
-     * 若当前位置正好位于某段有效跳过区间之前的 `[startMs - leadMs, startMs)` 窗口内，
-     * 返回即将进入的区间及剩余毫秒数；`startMs == 0` 的开播片头不会返回倒计时。
+        /**
+     * When the current position lies in the `[startMs - leadMs, startMs)` window before an effective skip range,
+     * returns the upcoming range and remaining milliseconds; an opening intro with `startMs == 0` never returns a countdown.
      */
     fun upcomingBefore(
         plan: SkipPlan,
@@ -254,7 +254,7 @@ object SkipTimeline {
             range.endMs <= durationMs &&
             durationMs - range.startMs >= MIN_MAIN_CONTENT_MS
 
-    /** 两段之间必须留出正片；重叠或挨得太近都拒绝。 */
+    /** Main content must remain between the two segments; overlapping or too-close ranges are rejected. */
     private fun leavesMainContent(intro: SkipRange?, outro: SkipRange): Boolean {
         val introEnd = intro?.endMs ?: 0L
         return outro.startMs - introEnd >= MIN_MAIN_CONTENT_MS

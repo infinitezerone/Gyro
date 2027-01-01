@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 
-/** 设置类面板（总览、画面、声音、倍速、统计信息、睡眠定时器）的状态。 */
+/** State of settings panels (overview, video, audio, speed, stats, sleep timer). */
 internal class PlayerSettingsPanelStateHolder(
     scope: CoroutineScope,
     playback: StateFlow<PlayerPlaybackUiState>,

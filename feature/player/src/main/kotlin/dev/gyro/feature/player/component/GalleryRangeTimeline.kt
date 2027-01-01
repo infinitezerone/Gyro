@@ -24,7 +24,7 @@ import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.gesture.ScrubVerticalPolicy
 import dev.gyro.feature.player.gesture.scrubBarGesture
 
-/** 画廊时间轴上的区间高亮；[highlighted] 区分当前正在编辑的主区间与只读上下文区间。 */
+/** Range highlight on the gallery timeline; [highlighted] separates the main range being edited from read-only context ranges. */
 internal data class GalleryTimelineRange(
     val id: String,
     val startMs: Long,
@@ -33,16 +33,16 @@ internal data class GalleryTimelineRange(
     val highlighted: Boolean = true,
 )
 
-/** 画廊时间轴上的单点标记（如仅设置了 A 或仅设置了 B）。 */
+/** Single-point marker on the gallery timeline (e.g. only A or only B is set). */
 internal data class GalleryTimelineMarker(
     val timeMs: Long,
     val color: Color,
 )
 
 /**
- * 逐帧画廊的时间轴：全片比例的一条轨道，用于粗调定位与总览区间。
+ * Frame-by-frame gallery timeline: one track spanning the whole video, for coarse positioning and range overview.
  *
- * 高频播放头与缓冲进度仅在 `Canvas` 绘制阶段通过 lambda 读取，避免每帧触发重组。
+ * High-frequency playhead and buffered progress are read through a lambda only during `Canvas` draw, avoiding per-frame recomposition.
  */
 @Composable
 internal fun GalleryRangeTimeline(
@@ -151,8 +151,8 @@ internal fun GalleryRangeTimeline(
             )
         }
 
-        // 拖动只更新本地 scrub 进度（时间码与胶卷跟手），抬手才真 seek 一次，
-        // 避免拖动过程中不停 seek 导致反复缓冲、转圈闪动。
+        // Dragging only updates the local scrub progress (timecode and filmstrip follow the finger); release performs the real seek once,
+        // Avoids continuous seeks while dragging, which would cause repeated buffering and spinner flicker.
         Box(
             modifier = Modifier
                 .fillMaxSize()

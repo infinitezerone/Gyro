@@ -85,7 +85,7 @@ class ContentThumbnailFetcherTest {
         val fetcher = ContentThumbnailFetcher(context, contentUri, options)
         val result = fetcher.fetch()
 
-        // 应当静默捕获异常并返回 null，由下游的 VideoFrameDecoder 接管
+        // Should catch the exception silently and return null so the downstream VideoFrameDecoder takes over
         assertNull(result)
     }
 

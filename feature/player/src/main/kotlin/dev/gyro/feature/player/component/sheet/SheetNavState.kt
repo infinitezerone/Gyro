@@ -8,10 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 /**
- * 抽屉内部导航的唯一状态源。
+ * The single state source for in-sheet navigation.
  *
- * 播放页抽屉采用单向切页设计（二级以上页面无返回按钮，系统返回直接关闭整块抽屉），
- * 因此只需保存当前路由，避免宿主、内容体、外部门控各自维护一份"当前页"导致不一致。
+ * The player sheet uses one-way pages (subpages above level one have no back button; system back closes the whole sheet),
+ * so only the current route is stored, avoiding the host, content body and outer guards each keeping their own 'current page'.
  */
 @Stable
 class SheetNavState(initial: PlayerSheetRoute) {
@@ -19,7 +19,7 @@ class SheetNavState(initial: PlayerSheetRoute) {
     var current by mutableStateOf(initial)
         private set
 
-    /** 进入目标子页。重复点击当前页不会重复触发。 */
+    /** Enters the target subpage. Repeated taps on the current page do nothing. */
     fun push(route: PlayerSheetRoute) {
         if (route == current) return
         current = route
@@ -27,9 +27,9 @@ class SheetNavState(initial: PlayerSheetRoute) {
 }
 
 /**
- * 抽屉导航状态随抽屉实例创建：关闭后重新打开会回到初始页，而不是继承上次的二级页。
- * 宿主 Activity 已声明处理 orientation/screenSize 配置变化，旋转不会重建组合，
- * 因此这里不需要 rememberSaveable。
+ * Sheet navigation state is created with the sheet instance: closing and reopening returns to the initial page rather than the last subpage.
+ * The host Activity already declares handling orientation/screenSize config changes, so rotation does not recreate composition,
+ * and rememberSaveable is unnecessary here.
  */
 @Composable
 fun rememberSheetNavState(initial: PlayerSheetRoute): SheetNavState =

@@ -57,9 +57,7 @@ import dev.gyro.feature.player.component.sheet.common.sortEditionsForDisplay
 import java.io.File
 import kotlin.math.roundToInt
 
-/**
- * 「画面」二级页：按分块标题（画面比例与镜像、多版本、解码方式、色彩校准、画质增强）直接平铺全部画面配置。
- */
+/** 'Video' subpage: lays out all display settings under section headers (aspect ratio and mirroring, versions, decode mode, color calibration, image enhancement). */
 @Composable
 internal fun VideoSettingsPanelContent(
     state: PlayerVideoSettingsPanelUiState,
@@ -168,7 +166,7 @@ private fun VideoGeometryCard(
         ResizeMode.ASPECT_4_3,
     )
     GyroSettingsGroup {
-        // 1. 画面比例
+        // 1. Aspect ratio
         GyroSegmentedControl(
             options = options.map { it.displayLabel() },
             selectedIndex = options.indexOf(currentMode).coerceAtLeast(0),
@@ -181,7 +179,7 @@ private fun VideoGeometryCard(
 
         GyroGroupDivider()
 
-        // 2. 水平镜像翻转
+        // 2. Horizontal mirroring
         GyroSwitchRow(
             title = stringResource(R.string.video_mirror_flip),
             icon = GyroIcons.Flip,
@@ -191,7 +189,7 @@ private fun VideoGeometryCard(
 
         GyroGroupDivider()
 
-        // 3. 氛围模式（全局默认）
+        // 3. Ambience mode (global default)
         GyroSwitchRow(
             title = stringResource(R.string.video_ambient_mode),
             subtitle = "${stringResource(R.string.video_ambient_mode_desc)} · ${stringResource(R.string.player_scope_global)}",

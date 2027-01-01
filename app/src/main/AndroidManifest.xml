@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- mDNS / 组播发现（SMB 主机发现、未来投屏）：MulticastLock 需要 CHANGE_WIFI_MULTICAST_STATE -->
+    <!-- mDNS / multicast discovery (SMB host discovery, future casting): MulticastLock needs CHANGE_WIFI_MULTICAST_STATE -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Android 17 (API 37) Local Network Protection: required for LAN SMB, WebDAV, and casting -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
@@ -33,7 +33,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Gyro">
-        <!-- 让 AppCompat 自动持久化应用内语言选择（进程被杀后仍生效）。 -->
+        <!-- Lets AppCompat persist the in-app language choice automatically (survives process death). -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false"

@@ -87,7 +87,7 @@ import dev.gyro.core.ui.FolderGridCard
 import dev.gyro.core.ui.FolderViewMode
 import dev.gyro.core.ui.LocalFolderGridItem
 
-/** 长按文件夹弹出的动作目标：身份用于写入设置，名字只用于展示。 */
+/** Action target when long-pressing a folder: identity is used for settings, the name only for display. */
 private data class FolderActionTarget(
     val folderId: FolderId,
     val displayName: String,

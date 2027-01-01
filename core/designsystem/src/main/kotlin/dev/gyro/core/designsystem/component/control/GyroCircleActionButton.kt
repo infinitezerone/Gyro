@@ -25,12 +25,12 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
- * 现代微交互圆形操作按键 (GyroCircleActionButton)。
+ * Modern micro-interaction circular action button (GyroCircleActionButton).
  *
- * 遵循现代极简与自然光影设计：
- * - 40dp 视觉大圆盘，外层经 [minimumInteractiveComponentSize] 保证 ≥48dp 触控靶区（符合 Fitts 定律与可访问性）；
- * - 搭载弹簧微弹性压感（[expressivePress]），按下时 0.92f 微缩反馈，回弹顺滑无涟漪脏斑；
- * - 搭载双层复合高斯弥散阴影（[aquamorphicShadow]），温润柔和无生硬边缘黑圈。
+ * Follows modern minimal design with natural lighting:
+ * - 40dp visual disc, expanded to a >=48dp touch target via [minimumInteractiveComponentSize] (Fitts and accessibility);
+ * - spring press feel ([expressivePress]) with 0.92f shrink and a smooth rebound free of ripple smudges;
+ * - two-layer Gaussian diffuse shadow ([aquamorphicShadow]) that is soft and never a hard dark ring.
  */
 @Composable
 fun GyroCircleActionButton(
@@ -71,9 +71,7 @@ fun GyroCircleActionButton(
     }
 }
 
-/**
- * 自定义内容槽变体：用于非单一图标的内容（如加载圈、文本等）。
- */
+/** Custom content slot variant: for content that is not a single icon (e.g. spinner, text). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GyroCircleActionButton(

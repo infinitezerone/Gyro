@@ -9,9 +9,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 
-/**
- * Gyro 全局圆角与容器形状规范，支持未来通过自定义主题整体调整圆润度。
- */
+/** Gyro global corner radius and container shape spec, allowing a future custom theme to adjust roundness everywhere. */
 @Immutable
 data class GyroShapeSpec(
     val badge: CornerBasedShape = RoundedCornerShape(6.dp),

@@ -190,7 +190,7 @@ class VideoGeometryCoordinatorTest {
 
     @Test
     fun testStartFileToGeometryToFirstFrameSequenceWithOutOfOrderArrival() {
-        // 1. 模拟旧视频 (1920x1080) 处于 Presenting 稳定播放态
+        // 1. Simulate the previous video (1920x1080) stably Presenting
         coordinator.onSwitchStarted("test://video1.mp4", 0L)
         bridge.properties["track-list/count"] = 1L
         bridge.properties["track-list/0/type"] = "video"
@@ -203,55 +203,55 @@ class VideoGeometryCoordinatorTest {
         assertTrue(coordinator.firstFrameRendered.value)
         assertTrue(coordinator.sessionState.value is GeometrySessionState.Presenting)
 
-        // 2. 切换到新视频（竖屏 720x1280），触发 START_FILE / onSwitchStarted
+        // 2. Switch to a new video (portrait 720x1280), triggering START_FILE / onSwitchStarted
         bridge.nextEpoch()
         val newEpoch = bridge.currentEpoch()
         coordinator.onSwitchStarted("test://vertical_reel.mp4", 0L)
 
-        // 时序不变量 1：首帧标记与尺寸就绪状态必须立即拉低，严防旧视频首帧残影泄露
+        // Timing invariant 1: first-frame flag and size-ready state must drop immediately so no stale first frame from the old video leaks
         assertFalse("换片开始必须立即拉低首帧状态", coordinator.firstFrameRendered.value)
         assertFalse("换片开始必须重置几何就绪状态", coordinator.geometryReady.value)
         assertTrue(coordinator.sessionState.value is GeometrySessionState.Switching)
 
-        // 3. 乱序到达场景：上一部残留的 VO 属性在 T+5ms 到达
+        // 3. Out-of-order arrival: a leftover VO property from the previous video arrives at T+5ms
         bridge.properties["video-out-params/dw"] = 1920L
         bridge.properties["video-out-params/dh"] = 1080L
         coordinator.onVoParamsChanged()
 
-        // 时序不变量 2：Switching 状态下必须彻底压制旧 VO 属性，尺寸不得发布
+        // Timing invariant 2: old VO properties must be fully suppressed in Switching, size must not be published
         assertEquals(VideoDimensions(0, 0), coordinator.videoDimensions.value)
         assertFalse(coordinator.geometryReady.value)
         assertFalse(coordinator.firstFrameRendered.value)
 
-        // 4. 新视频 Demuxer 尺寸就绪并触发 FILE_LOADED
+        // 4. The new video's demuxer size is ready and FILE_LOADED fires
         bridge.properties["track-list/count"] = 1L
         bridge.properties["track-list/0/type"] = "video"
         bridge.properties["track-list/0/demux-w"] = 720L
         bridge.properties["track-list/0/demux-h"] = 1280L
         coordinator.onFileLoaded("test://vertical_reel.mp4", hasVideo = true)
 
-        // 时序不变量 3：Demux 尺寸确立，状态机进入 Demuxed，但首帧必须仍在等待解码
+        // Timing invariant 3: demux size established and the state machine enters Demuxed, but the first frame must still wait for decode
         assertTrue(coordinator.sessionState.value is GeometrySessionState.Demuxed)
         assertEquals(VideoDimensions(720, 1280), coordinator.videoDimensions.value)
         assertTrue(coordinator.geometryReady.value)
         assertFalse("首帧仍未绘制，不得提前置 true", coordinator.firstFrameRendered.value)
 
-        // 5. 跨纪元旧首帧事件到达（上一部视频在旧 epoch 延迟发出的 FIRST_FRAME）
+        // 5. A stale first-frame event from the previous epoch arrives (FIRST_FRAME delayed by the old video's old epoch)
         coordinator.onEvent(dev.gyro.engine.MpvEvent.Lifecycle(
             dev.gyro.engine.MpvNativeBridge.Event.FIRST_FRAME,
             epoch = newEpoch - 1
         ))
-        // 时序不变量 4：过期纪元事件必须被丢弃
+        // Timing invariant 4: expired-epoch events must be dropped
         assertFalse("过期纪元事件不得放行首帧", coordinator.firstFrameRendered.value)
         assertTrue(coordinator.sessionState.value is GeometrySessionState.Demuxed)
 
-        // 6. 真实首帧在新 epoch 完成绘制并上屏
+        // 6. The real first frame is drawn and presented in the new epoch
         coordinator.onEvent(dev.gyro.engine.MpvEvent.Lifecycle(
             dev.gyro.engine.MpvNativeBridge.Event.FIRST_FRAME,
             epoch = newEpoch
         ))
 
-        // 时序不变量 5：状态机进入 Presenting，首帧已呈现，几何完备且为新尺寸
+        // Timing invariant 5: state machine enters Presenting, first frame presented, geometry complete with the new size
         assertTrue("新纪元首帧成功放行", coordinator.firstFrameRendered.value)
         val presentingState = coordinator.sessionState.value as GeometrySessionState.Presenting
         assertEquals(VideoDimensions(720, 1280), presentingState.dimensions)
@@ -259,7 +259,7 @@ class VideoGeometryCoordinatorTest {
 
     @Test
     fun testHdrStateSuppressedDuringSwitchAndResetToSdr() {
-        // 1. 模拟上一部视频为 HLG HDR，处于正常 Presenting 状态
+        // 1. Simulate the previous video as HLG HDR in a normal Presenting state
         coordinator.setDisplayCapabilities(HDR_PANEL)
         coordinator.onSwitchStarted("test://hdr_video.mp4", 0L)
         bridge.properties["video-params/gamma"] = "hlg"
@@ -271,36 +271,36 @@ class VideoGeometryCoordinatorTest {
         coordinator.onFileLoaded("test://hdr_video.mp4", hasVideo = true)
         coordinator.onFirstFramePresented()
 
-        // 验证 HDR 已被点亮
+        // Verify HDR is lit
         assertTrue(coordinator.isHdr.value)
         assertEquals("HLG", coordinator.hdrFormat.value)
         assertEquals("pq", bridge.properties["hdr-output"])
 
-        // 2. 切换到 SDR 视频（onSwitchStarted 换片起点）
+        // 2. Switch to an SDR video (onSwitchStarted switch start)
         coordinator.onSwitchStarted("test://sdr_video.mp4", 0L)
 
-        // 时序不变量 1：换片开始必须立即复位 HDR UI 状态，并主动将底层 hdr-output 置回 "no"
+        // Timing invariant 1: the switch start must immediately reset HDR UI state and actively set the underlying hdr-output back to "no"
         assertFalse("换片开始必须立即拉低 isHdr", coordinator.isHdr.value)
         assertEquals("", coordinator.hdrFormat.value)
         assertEquals("no", bridge.properties["hdr-output"])
         assertEquals("auto", bridge.properties["target-trc"])
         assertEquals("auto", bridge.properties["target-prim"])
 
-        // 3. 模拟换片真空期内，底层残留的旧 HLG VO 属性在 T+5ms 再次发来
+        // 3. Simulate the switch vacuum: a leftover HLG VO property arrives again at T+5ms
         bridge.properties["video-params/gamma"] = "hlg"
         coordinator.onVoParamsChanged()
 
-        // 时序不变量 2：在 Switching 期间，即使收到残留的 hlg 属性，也必须被严格抑制！
+        // Timing invariant 2: during Switching, even a leftover hlg property must be strictly suppressed!
         assertFalse("换片真空期内旧 HDR 属性不得翻转状态", coordinator.isHdr.value)
         assertEquals("", coordinator.hdrFormat.value)
         assertEquals("no", bridge.properties["hdr-output"])
 
-        // 4. 新 SDR 视频加载完成 (onFileLoaded)，此时新视频 gamma 为标准 sdr
+        // 4. The new SDR video finishes loading (onFileLoaded); its gamma is standard sdr
         bridge.properties["video-params/gamma"] = "bt.709"
         bridge.properties["video-params/colormatrix"] = "bt.709"
         coordinator.onFileLoaded("test://sdr_video.mp4", hasVideo = true)
 
-        // 时序不变量 3：新视频加载完成后，真实裁决为 SDR，绝不发生误判为 HDR
+        // Timing invariant 3: after the new video loads, the real verdict is SDR, never misjudged as HDR
         assertFalse("新视频装载后稳定为 SDR", coordinator.isHdr.value)
         assertEquals("", coordinator.hdrFormat.value)
         assertEquals("no", bridge.properties["hdr-output"])
@@ -318,14 +318,14 @@ class VideoGeometryCoordinatorTest {
         assertTrue("HDR 应当被点亮", coordinator.isHdr.value)
         assertEquals("pq", bridge.properties["target-trc"])
         assertEquals("bt.2020", bridge.properties["target-prim"])
-        // 没有峰值时 mpv 会在编码 PQ 前先做一遍 tone mapping，直接把对比度压平
+        // Without a peak level mpv tone-maps once before encoding PQ, flattening contrast
         assertEquals(900.0, (bridge.properties["target-peak"] as Number).toDouble(), 0.01)
     }
 
     @Test
     fun testHdrOutputDegradesToSdrToneMappingWhenPqSurfaceUnsupported() {
-        // 驱动未声明 EGL_EXT_gl_colorspace_bt2020_pq：申请 PQ surface 只会静默退回 SDR，
-        // 把 PQ 码值塞进 SDR buffer 反而更糟，因此必须主动降级。
+        // The driver does not declare EGL_EXT_gl_colorspace_bt2020_pq: requesting a PQ surface silently falls back to SDR,
+        // and cramming PQ code values into an SDR buffer is worse, so we must downgrade proactively.
         coordinator.setDisplayCapabilities(HDR_PANEL)
         bridge.hdrColorSpaceSupportResult = HdrColorSpaceSupport(pq = false)
         coordinator.onSwitchStarted("test://hlg.mp4", 0L)
@@ -356,7 +356,7 @@ class VideoGeometryCoordinatorTest {
         coordinator.onFileLoaded("test://hlg.mp4", hasVideo = true)
 
         assertTrue(coordinator.isHdr.value)
-        // 用户选了 HLG 且两端都支持：这次不再被写死成 pq
+        // The user chose HLG and both ends support it: this time it is no longer hardcoded to pq
         assertEquals("hlg", bridge.properties["hdr-output"])
         assertEquals("hlg", bridge.properties["target-trc"])
         assertEquals("auto", bridge.properties["target-peak"])

@@ -88,8 +88,8 @@ class DefaultMediaRepository @Inject constructor(
     private val refreshSignals = Channel<Unit>(Channel.CONFLATED)
     private val pendingSyncFlags = java.util.concurrent.atomic.AtomicInteger(0)
 
-    // 权限以 OS 自检 + 持久化状态为初始真值，作为应用级单一事实来源；
-    // 生命周期宿主与弹窗回调通过本仓库更新，变化或部分授权增选时自动联动片库重扫。
+    // Permissions start from the OS self-check plus persisted state as the single app-level source of truth;
+    // the lifecycle host and dialog callbacks update this repository, triggering a library rescan on changes or partial-grant selection.
     private val permissionTracker = MediaPermissionTracker(SharedPrefsMediaPermissionStorage.from(context))
     private val _mediaPermission = kotlinx.coroutines.flow.MutableStateFlow(
         permissionTracker.readState(readMediaPermission(context), shouldShowRationale = null)
@@ -208,8 +208,8 @@ class DefaultMediaRepository @Inject constructor(
 
     override fun observeIsSyncing(): StateFlow<Boolean> = _isSyncing
 
-    // MediaStore 行按当前媒体权限门控：无权限时各查询只覆盖 SAF 目录。
-    // 权限快照变化（refreshMediaPermission）自动重开上游查询并联动片库重扫。
+    // MediaStore rows are gated by the current media permission: without it, queries only cover SAF folders.
+    // Permission snapshot changes (refreshMediaPermission) reopen upstream queries and trigger a library rescan.
     private val includeMediaStoreFlow: kotlinx.coroutines.flow.Flow<Boolean> =
         _mediaPermission.map { it.snapshot.granted }.distinctUntilChanged()
 
@@ -234,7 +234,7 @@ class DefaultMediaRepository @Inject constructor(
             }
         }.flowOn(ioDispatcher)
 
-    /** 已加载窗口在每次数据库变更时都会整体重发；逐行复用未变的模型，避免重复映射。 */
+    /** The loaded window is re-emitted on every database change; reuse unchanged per-row models to avoid remapping. */
     private val modelCache = MediaItemModelCache()
 
     override fun observeFiltered(
@@ -414,8 +414,8 @@ class DefaultMediaRepository @Inject constructor(
 
                 if (!syncSaf) return
 
-                // 未授媒体权限且未添加任何 SAF 目录时，不要写入 SAF 空同步时间戳，
-                // 否则会把首次“未扫描 (null)”提前污染成“已扫描为空 (Ready(empty))”，导致授权后先闪一帧暂无视频。
+                // With no media permission and no SAF folder added, do not write an empty SAF sync timestamp:
+                // otherwise the first 'not scanned (null)' state gets polluted into 'scanned and empty (Ready(empty))', flashing a brief 'no videos' frame after the grant.
                 if (!hasCustomFolders &&
                     syncStateDao.get(MediaSource.SAF) == null &&
                     fromStore == null &&
@@ -424,8 +424,8 @@ class DefaultMediaRepository @Inject constructor(
                     return
                 }
 
-                // MediaStore 与 SAF 各自独立落库，跨源去重由 MediaItemDao 在查询侧按权限实时完成，
-                // 这样权限在授予/部分/撤回之间切换时无需重扫 SAF，也不会丢失已授权目录。
+                // MediaStore and SAF are persisted independently; cross-source dedup happens at query time in MediaItemDao under the current permission,
+                // so switching between granted/partial/revoked needs no SAF rescan and never loses granted folders.
                 val custom = scanCustomFoldersDeduped(emptyList())
                 applySource(
                     source = MediaSource.SAF,
@@ -531,7 +531,7 @@ class DefaultMediaRepository @Inject constructor(
                 val orientationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.ORIENTATION)
                 val dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
                 val bucketColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
-                // 这两个列不是所有 provider/卷都返回，缺失时按「无标识」处理，不能因此整批扫描失败。
+                // These two columns are not returned by every provider/volume; treat them as 'no id' when missing rather than failing the whole scan.
                 val relativePathColumn = cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
                 val bucketIdColumn = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_ID)
                 val mimeTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
@@ -721,8 +721,8 @@ private fun MediaItemEntity.toModel(): VideoMediaItem = VideoMediaItem(
 )
 
 /**
- * MediaStore 的文件夹标识：优先 `RELATIVE_PATH`（可读、随重命名更新），退到 `BUCKET_ID`
- * （父路径哈希，老卷或异常行可能没有 path）。两者都拿不到时才返回 null，由调用方回落到 uri 推导。
+ * MediaStore folder identifier: prefer `RELATIVE_PATH` (readable, updated on rename), falling back to `BUCKET_ID`
+ * (a parent-path hash; old volumes or odd rows may lack a path). Returns null only when both are missing so the caller can derive it from the uri.
  */
 internal fun mediaStoreFolderKey(relativePath: String?, bucketId: Long): String? {
     val path = relativePath?.trim()?.trimEnd('/')
@@ -756,14 +756,14 @@ private fun MediaItemEntity.differsFrom(other: MediaItemEntity): Boolean =
         height != other.height ||
         dateModified != other.dateModified ||
         folderName != other.folderName ||
-        // 升级后首次扫描会给历史行补上 folderKey，不比较它就永远写不进去。
+        // The first scan after an upgrade backfills folderKey on historical rows; without comparing it, it would never be written.
         folderKey != other.folderKey ||
         mimeType != other.mimeType
 
 /**
- * 列表窗口每次数据库变更都会整体重发：库扫描连续写入几千行时，未变的行若也重新映射，
- * 既浪费 CPU，又让 Compose 拿到一批全新对象去比对。这里按 uri 缓存上一次的映射结果，
- * 只有模型相关字段变化时才重建。
+ * The list window is re-emitted on every database change: when a library scan writes thousands of rows in a row, remapping unchanged rows
+ * burns CPU and hands Compose a batch of fresh objects to diff. Cache the previous mapping by uri here and
+ * rebuild only when model-relevant fields change.
  */
 internal class MediaItemModelCache(private val maxEntries: Int = MAX_ENTRIES) {
 

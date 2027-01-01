@@ -1,4 +1,4 @@
-//! Kotlin 回调桥与 mpv 事件泵线程
+//! Kotlin callback bridge and mpv event pump thread
 
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_imports))]
 
@@ -59,7 +59,7 @@ pub static G_APP_CTX: OnceLock<GlobalRef> = OnceLock::new();
 pub static EVENT_THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 pub static G_EVENT_THREAD_EXIT: AtomicBool = AtomicBool::new(false);
 
-// ---------- 帧健康监测 (Frame Health) 与事件节流 ----------
+// ---------- Frame Health monitoring and event throttling ----------
 /// Event-pump-side per-session state. Grouped so `reset_engine_lifecycle_state` can clear the
 /// whole set with one `reset()` call instead of hand-enumerating each mutex: a newly added field
 /// sits directly above `reset()` in the same `impl` block, and the round-trip test in `lib.rs`
@@ -343,7 +343,7 @@ pub fn emit_end_file(env: &mut JNIEnv, reason: i32, error: i32, epoch: i64) {
     }
 }
 
-/// 拦截并消费 Native 内部关心的属性变更（几何尺寸、监控计数器等）
+/// Intercepts and consumes property changes native cares about (geometry, counters, etc.)
 #[inline]
 fn intercept_internal_properties(name: &str, format: c_int, data: *mut c_void) {
     if format == MPV_FORMAT_INT64 && !data.is_null() {
@@ -369,7 +369,7 @@ fn intercept_internal_properties(name: &str, format: c_int, data: *mut c_void) {
     }
 }
 
-/// 纯粹的 JNI 属性回调派发（单向序列化与事件传递，严格走编译期/初始化缓存的 MethodID）
+/// Pure JNI property callback dispatch (one-way serialization and event delivery, strictly via MethodIDs cached at compile time/init)
 fn dispatch_property_to_jni(
     env: &mut JNIEnv,
     name: &str,
@@ -518,9 +518,9 @@ pub fn signal_first_frame() {
     emit_event(&mut guard, JAVA_EVENT_FIRST_FRAME, current as i64);
 }
 
-/// 通知 Kotlin 侧实际渲染后端已确定（含成功、失败或不变的事实）。
+/// Notifies Kotlin which render backend was actually established (including success, failure or unchanged facts).
 ///
-/// 由渲染线程在 `mpv_render_context` 创建后调用，让 UI 订阅事实而不是在若干生命周期事件上轮询。
+/// Called by the render thread after `mpv_render_context` is created, so the UI subscribes to facts instead of polling lifecycle events.
 pub fn notify_render_backend_changed() {
     let Some(VmPtr(vm_ptr)) = G_VM.get() else {
         return;

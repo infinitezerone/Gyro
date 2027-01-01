@@ -19,9 +19,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
 import dev.gyro.feature.player.component.sheet.common.sortEditionsForDisplay
 
-/**
- * 画质 / 多版本选择子面板（供底栏清晰度按钮直达或从抽屉首页进入）。
- */
+/** Quality / multi-version subpanel (reached from the bottom bar quality button or the sheet home). */
 @Composable
 internal fun QualitySettingsPanelContent(
     state: PlayerQualitySettingsPanelUiState,

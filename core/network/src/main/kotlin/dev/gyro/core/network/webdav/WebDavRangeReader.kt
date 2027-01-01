@@ -16,11 +16,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import okhttp3.Request
 
 /**
- * WebDAV 的中继读取器：把 mpv 的 Range 请求映射为「带认证与自定义请求头的
- * HTTP Range GET」。配 [RemoteRelayServer] 使用 —— mpv 只见 127.0.0.1，认证与
- * 自定义头全部在本层注入，绕开 mpv per-file 选项串的转义限制。
+ * WebDAV relay reader: maps mpv's Range requests to an HTTP Range GET carrying auth and custom request headers.
+ * Used with [RemoteRelayServer] -- mpv only sees 127.0.0.1, and auth plus custom headers are injected in this layer,
+ * bypassing escaping limits of mpv per-file option strings.
  *
- * 大小探测用 `Range: bytes=0-0`（比 HEAD 兼容性更好：部分 WebDAV 服务器不支持 HEAD）。
+ * Size probing uses `Range: bytes=0-0` (more compatible than HEAD: some WebDAV servers do not support HEAD).
  */
 @Singleton
 class WebDavRangeReader @Inject constructor(
@@ -47,7 +47,7 @@ class WebDavRangeReader @Inject constructor(
             if (!response.isSuccessful) {
                 throw UpstreamHttpException(response.code, "WebDAV size probe failed: HTTP ${response.code}")
             }
-            // 206: 从 Content-Range 取总量；200（服务器不支持 Range）: 直接用 Content-Length。
+            // 206: take the total from Content-Range; 200 (server does not support Range): use Content-Length directly.
             val contentRange = response.header("Content-Range")
                 ?.substringAfter('/')
                 ?.toLongOrNull()
@@ -84,7 +84,7 @@ class WebDavRangeReader @Inject constructor(
             }
             val body = response.body ?: throw IOException("WebDAV range fetch empty body")
             body.byteStream().use { input ->
-                // 服务器不支持 Range 时返回 200 全量：跳过 start 字节再取 length。
+                // Server does not support Range and returns the full 200: skip start bytes then take length.
                 if (response.code == 200 && start > 0L) {
                     skipFully(input, start)
                 }

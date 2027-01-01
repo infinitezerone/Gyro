@@ -176,7 +176,7 @@ class SyncTuningControllerTest {
         controller.onEngineInitialized(UserSettings(subAssOverrideMode = "force"), emptyMap())
         assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
 
-        // mpv.conf / 配置编辑器的显式值优先于设置，并按语义映射到三档。
+        // Explicit values from mpv.conf / the config editor win over settings and map to the three tiers semantically.
         controller.onEngineInitialized(
             UserSettings(subAssOverrideMode = "no"),
             mapOf("sub-ass-override" to "scale"),

@@ -15,7 +15,7 @@ interface FavoriteNodeDao {
     @Query("SELECT * FROM favorite_nodes WHERE id = :id")
     fun observeById(id: String): Flow<FavoriteNodeEntity?>
 
-    /** 文件夹在前，其余按创建时间升序；[parentId] 为 null 即根目录（`IS` 才能命中 NULL）。 */
+    /** Folders first, then ascending creation time; [parentId] null means the root (`IS` is required to match NULL). */
     @Query(
         "SELECT * FROM favorite_nodes WHERE parentId IS :parentId " +
             "ORDER BY isFolder DESC, createdAtEpochMs ASC",
@@ -37,7 +37,7 @@ interface FavoriteNodeDao {
     @Query("SELECT * FROM favorite_nodes ORDER BY isFolder DESC, createdAtEpochMs ASC")
     suspend fun getAll(): List<FavoriteNodeEntity>
 
-    /** 同一父目录下的同 URI 收藏去重用。 */
+    /** Dedup lookup for the same URI under the same parent folder. */
     @Query("SELECT * FROM favorite_nodes WHERE parentId IS :parentId AND targetUri = :targetUri LIMIT 1")
     suspend fun findByUri(parentId: String?, targetUri: String): FavoriteNodeEntity?
 

@@ -37,10 +37,10 @@ import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.designsystem.component.overlay.parseGyroHexColor
 
 /**
- * 字幕样式模拟预览卡：黑底画面 + 按参数渲染的中英样例文本。
+ * Subtitle style preview card: dark backdrop + sample CJK/Latin text rendered from the parameters.
  *
- * 描边用 libass 同款实心 outline（底层 Stroke 描边 + 顶层填充双层叠加），而不是模糊阴影——
- * 播放器抽屉与全局设置页共用，保证两处预览一致。
+ * Stroke uses the same solid outline as libass (bottom Stroke plus top fill layered), not blurred shadows --
+ * shared by the player sheet and global settings so both previews match.
  */
 @Composable
 fun SubtitlePreviewCard(
@@ -55,7 +55,7 @@ fun SubtitlePreviewCard(
     val bottomPaddingDp = ((100L - subPos).coerceIn(0L, 20L) * 3.2f + 10f).dp
     val textColor = parseGyroHexColor(textColorHex, Color.White)
     val backColor = parseGyroHexColor(backColorHex, Color.Transparent)
-    // libass 描边向外扩展 borderSize，Stroke 以路径居中，宽度取 2× 才能视觉对齐。
+    // libass expands borderSize outward; Stroke centers the path, so width must be 2x to align visually.
     val outlineWidthPx = with(LocalDensity.current) {
         (borderSize * 2f).coerceIn(0.0, 12.0).dp.toPx()
     }

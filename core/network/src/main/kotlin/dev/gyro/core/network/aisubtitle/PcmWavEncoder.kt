@@ -5,8 +5,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 将 16-bit PCM 音频切片封装为标准 44 字节 RIFF/WAVE 头 + PCM 负载，
- * 供 OpenAI `/v1/audio/transcriptions` 等 multipart 上传接口直接消费。
+ * Wraps a 16-bit PCM audio slice in a standard 44-byte RIFF/WAVE header plus PCM payload,
+ * ready for multipart upload endpoints such as OpenAI `/v1/audio/transcriptions`.
  */
 object PcmWavEncoder {
 

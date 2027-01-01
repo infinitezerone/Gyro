@@ -12,11 +12,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * WebDAV 浏览器：PROPFIND 列目录。条目路径按「当前目录 + 条目名」拼装，
- * 只信任文件名（而非服务器 href 的完整路径）以规避服务器路径前缀差异。
+ * WebDAV browser: PROPFIND directory listing. Entry paths are built as 'current directory + entry name',
+ * trusting only the file name (not the server href's full path) to avoid server path-prefix differences.
  *
- * 目录列表缓存：通过 [RemoteListingCache] 在内存保留最近浏览过的目录（5 分钟 TTL），
- * 供 UI 做「先渲染缓存、后台静默刷新」的秒开体验。
+ * Directory listing cache: [RemoteListingCache] keeps recently browsed directories in memory (5 minute TTL),
+ * for an SWR instant-open experience in the UI.
  */
 @Singleton
 class WebDavBrowser @Inject constructor(

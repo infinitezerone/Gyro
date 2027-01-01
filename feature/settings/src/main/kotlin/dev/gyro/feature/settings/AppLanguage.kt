@@ -6,14 +6,14 @@ import androidx.core.os.LocaleListCompat
 import dev.gyro.core.designsystem.R
 
 /**
- * 应用内语言（AppCompat per-app locale）。
+ * In-app language (AppCompat per-app locale).
  *
- * 资源只有 `values`（简体中文）与 `values-en` 两套，可选项固定为「跟随系统 / 简体中文 /
- * English」；实际持久化交给 AppCompat 的 autoStoreLocales（见 AndroidManifest 里的
- * AppLocalesMetadataHolderService），进程被杀后依然生效。
+ * Resources only have `values` (Simplified Chinese) and `values-en`, and options are fixed to 'follow system / Simplified Chinese /
+ * English'; persistence is handled by AppCompat's autoStoreLocales (see AppLocalesMetadataHolderService in AndroidManifest),
+ * which survives process death.
  */
 internal data class AppLanguageOption(
-    /** BCP 47 语言标签；空串表示跟随系统。 */
+    /** BCP 47 language tag; empty string means follow system. */
     val tag: String,
     @StringRes val labelRes: Int,
 )
@@ -24,7 +24,7 @@ internal val AppLanguageOptions: List<AppLanguageOption> = listOf(
     AppLanguageOption(tag = "en", labelRes = R.string.settings_language_en),
 )
 
-/** 当前应用内语言标签；空串表示跟随系统。 */
+/** Current in-app language tag; empty string means follow system. */
 internal fun currentAppLanguageTag(): String =
     AppCompatDelegate.getApplicationLocales().toLanguageTags()
 

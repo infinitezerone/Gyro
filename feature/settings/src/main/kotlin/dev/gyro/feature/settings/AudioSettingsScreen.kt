@@ -109,7 +109,7 @@ fun AudioSettingsContent(
                     }
                 }
             }
-            // 输出策略（EQ、夜间响度均衡与混缩标准化属于播中听感调校，仅留在播放页抽屉）
+            // Output policy (EQ, night loudness leveling and downmix normalization are in-playback tuning; they stay in the player sheet only)
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_audio_processing))

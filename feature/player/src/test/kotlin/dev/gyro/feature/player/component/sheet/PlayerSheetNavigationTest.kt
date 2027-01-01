@@ -38,7 +38,7 @@ class PlayerSheetNavigationTest {
         nav.push(PlayerSheetRoute.VIDEO)
         assertEquals(PlayerSheetRoute.VIDEO, nav.current)
 
-        // 重复点击同一入口保持当前页不变。
+        // Tapping the same entry again keeps the current page unchanged.
         nav.push(PlayerSheetRoute.VIDEO)
         assertEquals(PlayerSheetRoute.VIDEO, nav.current)
 

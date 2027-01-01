@@ -51,7 +51,7 @@ import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 
-// 横屏留白基准：对称避开两侧圆角与屏幕挖孔，同时让顶栏、侧边键、底栏落在同一视觉列上。
+// Landscape margin baseline: symmetrically avoid both rounded corners and display cutouts, and align the top bar, side keys and bottom bar to one visual column.
 internal val LandscapeMinSideInset = 28.dp
 internal val LandscapeBarHorizontalExtra = 8.dp
 internal val LandscapeTopBarTopPadding = 12.dp
@@ -91,11 +91,11 @@ internal fun rememberLandscapeHorizontalInset(): Dp {
 }
 
 /**
- * 主流现代化播放器控制遮罩骨架 (PlayerControlsOverlay)
- * - 沉浸式暗角渐变（顶部与底部平滑非线性过渡，保护纯白无底图标可读性）；
- * - 竖屏将锁屏/截图下沉至下半区（仅锁屏态保留左下角纯白解锁按键）；横屏维持两侧无底纯白图标；
- * - 顶部栏：极简返回、标题、杜比/HDR标签；竖屏仅留竖三点，横屏保留系统状态 + 画中画 + 横三点；
- * - 底部栏：进度条左右同行显示时间 + 核心操作行。
+ * Modern player controls overlay skeleton (PlayerControlsOverlay)
+ * - Immersive corner-dimming gradients (smooth non-linear top/bottom transitions keeping borderless pure white icons readable);
+ * - Portrait pulls lock/screenshot down into the lower half (only the locked state keeps a white unlock button at bottom-left); landscape keeps borderless white icons on both sides;
+ * - Top bar: minimal back, title, Dolby/HDR tags; portrait shows only a vertical three-dot, landscape keeps system status + PiP + horizontal three-dot;
+ * - Bottom bar: progress bar with time on the same row, plus the core action row.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,13 +176,13 @@ fun BoxScope.PlayerControlsOverlay(
     val showBottomBar = isVisible || isTransientSeeking
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. 顶部与底部沉浸式非线性暗角渐变（零动画，随控制层瞬时显隐）
+        // 1. Immersive non-linear dimming gradients at top and bottom (no animation, shown instantly with the controls)
         if (!isLocked) {
             val topScrimHeight = if (isLandscape) 108.dp else 104.dp
             val bottomScrimHeight = if (isLandscape) 132.dp else 260.dp
 
             if (showOtherControls) {
-                // 顶部向下淡出暗角
+                // Top fade-out scrim
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -202,7 +202,7 @@ fun BoxScope.PlayerControlsOverlay(
 
             val showBottomScrim = isVisible && !isPreciseSeeking
             if (showBottomScrim) {
-                // 底部向上淡出暗角
+                // Bottom fade-out scrim
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -221,9 +221,9 @@ fun BoxScope.PlayerControlsOverlay(
             }
         }
 
-        // 2. 锁屏 / 截图悬浮按键：
-        // - 横屏保持画面左右中线（无圆形底框纯白图标）；
-        // - 竖屏未锁屏态下沉至下半区（见 PlayerBottomBar），仅锁屏态保留左下角纯白解锁入口。
+        // 2. Floating lock / screenshot buttons:
+        // - Landscape keeps them at the left/right vertical center (borderless white icons)
+        // - Portrait unlocked state pulls them into the lower half (see PlayerBottomBar); only the locked state keeps the white unlock entry at bottom-left.
         if (isLandscape) {
             if (showOtherControls) {
                 Box(
@@ -299,10 +299,10 @@ fun BoxScope.PlayerControlsOverlay(
             }
         }
 
-        // 锁定状态下，直接拦截隐藏所有其它控制元素
+        // While locked, directly intercept and hide all other controls
         if (isLocked) return@Box
 
-        // 3. 顶部操作栏（零动画，瞬时响应；拖动进度或精准微调时隐藏）
+        // 3. Top action bar (no animation, instant response; hidden while dragging progress or frame-stepping)
         if (showOtherControls) {
             Box(
                 modifier = Modifier
@@ -327,7 +327,7 @@ fun BoxScope.PlayerControlsOverlay(
             }
         }
 
-        // 4. 底部控制栏（统一下半区：左锁屏 / 右截图、全宽进度条、底部两端时间、底部核心操作行）
+        // 4. Bottom control bar (unified lower half: lock left / screenshot right, full-width progress bar, time at both ends, core action row)
         var wasFastForwardOnlyBar by remember { mutableStateOf(false) }
         if (showBottomBar && !scrubState.isPreciseSeeking) {
             wasFastForwardOnlyBar = showFastForwardProgressBar && !isVisible && !isScrubbing && !isDoubleTapSeeking
@@ -399,7 +399,7 @@ fun BoxScope.PlayerControlsOverlay(
                 )
         }
 
-        // 5. YouTube 风格精准选帧胶片微调面板（一整排连续可横向滚动的缩略图胶卷，上滑后常驻保持）
+        // 5. YouTube-style frame-step filmstrip panel (a continuous horizontally scrollable strip of thumbnails that stays after swiping up)
         PreciseSeekingPanel(
             scrubState = scrubState,
             timePosMsProvider = timePosMs,

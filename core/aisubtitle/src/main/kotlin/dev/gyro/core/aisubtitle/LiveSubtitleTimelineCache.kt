@@ -4,9 +4,9 @@ import dev.gyro.core.model.LiveSubtitleCue
 import kotlin.math.abs
 
 /**
- * 线程安全的 AI 字幕时间区间缓存：
- * 1. 记录已完成分析的 `[startMs, endMs]` 区间（含纯音乐/静音），Seek 回看时直接命中缓存、避免重复识别或扣费；
- * 2. 按时间有序保存 [LiveSubtitleCue]，供实时渲染查询当前字幕、提取翻译上下文滑窗及导出完整 SRT。
+ * Thread-safe AI subtitle time-range cache:
+ * 1. Records analyzed `[startMs, endMs]` ranges (including pure music/silence) so seeking back hits the cache directly, avoiding duplicate recognition or billing;
+ * 2. Stores [LiveSubtitleCue] ordered by time for live rendering lookups, translation context windows and full SRT export.
  */
 class LiveSubtitleTimelineCache {
 
@@ -135,9 +135,7 @@ class LiveSubtitleTimelineCache {
                     (first.startMs < second.endMs && second.startMs < first.endMs))
     }
 
-    /**
-     * 查找 `[fromMs, horizonMs)` 内首个尚未分析的时间起点；若该窗口已全覆盖则返回 null。
-     */
+    /** Finds the first unanalyzed timestamp in `[fromMs, horizonMs)`; returns null when the window is fully covered. */
     fun nextUncoveredPositionMs(fromMs: Long, horizonMs: Long): Long? {
         val start = fromMs.coerceAtLeast(0L)
         if (horizonMs <= start) return null
@@ -153,7 +151,7 @@ class LiveSubtitleTimelineCache {
         }
     }
 
-    /** 从 [fromMs] 起连续已覆盖到的最远时间点（用于 UI 显示缓冲超前水位）。 */
+    /** Farthest continuously covered timestamp from [fromMs] (drives the lookahead buffer watermark in the UI). */
     fun bufferedUntil(fromMs: Long): Long {
         val start = fromMs.coerceAtLeast(0L)
         synchronized(lock) {
@@ -185,9 +183,9 @@ class LiveSubtitleTimelineCache {
         }
     }
 
-    /**
-     * 当 [positionMs] 处没有正在生效的字幕时，返回刚结束且仍在 [lingerMs] 停留窗口内的最近一条非空字幕。
-     * 用于在零超前或译文晚到场景下避免字幕一闪而过。
+        /**
+     * When nothing is active at [positionMs], returns the most recent non-empty cue that just ended and is still within the [lingerMs] window.
+     * Prevents subtitles from flashing away with zero lookahead or a late translation.
      */
     fun recentCueWithin(positionMs: Long, lingerMs: Long = DEFAULT_LINGER_MS): LiveSubtitleCue? {
         if (lingerMs <= 0L) return null

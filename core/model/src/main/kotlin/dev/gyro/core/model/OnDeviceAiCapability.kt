@@ -1,8 +1,8 @@
 package dev.gyro.core.model
 
 /**
- * 端侧离线 AI 字幕的设备算力分级。
- * 结合 Android 官方 `MEDIA_PERFORMANCE_CLASS` 与硬件实测指标（ABI、内存、CPU `dotprod`）。
+ * Device compute tier for on-device offline AI subtitles.
+ * Combines the official Android `MEDIA_PERFORMANCE_CLASS` with measured hardware signals (ABI, memory, CPU `dotprod`).
  */
 enum class OnDeviceAiTier {
     UNSUPPORTED,
@@ -11,18 +11,14 @@ enum class OnDeviceAiTier {
     HIGH,
 }
 
-/**
- * 单个端侧模型在当前设备上的适配度评估结果。
- */
+/** Per-device suitability assessment result for one on-device model. */
 enum class ModelSuitability {
     COMPATIBLE,
     HEAVY,
     UNSUPPORTED,
 }
 
-/**
- * 设备端侧 AI 能力探测快照。
- */
+/** Device on-device AI capability detection snapshot. */
 data class OnDeviceAiCapability(
     val isArm64: Boolean,
     val totalRamMb: Long,
@@ -35,18 +31,14 @@ data class OnDeviceAiCapability(
     val tier: OnDeviceAiTier,
 )
 
-/**
- * 单个模型在当前设备上的适配度与空间预检结果。
- */
+/** Per-device suitability and storage precheck result for one model. */
 data class ModelCompatibility(
     val suitability: ModelSuitability,
     val insufficientStorage: Boolean,
     val requiredStorageMb: Int,
 )
 
-/**
- * 纯 Kotlin 端侧 AI 设备分级与模型适配度评估器。
- */
+/** Pure Kotlin evaluator for on-device AI device tier and model suitability. */
 object OnDeviceAiCapabilityEvaluator {
 
     fun classifyTier(

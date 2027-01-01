@@ -10,10 +10,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * 每个字体文件的家族名必须独立解析。
+ * Each font file's family name must be resolved independently.
  *
- * 曾经把缓存键写成 `"${'$'}{file.name}:..."`（字面量而非插值），所有文件共用同一个 key，
- * 结果整库字体都显示第一个文件的家族名。
+ * A past bug wrote the cache key as `"${'$'}{file.name}:..."` (a literal instead of interpolation), so every file shared one key
+ * and the whole library showed the first file's family name.
  */
 class SubtitleFontFamilyNameCacheTest {
 
@@ -33,7 +33,7 @@ class SubtitleFontFamilyNameCacheTest {
         assertEquals("Beta", families["Beta.ttf"])
     }
 
-    /** 最小 SFNT：只有 name 表，字符串为 Windows/UTF-16BE，与真实字体结构一致。 */
+    /** Minimal SFNT with only a name table, strings in Windows/UTF-16BE, matching real font structure. */
     private fun sfntWithFamily(family: String): ByteArray {
         val nameBytes = family.toByteArray(Charsets.UTF_16BE)
         val storageOffset = 6 + 12

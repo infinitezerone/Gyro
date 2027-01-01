@@ -27,9 +27,7 @@ data class DanmakuUiState(
     val errorMessage: String? = null,
 )
 
-/**
- * 协调播放器弹幕加载、手动搜索、候选分集切换、本地 XML 导入与过时 URI 防护。
- */
+/** Coordinates player danmaku loading, manual search, candidate episode switching, local XML import and stale-URI protection. */
 internal class DanmakuCoordinator(
     private val repository: DanmakuRepository?,
     private val scope: CoroutineScope,

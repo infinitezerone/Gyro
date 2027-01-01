@@ -6,10 +6,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 远程目录列表的内存 LRU 缓存，带 TTL 过期机制。
+ * In-memory LRU cache for remote directory listings with TTL expiry.
  *
- * 供 [RemoteBrowser] 实现类（WebDAV、SMB）做「先渲染缓存、后台静默刷新」的 SWR 秒开体验。
- * 避免频繁请求远端 NAS，同时防止脱机/过期数据长期残留。
+ * Used by [RemoteBrowser] implementations (WebDAV, SMB) for an SWR instant-open experience: render cache first, refresh silently in the background.
+ * Avoids hammering the NAS while preventing stale/offline data from lingering.
  */
 @Singleton
 class RemoteListingCache @Inject constructor(
@@ -26,7 +26,7 @@ class RemoteListingCache @Inject constructor(
 
     companion object {
         const val DEFAULT_MAX_ENTRIES = 64
-        const val DEFAULT_TTL_MS = 5 * 60 * 1000L // 5 分钟
+        const val DEFAULT_TTL_MS = 5 * 60 * 1000L // 5 minutes
     }
 
     private data class CacheEntry(
@@ -40,9 +40,7 @@ class RemoteListingCache @Inject constructor(
             size > DEFAULT_MAX_ENTRIES
     }
 
-    /**
-     * 获取未过期的目录缓存；无缓存或已过期（超过 [ttlMs]）返回 null。
-     */
+    /** Returns an unexpired directory cache entry; null when absent or expired (past [ttlMs]). */
     fun get(
         sourceId: String,
         path: String,
@@ -58,7 +56,7 @@ class RemoteListingCache @Inject constructor(
         }
     }
 
-    /** 写入指定目录的缓存。 */
+    /** Writes the cache for the given directory. */
     fun put(sourceId: String, path: String, entries: List<RemoteFileEntry>) {
         synchronized(lock) {
             map[cacheKey(sourceId, path)] = CacheEntry(
@@ -68,14 +66,14 @@ class RemoteListingCache @Inject constructor(
         }
     }
 
-    /** 清除指定来源特定路径的缓存。 */
+    /** Clears the cache for one path of the given source. */
     fun invalidate(sourceId: String, path: String) {
         synchronized(lock) {
             map.remove(cacheKey(sourceId, path))
         }
     }
 
-    /** 清除指定来源的所有目录缓存。 */
+    /** Clears all directory caches for the given source. */
     fun invalidateSource(sourceId: String) {
         val prefix = "$sourceId:"
         synchronized(lock) {
@@ -88,7 +86,7 @@ class RemoteListingCache @Inject constructor(
         }
     }
 
-    /** 清空全部缓存。 */
+    /** Clears the entire cache. */
     fun clear() {
         synchronized(lock) {
             map.clear()

@@ -42,43 +42,41 @@ enum class GyroTopBarMode {
     Solid,
 }
 
-/**
- * 页面级悬浮框架默认尺寸常量（参考 MiniBgm 规范）。
- */
+/** Default size constants for the page-level floating scaffold (following the MiniBgm spec). */
 object GyroFloatingPageScaffoldDefaults {
-    /** 标准悬浮顶栏高度。 */
+    /** Standard floating top bar height. */
     val TopBarHeight: Dp = 56.dp
 
-    /** 悬浮底栏距离导航栏安全区的下沉呼吸距离。 */
+    /** Sink distance between the floating bottom bar and the navigation bar safe area. */
     val FloatingChromeSink: Dp = 24.dp
 
-    /** 紧凑高度（手机横屏）下悬浮底栏的下沉呼吸距离。 */
+    /** Sink distance of the floating bottom bar in compact height (phone landscape). */
     val FloatingChromeSinkCompactHeight: Dp = 12.dp
 
-    /** 顶部渐隐天幕在顶栏下方延伸的衰减尾段高度。 */
+    /** Height of the fade tail extending below the top bar. */
     val TopScrimFadeTail: Dp = 16.dp
 
-    /** 沉浸模式下滚动内容首项固定避让的最小顶部距离（覆盖顶栏与渐隐尾段安全边距）。 */
+    /** Minimum top inset for the first scrolled item in immersive mode (covers the top bar plus the fade tail safe margin). */
     val ContentTopClearance: Dp = TopBarHeight + TopScrimFadeTail
 
-    /** 存在悬浮底栏时，给滚动内容留出的底部避让。 */
+    /** Bottom inset reserved for scrolling content when a floating bottom bar is present. */
     val ContentBottomClearance: Dp = 108.dp
 
-    /** 紧凑高度（手机横屏）且存在悬浮底栏时，给滚动内容留出的底部避让。 */
+    /** Bottom inset reserved for scrolling content in compact height (phone landscape) with a floating bottom bar. */
     val ContentBottomClearanceCompactHeight: Dp = 92.dp
 
-    /** 无悬浮底栏时，给滚动内容留出的底部避让。 */
+    /** Bottom inset reserved for scrolling content when there is no floating bottom bar. */
     val ContentBottomClearanceNoBar: Dp = 24.dp
 
 }
 
 /**
- * 页面级悬浮框架（参考 MiniBgm [BgmFloatingPageScaffold] 规范）。
+ * Page-level floating scaffold (following the MiniBgm [BgmFloatingPageScaffold] spec).
  *
- * 采用“内容全幅铺满、chrome 悬浮在内容之上”的沉浸式结构：
- * - [content] 铺满整页并绘制在顶/底栏之下，通过回调参数接收统一计算好的 [PaddingValues]（已包含状态栏、顶栏最小安全距离、导航栏与可选悬浮底栏避让），滚动内容可自然穿行到顶栏渐隐天幕后方；
- * - [topBarMode] 为 [GyroTopBarMode.Immersive] 时自动叠加 [GyroTopChromeScrim] 顶部渐隐天幕；
- * - [floatingBottomBar] 独立悬浮在内容层上方，并自动附带 [GyroFloatingChromeScrim] 与导航栏安全区呼吸距离。
+ * Uses an immersive structure where content is full-bleed and chrome floats above it:
+ * - [content] fills the page and is drawn under the top/bottom bars, receiving unified [PaddingValues] via callback (already including the status bar, top bar minimum safe distance, navigation bar and optional floating bottom bar insets); scrolling content can flow behind the top bar fade scrim;
+ * - when [topBarMode] is [GyroTopBarMode.Immersive], [GyroTopChromeScrim] is layered on top automatically;
+ * - [floatingBottomBar] floats independently above the content layer with [GyroFloatingChromeScrim] and the navigation bar sink distance added automatically.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -65,7 +65,7 @@ fun GyroPlayerSurface(
         surfaceView.applyContentFrameRate(effectiveFps)
     }
 
-    // 首帧已渲染：放行被闸门暂存的帧率投票（见 GyroSurfaceView.notifyFirstVideoFrame）。
+    // First frame rendered: release the frame-rate vote held behind the gate (see GyroSurfaceView.notifyFirstVideoFrame).
     LaunchedEffect(surfaceView, firstFrameRendered) {
         if (firstFrameRendered) {
             surfaceView.notifyFirstVideoFrame()

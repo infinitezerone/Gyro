@@ -1,6 +1,6 @@
-//! 视频画面手势变换矩阵 (ContentTransform) 与数学模型
+//! Video gesture transform matrix (ContentTransform) and its math
 //!
-//! 支持 SurfaceView 内原生任意角度旋转、各向同性缩放与平移，并在无手势变换时零开销直通 FBO 0。
+//! Supports native arbitrary-angle rotation inside SurfaceView, isotropic scale and translation, with a zero-cost passthrough to FBO 0 when no gesture transform is active.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;

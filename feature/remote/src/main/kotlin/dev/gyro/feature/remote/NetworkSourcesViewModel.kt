@@ -61,7 +61,7 @@ data class RemoteSourcesSnapshot(
     val isLoaded: Boolean = false,
 )
 
-/** 首页「网络」Tab 主要数据的原子快照：首帧等两路查询齐备后一起切换，避免下方区块先后跳出。 */
+/** Atomic snapshot of the main data of the home 'Network' tab: switches on the first frame once both queries are ready, avoiding bottom sections popping in one after another. */
 data class NetworkHubSnapshot(
     val remoteSources: List<RemoteSource> = emptyList(),
     val recentNetworkStreams: List<PlaybackProgress> = emptyList(),
@@ -81,9 +81,7 @@ sealed interface ResolvedStreamMedia {
     ) : ResolvedStreamMedia
 }
 
-/**
- * 首页「网络」Tab 独立 ViewModel：管理远程服务器列表、连通性刷新、直链/M3U 解析与最近网络流。
- */
+/** Standalone ViewModel for the home 'Network' tab: remote server list, connectivity refresh, URL/M3U parsing and recent streams. */
 @HiltViewModel
 class NetworkSourcesViewModel @Inject constructor(
     private val remoteSourceRepository: RemoteSourceRepository,
@@ -299,9 +297,9 @@ class NetworkSourcesViewModel @Inject constructor(
         headers: Map<String, String> = emptyMap(),
     ): StreamProbeResult = streamUrlProber.probe(url, headers)
 
-    /**
-     * 解析用户输入的网络直链或 M3U/M3U8 地址。
-     * 返回 `null` 表示当前已有解析任务在进行中，调用方应忽略重复提交。
+        /**
+     * Parses a user-entered network URL or M3U/M3U8 address.
+     * Returning `null` means a parse task is already in flight and the caller should ignore duplicate submits.
      */
     suspend fun resolveNetworkLink(
         url: String,
@@ -337,7 +335,7 @@ class NetworkSourcesViewModel @Inject constructor(
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Throwable) {
-            // 状态已由 TestRemoteSourceUseCase 写入 statusStore
+            // Status already written into statusStore by TestRemoteSourceUseCase
         } finally {
             _testingSourceIds.update { it - source.id }
         }

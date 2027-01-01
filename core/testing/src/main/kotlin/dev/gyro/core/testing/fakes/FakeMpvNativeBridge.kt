@@ -191,10 +191,10 @@ class FakeMpvNativeBridge(
 
     override fun getActiveRenderBackend(): Int = renderBackendResult
 
-    /**
-     * 默认 true：多数测试假设 attach 之后加载可以立即下发（真实 gpu 后端就是这个行为）。
-     * 需要复现 "attach 是异步的、context 还没建好" 的竞态时，把它设成 false，
-     * 再手动调用 `MediaLoadCoordinator.onRenderContextReady()` 模拟 RENDER_BACKEND 事件。
+        /**
+     * Defaults to true: most tests assume loads can be dispatched right after attach (the real gpu backend behaves this way).
+     * To reproduce the 'attach is async, context not built yet' race, set it to false
+     * and call `MediaLoadCoordinator.onRenderContextReady()` manually to simulate the RENDER_BACKEND event.
      */
     @Volatile
     var renderContextReady: Boolean = true
@@ -204,7 +204,7 @@ class FakeMpvNativeBridge(
     @Volatile
     var renderBackendFailureResult: Int = 0
 
-    /** 与 [renderBackendFailureResult] 配对：失败时实际尝试的档位（2 = 从未尝试）。 */
+    /** Pairs with [renderBackendFailureResult]: the tier actually attempted on failure (2 = never attempted). */
     @Volatile
     var attemptedRenderBackendResult: Int = 2
 

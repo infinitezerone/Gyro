@@ -37,9 +37,7 @@ private const val BounceFlingVelocityThreshold: Float = 250f
 private const val BounceFlingVelocityScale: Float = 0.30f
 private const val BounceMaxImpulseVelocityFactor: Float = 18f
 
-/**
- * 渐近线阻尼映射：单调递增且永远不会撞上硬上限，避免继续拖动时出现回跳重置。
- */
+/** Asymptotic damping mapping: monotonically increasing and never hitting a hard cap, so continued dragging cannot rebound or reset. */
 internal fun rubberBand(
     rawPx: Float,
     maxOffsetPx: Float,
@@ -52,9 +50,7 @@ internal fun rubberBand(
     return if (rawPx >= 0f) mag else -mag
 }
 
-/**
- * [rubberBand] 的反函数，用于松手回弹中途再次接管手势时保持位置连续。
- */
+/** Inverse of [rubberBand], keeping position continuous when the gesture is re-captured mid-rebound. */
 internal fun inverseRubberBand(
     visualPx: Float,
     maxOffsetPx: Float,

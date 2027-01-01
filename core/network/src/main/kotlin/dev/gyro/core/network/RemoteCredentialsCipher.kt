@@ -13,14 +13,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Keystore AES/GCM 凭据加解密。密文格式 `Base64(iv || ciphertext)`，密钥常驻 AndroidKeyStore，
- * 不可导出；数据库只存密文，来源编辑与播放解析时才解密为明文。
+ * Keystore AES/GCM credential encryption. Ciphertext format `Base64(iv || ciphertext)`; the key lives in AndroidKeyStore and is
+ * non-exportable; the database stores only ciphertext, decrypted to plaintext only on source edit and playback resolution.
  */
 interface RemoteCredentialsCipher {
     fun encrypt(plainText: String): String
     fun decrypt(cipherText: String): String
 
-    /** 供需兼容历史明文记录的敏感字段（如请求头）使用：新数据带前缀加密，旧明文透明读回。 */
+    /** For sensitive fields that must stay compatible with legacy plaintext records (e.g. request headers): new data is stored with a prefix, old plaintext reads back transparently. */
     fun encryptPrefixed(plainText: String): String =
         if (plainText.isEmpty()) "" else "$ENC_V1_PREFIX${encrypt(plainText)}"
 

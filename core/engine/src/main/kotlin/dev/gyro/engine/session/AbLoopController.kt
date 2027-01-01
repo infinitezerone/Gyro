@@ -9,11 +9,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * A-B 循环控制 (AbLoopController)。
+ * A-B loop control (AbLoopController).
  *
- * 直接驱动 mpv 的 `ab-loop-a/b` 属性与 `ab-loop` 命令：
- * - 两点通过 STRING 格式观察（值为 "no" 或秒数字符串），外部改动（如控制台）同样回流快照；
- * - 快照存储单位为秒（-1.0 表示未设置），UI 层换算成进度条分数。
+ * Drives mpv's `ab-loop-a/b` properties and the `ab-loop` command directly:
+ * - both points are observed as STRING ("no" or a seconds string), so external changes (e.g. from the console) flow back into the snapshot;
+ * - the snapshot stores seconds (-1.0 means unset); the UI converts to progress fractions.
  */
 class AbLoopController(
     private val bridge: MpvNativeBridge,
@@ -25,7 +25,7 @@ class AbLoopController(
         private const val TAG = "AbLoopController"
         private const val NO_LOOP = -1.0
 
-        /** 解析 mpv 的 ab-loop 属性字符串（"no" 或秒数），未设置返回 [NO_LOOP]。 */
+        /** Parses mpv's ab-loop property string ("no" or seconds); returns [NO_LOOP] when unset. */
         private fun parseLoopPoint(raw: String): Double {
             if (raw.isBlank() || raw.equals("no", ignoreCase = true)) return NO_LOOP
             return raw.toDoubleOrNull()?.coerceAtLeast(0.0) ?: NO_LOOP
@@ -129,8 +129,8 @@ class AbLoopController(
     }
 
     fun setLoopA(seconds: Double) {
-        // ab-loop-a/b 是数值(time)属性，必须按 DOUBLE 写入；用字符串写入会被 mpv 拒绝，
-        // 而本地状态仍是“已设置”，表现为 UI 显示有 A/B 但实际不循环。
+        // ab-loop-a/b are numeric (time) properties and must be written as DOUBLE; a string write is rejected by mpv,
+        // while local state still says 'set', so the UI shows A/B markers but nothing actually loops.
         bridge.setPropertyDouble("ab-loop-a", seconds)
         _abLoopASeconds.value = seconds
         EngineLog.i(

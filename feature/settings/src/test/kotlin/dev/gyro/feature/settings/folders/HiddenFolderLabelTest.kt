@@ -8,7 +8,7 @@ class HiddenFolderLabelTest {
 
     @Test
     fun `a live folder shows the name the library uses`() {
-        // 隐藏记录只存身份，名字要从媒体库反查；这才是用户在那张卡片上见过的写法。
+        // Hidden records store only identity; the name is looked up from the library -- that is the wording the user saw on that card.
         assertEquals(
             "S1",
             hiddenFolderLabel(
@@ -26,7 +26,7 @@ class HiddenFolderLabelTest {
 
     @Test
     fun `an opaque saf id is shown as is`() {
-        // document id 不透明，没法还原成路径；至少不能显示成空白。
+        // Document ids are opaque and cannot be restored to a path; at least it must not display as blank.
         val id = FolderId("saf:primary%3AShow%2FS1")
         assertEquals(id.value, hiddenFolderLabel(id, emptyMap()))
     }

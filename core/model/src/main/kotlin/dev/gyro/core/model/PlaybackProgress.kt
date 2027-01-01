@@ -110,9 +110,9 @@ data class PlaybackProgress(
     val isNetworkStream: Boolean
         get() = isNetworkStreamUri(uriString)
 
-    /**
-     * 远程/流式播放：网络流协议，或远程来源浏览页产生的 gyrodav / gyrosmb 播放 URI。
-     * 这两类记录不存在于本地媒体库（MediaStore），首页「继续观看」合并与「最近」过滤都要纳入。
+        /**
+     * Remote/streaming playback: network stream protocol, or gyrodav / gyrosmb playback URIs from remote source browsing.
+     * Such records do not exist in the local library (MediaStore), so home 'Continue watching' merging and recent filtering must include them.
      */
     val isRemotePlayback: Boolean
         get() = isNetworkStream || RemoteUri.isRemoteUri(uriString)

@@ -275,7 +275,7 @@ fun PlayerScreen(
     }
     val manualOrientationOverride by viewModel.manualOrientationOverride.collectAsStateWithLifecycle()
     val skipProfile = uiState.skipProfile
-    // 片头/片尾设定按剧集保存；识别不到所在文件夹时画廊里不提供这两组工具。
+    // Intro/outro calibration is saved per series; when the containing folder cannot be identified, the gallery does not offer these two tools.
     val skipCalibrationAvailable = remember(activeUri, playlist) {
         isSkipCalibrationAvailable(activeUri, playlist)
     }
@@ -293,7 +293,7 @@ fun PlayerScreen(
         )
     }
     val playlistRepeatMode = uiState.playlist.repeatMode
-    // 列表循环时最后一集也有“下一个”（回到第一集），否则按钮会在循环开启后莫名消失。
+    // In playlist loop the last episode also has a 'next' (wraps to the first); otherwise the button would vanish once loop is enabled.
     val hasNext = uiState.playlist.hasNext ||
         (playlistRepeatMode == PlaylistRepeatMode.LOOP_ALL && playlist.size > 1)
 
@@ -717,7 +717,7 @@ fun PlayerScreen(
             )
         }
 
-        // 1a. 弹幕渲染层（视频画布之上、控制层与错误浮层之下）
+        // 1a. Danmaku render layer (above the video canvas, below controls and the error overlay)
         PlayerDanmakuHost(
             viewModel = viewModel,
             activeUri = activeUri,
@@ -730,7 +730,7 @@ fun PlayerScreen(
             isCasting = isCasting,
         )
 
-        // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡；自动重试期间不闪错误卡
+        // 1b. Error overlay: backend failure and playback error are mutually exclusive, at most one card; no error card flicker during auto-retry
         PlayerErrorOverlayHost(
             state = PlayerErrorUiState(
                 backendNotice = renderBackendNotice,
@@ -766,7 +766,7 @@ fun PlayerScreen(
             modifier = Modifier.padding(24.dp),
         )
 
-        // 1c. 缓冲圈（本地片源延迟 1s 防闪现，网络源与重试状态即时显示）
+        // 1c. Buffering spinner (local sources delay 1s to prevent flicker; network sources and retrying show immediately)
         PlayerBufferingIndicatorHost(
             playbackState = playbackState,
             isRetrying = uiState.isRetrying,
@@ -776,7 +776,7 @@ fun PlayerScreen(
             modifier = Modifier.align(Alignment.Center),
         )
 
-        // 1d. 空态浮层
+        // 1d. Empty-state overlay
         PlayerEmptyStateOverlay(
             visible = uiState.isHydrated &&
                 !hasEverHadContent &&
@@ -788,7 +788,7 @@ fun PlayerScreen(
             modifier = Modifier.padding(24.dp),
         )
 
-        // 1e. DLNA 投屏远程控制浮层
+        // 1e. DLNA cast remote control overlay
         if (isCasting && !isPipLayout && !hideChrome) {
             CastControlOverlay(
                 sessionState = castSessionState,
@@ -948,7 +948,7 @@ fun PlayerScreen(
             timePosMsProvider = readTimePosMs,
         )
 
-        // 7c. 瞬时提示层
+        // 7c. Transient hint layer
         PlayerNoticeStage(
             message = playerState.noticeMessage,
             showControls = playerState.showControls,
@@ -962,7 +962,7 @@ fun PlayerScreen(
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
 
-        // 9. 字幕缺字瞬态提示
+        // 9. Transient missing-glyph subtitle hint
         PlayerTransientSnackbarHost(
             missingFonts = uiState.snapshot.missingSubtitleFonts,
             isPipLayout = isPipLayout,
@@ -970,7 +970,7 @@ fun PlayerScreen(
             onImportFonts = filePickers.onImportSubtitleFonts,
         )
 
-        // 10. DLNA 投屏设备选择抽屉
+        // 10. DLNA cast device picker sheet
         if (castSheetMounted && !isPipLayout && !hideChrome) {
             CastDevicePickerSheet(
                 devices = castDevices,
@@ -998,7 +998,7 @@ fun PlayerScreen(
             )
         }
 
-        // 11. HLS 点播离线下载清晰度选择抽屉
+        // 11. HLS VOD offline download quality picker sheet
         if (!isPipLayout && !hideChrome) {
             when (val picker = hlsDownloadPicker) {
                 is PlayerHlsDownloadPicker.Probing -> {

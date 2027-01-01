@@ -36,8 +36,8 @@ data class OnlineSubtitleUiState(
 )
 
 /**
- * Sheet 的全部回调 (PlayerSheetCallbacks)。
- * 由 PlayerScreen 构建，panels 统一以此回传意图。
+ * All sheet callbacks (PlayerSheetCallbacks).
+ * Built by PlayerScreen; panels report intents uniformly through it.
  */
 @Stable
 class PlayerSheetCallbacks(
@@ -112,7 +112,7 @@ class PlayerSheetCallbacks(
     val onSetSleepTimerEndOfEpisode: () -> Unit = {},
     val onOpenCustomSleepTimer: () -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
-    /** 一级入口直接打开逐帧画廊，并预选对应区间类型。 */
+    /** Primary entries open the frame-by-frame gallery directly with the matching range type preselected. */
     val onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
     val onSetAmbientMode: (Boolean) -> Unit = {},

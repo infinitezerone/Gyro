@@ -7,12 +7,12 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
 /**
- * 无状态地址解析器：将完整 URL、裸地址（`host:port/path`、`[IPv6]:port`、UNC `\\NAS\share`）
- * 与剪贴板地址归一化到 [RemoteSourceForm]，具体协议字段映射委托给 [RemoteProtocolSpec]。
+ * Stateless address parser: normalizes full URLs and bare addresses (`host:port/path`, `[IPv6]:port`, UNC `\\NAS\share`)
+ * and clipboard addresses into [RemoteSourceForm]; protocol-specific field mapping is delegated to [RemoteProtocolSpec].
  */
 internal object RemoteAddressParser {
 
-    /** 识别剪贴板内容是否为合法的远程服务器地址，返回标准化展示文案。 */
+    /** Detects whether clipboard content is a valid remote server address and returns normalized display text. */
     fun extractClipboardServerUrl(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty() || "\n" in trimmed || "\r" in trimmed || "://" !in trimmed) return null
@@ -23,7 +23,7 @@ internal object RemoteAddressParser {
         return trimmed
     }
 
-    /** 完整 URL 或裸地址的统一归一化入口；无法识别为合法结构时返回 null。 */
+    /** Unified normalization entry for full URLs or bare addresses; returns null when the structure is not recognized as valid. */
     fun normalizeHostInput(form: RemoteSourceForm): RemoteSourceForm? {
         if (form.host.isBlank()) return null
         return parseHostUrl(form, form.host) ?: parseBareAddress(form, form.host)
@@ -56,14 +56,14 @@ internal object RemoteAddressParser {
         )
     }
 
-    /**
-     * 解析不带协议头的裸地址：`host:port`、`host:port/path`、`host/path`、`[IPv6]:port`、UNC `\\NAS\share`。
-     * 保守策略：结构无法确认为合法地址（如 `fe80::1`、`host:abc`）时返回 null，表单保持原样，不误拆输入。
+        /**
+     * Parses a bare address without a scheme: `host:port`, `host:port/path`, `host/path`, `[IPv6]:port`, UNC `\\NAS\share`.
+     * Conservative policy: return null when the structure cannot be confirmed valid (e.g. `fe80::1`, `host:abc`) and leave the form as-is, never mis-splitting input.
      */
     fun parseBareAddress(form: RemoteSourceForm, raw: String): RemoteSourceForm? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || "://" in trimmed) return null
-        // 反斜杠归一（Windows UNC 复制与手输混合），并剥离 UNC 的前导双斜杠。
+        // Normalize backslashes (mixed Windows UNC copy and manual input) and strip the UNC leading double slash.
         val noLeadingSlashes = trimmed.replace('\\', '/').removePrefix("//")
         if (noLeadingSlashes.isEmpty()) return null
         val slashIdx = noLeadingSlashes.indexOf('/')
@@ -71,7 +71,7 @@ internal object RemoteAddressParser {
         val pathPart = if (slashIdx >= 0) noLeadingSlashes.substring(slashIdx) else ""
         val (hostPart, portPart) = splitHostAndPort(address) ?: return null
 
-        // 地址显式带端口时才覆盖，不冲掉用户手填端口。
+        // Only overwrite the port when the address explicitly has one; do not wipe a manually typed port.
         val nextParams = RemoteProtocolSpec.forType(form.type).applyBarePath(form.params, pathPart)
         return form.copy(
             params = nextParams,
@@ -105,7 +105,7 @@ internal object RemoteAddressParser {
                     address to null
                 } else {
                     val port = address.substring(colonIdx + 1)
-                    // 冒号后不是合法端口时整体不拆（保护 `fe80::1` 等未加括号的 IPv6）
+                    // Do not split when what follows the colon is not a valid port (protects unbracketed IPv6 like `fe80::1`)
                     if (!isBarePort(port)) return null
                     address.substring(0, colonIdx) to port
                 }

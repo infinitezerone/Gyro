@@ -42,7 +42,7 @@ interface PlaybackSession {
     val state: StateFlow<PlaybackSnapshot>
     val diagnostics: StateFlow<PlaybackDiagnostics>
 
-    /** 渲染后端当前事实的完整快照（唯一读取口）：失败、回退、实际后端都在同一次发射里。 */
+    /** Complete snapshot of current render backend facts (the only read port): failure, fallback and actual backend all arrive in one emission. */
     val renderBackendState: StateFlow<RenderBackendState>
 
     val isPlaying: StateFlow<Boolean>

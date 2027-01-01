@@ -312,13 +312,13 @@ fun PlayerPlaybackErrorCard(
 }
 
 /**
- * 渲染后端创建失败卡片。
+ * Render backend creation failure card.
  *
- * 与 [PlayerPlaybackErrorCard] 独立：mpv 不会因为 render context 创建失败进入 ERROR，
- * 所以后端的失败必须有自己的展示通道，而不是借用播放错误状态。
+ * Independent of [PlayerPlaybackErrorCard]: mpv does not enter ERROR on render context creation failure,
+ * so a backend failure needs its own display channel instead of borrowing playback error state.
  *
- * 只有显式 gpu-next 失败时才提供"切换到 gpu"：gpu 档自身失败无从切换，
- * 给出按钮只会是无效操作，因此那种情况改为展示恢复提示。
+ * Only an explicit gpu-next failure offers 'switch to gpu': a gpu failure has nothing to switch to,
+ * so a button would be a no-op; that case shows a recovery hint instead.
  */
 @Composable
 fun PlayerRenderBackendFailureCard(
@@ -419,13 +419,13 @@ fun PlayerRenderBackendFailureCard(
 }
 
 /**
- * 错误浮层的展示输入。
+ * Display input for the error overlay.
  *
- * 状态字段聚合成普通容器，动作仍作为独立参数传入：可变的 lambda 塞进状态容器会让它既不是
- * 纯数据、也无法稳定比较，反而把"HUD 状态"和"回调"两件事搅在一起。
+ * State fields aggregate into a plain container while actions stay separate parameters: a mutable lambda inside the state container
+ * would be neither pure data nor stably comparable, mixing 'HUD state' and 'callbacks' together.
  */
 data class PlayerErrorUiState(
-    /** 直接持有 domain 的 sealed 结论，而不是把它拆成两个可独立存在的字段。 */
+    /** Holds the domain's sealed verdict directly instead of splitting it into two fields that could exist independently. */
     val backendNotice: RenderBackendNotice = RenderBackendNotice.None,
     val playbackError: Throwable? = null,
     val failureReason: PlaybackFailureReason? = null,
@@ -433,10 +433,10 @@ data class PlayerErrorUiState(
 )
 
 /**
- * 全屏错误卡片的唯一裁决点。
+ * The single decision point for the full-screen error card.
  *
- * 同一时刻只允许存在一张卡片：后端创建失败解释了"为什么完全没有画面"，因此优先于
- * 通用播放错误卡片。两个卡片各自独立聚合状态，但展示在这里互斥收敛。
+ * Only one card may exist at a time: backend creation failure explains 'why there is no picture at all', so it takes precedence
+ * over the generic playback error card. Both cards aggregate state independently, but display converges mutually exclusively here.
  */
 internal fun shouldOfferSoftwareRetry(
     hasActiveUri: Boolean,
@@ -502,10 +502,10 @@ fun BoxScope.PlayerErrorOverlayHost(
 }
 
 /**
- * 空态浮层：只在"打开时就没什么可播"时出现。
+ * Empty-state overlay: shown only when 'there was nothing to play on open'.
  *
  * Once a file has been shown, leaving the screen tears the session down, and the still-composed
- * player would repaint itself as "nothing to play" for the length of the exit transition, so the
+ * player would repaint itself as 'nothing to play' for the length of the exit transition, so the
  * caller keeps the sticky `hasEverHadContent` fact.
  */
 @Composable
@@ -521,9 +521,7 @@ fun BoxScope.PlayerEmptyStateOverlay(
     )
 }
 
-/**
- * 瞬时提示层：没有抽屉时贴在屏幕底部，抽屉打开（竖屏）时上移到顶部，避免被面板遮住。
- */
+/** Transient hint layer: pinned to the bottom when no sheet is open, moved to the top in portrait when a sheet opens so panels do not cover it. */
 @Composable
 fun BoxScope.PlayerNoticeStage(
     message: String?,
@@ -559,9 +557,7 @@ fun BoxScope.PlayerNoticeStage(
     )
 }
 
-/**
- * 播放器底部字幕缺字提示的统一宿主。
- */
+/** Unified host for the player's bottom missing-glyph subtitle hint. */
 @Composable
 fun BoxScope.PlayerTransientSnackbarHost(
     missingFonts: List<String>,

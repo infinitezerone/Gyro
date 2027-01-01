@@ -96,7 +96,7 @@ fun VideoRenderingSettingsContent(
                     )
                 }
             }
-            // 1. 默认解码器（分段直选 + 点按说明气泡）
+            // 1. Default decoder (segmented picker + tap explainer bubble)
             item {
                 Column {
                     GyroSectionHeader(
@@ -116,7 +116,7 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 2. HDR 输出（Auto / SDR；实验性映射与后端开关已迁入调试菜单）
+            // 2. HDR output (Auto / SDR; experimental mapping and backend switches moved to the debug menu)
             item {
                 val isSdr = settings.hdrOutput == HdrOutputMode.SDR
                 Column {
@@ -143,7 +143,7 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 3. 渲染质量预设（插帧 / 去色带 / 去隔行属于片源级实时调校，仅留在播放页抽屉）
+            // 3. Render quality presets (interpolation / debanding / deinterlacing are per-source live tuning; they stay in the player sheet only)
             item {
                 val highQualityActive = settings.highQualityRendering
                 Column {
@@ -185,7 +185,7 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 4. 氛围模式
+            // 4. Ambience mode
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.video_ambient_mode))

@@ -37,10 +37,10 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
- * 倒梯形后袋剪裁形（两边斜线向内收束，与前袋透视斜线呼应）：
- * 1. 顶边向左右展开，提供两侧露出斜边耳朵；
- * 2. 左右两侧向下斜切收束 [flareDp]；
- * 3. 底部与前袋底部协调一致。
+ * Inverted-trapezoid back-pocket clip shape (both sides taper inward, echoing the front pocket's perspective lines):
+ * 1. the top edge extends sideways, leaving slanted side ears visible;
+ * 2. both sides slant inward downward by [flareDp];
+ * 3. the bottom matches the front pocket bottom.
  */
 data class FolderTrapezoidBackShape(
     private val flareDp: Dp = 4.dp,
@@ -69,10 +69,10 @@ data class FolderTrapezoidBackShape(
 }
 
 /**
- * 带左上角 Tab 的倒梯形前袋剪裁形（上宽下窄 + 前置标志性 Tab）：
- * 1. 左上角自然挺拔升起标志性文件夹 Tab（宽 [tabWidthDp]，高 [tabHeightDp]）；
- * 2. 主袋口向右延伸，左右两侧呈倒梯形斜切向内收束 [flareDp]；
- * 3. 形成前置活页袋扣住视频封面的立体物理质感。
+ * Inverted-trapezoid front-pocket clip shape with a top-left tab (wider top, narrower bottom + signature front tab):
+ * 1. the top-left rises naturally into the signature folder tab (width [tabWidthDp], height [tabHeightDp]);
+ * 2. the pocket mouth extends right, both sides slanting inward like an inverted trapezoid by [flareDp];
+ * 3. creates the layered physical feel of a front sleeve holding the video cover.
  */
 data class FolderTabbedFrontShape(
     private val flareDp: Dp = 8.dp,

@@ -108,7 +108,7 @@ class AudioEffectsControllerTest {
 
     @Test
     fun testEqualizer_appliesLavfiFilterAndLimiterWhenBoosted() {
-        // 10 段（31/62/125/.../16k）：非零增益在第 1、3 段。
+        // 10 bands (31/62/125/.../16k): non-zero gain on bands 1 and 3.
         controller.setEqualizerGains(listOf(3.5, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
 
         val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.0:g=3.5,equalizer=f=125:width_type=o:width=1.0:g=-2.0],${AudioEffectsController.FILTER_ALIMITER}"

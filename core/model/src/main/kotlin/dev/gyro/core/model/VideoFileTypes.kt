@@ -2,9 +2,7 @@ package dev.gyro.core.model
 
 import java.util.Locale
 
-/**
- * 可播放视频文件扩展名的单一权威清单（本地文件名解析与远程浏览共用）。
- */
+/** Single authoritative list of playable video file extensions (shared by local file name parsing and remote browsing). */
 object VideoFileTypes {
 
     private val EXTENSIONS = setOf(
@@ -16,7 +14,7 @@ object VideoFileTypes {
         return ext in EXTENSIONS
     }
 
-    /** 去掉已知视频扩展名；无扩展名或未知扩展名原样返回。 */
+    /** Strips a known video extension; returns the name unchanged when there is no extension or it is unknown. */
     fun stripExtension(fileName: String): String {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
         return if (ext in EXTENSIONS) {

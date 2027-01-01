@@ -663,16 +663,16 @@ fun Modifier.playerGestures(
 private const val ROTATION_SLOP_DEGREES = 8f
 
 /**
- * 单击之后等待第二击、再提交 seek 的延迟。
+ * Delay after a single tap to wait for a second tap before committing the seek.
  *
- * 与 [PlayerGestureConfig.doubleTapTimeoutMs] 不同：后者只决定"第二击还算不算叠加"，
- * 这个延迟决定"什么时候真正跳转"，两者独立。
+ * Different from [PlayerGestureConfig.doubleTapTimeoutMs]: the latter only decides whether a second tap counts as accumulation,
+ * while this delay decides when the seek really happens; the two are independent.
  */
 private const val DOUBLE_TAP_COMMIT_DELAY_MS = 650L
 
-/** 提交 seek 后提示的停留，让用户看清跳到了哪。 */
+/** Linger of the hint after committing a seek, so the user sees where it jumped. */
 private const val DOUBLE_TAP_HUD_LINGER_MS = 400L
 
-/** HUD 从显示到收起的完整时长，由提交延迟推导，避免两个数字各写各的。 */
+/** Total time the HUD stays visible, derived from the commit delay so the two numbers cannot drift. */
 private const val DOUBLE_TAP_HUD_MS = DOUBLE_TAP_COMMIT_DELAY_MS + DOUBLE_TAP_HUD_LINGER_MS
 

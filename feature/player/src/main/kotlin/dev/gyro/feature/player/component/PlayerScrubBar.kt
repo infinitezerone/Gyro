@@ -69,11 +69,11 @@ private val ScrubBarMorphSpring = spring<Dp>(
 )
 
 /**
- * 独立叶子级通栏自适应弹性进度条 (PlayerScrubBar)
- * - 常态：纯白 3.5dp 细轨 + 无描边 10dp 纯白圆球；章节采用 2dp 断口分节；
- * - 拖拽 / 精准微调态：轨道克制微扩为 5.5dp，圆球滑块保持圆形同步放大至 14dp；
- * - 尺寸热区恒定（20dp），支持上滑进入 YouTube 风格精准选帧胶片模式；
- * - 手势带方向锁定：横向快进一旦成立，本次手势的上滑不再生效，避免拖动途中误触弹面板。
+ * Standalone leaf-level full-width adaptive elastic progress bar (PlayerScrubBar)
+ * - Idle: pure white 3.5dp thin track + borderless 10dp pure white knob; chapters become 2dp breaks;
+ * - Drag / frame-step state: track cautiously widens to 5.5dp, knob stays circular and grows to 14dp;
+ * - Touch target stays constant (20dp), supporting swipe-up into the YouTube-style frame-step filmstrip mode;
+ * - Gesture axis lock: once horizontal scrub starts, the swipe-up no longer applies, avoiding accidentally opening a panel mid-drag.
  */
 @Composable
 fun PlayerScrubBar(
@@ -196,7 +196,7 @@ fun PlayerScrubBar(
 
     val density = LocalDensity.current
     val pullUpThresholdPx = with(density) { ScrubBarPullUpThreshold.toPx() }
-    val pullDownThresholdPx = with(density) { 36.dp.toPx() } // 精准面板内下滑收起阈值
+    val pullDownThresholdPx = with(density) { 36.dp.toPx() } // Swipe-down collapse threshold in the frame-step panel
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
     val haptics = rememberChapterHaptics()
 
@@ -210,7 +210,7 @@ fun PlayerScrubBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(20.dp) // 保持恒定触控高度，根除布局抖动反馈环
+            .height(20.dp) // Keep constant touch height to eliminate layout jitter feedback loops
             .scrubBarGesture(
                 key1 = durationMs,
                 enabled = durationMs > 0L,
@@ -279,7 +279,7 @@ fun PlayerScrubBar(
             }
         }
 
-        // 1. 分节胶囊纯白轨道：常态 3.5dp，拖拽时克制微扩至 5.5dp，章节处保留 2dp 断口
+        // 1. Segmented pure white capsule track: 3.5dp normally, cautiously 5.5dp while dragging, 2dp breaks at chapters
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -317,14 +317,14 @@ fun PlayerScrubBar(
                 )
 
                 clipPath(segmentPath) {
-                    // 底槽
+                    // Track groove
                     drawRect(
                         color = Color.White.copy(alpha = 0.24f),
                         topLeft = Offset(leftPx, 0f),
                         size = Size(rightPx - leftPx, h)
                     )
 
-                    // 网络缓冲进度
+                    // Network buffer progress
                     val bufRight = (w * bufferedRatio).coerceIn(leftPx, rightPx)
                     if (bufRight > leftPx) {
                         drawRect(
@@ -334,7 +334,7 @@ fun PlayerScrubBar(
                         )
                     }
 
-                    // 纯白已播进度（在胶囊内保持平直垂直前沿，配合拖拽粗条感）
+                    // Pure white played progress (keeps a flat vertical leading edge inside the capsule for the chunky drag feel)
                     val playRight = (w * playedRatio).coerceIn(leftPx, rightPx)
                     if (playRight > leftPx) {
                         drawRect(
@@ -344,7 +344,7 @@ fun PlayerScrubBar(
                         )
                     }
 
-                    // 片头/片尾跳过区间高亮（克制天蓝色，提示可跳过区段）
+                    // Intro/outro skip range highlight (restrained sky blue marking skippable segments)
                     for ((skipStartFrac, skipEndFrac) in skipHighlightFractions) {
                         val skipLeft = (w * skipStartFrac).coerceIn(leftPx, rightPx)
                         val skipRight = (w * skipEndFrac).coerceIn(leftPx, rightPx)
@@ -357,7 +357,7 @@ fun PlayerScrubBar(
                         }
                     }
 
-                    // A-B 循环高亮区间（高饱和琥珀色，绘制在跳过区间之上，重合时优先突出当前循环区间）
+                    // A-B loop highlight (high-saturation amber drawn above skip ranges so the active loop wins on overlap)
                     if (abMinFrac != null && abMaxFrac != null) {
                         val abLeft = (w * abMinFrac).coerceIn(leftPx, rightPx)
                         val abRight = (w * abMaxFrac).coerceIn(leftPx, rightPx)
@@ -373,7 +373,7 @@ fun PlayerScrubBar(
             }
         }
 
-        // 2. A-B 循环端点琥珀标记
+        // 2. A-B loop endpoint amber markers
         if (abFractions.isNotEmpty() && totalWidth > 3.dp) {
             abFractions.forEach { frac ->
                 val tickOffset = (totalWidth * frac - 1.5.dp)
@@ -402,7 +402,7 @@ fun PlayerScrubBar(
             }
         }
 
-        // 3. 无描边纯白进度把手（常态 10dp 圆点；拖拽扩至 14dp；双击快进/快退时原地撑开为 +10/-10 纯白胶囊）
+        // 3. Borderless pure white progress thumb (10dp dot normally, 14dp while dragging; expands in place into a +10/-10 white capsule during double-tap skip)
         if (totalWidth > 10.dp) {
             Box(
                 modifier = Modifier

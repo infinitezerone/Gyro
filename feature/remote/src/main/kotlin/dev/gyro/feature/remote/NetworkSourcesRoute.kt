@@ -68,7 +68,7 @@ fun NetworkSourcesRoute(
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
     var showStreamDialog by rememberSaveable { mutableStateOf(false) }
 
-    // 仅在打开「网络播放直链」弹窗或存在最近网络流（长按收藏）时订阅收藏文件夹，避免空态额外查询数据库。
+    // Subscribe to favorite folders only when the 'network playback URL' dialog is open or recent streams exist (long-press to favorite), avoiding extra DB queries in the empty state.
     val favoriteFolders by if (showStreamDialog || hubSnapshot.recentNetworkStreams.isNotEmpty()) {
         viewModel.favoriteFolders.collectAsStateWithLifecycle()
     } else {

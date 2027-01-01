@@ -50,12 +50,12 @@ open class PlaybackLifecycleController(
     private var cumulativeDecDropped: Long = 0L
     private var lastRawDecDrop: Long = 0L
 
-    /**
-     * 运行时切过的解码器（用户手动切换或恢复策略决定），null 表示从未切过。
+        /**
+     * Decoder switched at runtime (manual switch by the user or a recovery policy); null means never switched.
      *
-     * `hwdec-current` 只有真正开始解码才有值，而 mpv 的 `hwdec` 属性在一次 load 期间保持这个
-     * 请求值。加载路径据此区分"本次文件要求的值"和"引擎当前要求的值"，避免把上一支片子的
-     * per-file 覆盖当成当前值继续上报。
+     * `hwdec-current` only has a value once decoding really starts, while mpv's `hwdec` property keeps the
+     * requested value during a load. The load path uses this to tell 'the value requested for this file' from 'the value currently requested by the engine',
+     * so a per-file override from the previous title is not reported as the current one.
      */
     @Volatile
     var requestedHwdec: String? = null

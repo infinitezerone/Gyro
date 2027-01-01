@@ -7,14 +7,14 @@ import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
 /**
- * 收藏夹虚拟目录节点（自引用树）。
+ * Favorites virtual directory node (self-referencing tree).
  *
- * [isFolder] = true 的节点是用户自建的收藏子文件夹（[targetUri] 为空）；否则是一条收藏
- * 快捷方式，[targetUri] 指向真实内容——http 网络流、content:// 本地视频，或 gyrodav /
- * gyrosmb 的远程视频与目录。删除节点只删快捷方式，不动源内容。
+ * [isFolder] = true marks a user-created favorite subfolder ([targetUri] empty); otherwise the node is a favorite
+ * shortcut whose [targetUri] points at real content: an http network stream, a content:// local video, or a gyrodav /
+ * gyrosmb remote video or directory. Deleting a node removes only the shortcut, never the source content.
  *
- * [parentId] 为 null 表示位于收藏夹根目录；父外键 `onDelete = CASCADE`，删除文件夹时
- * 由数据库级联清空整个子树。
+ * [parentId] null means the favorites root; the parent foreign key uses `onDelete = CASCADE` so deleting a folder
+ * cascades the whole subtree in the database.
  */
 @Entity(
     tableName = "favorite_nodes",

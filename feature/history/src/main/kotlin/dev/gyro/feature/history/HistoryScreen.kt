@@ -45,9 +45,9 @@ import dev.gyro.core.ui.showMediaDeleteFailedFeedback
 import dev.gyro.core.ui.showMediaDeletedFeedback
 
 /**
- * 播放历史独立浏览页。
+ * Standalone playback history page.
  *
- * 全量展示最近播放记录（本地、网络源、流媒体），支持过滤、从头播放与移除。
+ * Shows the full recent playback records (local, remote sources, streams), supporting filtering, play-from-start and removal.
  */
 @Composable
 fun HistoryScreen(

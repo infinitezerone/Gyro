@@ -26,6 +26,6 @@ fun interface RemoteMediaResolver {
  */
 data class ResolvedRemoteTarget(
     val targetUrl: String,
-    /** mpv per-file 选项；List 保留同一选项名的多次出现（如列表型选项的 += 追加）。 */
+    /** mpv per-file option; the List keeps repeated occurrences of the same option name (e.g. += append for list options). */
     val perFileOptions: List<Pair<String, String>> = emptyList(),
 )

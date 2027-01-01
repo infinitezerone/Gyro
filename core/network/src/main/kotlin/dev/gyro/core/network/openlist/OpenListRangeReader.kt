@@ -15,8 +15,8 @@ import javax.inject.Singleton
 import okhttp3.Request
 
 /**
- * OpenList 的本地 HTTP Range 中继读取器：当 `/api/fs/get` 返回多个额外请求头
- * （`mpv` per-file 选项串无法承载多头部）时，由本层通过 OkHttp 注入全部头部并转发 Range。
+ * OpenList local HTTP Range relay reader: when `/api/fs/get` returns multiple extra request headers
+ * (mpv per-file option strings cannot carry multiple headers), this layer injects all of them via OkHttp and forwards Range.
  */
 @Singleton
 class OpenListRangeReader @Inject constructor(

@@ -77,7 +77,7 @@ val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?
 
 private const val REVEAL_DURATION_MS = 450
 
-/** 羽化带占半径的比例，与 Telegram ThemeRevealView.SOFT_EDGE 一致。 */
+/** Feathered edge radius ratio, matching Telegram ThemeRevealView.SOFT_EDGE. */
 private const val SOFT_EDGE = 0.4f
 
 private class RevealSignalHolder {
@@ -85,14 +85,14 @@ private class RevealSignalHolder {
 }
 
 /**
- * Telegram 风格圆形扩散主题切换宿主，低成本实现：
- * - 切主题前把旧帧固化为一次 `toImageBitmap()`（避免重组修改底层 live RenderNode）；
- * - 遮罩是固定比例的径向渐变 Brush（贴图采样），不用 AGSL 逐像素计算；
- * - 扩散进度 [Animatable]（0f..1f）同时驱动遮罩圆半径与悬浮在遮罩之上的太阳/月亮图标，
- *   浅→深与深→浅两个方向从第 0 帧起全程可见、严格同步，且每帧只失效绘制、不重组。
- * 主题切换引发的整树重组发生在遮罩之下，用户看不见那一帧。
+ * Telegram-style circular reveal theme switch host, built cheaply:
+ * - before switching, freeze the old frame with one `toImageBitmap()` (avoids recomposition mutating the live RenderNode);
+ * - the mask is a fixed-ratio radial gradient Brush (texture sampling) instead of per-pixel AGSL math;
+ * - reveal progress [Animatable] (0f..1f) drives both mask radius and the sun/moon icon floating above the mask,
+ * fully visible and strictly in sync from frame 0 in both light->dark and dark->light, invalidating only the draw phase per frame without recomposition.
+ * The whole-tree recomposition caused by the theme change happens under the mask, so the user never sees that frame.
  */
-@Suppress("UNUSED_PARAMETER") // themeKey 保留 API 兼容，动画方向由 isDark 推导
+@Suppress("UNUSED_PARAMETER") // themeKey kept for API compatibility; animation direction is derived from isDark
 @Composable
 fun GyroThemeRevealHost(
     modifier: Modifier = Modifier,
@@ -109,7 +109,7 @@ fun GyroThemeRevealHost(
     val sunPainter = rememberVectorPainter(GyroIcons.LightModeOutline)
 
     var capturing by remember { mutableStateOf(false) }
-    // 非 Snapshot 状态槽：避免在绘制阶段清理 signal 引发额外失效。
+    // Non-Snapshot state holder: avoids invalidating again when clearing the signal during draw.
     val signals = remember { RevealSignalHolder() }
     var revealJob by remember { mutableStateOf<Job?>(null) }
     var overlayVisible by remember { mutableStateOf(false) }
@@ -147,7 +147,7 @@ fun GyroThemeRevealHost(
                 hypot(localOrigin.x, hostSize.height - localOrigin.y),
                 hypot(hostSize.width - localOrigin.x, hostSize.height - localOrigin.y),
             ) / (1f - SOFT_EDGE)
-            // 切深色：新主题从点扩散（擦除旧主题圆内）；切浅色：旧主题收缩回点。
+            // Switching to dark: the new theme expands from the touch point (erasing the old theme inside the circle); to light: the old theme shrinks back into the point.
             val initialIsDark = currentIsDark
             val toLight = initialIsDark
             val capturedStartTint = self.latestIconTint
@@ -159,13 +159,13 @@ fun GyroThemeRevealHost(
                     startIconTint = capturedStartTint
                     endIconTint = capturedStartTint
                     progress.snapTo(0f)
-                    // 仅当确实拿到了锚点图标颜色（顶层会绘制替身图标）时才隐藏原图标，
-                    // 避免其他无图标页面触发揭示时出现“原图标隐藏但无替身”的情况。
+                    // Hide the original icon only when the anchor icon color was really provided (the top layer draws a stand-in icon),
+                    // so pages without an icon do not end up hiding the original with no stand-in during the reveal.
                     self.hideAnchorIcon = capturedStartTint != Color.Unspecified
                     val recorded = CompletableDeferred<Unit>()
                     signals.capture = recorded
                     capturing = true
-                    // 超时兜底：切后台等场景绘制可能不发生，不能让 capturing 永久卡住。
+                    // Timeout fallback: drawing may never happen (e.g. app moved to background), so capturing must not stay stuck forever.
                     val captured = withTimeoutOrNull(500L) { recorded.await() } != null
                     capturing = false
                     signals.capture = null
@@ -173,7 +173,7 @@ fun GyroThemeRevealHost(
                         onSwitchTheme()
                         return@launch
                     }
-                    // 在切换主题之前把旧帧像素固化到不可变 ImageBitmap。
+                    // Capture the old frame pixels into an immutable ImageBitmap before switching themes.
                     val snapshot = runCatching { snapshotLayer.toImageBitmap() }.getOrNull()
                     if (snapshot == null) {
                         onSwitchTheme()
@@ -182,15 +182,15 @@ fun GyroThemeRevealHost(
                     frozenBitmap = snapshot
                     overlayVisible = true
                     onSwitchTheme()
-                    // SettingsScreen 的主题切换异步写 DataStore；等 isDark 真正翻转后再起动画，
-                    // 避免扩散前半段底层仍是旧主题。若最终未翻转（如跟随系统同色）则直接收起。
+                    // SettingsScreen writes the theme toggle to DataStore asynchronously; start the animation only after isDark really flips,
+                    // so the first half of the reveal does not run over the old theme. If it never flips (e.g. follow-system with the same theme), just collapse.
                     val themeFlipped = withTimeoutOrNull(300L) {
                         snapshotFlow { currentIsDark }.first { it != initialIsDark }
                     } != null
                     if (!themeFlipped) {
                         return@launch
                     }
-                    // 等新主题完成一次完整帧提交再起动画，同时取到新主题下的目标图标色。
+                    // Wait for one full frame commit of the new theme before animating, and capture the target icon color under the new theme.
                     withFrameNanos { }
                     withFrameNanos { }
                     endIconTint = self.latestIconTint
@@ -282,7 +282,7 @@ fun GyroThemeRevealHost(
             }
         }
 
-        // Telegram 风格：太阳 ↔ 月亮图标浮在扩散遮罩层之上，与圆半径共用同一个 progress。
+        // Telegram style: the sun <-> moon icon floats above the reveal mask and shares progress with the circle radius.
         val showFloatingIcon = (capturing || overlayVisible) &&
             startIconTint != Color.Unspecified
         if (showFloatingIcon) {
@@ -326,9 +326,7 @@ fun GyroThemeRevealHost(
     }
 }
 
-/**
- * 极简线性太阳 ↔ 月亮旋转切换图标，贴合 Gyro 克制高对比风格。
- */
+/** Minimal linear sun <-> moon rotating icon, matching Gyro's restrained high-contrast style. */
 @Composable
 fun GyroDayNightIcon(
     isDark: Boolean,

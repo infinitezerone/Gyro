@@ -176,7 +176,7 @@ class DomainUseCasesTest {
         ): Flow<List<VideoMediaItem>> = cached.map { rows ->
             val matching = rows.orEmpty()
                 .filter { video ->
-                    // 生产 SQL 按 COALESCE(folderKey,'legacy:'||folderName) 过滤，这里必须一致。
+                    // Production SQL filters by COALESCE(folderKey,'legacy:'||folderName); this must match.
                     (folder == null || video.typedFolderId == folder) &&
                         (folder != null || video.typedFolderId !in excludedFolders) &&
                         (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
@@ -334,7 +334,7 @@ class DomainUseCasesTest {
         fakeBridge.emitPropertyDouble("duration", 60.0)
         runCurrent()
 
-        // mpv EOF：END_FILE(EOF) 后引擎进入 ENDED，time-pos 归零。
+        // mpv EOF: after END_FILE(EOF) the engine enters ENDED and time-pos resets to zero.
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.EOF)
         runCurrent()
         fakeBridge.emitPropertyDouble("time-pos", 0.0)
@@ -343,8 +343,8 @@ class DomainUseCasesTest {
         useCase()
         runCurrent()
 
-        // 播完的存档必须按片长落盘（保留为「已看完」记录），
-        // 而不是落 0 触发仓库的「本地媒体进度 <2s 视为误触」清理，导致整条历史凭空消失。
+        // The finish save must store the full duration (kept as a finished record),
+        // not 0, which would trigger the repository's 'local media progress <2s' cleanup and erase the whole history entry.
         val progress = historyRepo.getProgress(uri)
         assertNotNull(progress)
         assertEquals(60000L, progress?.positionMs)
@@ -407,7 +407,7 @@ class DomainUseCasesTest {
         assertEquals(1080, saved?.videoHeight)
         assertEquals(true, saved?.isHdr)
 
-        // 重启会话或以未知尺寸入口（Single / 0x0 item）重新打开时，DefaultPlaybackSession 应从历史回填宽高（HDR 色彩空间需等解码探测后协商，不做预热）
+        // When restarting a session or opening with unknown dimensions (single / 0x0 item), DefaultPlaybackSession should backfill width/height from history (HDR color space still needs decoding negotiation, no pre-warm)
         engine.stop()
         runCurrent()
         val session = buildSession()
@@ -827,7 +827,7 @@ class DomainUseCasesTest {
         val initial = feedState.first { it is MediaFeedState.Ready }.ready()
         assertEquals(1, mediaRepo.getVideosCalls)
         assertEquals(2, initial.filteredVideos.size)
-        // 文件夹以身份标识暴露：这些条目没有 folderKey，落到 legacy 前缀。
+        // Folders are exposed by identity: these entries have no folderKey and fall back to the legacy prefix.
         assertEquals(listOf(FolderId("legacy:Anime"), FolderId("legacy:Movies")), initial.folders)
 
         // Search query filters in-memory without re-scanning MediaRepository
@@ -881,7 +881,7 @@ class DomainUseCasesTest {
             initial.folderSummaries.map { it.folderId }.sortedBy { it.value },
         )
 
-        // 按名字隐藏会把另一个 S1 一起隐藏——这正是要防的。
+        // Hiding by name would hide another S1 too -- exactly what we are preventing.
         queryFlow.value = queryFlow.value.copy(hiddenFolders = setOf(FolderId("ms:Movies/Show1/S1")))
         runCurrent()
 
@@ -1127,17 +1127,17 @@ class DomainUseCasesTest {
         )
         runCurrent()
 
-        // 1. 按名称升序 (Alice, Bob, Charlie)
+        // 1. Sort by name ascending (Alice, Bob, Charlie)
         val sortedByName = feed.value.ready().filteredVideos.map { it.displayName }
         assertEquals(listOf("Alice.mp4", "Bob.mp4", "Charlie.mp4"), sortedByName)
 
-        // 2. 按文件大小降序 (Bob 900, Charlie 500, Alice 100)
+        // 2. Sort by file size descending (Bob 900, Charlie 500, Alice 100)
         query.value = query.value.copy(sortOrder = VideoSortOrder.SIZE_DESC)
         runCurrent()
         val sortedBySize = feed.value.ready().filteredVideos.map { it.displayName }
         assertEquals(listOf("Bob.mp4", "Charlie.mp4", "Alice.mp4"), sortedBySize)
 
-        // 3. 按时长降序 (Alice 50s, Bob 20s, Charlie 10s)
+        // 3. Sort by duration descending (Alice 50s, Bob 20s, Charlie 10s)
         query.value = query.value.copy(sortOrder = VideoSortOrder.DURATION_DESC)
         runCurrent()
         val sortedByDuration = feed.value.ready().filteredVideos.map { it.displayName }

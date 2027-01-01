@@ -169,7 +169,7 @@ internal fun PlayerSystemEffects(
         }
     }
 
-    // 4. Sticky immersive system bars (Transient Swipe) — 横竖屏均常驻隐藏，不随控制层显隐跳动
+    // 4. Sticky immersive system bars (Transient Swipe) — stay hidden in both orientations, never toggle with controls
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(isPipLayout, isLandscape, enterTransitionSettled) {
         if (enterTransitionSettled || isPipLayout) {

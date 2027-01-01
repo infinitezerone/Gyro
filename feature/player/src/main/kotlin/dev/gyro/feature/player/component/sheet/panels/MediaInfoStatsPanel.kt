@@ -43,9 +43,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * 媒体信息面板 (MediaInfoPanel)：仅展示片源容器、视频流、色彩与音频流规格。
- */
+/** Media info panel (MediaInfoPanel): shows only source container, video stream, color and audio stream specs. */
 @Composable
 internal fun MediaInfoStatsPanelContent(
     state: PlayerMediaInfoStatsPanelUiState,

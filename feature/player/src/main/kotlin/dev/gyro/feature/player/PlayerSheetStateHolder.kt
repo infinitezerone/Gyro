@@ -15,10 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
 /**
- * 面板状态的只读集合。每个属性只对应一个面板，UI 按当前可见面板采集对应 flow。
+ * Read-only collection of panel states. Each property maps to one panel, and the UI collects the flow for the visible panel only.
  *
- * 默认值是空占位，便于预览与测试按需提供单个面板的样例状态；生产环境由
- * [PlayerSheetStateHolder] 用真实数据流构造。
+ * Defaults are empty placeholders so previews and tests can supply a single panel's sample state; production is constructed by
+ * [PlayerSheetStateHolder] from real data flows.
  */
 class PlayerSheetPanelStates(
     val settingsHub: StateFlow<PlayerSettingsHubUiState?> = MutableStateFlow<PlayerSettingsHubUiState?>(null),
@@ -43,9 +43,9 @@ class PlayerSheetPanelStates(
 )
 
 /**
- * 面板状态持有者的组合根：只负责装配各面板组的 [StateFlow]，
- * 具体 combine/stateIn 逻辑按消费边界拆在 [PlayerQueuePanelStateHolder]、
- * [PlayerSettingsPanelStateHolder]、[PlayerSubtitlePanelStateHolder] 中。
+ * Composition root of panel state holders: only assembles the [StateFlow] of each panel group;
+ * the combine/stateIn logic is split by consumption boundary into [PlayerQueuePanelStateHolder],
+ * [PlayerSettingsPanelStateHolder] and [PlayerSubtitlePanelStateHolder].
  */
 internal class PlayerSheetStateHolder(
     scope: CoroutineScope,

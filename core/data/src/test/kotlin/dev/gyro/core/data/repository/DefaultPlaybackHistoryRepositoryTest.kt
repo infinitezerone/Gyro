@@ -40,13 +40,13 @@ class DefaultPlaybackHistoryRepositoryTest {
             advanceUntilIdle()
             assertEquals(45_000L, repo.getProgress(uri)?.positionMs)
 
-            // 会话监控在片头 2 秒内的检查点不得抹掉已有有效进度（含「已看完」状态）——
-            // 那是正常检查点，不是误触。
+            // A session-tracking checkpoint within the first 2 seconds must not erase existing valid progress (including the finished state) --
+            // that is a normal checkpoint, not an accidental touch.
             repo.saveProgress(uri, positionMs = 500L, durationMs = 120_000L, title = "Episode 1")
             advanceUntilIdle()
             assertEquals(45_000L, repo.getProgress(uri)?.positionMs)
 
-            // 从未有过有效进度的记录：打开 1 秒就关掉 = 误触，静默丢弃
+            // Record that never had valid progress: opening for 1 second and closing is an accidental touch and is dropped silently
             val accidentalUri = TestUri("content://media/external/video/media/43")
             repo.saveProgress(accidentalUri, positionMs = 500L, durationMs = 120_000L, title = "Accident")
             advanceUntilIdle()
@@ -105,7 +105,7 @@ class DefaultPlaybackHistoryRepositoryTest {
             repo.saveProgress(uri, positionMs = 500L, durationMs = 100_000L, title = "Movie")
             advanceUntilIdle()
 
-            // 已有有效进度时，<2s 的存档只是被跳过（不写也不删），进度保持 40s
+            // With valid progress already present, a <2s save is simply skipped (neither written nor deleted) and progress stays at 40s
             assertEquals(3, upsertCount)
             assertEquals(0, deleteCount)
             assertEquals(40_000L, repo.getProgress(uri)?.positionMs)
@@ -188,12 +188,12 @@ class DefaultPlaybackHistoryRepositoryTest {
             advanceUntilIdle()
             assertEquals(headers, repo.getProgress(uri)?.httpHeaders)
 
-            // 列表流不解密也不暴露密文请求头，仅在 getProgress(uri) 单条查询时解密
+            // List flows neither decrypt nor expose ciphertext request headers; decryption happens only on a single getProgress(uri) read
             assertEquals(emptyMap<String, String>(), repo.recentHistory.first().first().httpHeaders)
             assertEquals(emptyMap<String, String>(), repo.observeRecentNetworkHistory(4).first().first().httpHeaders)
             assertEquals("", repo.recentHistory.first().first().httpHeadersRaw)
 
-            // 播放期间按进度存档（未传新 httpHeaders = null），不能抹掉之前存的自定义请求头
+            // Saving progress during playback (no new httpHeaders = null) must not erase previously stored custom request headers
             repo.saveProgress(
                 uri = uri,
                 positionMs = 15_000L,
@@ -203,7 +203,7 @@ class DefaultPlaybackHistoryRepositoryTest {
             advanceUntilIdle()
             assertEquals(headers, repo.getProgress(uri)?.httpHeaders)
 
-            // 显式传入 emptyMap() 时清空已存请求头，且不得抹掉已有有效播放进度
+            // Explicitly passing emptyMap() clears stored headers and must not erase existing valid playback progress
             repo.saveProgress(
                 uri = uri,
                 positionMs = 0L,
@@ -216,7 +216,7 @@ class DefaultPlaybackHistoryRepositoryTest {
             assertEquals(15_000L, repo.getProgress(uri)?.positionMs)
             assertEquals(60_000L, repo.getProgress(uri)?.durationMs)
 
-            // 未传请求头且进度 <2s 时跳过覆写，保护已有网络流断点
+            // Without request headers and with progress <2s the write is skipped to protect existing network stream checkpoints
             repo.saveProgress(
                 uri = uri,
                 positionMs = 0L,
@@ -253,7 +253,7 @@ class DefaultPlaybackHistoryRepositoryTest {
             assertEquals(1080, saved?.videoHeight)
             assertEquals(true, saved?.isHdr)
 
-            // 后续存盘未携带宽高（如缓冲期或重置进度），不得抹掉已记录的分辨率与 HDR 标记
+            // Later saves without dimensions (e.g. during buffering or after a progress reset) must not erase the recorded resolution and HDR flag
             repo.saveProgress(
                 uri = uri,
                 positionMs = 24_000L,
@@ -266,7 +266,7 @@ class DefaultPlaybackHistoryRepositoryTest {
             assertEquals(1080, preserved?.videoHeight)
             assertEquals(true, preserved?.isHdr)
 
-            // 新的非零分辨率应覆盖旧值（包括 HDR 状态更新）
+            // A new non-zero resolution overwrites the old value (including an HDR state change)
             repo.saveProgress(
                 uri = uri,
                 positionMs = 36_000L,

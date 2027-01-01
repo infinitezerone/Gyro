@@ -6,9 +6,7 @@ import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
 
-/**
- * 基于 OpenAI 兼容 `/v1/audio/transcriptions` 接口的云端语音识别引擎。
- */
+/** Cloud speech recognition engine for the OpenAI-compatible `/v1/audio/transcriptions` API. */
 class OpenAiCompatibleTranscriptionEngine(
     private val cloudRepository: AiSubtitleCloudRepository,
     private val settingsProvider: () -> AiSubtitleSettings,
@@ -39,9 +37,7 @@ class OpenAiCompatibleTranscriptionEngine(
     }
 }
 
-/**
- * 基于 OpenAI 兼容 `/v1/chat/completions` 接口的上下文字幕翻译引擎。
- */
+/** Context-aware subtitle translation engine for the OpenAI-compatible `/v1/chat/completions` API. */
 class OpenAiCompatibleTranslationEngine(
     private val cloudRepository: AiSubtitleCloudRepository,
     private val settingsProvider: () -> AiSubtitleSettings,

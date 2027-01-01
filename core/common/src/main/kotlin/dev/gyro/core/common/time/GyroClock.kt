@@ -4,8 +4,8 @@ import android.os.SystemClock
 import javax.inject.Inject
 
 /**
- * 统一时间源抽象，解耦 `System.currentTimeMillis()` 与 `SystemClock.uptimeMillis()`，
- * 使缓存 TTL、片库过期判断、网络中继空闲回收与 HUD 状态机支持确定性测试。
+ * Unified time source abstraction decoupling `System.currentTimeMillis()` from `SystemClock.uptimeMillis()`,
+ * so cache TTLs, library expiry checks, network relay idle reaping and HUD state machines can be tested deterministically.
  */
 interface GyroClock {
     fun nowEpochMs(): Long

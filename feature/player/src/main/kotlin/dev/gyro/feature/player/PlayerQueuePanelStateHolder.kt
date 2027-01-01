@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-/** 播放列表 / 章节面板状态；只在对应面板可见时订阅 timeline。 */
+/** Playlist / chapter panel state; subscribes to timeline only while the panel is visible. */
 internal class PlayerQueuePanelStateHolder(
     scope: CoroutineScope,
     playback: StateFlow<PlayerPlaybackUiState>,

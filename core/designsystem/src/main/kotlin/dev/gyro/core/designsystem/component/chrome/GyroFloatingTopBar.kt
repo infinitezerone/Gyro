@@ -44,18 +44,14 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.designsystem.component.control.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.control.GyroSearchBar
 
-/**
- * 悬浮页面顶栏通用样式默认值。
- */
+/** General style defaults for the floating page top bar. */
 object GyroFloatingTopBarDefaults {
     @Composable
     fun actionContainerColor(): Color =
         if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White
 }
 
-/**
- * 悬浮顶栏统一 40dp 圆形操作按钮（用于返回、搜索、刷新、新建、设置等顶栏动作）。
- */
+/** Unified 40dp circular action button for the floating top bar (back, search, refresh, create, settings, etc.). */
 @Composable
 fun GyroFloatingTopBarActionButton(
     onClick: () -> Unit,
@@ -82,9 +78,7 @@ fun GyroFloatingTopBarActionButton(
     )
 }
 
-/**
- * 列表顶部大标题（初始位于顶栏下方左上角，上滑后随 [collapseProgress] 淡出并由顶栏小标题接管）。
- */
+/** Large list title (starts under the top bar at top-left; fades out as it scrolls up via [collapseProgress] and is taken over by the top bar title). */
 @Composable
 fun GyroLargePageHeader(
     title: String,
@@ -122,9 +116,7 @@ fun GyroLargePageHeader(
     )
 }
 
-/**
- * 统一悬浮搜索顶栏：左返回圆钮 + 居中胶囊搜索框（自动聚焦弹键盘、点搜索或返回自动收键盘）。
- */
+/** Unified floating search top bar: round back button on the left + centered capsule search field (auto-focuses and shows the keyboard; tapping search or back hides it). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GyroFloatingSearchTopBar(
@@ -175,9 +167,7 @@ fun GyroFloatingSearchTopBar(
     }
 }
 
-/**
- * 依据 [LazyListState] 滚动距离计算 `0f..1f` 折叠进度，驱动大标题收进顶栏与顶栏按钮浮起。
- */
+/** Computes `0f..1f` collapse progress from [LazyListState] scroll distance, driving the large title into the top bar and the top bar buttons to rise. */
 @Composable
 fun rememberCollapseProgress(
     listState: LazyListState,
@@ -194,9 +184,7 @@ fun rememberCollapseProgress(
     }
 }
 
-/**
- * 依据 [LazyGridState] 滚动距离计算 `0f..1f` 折叠进度，驱动大标题收进顶栏与顶栏按钮浮起。
- */
+/** Computes `0f..1f` collapse progress from [LazyGridState] scroll distance, driving the large title into the top bar and the top bar buttons to rise. */
 @Composable
 fun rememberCollapseProgress(
     gridState: LazyGridState,
@@ -214,8 +202,8 @@ fun rememberCollapseProgress(
 }
 
 /**
- * 统一的悬浮沉浸式顶栏，配合 [GyroFloatingPageScaffold] 使用：
- * 左侧固定 40dp 返回圆钮，中间支持主标题 + 可选副标题与标题后缀，右侧支持动作按钮槽。
+ * Unified floating immersive top bar, used with [GyroFloatingPageScaffold]:
+ * 40dp round back button on the left, main title plus optional subtitle and suffix in the middle, and action button slots on the right.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -2,9 +2,7 @@ package dev.gyro.core.model
 
 import java.util.Locale
 
-/**
- * 视频与音频编解码、容器与性能详情
- */
+/** Video and audio codec, container and performance details */
 data class MediaInfo(
     val title: String = "",
     val pathOrUri: String = "",

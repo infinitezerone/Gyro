@@ -133,7 +133,7 @@ class GyroNativeStressTest {
         assertNotNull("Time position should advance past 500ms", timePos)
         Log.i(TAG, "Verified active playback timePos: ${timePos}ms")
 
-        // 核心校验 1：校验真实离屏渲染像素，绝对不能为全黑！
+        // Core check 1: verify real offscreen rendered pixels are absolutely not all black!
         var hasValidPixels = false
         var attempts = 0
         while (attempts < 10 && !hasValidPixels) {
@@ -143,7 +143,7 @@ class GyroNativeStressTest {
                 val buffer = plane.buffer
                 val sampleBytes = ByteArray(1024.coerceAtMost(buffer.remaining()))
                 buffer.get(sampleBytes)
-                // 检查样本像素是否存在非零色彩分量
+                // Check whether sampled pixels have any non-zero color component
                 if (sampleBytes.any { it.toInt() != 0 }) {
                     hasValidPixels = true
                 }
@@ -157,7 +157,7 @@ class GyroNativeStressTest {
         assertTrue("Rendered frame must contain non-zero visual pixels (not black screen)", hasValidPixels)
         Log.i(TAG, "Verified non-black rendered video pixels successfully!")
 
-        // 核心校验 2：校验文件句柄没有在每帧无节制泄露
+        // Core check 2: verify file descriptors do not leak without bound per frame
         val finalFdCount = java.io.File("/proc/self/fd").listFiles()?.size ?: 0
         val fdDelta = finalFdCount - initialFdCount
         Log.i(TAG, "FD tracking: initial=$initialFdCount, final=$finalFdCount, delta=$fdDelta")
@@ -168,9 +168,9 @@ class GyroNativeStressTest {
         Log.i(TAG, "test04: End-to-end hardware decoding, visual pixels & FD leak verification passed!")
     }
 
-    /**
-     * 测试 5：Surface 动态重构与分辨率混沌切换（Resize Chaos）
-     * 模拟用户在全屏、分屏、画中画（PiP）、旋转、折叠屏展开等场景下的尺寸剧变
+        /**
+     * Test 5: dynamic Surface reconstruction and resolution chaos
+     * Simulates drastic size changes while the user goes full screen, split screen, PiP (picture-in-picture), rotation, foldable unfolding, etc.
      */
     @Test
     fun test05_surface_resize_and_dimension_chaos(): Unit = runBlocking {
@@ -183,10 +183,10 @@ class GyroNativeStressTest {
 
         val testResolutions = listOf(
             Pair(1920, 1080),
-            Pair(1272, 2772), // OnePlus 13 竖屏全屏
-            Pair(2772, 1272), // OnePlus 13 横屏全屏
-            Pair(800, 600),   // 小窗 PiP
-            Pair(1080, 1920)  // 垂直居中
+            Pair(1272, 2772), // OnePlus 13 portrait full screen
+            Pair(2772, 1272), // OnePlus 13 landscape full screen
+            Pair(800, 600),   // Small PiP window
+            Pair(1080, 1920)  // Vertically centered
         )
 
         for ((w, h) in testResolutions) {
@@ -196,7 +196,7 @@ class GyroNativeStressTest {
 
             engine.load(videoFile!!.absolutePath)
 
-            // 等待渲染至少 2 帧
+            // Wait for at least 2 rendered frames
             delay(400)
 
             val img = reader.acquireLatestImage()
@@ -215,9 +215,9 @@ class GyroNativeStressTest {
         Log.i(TAG, "test05: Surface resize chaos completed with 0 crashes and valid pixels!")
     }
 
-    /**
-     * 测试 6：长时播放句柄与显存导数断言 (Temporal Stability: d(FD)/dt = 0)
-     * 持续采样 20 秒播放过程中的 FD 数量，确保没有 anon_inode:sync_file 线性累积
+        /**
+     * Test 6: long-play descriptor and GPU memory derivative assertion (Temporal Stability: d(FD)/dt = 0)
+     * Samples the FD count over 20 seconds of playback to ensure no linear growth of anon_inode:sync_file
      */
     @Test
     fun test06_long_running_fd_and_memory_stability_20s(): Unit = runBlocking {
@@ -232,13 +232,13 @@ class GyroNativeStressTest {
         engine.attachSurface(reader.surface)
         engine.load(videoFile!!.absolutePath)
 
-        // 预热 2 秒，等待编解码器与 AudioTrack 缓冲区建立
+        // Warm up for 2 seconds to let the codec and AudioTrack buffers settle
         delay(2000)
 
         val fdSamples = mutableListOf<Int>()
         val startFd = java.io.File("/proc/self/fd").listFiles()?.size ?: 0
 
-        // 持续观察 15 秒（每 3 秒采样一次）
+        // Observe for 15 seconds (sample every 3 seconds)
         for (i in 1..5) {
             delay(3000)
             val currentFd = java.io.File("/proc/self/fd").listFiles()?.size ?: 0
@@ -251,8 +251,8 @@ class GyroNativeStressTest {
         val positiveLeak = (endFd - baselineFd).coerceAtLeast(0)
         Log.i(TAG, "Long-running FD summary: baseline=$baselineFd, samples=$fdSamples, end=$endFd, positiveLeak=$positiveLeak")
 
-        // 在 15 秒内，如果存在每秒 24 个的泄露，positiveLeak 将达到 360 个！
-        // 允许抖动范围在 15 之内，证明 d(FD)/dt 严格收敛于 0，无单调泄漏！
+        // Over 15 seconds, a leak of 24 per second would bring positiveLeak to 360!
+        // Tolerance within 15 proves d(FD)/dt converges strictly to 0 with no monotonic leak!
         assertTrue(
             "FD positive leak over 15s should be tightly bounded (actual positiveLeak=$positiveLeak, samples=$fdSamples)",
             positiveLeak <= 15
@@ -263,9 +263,9 @@ class GyroNativeStressTest {
         Log.i(TAG, "test06: 20s long-running temporal stability verified! Zero leak!")
     }
 
-    /**
-     * 测试 7：高频连击暂停/恢复防膨胀测试（Anti-Inflation D0 Assertion）
-     * 针对 Patch 0002 核心场景：30 次快速交替 pause/play，验证音频底层延迟绝不滚雪球膨胀。
+        /**
+     * Test 7: high-frequency pause/resume anti-inflation test (Anti-Inflation D0 Assertion)
+     * Targets Patch 0002: 30 rapid pause/play alternations to verify the audio latency never snowballs.
      */
     @Test
     fun test07_rapid_pause_resume_anti_inflation_30_cycles(): Unit = runBlocking {
@@ -314,9 +314,9 @@ class GyroNativeStressTest {
         Log.i(TAG, "test07: 30 cycles rapid pause/resume passed! D0 anti-inflation verified!")
     }
 
-    /**
-     * 测试 8：高频变速分段时钟与渲染连续性压力测试
-     * 针对 Patch 0001 核心场景：在 0.5x ~ 3.0x 剧烈变速，验证 Segmented Clock 不死锁、视频帧持续输出。
+        /**
+     * Test 8: high-frequency speed-change segmented clock and render continuity stress test
+     * Targets Patch 0001: drastic speed changes between 0.5x and 3.0x to verify the Segmented Clock never deadlocks and video frames keep flowing.
      */
     @Test
     fun test08_speed_switching_segmented_clock_stress(): Unit = runBlocking {
@@ -355,9 +355,9 @@ class GyroNativeStressTest {
         Log.i(TAG, "test08: Segmented clock speed matrix stress passed!")
     }
 
-    /**
-     * 测试 9：暂停态 Seek 与倍速态 Seek 复合状态机测试
-     * 验证清空缓冲区（clear_audio_output_buffers）与生命周期状态完全重置。
+        /**
+     * Test 9: paused-state seek and double-speed seek composite state machine test
+     * Verifies clearing audio output buffers (clear_audio_output_buffers) and a full lifecycle state reset.
      */
     @Test
     fun test09_seek_during_pause_and_speed_stress(): Unit = runBlocking {
@@ -376,7 +376,7 @@ class GyroNativeStressTest {
             engine.timePosMs.first { it > 300L }
         }
 
-        // 1. 暂停态下 Seek
+        // 1. Seek while paused
         engine.pause()
         delay(150)
         engine.seekTo(5000L)
@@ -384,13 +384,13 @@ class GyroNativeStressTest {
         engine.play()
         delay(400)
 
-        // 2. 2.0x 倍速态下 Seek
+        // 2. Seek at 2.0x
         engine.setSpeed(2.0f)
         delay(300)
         engine.seekTo(2000L)
         delay(400)
 
-        // 3. 恢复 1.0x
+        // 3. Restore 1.0x
         engine.setSpeed(1.0f)
         delay(500)
 

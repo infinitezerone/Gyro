@@ -70,18 +70,18 @@ class GyroSurfaceView @JvmOverloads constructor(
             .distinct()
     }
 
-    /**
-     * 帧率投票闸门：与 Media3 `VideoFrameReleaseHelper` 一致，等首帧真正渲染后再调
-     * `Surface.setFrameRate()`，避免在尚无视频帧的空 Surface 上提前触发显示模式切换。
+        /**
+     * Frame-rate vote gate: as in Media3 `VideoFrameReleaseHelper`, call `Surface.setFrameRate()` only after the first frame is really
+     * rendered, avoiding triggering a display mode switch on an empty Surface with no video frame yet.
      *
-     * 实测在空 Surface 上抢跑投票会导致部分合成器（如 ColorOS）把 RenderThread 挂在秒级
-     * GPU fence（`waitForever`）并连带阻塞 UI 线程。因此这里不设超时兜底：即使慢启动/
-     * 异常流长时间不出首帧，不切刷新率的代价也远小于误投引发的卡顿。
+     * Empirically, voting early on an empty Surface makes some compositors (e.g. ColorOS) hang RenderThread on a multi-second
+     * GPU fence (`waitForever`) and block the UI thread with it. So there is no timeout fallback here: even if a slow start or an
+     * anomalous stream takes a long time to produce a first frame, not switching refresh rate costs far less than a mis-vote causing jank.
      */
     @Volatile
     private var frameRateGateOpen = false
 
-    /** 引擎首帧已渲染：放行被闸门暂存的帧率投票。由 [GyroPlayerSurface] 转发。 */
+    /** Engine first frame rendered: releases the frame-rate vote held behind the gate. Forwarded by [GyroPlayerSurface]. */
     fun notifyFirstVideoFrame() {
         if (frameRateGateOpen) return
         frameRateGateOpen = true
@@ -109,10 +109,10 @@ class GyroSurfaceView @JvmOverloads constructor(
 
     init {
         holder?.addCallback(this)
-        // 格式必须在 surface 创建「之前」定下来。支持 HDR 的面板直接从构造期就使用
-        // 10-bit RGBA_1010102（与 Rust EGL 层的 prefer_10bit 保持一致），这样无论 SDR
-        // 还是 HDR 视频都不会在首帧前后拆建 BufferQueue、不会黑闪；不支持 HDR 的面板
-        // 始终保持 RGBA_8888。
+        // Format must be fixed before the surface is created. HDR-capable panels use
+        // 10-bit RGBA_1010102 from construction (matching prefer_10bit in the Rust EGL layer), so neither SDR
+        // nor HDR video rebuilds the BufferQueue around the first frame and black-flickers; non-HDR panels
+        // always stay RGBA_8888.
         val initialFormat = selectInitialSurfaceFormat(panelSupportsHdr)
         requestedFormat = initialFormat
         holder?.setFormat(initialFormat)
@@ -213,8 +213,8 @@ class GyroSurfaceView @JvmOverloads constructor(
         if (rate != null) {
             renderController?.updateDisplayRefreshRate(rate)
         }
-        // 初次进页时 frameRateGateOpen == false，reapplyCurrent() 会安全把投票暂存在闸门后等首帧；
-        // 切后台回来 / HDR 切格式重建新 Surface 时闸门已开，这里会为新 Surface 重投当前内容帧率。
+        // On first entering the page frameRateGateOpen == false; reapplyCurrent() safely holds the vote behind the gate until the first frame;
+        // returning from background or rebuilding the Surface for an HDR format switch has the gate open, so this re-votes the current content frame rate for the new Surface.
         renderController?.attachSurface(surface)
         frameRateController.reapplyCurrent()
     }

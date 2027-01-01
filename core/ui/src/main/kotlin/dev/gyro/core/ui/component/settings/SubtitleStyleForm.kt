@@ -42,8 +42,8 @@ import dev.gyro.core.designsystem.component.overlay.GyroColorPickerDialog
 import dev.gyro.core.designsystem.component.overlay.parseGyroHexColor
 
 /**
- * 字幕外观表单：自带样式模式 → 内置样式预设 → 字号/位置 → （可选）颜色/描边/背景色。
- * 播放页抽屉传 `showAppearanceDetails = false` 保持轻快，全局字幕设置页保留完整外观微调。
+ * Subtitle appearance form: own-style mode -> built-in style presets -> size/position -> (optional) color/stroke/background color.
+ * The player sheet passes `showAppearanceDetails = false` to stay lean, while global subtitle settings keep full appearance tuning.
  */
 @Composable
 fun SubtitleStyleForm(
@@ -76,7 +76,7 @@ fun SubtitleStyleForm(
     var showBackColorPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier) {
-        // 组 1：自带样式模式（仅在特效字幕或需要显式配置时展示）+ 内置样式预设
+        // Group 1: own-style mode (shown only for effect subtitles or explicit configuration) + built-in style presets
         if (showOverrideSelector) {
             GyroSectionHeader(
                 title = stringResource(R.string.sub_ass_override_mode_title),
@@ -149,7 +149,7 @@ fun SubtitleStyleForm(
             }
         }
 
-        // 组 2：版式（字号 / 位置）
+        // Group 2: layout (size / position)
         if (scaleApplies || styleApplies) {
             if (showOverrideSelector || styleApplies) {
                 GyroGroupDivider()
@@ -194,7 +194,7 @@ fun SubtitleStyleForm(
             }
         }
 
-        // 组 3：颜色细节（仅在全局字幕外观设置中展示，保持播中抽屉轻快）
+        // Group 3: color details (shown only in global subtitle appearance settings to keep the player sheet lean)
         if (styleApplies && showAppearanceDetails) {
             GyroGroupDivider()
             GyroSectionHeader(

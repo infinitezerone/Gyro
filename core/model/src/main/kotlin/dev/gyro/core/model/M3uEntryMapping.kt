@@ -1,11 +1,11 @@
 package dev.gyro.core.model
 
 /**
- * 把 M3U 条目映射成可播放的媒体项。
+ * Maps M3U entries to playable media items.
  *
- * 播放列表条目没有本地媒体元数据（时长、体积、分辨率都未知），因此这里统一填 0 / 空值，
- * 由播放器在真正打开后再补齐。分组名（`group-title`）复用为 `folderName`，
- * 让「继续观看」与详情页能显示来源分组。
+ * Playlist entries carry no local media metadata (duration, size, resolution all unknown), so zeros / empties are filled here
+ * and the player fills them in once opened. The group name (`group-title`) is reused as `folderName`,
+ * so 'Continue watching' and detail pages can show the source group.
  */
 fun M3uEntry.toPlaylistMediaItem(): VideoMediaItem = VideoMediaItem(
     id = url.hashCode().toLong(),

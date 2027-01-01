@@ -42,8 +42,8 @@ import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import java.io.File
 
 /**
- * 设置总览面板的 UI 状态。只包含该面板读取的字段；`statsOverlayEnabled` 属于 Compose 本地状态，
- * 由面板参数传入，不进入 ViewModel 投影。
+ * UI state of the settings overview panel. Contains only fields this panel reads; `statsOverlayEnabled` is Compose local state,
+ * passed in from the panel parameters and not part of the ViewModel projection.
  */
 @Immutable
 data class PlayerSettingsHubUiState(

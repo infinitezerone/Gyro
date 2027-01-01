@@ -1,9 +1,9 @@
 package dev.gyro.core.model
 
 /**
- * 远程目录中的一个条目。
+ * One entry in a remote directory.
  *
- * [path] 为相对来源根的规范路径（`/` 分隔、以 `/` 开头、无尾斜杠），根目录为空串。
+ * [path] is the canonical path relative to the source root (`/` separated, leading `/`, no trailing slash); the root is an empty string.
  */
 data class RemoteFileEntry(
     val name: String,
@@ -13,11 +13,11 @@ data class RemoteFileEntry(
     val lastModifiedMs: Long = 0L,
     val thumbnailUrl: String? = null,
 ) {
-    /** 是否为可播放的视频文件。 */
+    /** Whether this is a playable video file. */
     val isPlayableVideo: Boolean
         get() = !isDirectory && VideoFileTypes.isPlayableVideo(name)
 
-    /** 去掉扩展名的展示标题（不可播放文件保留原名）。 */
+    /** Display title without the extension (non-playable files keep the original name). */
     val displayTitle: String
         get() = if (isPlayableVideo) VideoFileTypes.stripExtension(name) else name
 }

@@ -24,7 +24,7 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import java.util.concurrent.TimeUnit
 
-/** 标记全 app 共享的基座 [OkHttpClient]；各协议 client 用 `newBuilder()` 从它派生。 */
+/** Marks the app-wide shared base [OkHttpClient]; protocol clients derive from it via `newBuilder()`. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class BaseHttpClient
@@ -71,9 +71,9 @@ abstract class NetworkBindings {
 @InstallIn(SingletonComponent::class)
 object NetworkProviders {
 
-    /**
-     * 全 app 唯一的基座 client：统一超时与 TLS 规格（RESTRICTED → MODERN → COMPATIBLE 依次
-     * 协商，COMPATIBLE 覆盖老 NAS 的 TLS 1.0/1.1）。派生 client 用 `newBuilder()`，连接池共享。
+        /**
+     * The app's single base client: unified timeouts and TLS spec (RESTRICTED -> MODERN -> COMPATIBLE negotiated in order;
+     * COMPATIBLE covers TLS 1.0/1.1 on old NAS devices). Derived clients use `newBuilder()` and share the connection pool.
      */
     @Provides
     @Singleton
@@ -87,8 +87,8 @@ object NetworkProviders {
                 ConnectionSpec.RESTRICTED_TLS,
                 ConnectionSpec.MODERN_TLS,
                 ConnectionSpec.COMPATIBLE_TLS,
-                // 明文 HTTP：LAN 上的 WebDAV/投屏设备（127.0.0.1、192.168.x）离不开它；
-                // 不加入此规格，OkHttp 会对所有 http:// 直接抛 CLEARTEXT not enabled。
+                // Cleartext HTTP: LAN WebDAV/cast devices (127.0.0.1, 192.168.x) depend on it;
+                // without this spec OkHttp throws CLEARTEXT not enabled for every http:// call.
                 ConnectionSpec.CLEARTEXT,
             )
         )
@@ -103,9 +103,9 @@ object NetworkProviders {
         }
         .build()
 
-    /**
-     * 预留给未来 JSON REST 源（云盘类）的 Retrofit 构建器：已挂基座 client 与序列化转换器，
-     * [Retrofit.Builder.baseUrl] 由具体服务在 build() 前覆盖。当前无消费者，属地基预留。
+        /**
+     * Retrofit builder reserved for future JSON REST sources (cloud drives): base client and serialization converter are wired,
+     * with [Retrofit.Builder.baseUrl] overridden by each service before build(). No consumers yet; groundwork only.
      */
     @Provides
     @Singleton

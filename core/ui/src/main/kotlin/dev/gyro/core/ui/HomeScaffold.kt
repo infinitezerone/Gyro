@@ -97,8 +97,8 @@ class HomeBottomChromeHostState {
 val LocalHomeBottomChromeHost = staticCompositionLocalOf<HomeBottomChromeHostState?> { null }
 
 /**
- * 首页一级目的地共享的常驻悬浮底栏与 FAB 覆层：挂载在导航容器外层时，
- * 切换 Local / Network / Playlist 不会重建底栏，从而保留图标缩放与变色动画并消除闪烁。
+ * Persistent floating bottom bar and FAB overlay shared by the home top-level destinations: mounted outside the nav container,
+ * switching Local / Network / Playlist does not rebuild the bar, preserving icon scale/color animations and removing flicker.
  */
 @Composable
 fun HomeBottomChromeOverlay(

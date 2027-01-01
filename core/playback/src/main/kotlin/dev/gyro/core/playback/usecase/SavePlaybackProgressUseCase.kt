@@ -38,9 +38,9 @@ class SavePlaybackProgressUseCase @Inject constructor(
         if (playbackState == PlaybackState.ERROR && (curPos < MIN_ERROR_SAVE_POSITION_MS || curDur <= 0L)) {
             return
         }
-        // mpv 到达 EOF 会把 time-pos 归零：自然播完（ENDED）那一刻的自动存档若落 0，
-        // 会被仓库的「本地媒体进度 <2s 视为误触」规则当作垃圾清掉——整条历史凭空消失。
-        // 播完一律按片长落盘，让记录以「已看完」保留在「最近」，下次播放从头开始。
+        // When mpv reaches EOF it resets time-pos to zero: if the automatic save at natural end (ENDED) stored 0,
+        // the repository's 'local media progress <2s counts as an accidental touch' rule would wipe it -- erasing the whole history entry.
+        // On finish always save the full duration so the record stays in Recent as finished and the next play starts from the beginning.
         val effectivePos = if (playbackState == PlaybackState.ENDED) {
             maxOf(curPos, curDur)
         } else {

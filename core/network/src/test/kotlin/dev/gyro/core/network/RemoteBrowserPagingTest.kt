@@ -10,8 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 默认分页实现的行为约定：SMB / WebDAV 的目录枚举天然返回全部，
- * 因此分页只是客户端切片——首次枚举一次，后续页必须命中缓存，不能再发起枚举。
+ * Default paging behavior contract: SMB / WebDAV enumeration returns everything anyway,
+ * so paging is client-side slicing only -- enumerate once on the first call and later pages must hit the cache without re-enumerating.
  */
 class RemoteBrowserPagingTest {
 

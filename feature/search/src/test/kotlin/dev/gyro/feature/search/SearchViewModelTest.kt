@@ -177,7 +177,7 @@ class SearchViewModelTest {
 
         assertEquals(listOf("folder1"), results.nodes.map { it.id })
         assertEquals(1, results.childCounts["folder1"])
-        // 命中项之外的全树节点仍保留，供播放队列构造同级兄弟。
+        // Tree nodes outside the hits are still kept, for building sibling items of the playback queue.
         assertEquals(2, results.allNodes.size)
     }
 

@@ -1,16 +1,16 @@
 package dev.gyro.core.model
 
 /**
- * 一个可跳过的区间，语义为半开区间 `[startMs, endMs)`。
+ * A skippable range, semantically the half-open interval `[startMs, endMs)`.
  *
- * 片头不一定从 0 开始（冷开场、先 recap 再 OP），片尾也不一定到时长为止（ED 之后还有下集预告），
- * 因此配置必须存两个端点。旧实现只存"长度"，等于把「跳过哪一段」偷换成了「跳过多少秒」。
+ * Intros do not necessarily start at 0 (cold open, recap before OP), and outros do not necessarily reach the duration (next-episode preview after ED),
+ * so config must store two endpoints. The old implementation stored only 'length', which silently turned 'which part to skip' into 'how many seconds to skip'.
  */
 data class SkipRange(
     val startMs: Long,
     val endMs: Long,
 ) {
-    /** 只有正向且起点非负的区间才生效；`endMs <= startMs` 视为未设置。 */
+    /** Only positive ranges with a non-negative start take effect; `endMs <= startMs` counts as unset. */
     val isValid: Boolean
         get() = startMs >= 0L && endMs > startMs
 
@@ -20,18 +20,16 @@ data class SkipRange(
     fun contains(positionMs: Long): Boolean = isValid && positionMs in startMs until endMs
 
     companion object {
-        /** 两个端点都合法的区间，否则返回 null——调用方不需要再判断。 */
+        /** The range when both endpoints are valid, otherwise null -- callers need no extra check. */
         fun of(startMs: Long, endMs: Long): SkipRange? =
             SkipRange(startMs, endMs).takeIf { it.isValid }
     }
 }
 
-/** 区间从哪来：用户标定，还是采纳了章节标题的识别结果。 */
+/** Where the range came from: user calibration or an accepted chapter-title detection result. */
 enum class SkipSource { MANUAL, ADOPTED_CHAPTER }
 
-/**
- * 一次标定的完整记录。两个区间相互独立，各自可为空。
- */
+/** One complete calibration record. The two ranges are independent and each may be null. */
 data class SkipProfile(
     val scopeKey: String,
     val intro: SkipRange? = null,
@@ -44,14 +42,14 @@ data class SkipProfile(
 }
 
 /**
- * 作用域 key 的推导规则。
+ * Derivation rules for the scope key.
  *
- * 剧集以「父容器」聚合：番剧几乎都是一季一个文件夹，而标题里混着字幕组标记、分辨率与编码，
- * 稳定性远不如目录。拿不到父容器时退回目录名，再拿不到才算无剧集作用域。
+ * Series aggregate by 'parent container': anime almost always gives each season its own folder, while titles mix in fansub tags, resolution and codec,
+ * so they are far less stable than the directory. Fall back to the folder name when no parent container is available, and only then treat it as no series scope.
  *
- * key 只用于相等比较，不做展示，因此保留 URI 的百分号编码——它本身就是稳定且单射的标识，
- * 解码反而会引入 '+' 与多字节字符的歧义。唯一需要还原的是被编码的分隔符 `%2F`，
- * 否则一整个路径会被当成一段，导致每集都算出不同的「父目录」。
+ * The key is only compared for equality and never displayed, so URI percent-encoding is kept -- it is itself a stable, injective identity,
+ * and decoding would introduce ambiguity around '+' and multi-byte characters. The only thing to restore is the encoded separator `%2F`,
+ * otherwise a whole path counts as one segment and every episode derives a different 'parent directory'.
  */
 object SkipScopeKeys {
 
@@ -61,21 +59,21 @@ object SkipScopeKeys {
     private const val ENCODED_SLASH = "%2f"
     private const val FILE_SCHEME = "file://"
 
-    /**
-     * MediaStore 的 uri 形如 `content://media/external/video/media/123`，末段是行 id 而非文件名，
-     * 推导父路径会得到「所有媒体库视频共用的虚拟目录」——直接返回空串，让调用方退回目录名。
+        /**
+     * MediaStore URIs look like `content://media/external/video/media/123`, whose last segment is a row id, not a file name;
+     * deriving the parent path yields the virtual directory shared by all library videos -- return an empty string instead, so the caller falls back to the folder name.
      */
     private const val MEDIA_STORE_PREFIX = "content://media/"
 
-    /**
-     * 标定作用域只有一层：**所在文件夹**。
+        /**
+     * Calibration scope has a single level: **the containing folder**.
      *
-     * 用户的文件组织本身就是「一季一个文件夹」，不需要理解更抽象的作用域；逐集标定既少见，
-     * 又会和文件夹层互相覆盖。拿不到任何可用的文件夹标识时返回 null —— 该媒体不参与剧集标定，
-     * 直接回落到章节识别与全局默认，而不是退化成一个共享的空 key。
+     * Users organize files as 'one season per folder' and should not need to understand a more abstract scope; per-episode calibration is rare
+     * and would overlap the folder level. Returns null when no usable folder identity exists -- that media takes part in no series calibration
+     * and falls back directly to chapter detection and the global default instead of a shared empty key.
      */
     fun series(uriString: String, folderName: String, folderKey: String? = null): String? {
-        // 数据源给出的标识最可靠：MediaStore 的 RELATIVE_PATH 能区分同名子目录，uri 推导做不到。
+        // Identifiers from the data source are most reliable: MediaStore's RELATIVE_PATH distinguishes same-named subfolders, which uri derivation cannot.
         val explicit = folderKey?.trim().orEmpty()
         if (explicit.isNotEmpty()) return SERIES_PREFIX + explicit
 
@@ -85,7 +83,7 @@ object SkipScopeKeys {
         return if (folder.isBlank()) null else SERIES_PREFIX + "folder:" + folder
     }
 
-    /** 从 URI 里尽力取出父容器；取不到返回空串，由调用方降级。 */
+    /** Best-effort extraction of the parent container from the URI; returns an empty string when unavailable and the caller degrades. */
     internal fun parentPath(uriString: String): String {
         val trimmed = uriString.trim().substringBefore('?')
         if (trimmed.isEmpty()) return ""
@@ -101,7 +99,7 @@ object SkipScopeKeys {
         } else {
             trimmed.removePrefix(FILE_SCHEME)
         }
-        // 结尾带斜杠表示它本身就是目录，父容器就是它自己。
+        // A trailing slash means it is itself a directory, so the parent container is itself.
         val isFolder = raw.endsWith("/")
         val withoutTrailing = raw.trimEnd('/')
         val parent = if (isFolder) {

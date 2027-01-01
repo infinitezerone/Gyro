@@ -40,9 +40,7 @@ import dev.gyro.feature.player.component.sheet.panels.VideoSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.formatSleepTimerBadge
 import kotlin.math.abs
 
-/**
- * 无 Modal 容器的抽屉内容体（预览与测试可直接复用）。
- */
+/** Sheet content body without a Modal container (directly reusable in previews and tests). */
 @Composable
 fun PlayerSettingsSheetContent(
     panelStates: PlayerSheetPanelStates,
@@ -194,9 +192,7 @@ fun PlayerSettingsSheetContent(
     }
 }
 
-/**
- * 将路由映射到共享的居中顶栏 [SheetToolHeader] 及其情境动作。
- */
+/** Maps routes to the shared centered top bar [SheetToolHeader] and its contextual actions. */
 @Composable
 private fun SheetRouteToolHeader(
     route: PlayerSheetRoute,
