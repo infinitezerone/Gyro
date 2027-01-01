@@ -200,7 +200,7 @@ fun BoxScope.PlayerControlsOverlay(
                 )
             }
 
-            val showBottomScrim = (isVisible || isScrubbing || isDoubleTapSeeking) && !isPreciseSeeking
+            val showBottomScrim = isVisible && !isPreciseSeeking
             if (showBottomScrim) {
                 // 底部向上淡出暗角
                 Box(
