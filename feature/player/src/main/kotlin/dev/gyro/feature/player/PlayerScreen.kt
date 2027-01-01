@@ -433,34 +433,22 @@ fun PlayerScreen(
     val pendingSeekFraction = scrubState.pendingSeekFraction
     val needsLiveTimeline =
         (!isPipLayout && !hideChrome && (
-            playerState.showControls ||
-                playerState.statsOverlayEnabled ||
-                skipPlan.intro != null ||
-                skipPlan.outro != null
-            )) ||
-            pendingSeekFraction != null ||
-            scrubState.isActive ||
-            scrubState.isPreciseSeeking
-    // Only subscribe to the 4Hz timeline clock while a visible surface actually reads it.
-    // Hidden playback keeps zero UI subscribers so ViewModel combine stops after WhileSubscribed.
-    val liveTimelineState = if (needsLiveTimeline) {
-        viewModel.timeline.collectAsStateWithLifecycle()
-    } else {
-        null
-    }
-    val readTimePosMs: () -> Long = {
-        liveTimelineState?.value?.timePosMs ?: viewModel.currentTimePosMs()
-    }
-    val readBufferedPosMs: () -> Long = {
-        liveTimelineState?.value?.bufferedPosMs ?: viewModel.timeline.value.bufferedPosMs
-    }
+            playerState.showControls || playerState.statsOverlayEnabled ||
+                skipPlan.intro != null || skipPlan.outro != null ||
+                playerState.gestureHud.current is dev.gyro.feature.player.gesture.GestureHudState.Speed
+            )) || pendingSeekFraction != null || scrubState.isActive || scrubState.isPreciseSeeking
+    // Subscribe directly to hot session clocks so Frame 0 on show never flashes a stale WhileSubscribed value.
+    val liveTimePos = if (needsLiveTimeline) viewModel.timePosMs.collectAsStateWithLifecycle() else null
+    val liveBufferedPos = if (needsLiveTimeline) viewModel.bufferedPosMs.collectAsStateWithLifecycle() else null
+    val readTimePosMs: () -> Long = { liveTimePos?.value ?: viewModel.currentTimePosMs() }
+    val readBufferedPosMs: () -> Long = { liveBufferedPos?.value ?: viewModel.bufferedPosMs.value }
     LaunchedEffect(pendingSeekFraction, durationMs) {
         if (pendingSeekFraction == null) return@LaunchedEffect
         if (durationMs > 0L) {
             val expectedMs = (pendingSeekFraction * durationMs).toLong()
             withTimeoutOrNull(350L) {
-                viewModel.timeline
-                    .first { kotlin.math.abs(it.timePosMs - expectedMs) <= 250L }
+                viewModel.timePosMs
+                    .first { kotlin.math.abs(it - expectedMs) <= 250L }
             }
         } else {
             delay(350L)

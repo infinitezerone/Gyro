@@ -304,10 +304,9 @@ class PlayerViewModel @Inject constructor(
             PlayerTimelineUiState(),
         )
 
-    /**
-     * 当前播放位置（毫秒）。给只在点击/首次组合时同步取值的 UI 用：直接读会话权威值，
-     * 不受 [timeline] 的 `WhileSubscribed` 订阅状态影响。
-     */
+    /** Hot position & buffer clocks (no `WhileSubscribed` lag, zero stale frame on controls show). */
+    val timePosMs: StateFlow<Long> get() = session.timePosMs
+    val bufferedPosMs: StateFlow<Long> get() = session.bufferedPosMs
     fun currentTimePosMs(): Long = session.timePosMs.value
 
     /**
