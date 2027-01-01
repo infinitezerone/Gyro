@@ -6,6 +6,7 @@ import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.model.HdrDisplayCapabilities
 import dev.gyro.engine.model.HdrDisplayCapabilities.HdrType
+import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.engine.state.PlaybackStore
 import org.junit.Assert.assertEquals
@@ -471,15 +472,46 @@ class VideoGeometryCoordinatorTest {
 
     @Test
     fun testReset_clearsRotationAndFlip() {
+        coordinator.setResizeMode(ResizeMode.CROP)
         coordinator.setVideoRotation(90)
         coordinator.setVideoHFlip(true)
+        assertEquals(ResizeMode.CROP, coordinator.resizeMode.value)
         assertEquals(90, coordinator.videoRotation.value)
         assertTrue(coordinator.videoHFlip.value)
 
         coordinator.reset()
+        assertEquals(ResizeMode.FIT, coordinator.resizeMode.value)
         assertEquals(0, coordinator.videoRotation.value)
         assertFalse(coordinator.videoHFlip.value)
         assertEquals(0L, bridge.properties["video-rotate"])
+    }
+
+    @Test
+    fun testFileEnded_preservesSessionScopedResizeModeAndHFlip() {
+        coordinator.setResizeMode(ResizeMode.STRETCH)
+        coordinator.setVideoHFlip(true)
+        coordinator.setVideoRotation(90)
+
+        // Both EOF and ERROR end-of-file events keep session-scoped geometry intact
+        coordinator.onEvent(
+            MpvEvent.EndFile(
+                reason = MpvNativeBridge.EndReason.EOF,
+                error = 0,
+                epoch = bridge.currentEpoch(),
+            ),
+        )
+        assertEquals(ResizeMode.STRETCH, coordinator.resizeMode.value)
+        assertTrue(coordinator.videoHFlip.value)
+        assertEquals(0, coordinator.videoRotation.value)
+
+        coordinator.onFileEnded()
+        assertEquals(ResizeMode.STRETCH, coordinator.resizeMode.value)
+        assertTrue(coordinator.videoHFlip.value)
+
+        // Leaving the player session resets both
+        coordinator.reset()
+        assertEquals(ResizeMode.FIT, coordinator.resizeMode.value)
+        assertFalse(coordinator.videoHFlip.value)
     }
 
     @Test

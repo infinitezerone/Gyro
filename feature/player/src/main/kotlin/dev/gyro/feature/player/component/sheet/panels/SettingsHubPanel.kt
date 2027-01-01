@@ -310,7 +310,7 @@ private fun CoreDomainsCard(
         1 -> state.shaderState.activeShaders.first().displayName
         else -> stringResource(R.string.shader_active_count_fmt, count)
     }
-    val hasColorMod = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
+    val hasColorMod = state.hasColorModifications
     val colorTag = if (hasColorMod) stringResource(R.string.color_state_tuned) else null
     val videoModified = state.currentResizeMode != ResizeMode.FIT ||
         shaderLabel != null ||

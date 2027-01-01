@@ -63,6 +63,9 @@ data class PlayerSettingsHubUiState(
     val brightness: Int = 0,
     val contrast: Int = 0,
     val saturation: Int = 0,
+    val brightnessBaseline: Int = 0,
+    val contrastBaseline: Int = 0,
+    val saturationBaseline: Int = 0,
     val debandStrength: DebandStrength = DebandStrength.OFF,
     val deinterlace: Boolean = false,
     val tracks: List<TrackInfo> = emptyList(),
@@ -98,6 +101,10 @@ data class PlayerSettingsHubUiState(
     val audioTracks: List<TrackInfo> get() = tracks.audioTracks()
     val subtitleTracks: List<TrackInfo> get() = tracks.subtitleTracks()
     val effectiveSecondarySubId: Int get() = effectiveSecondarySubtitleId(tracks, secondarySubId)
+    val hasColorModifications: Boolean
+        get() = brightness != brightnessBaseline ||
+            contrast != contrastBaseline ||
+            saturation != saturationBaseline
 }
 
 @Immutable
@@ -111,11 +118,19 @@ data class PlayerVideoSettingsPanelUiState(
     val brightness: Int = 0,
     val contrast: Int = 0,
     val saturation: Int = 0,
+    val brightnessBaseline: Int = 0,
+    val contrastBaseline: Int = 0,
+    val saturationBaseline: Int = 0,
     val shaderState: GlslShaderState = GlslShaderState(),
     val customShaders: List<File> = emptyList(),
     val debandStrength: DebandStrength = DebandStrength.OFF,
     val deinterlace: Boolean = false,
-)
+) {
+    val hasColorModifications: Boolean
+        get() = brightness != brightnessBaseline ||
+            contrast != contrastBaseline ||
+            saturation != saturationBaseline
+}
 
 @Immutable
 data class PlayerAudioSettingsPanelUiState(
@@ -282,6 +297,9 @@ internal fun toPlayerSettingsHubUiState(
     brightness = playback.snapshot.brightness,
     contrast = playback.snapshot.contrast,
     saturation = playback.snapshot.saturation,
+    brightnessBaseline = playback.snapshot.brightnessBaseline,
+    contrastBaseline = playback.snapshot.contrastBaseline,
+    saturationBaseline = playback.snapshot.saturationBaseline,
     debandStrength = playback.snapshot.debandStrength,
     deinterlace = playback.snapshot.deinterlace,
     tracks = playback.snapshot.tracks,
@@ -340,6 +358,9 @@ internal fun toPlayerVideoSettingsPanelUiState(
     brightness = playback.snapshot.brightness,
     contrast = playback.snapshot.contrast,
     saturation = playback.snapshot.saturation,
+    brightnessBaseline = playback.snapshot.brightnessBaseline,
+    contrastBaseline = playback.snapshot.contrastBaseline,
+    saturationBaseline = playback.snapshot.saturationBaseline,
     shaderState = playback.snapshot.shaderState,
     customShaders = customShaders,
     debandStrength = playback.snapshot.debandStrength,

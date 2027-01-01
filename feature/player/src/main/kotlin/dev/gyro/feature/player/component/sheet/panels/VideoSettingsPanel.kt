@@ -46,6 +46,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.SettingScope
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
@@ -56,6 +57,26 @@ import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.sortEditionsForDisplay
 import java.io.File
 import kotlin.math.roundToInt
+
+/** Single scope contract shared by video settings sections, badges, and contract tests. */
+internal enum class VideoSettingItem(val scope: SettingScope) {
+    RESIZE_MODE(SettingScope.SESSION),
+    VIDEO_HFLIP(SettingScope.SESSION),
+    EDITIONS(SettingScope.FILE),
+    HWDEC(SettingScope.SESSION),
+    COLOR_CALIBRATION(SettingScope.SESSION),
+    GLSL_SHADERS(SettingScope.SESSION),
+    DEBAND(SettingScope.GLOBAL),
+    DEINTERLACE(SettingScope.GLOBAL),
+    AMBIENT_MODE(SettingScope.GLOBAL),
+}
+
+@Composable
+private fun SettingScope.displayLabel(): String = when (this) {
+    SettingScope.FILE -> stringResource(R.string.player_scope_session)
+    SettingScope.SESSION -> stringResource(R.string.player_scope_playback_session)
+    SettingScope.GLOBAL -> stringResource(R.string.player_scope_global)
+}
 
 /** 'Video' subpage: lays out all display settings under section headers (aspect ratio and mirroring, versions, decode mode, color calibration, image enhancement). */
 @Composable
@@ -69,7 +90,7 @@ internal fun VideoSettingsPanelContent(
             .filter { it in MpvConfig.VIDEO_UI_KEYS }
             .sorted()
     }
-    val hasColorModifications = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
+    val hasColorModifications = state.hasColorModifications
 
     Column(
         modifier = Modifier
@@ -85,19 +106,16 @@ internal fun VideoSettingsPanelContent(
             )
         }
 
-        val sessionScope = stringResource(R.string.player_scope_session)
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(
                 title = stringResource(R.string.aspect_title),
-                scopeLabel = sessionScope,
+                scopeLabel = VideoSettingItem.RESIZE_MODE.scope.displayLabel(),
             )
             VideoGeometryCard(
                 currentMode = state.currentResizeMode,
                 onSelectMode = callbacks.onSelectResizeMode,
                 videoHFlip = state.videoHFlip,
                 onToggleHFlip = callbacks.onToggleVideoHFlip,
-                ambientMode = state.ambientMode,
-                onSetAmbientMode = callbacks.onSetAmbientMode,
             )
         }
 
@@ -111,7 +129,7 @@ internal fun VideoSettingsPanelContent(
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(
                 title = stringResource(R.string.settings_default_hwdec),
-                scopeLabel = sessionScope,
+                scopeLabel = VideoSettingItem.HWDEC.scope.displayLabel(),
             )
             GyroSettingsGroup {
                 HwdecSelectorControl(
@@ -128,7 +146,7 @@ internal fun VideoSettingsPanelContent(
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetSectionHeader(
                 title = stringResource(R.string.settings_video_color_calibration),
-                scopeLabel = sessionScope,
+                scopeLabel = VideoSettingItem.COLOR_CALIBRATION.scope.displayLabel(),
                 actionLabel = stringResource(R.string.action_reset),
                 onActionClick = callbacks.onResetColors,
                 actionEnabled = hasColorModifications,
@@ -155,8 +173,6 @@ private fun VideoGeometryCard(
     onSelectMode: (ResizeMode) -> Unit,
     videoHFlip: Boolean,
     onToggleHFlip: () -> Unit,
-    ambientMode: Boolean,
-    onSetAmbientMode: (Boolean) -> Unit,
 ) {
     val options = listOf(
         ResizeMode.FIT,
@@ -186,17 +202,6 @@ private fun VideoGeometryCard(
             checked = videoHFlip,
             onCheckedChange = { onToggleHFlip() },
         )
-
-        GyroGroupDivider()
-
-        // 3. Ambience mode (global default)
-        GyroSwitchRow(
-            title = stringResource(R.string.video_ambient_mode),
-            subtitle = "${stringResource(R.string.video_ambient_mode_desc)} · ${stringResource(R.string.player_scope_global)}",
-            icon = GyroIcons.AutoAwesome,
-            checked = ambientMode,
-            onCheckedChange = onSetAmbientMode,
-        )
     }
 }
 
@@ -210,6 +215,10 @@ private fun VideoEnhanceSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GyroSettingsGroup {
+            InlineScopeSubHeader(
+                title = stringResource(R.string.sheet_section_shaders),
+                scope = VideoSettingItem.GLSL_SHADERS.scope,
+            )
             if (state.customShaders.isEmpty()) {
                 Text(
                     text = stringResource(R.string.shader_empty_hint),
@@ -242,19 +251,10 @@ private fun VideoEnhanceSection(
                 onClick = callbacks.onImportCustomShader,
             )
             GyroGroupDivider()
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_deband),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextSecondary,
-                )
-                SheetScopeBadge(label = stringResource(R.string.player_scope_global))
-            }
+            InlineScopeSubHeader(
+                title = stringResource(R.string.settings_deband),
+                scope = VideoSettingItem.DEBAND.scope,
+            )
             DebandSelectorControl(
                 selectedStrength = state.debandStrength,
                 onSelectStrength = callbacks.onSetDebandStrength,
@@ -266,11 +266,39 @@ private fun VideoEnhanceSection(
             GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.settings_deinterlace),
-                subtitle = "${stringResource(R.string.settings_deinterlace_desc)} · ${stringResource(R.string.player_scope_global)}",
+                subtitle = "${stringResource(R.string.settings_deinterlace_desc)} · ${VideoSettingItem.DEINTERLACE.scope.displayLabel()}",
                 checked = state.deinterlace,
                 onCheckedChange = callbacks.onSetDeinterlace,
             )
+            GyroGroupDivider()
+            GyroSwitchRow(
+                title = stringResource(R.string.video_ambient_mode),
+                subtitle = "${stringResource(R.string.video_ambient_mode_desc)} · ${VideoSettingItem.AMBIENT_MODE.scope.displayLabel()}",
+                icon = GyroIcons.AutoAwesome,
+                checked = state.ambientMode,
+                onCheckedChange = callbacks.onSetAmbientMode,
+            )
         }
+    }
+}
+
+@Composable
+private fun InlineScopeSubHeader(
+    title: String,
+    scope: SettingScope,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+    ) {
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = GyroColors.TextSecondary,
+        )
+        SheetScopeBadge(label = scope.displayLabel())
     }
 }
 
@@ -290,9 +318,9 @@ private fun VideoColorCard(
                 valueText = formatSignedInt(state.brightness),
                 value = state.brightness.toFloat(),
                 valueRange = -100f..100f,
-                snapValue = 0f,
+                snapValue = state.brightnessBaseline.toFloat(),
                 snapThreshold = 2.5f,
-                isModified = state.brightness != 0,
+                isModified = state.brightness != state.brightnessBaseline,
                 centeredZero = true,
                 onValueChange = { callbacks.onSetBrightness(it.roundToInt()) },
             )
@@ -301,9 +329,9 @@ private fun VideoColorCard(
                 valueText = formatSignedInt(state.contrast),
                 value = state.contrast.toFloat(),
                 valueRange = -100f..100f,
-                snapValue = 0f,
+                snapValue = state.contrastBaseline.toFloat(),
                 snapThreshold = 2.5f,
-                isModified = state.contrast != 0,
+                isModified = state.contrast != state.contrastBaseline,
                 centeredZero = true,
                 onValueChange = { callbacks.onSetContrast(it.roundToInt()) },
             )
@@ -312,9 +340,9 @@ private fun VideoColorCard(
                 valueText = formatSignedInt(state.saturation),
                 value = state.saturation.toFloat(),
                 valueRange = -100f..100f,
-                snapValue = 0f,
+                snapValue = state.saturationBaseline.toFloat(),
                 snapThreshold = 2.5f,
-                isModified = state.saturation != 0,
+                isModified = state.saturation != state.saturationBaseline,
                 centeredZero = true,
                 onValueChange = { callbacks.onSetSaturation(it.roundToInt()) },
             )
@@ -331,7 +359,10 @@ private fun EditionSelectorCard(
         sortEditionsForDisplay(state.editions)
     }
     Column(modifier = Modifier.fillMaxWidth()) {
-        SheetSectionHeader(title = stringResource(R.string.player_editions_title))
+        SheetSectionHeader(
+            title = stringResource(R.string.player_editions_title),
+            scopeLabel = VideoSettingItem.EDITIONS.scope.displayLabel(),
+        )
         GyroSettingsGroup {
             displayEditions.forEachIndexed { index, item ->
                 if (index > 0) GyroGroupDivider()

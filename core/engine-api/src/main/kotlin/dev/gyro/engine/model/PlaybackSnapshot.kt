@@ -75,6 +75,10 @@ data class PlaybackSnapshot(
     val brightness: Int = 0,
     val contrast: Int = 0,
     val saturation: Int = 0,
+    /** Effective baseline values (from `mpv.conf`, defaulting to `0`) restored on session reset. */
+    val brightnessBaseline: Int = 0,
+    val contrastBaseline: Int = 0,
+    val saturationBaseline: Int = 0,
     val nightMode: Boolean = false,
     val stereoDownmix: Boolean = false,
     val audioNormalizeDownmix: Boolean = false,
@@ -108,4 +112,9 @@ data class PlaybackSnapshot(
     /** Strongly typed decoder mode derived from [hwdecCurrent], defaulting to [HwdecMode.SOFTWARE]. */
     val hwdecMode: HwdecMode
         get() = HwdecMode.fromRuntimeValue(hwdecCurrent) ?: HwdecMode.SOFTWARE
+
+    val hasColorModifications: Boolean
+        get() = brightness != brightnessBaseline ||
+            contrast != contrastBaseline ||
+            saturation != saturationBaseline
 }

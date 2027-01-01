@@ -91,4 +91,56 @@ class VideoEffectsControllerTest {
         controller.onDebandPropertyChanged(true)
         assertTrue(controller.deband.value)
     }
+
+    @Test
+    fun testColorBaselines_fromMpvConfRestoredOnResetAndConfigChange() {
+        val store = dev.gyro.engine.state.PlaybackStore()
+        val scopedController = VideoEffectsController(bridge, store)
+
+        scopedController.onEngineInitialized(
+            settings = dev.gyro.core.model.UserSettings(),
+            userOptions = mapOf(
+                "brightness" to "12",
+                "contrast" to "-8.4",
+                "saturation" to "150", // clamps to 100
+            ),
+        )
+        assertEquals(12, store.current.brightnessBaseline)
+        assertEquals(-8, store.current.contrastBaseline)
+        assertEquals(100, store.current.saturationBaseline)
+        assertEquals(12, scopedController.brightness.value)
+        assertEquals(-8, scopedController.contrast.value)
+        assertEquals(100, scopedController.saturation.value)
+        assertFalse(store.current.hasColorModifications)
+
+        // User modifies colors during session
+        scopedController.setBrightness(30)
+        scopedController.setContrast(5)
+        scopedController.setSaturation(20)
+        assertTrue(store.current.hasColorModifications)
+
+        // Session reset restores mpv.conf baselines instead of hardcoded 0
+        scopedController.reset()
+        assertEquals(12, scopedController.brightness.value)
+        assertEquals(-8, scopedController.contrast.value)
+        assertEquals(100, scopedController.saturation.value)
+        assertEquals(12L, bridge.properties["brightness"])
+        assertEquals(-8L, bridge.properties["contrast"])
+        assertEquals(100L, bridge.properties["saturation"])
+        assertFalse(store.current.hasColorModifications)
+
+        // Removing mpv.conf overrides resets baseline back to 0 without overwriting active values mid-session
+        scopedController.setBrightness(25)
+        scopedController.onConfigChanged(
+            previousSettings = dev.gyro.core.model.UserSettings(),
+            newSettings = dev.gyro.core.model.UserSettings(),
+            previousUserOptions = mapOf("brightness" to "12"),
+            newUserOptions = emptyMap(),
+        )
+        assertEquals(0, store.current.brightnessBaseline)
+        assertEquals(25, scopedController.brightness.value)
+        scopedController.resetColors()
+        assertEquals(0, scopedController.brightness.value)
+        assertEquals(0L, bridge.properties["brightness"])
+    }
 }

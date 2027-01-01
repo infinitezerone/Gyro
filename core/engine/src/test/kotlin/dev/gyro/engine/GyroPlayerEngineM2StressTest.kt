@@ -506,10 +506,18 @@ class GyroPlayerEngineM2StressTest {
         engine.video.setDeband(true)
         assertEquals(true, fakeBridge.properties["deband"])
 
+        engine.video.setBrightness(20)
+        engine.video.setContrast(10)
+        engine.video.setSaturation(-10)
+        assertEquals(20L, fakeBridge.properties["brightness"])
+        assertEquals(10L, fakeBridge.properties["contrast"])
+        assertEquals(-10L, fakeBridge.properties["saturation"])
+
+        // Reset restores mpv.conf baseline (50) instead of clobbering it with 0.
         engine.video.resetColors()
-        assertEquals(0L, fakeBridge.properties["brightness"])
-        assertEquals(0L, fakeBridge.properties["contrast"])
-        assertEquals(0L, fakeBridge.properties["saturation"])
+        assertEquals(50L, fakeBridge.properties["brightness"])
+        assertEquals(50L, fakeBridge.properties["contrast"])
+        assertEquals(50L, fakeBridge.properties["saturation"])
 
         engine.setSpeed(1.25f)
         assertEquals(1.25, fakeBridge.properties["speed"] as Double, 0.001)

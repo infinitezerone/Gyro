@@ -194,12 +194,12 @@ class VideoGeometryCoordinator(
                     onFileLoaded(currentUrl, bridge.getPropertyString("video") != "no")
                 MpvNativeBridge.Event.TRACKS_CHANGED -> onTracksMetadataChanged()
                 MpvNativeBridge.Event.FIRST_FRAME -> onFirstFramePresented()
-                MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> onSessionEnded()
+                MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> onFileEnded()
             }
             is MpvEvent.EndFile -> when (event.reason) {
                 MpvNativeBridge.EndReason.EOF,
                 MpvNativeBridge.EndReason.QUIT,
-                MpvNativeBridge.EndReason.ERROR -> onSessionEnded()
+                MpvNativeBridge.EndReason.ERROR -> onFileEnded()
             }
             is MpvEvent.PropertyChanged -> when (event.name) {
                 "video-params", "video-out-params" -> onVoParamsChanged()
@@ -376,7 +376,8 @@ class VideoGeometryCoordinator(
         }
         updateHdrState()
     }
-    fun onSessionEnded() {
+    /** Handles per-file end transitions; session-scoped geometry ([resizeMode], [videoHFlip]) persists until [reset]. */
+    fun onFileEnded() {
         cachedIsDoviTrack = null
         _sessionState.value = GeometrySessionState.Ended
         _firstFrameRendered.value = false
@@ -385,7 +386,6 @@ class VideoGeometryCoordinator(
         _isHdr.value = false
         _hdrFormat.value = ""
         _videoRotation.value = 0
-        _videoHFlip.value = false
         bridge.setPropertyLong("video-rotate", 0L)
         resetHdrPipeline()
     }
@@ -399,6 +399,7 @@ class VideoGeometryCoordinator(
         _videoFrameRate.value = 0f
         _videoDimensions.value = VideoDimensions(0, 0)
         _videoAspect.value = 0f
+        _resizeMode.value = ResizeMode.FIT
         _isHdr.value = false
         _hdrFormat.value = ""
         _videoRotation.value = 0

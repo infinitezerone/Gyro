@@ -1,10 +1,12 @@
 package dev.gyro.engine.video
 
 import dev.gyro.core.model.DebandStrength
+import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.state.PlaybackStore
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,40 @@ class VideoEffectsController(
 
     private val _saturation = store.property({ it.saturation }) { s, v -> s.copy(saturation = v) }
     override val saturation: StateFlow<Int> = _saturation.asStateFlow()
+
+    override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        syncColorBaselines(userOptions, seedCurrentValues = true)
+    }
+
+    override fun onConfigChanged(
+        previousSettings: UserSettings,
+        newSettings: UserSettings,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>
+    ) {
+        syncColorBaselines(newUserOptions, seedCurrentValues = false)
+    }
+
+    private fun syncColorBaselines(userOptions: Map<String, String>, seedCurrentValues: Boolean) {
+        val brightnessBase = userOptions.parseColorBaseline("brightness")
+        val contrastBase = userOptions.parseColorBaseline("contrast")
+        val saturationBase = userOptions.parseColorBaseline("saturation")
+        store.update {
+            it.copy(
+                brightnessBaseline = brightnessBase,
+                contrastBaseline = contrastBase,
+                saturationBaseline = saturationBase,
+                brightness = if (seedCurrentValues) brightnessBase else it.brightness,
+                contrast = if (seedCurrentValues) contrastBase else it.contrast,
+                saturation = if (seedCurrentValues) saturationBase else it.saturation,
+            )
+        }
+    }
+
+    private fun Map<String, String>.parseColorBaseline(key: String): Int =
+        entries.firstOrNull { it.key.trim().equals(key, ignoreCase = true) }
+            ?.value?.trim()?.toDoubleOrNull()?.roundToInt()?.coerceIn(-100, 100)
+            ?: 0
 
     override fun registerObservers() {
         bridge.observeProperty("deband", MpvNativeBridge.Format.FLAG)
@@ -114,9 +150,10 @@ class VideoEffectsController(
     }
 
     override fun resetColors() {
-        setBrightness(0)
-        setContrast(0)
-        setSaturation(0)
+        val snapshot = store.current
+        setBrightness(snapshot.brightnessBaseline)
+        setContrast(snapshot.contrastBaseline)
+        setSaturation(snapshot.saturationBaseline)
     }
 
     fun onDebandPropertyChanged(enabled: Boolean) {
