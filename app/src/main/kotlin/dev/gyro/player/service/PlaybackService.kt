@@ -101,7 +101,9 @@ class PlaybackService : MediaSessionService() {
         addSession(createdSession)
 
         scope.launch {
-            session.currentUri.collectLatest { uri ->
+            // Downloaded videos keep the remote target URI in currentUri; the locally decodable
+            // file that artwork can be extracted from is only exposed on resolvedMediaUri.
+            session.resolvedMediaUri.collectLatest { uri ->
                 loadThumbnailIfNeeded(uri)
             }
         }
