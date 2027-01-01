@@ -148,6 +148,14 @@ class MpvConfigTest {
     }
 
     @Test
+    fun testVideoUiKeysCoverHotAppliedDebandRangeAndColorCalibration() {
+        assertTrue("deband-range" in MpvConfig.VIDEO_UI_KEYS)
+        assertTrue("brightness" in MpvConfig.VIDEO_UI_KEYS)
+        assertTrue("contrast" in MpvConfig.VIDEO_UI_KEYS)
+        assertTrue("saturation" in MpvConfig.VIDEO_UI_KEYS)
+    }
+
+    @Test
     fun testDataClassPropertiesAndCopy() {
         val raw = "vo=libmpv\ndeband"
         val map = mapOf("vo" to "libmpv", "deband" to "yes")

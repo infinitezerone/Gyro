@@ -80,10 +80,10 @@ class VideoEffectsController(
         _debandStrength.value = strength
         _deband.value = strength.enabled
         bridge.setPropertyBoolean("deband", strength.enabled)
-        // Skip sub-options when OFF: mpv rejects deband-radius=0 (min is 1) and ignores them
+        // Skip sub-options when OFF: mpv rejects deband-range=0 (min is 1) and ignores them
         // while deband=no.
         if (strength.enabled) {
-            bridge.setPropertyDouble("deband-radius", strength.radius.toDouble())
+            bridge.setPropertyDouble("deband-range", strength.range.toDouble())
             bridge.setPropertyDouble("deband-iterations", strength.iterations.toDouble())
             bridge.setPropertyDouble("deband-threshold", strength.thresholds.toDouble())
             bridge.setPropertyDouble("deband-grain", strength.grain.toDouble())

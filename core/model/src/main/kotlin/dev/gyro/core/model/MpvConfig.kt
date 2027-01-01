@@ -70,12 +70,17 @@ data class MpvConfig(
             "gamut-mapping-mode",
             "inverse-tone-mapping",
             "deband",
-            "deband-radius",
+            "deband-range",
             "deband-iterations",
             "deband-threshold",
             "deband-grain",
             "deinterlace",
             "interpolation",
+            // Color calibration is hot-applied straight to mpv properties instead of MpvOption,
+            // but it still belongs to the video panel for override badges and filtering.
+            "brightness",
+            "contrast",
+            "saturation",
         )
 
         /** Options exposed under Audio settings that `mpv.conf` can override. */

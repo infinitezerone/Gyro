@@ -44,7 +44,7 @@ enum class MpvOption(
     SIGMOID_UPSCALING("sigmoid-upscaling", isHotApply = true),
     DITHER_DEPTH("dither-depth"),
     DEBAND("deband", isHotApply = true),
-    DEBAND_RADIUS("deband-radius", isHotApply = true),
+    DEBAND_RANGE("deband-range", isHotApply = true),
     DEBAND_ITERATIONS("deband-iterations", isHotApply = true),
     DEBAND_THRESHOLD("deband-threshold", isHotApply = true),
     DEBAND_GRAIN("deband-grain", isHotApply = true),

@@ -108,7 +108,7 @@ internal val MPV_OPTION_CATALOG: List<MpvOptionSpec> = listOf(
         isHotApply = true,
     ),
     MpvOptionSpec(
-        key = "deband-radius",
+        key = "deband-range",
         values = listOf("12", "16", "24"),
         hint = "Deband range (1-64)",
         isHotApply = true,

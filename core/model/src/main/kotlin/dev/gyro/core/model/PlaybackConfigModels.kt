@@ -185,11 +185,14 @@ enum class DebandStrength(val persistedKey: String) {
     MEDIUM("medium"),
     HIGH("high");
 
-    val radius: Int
+    // mpv --deband-range (1..64, default 16). Higher values search more gradients, lower values
+    // smooth more aggressively, so the ladder trades broad coverage for punchier smoothing and
+    // compensates the higher iteration count of HIGH with a smaller range (as mpv docs suggest).
+    val range: Int
         get() = when (this) {
-            LOW -> 16
+            LOW -> 24
             MEDIUM -> 16
-            HIGH -> 16
+            HIGH -> 12
             OFF -> 0
         }
 
