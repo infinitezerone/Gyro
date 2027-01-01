@@ -585,6 +585,10 @@
     ],
     ":feature:browser": [
       {
+        "name": "BrowserChromePanel",
+        "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserChromePanel.kt"
+      },
+      {
         "name": "BrowserHistoryScreen",
         "path": "feature/browser/src/main/kotlin/dev/gyro/feature/browser/BrowserHistoryScreen.kt"
       },
