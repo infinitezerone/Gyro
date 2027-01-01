@@ -1,0 +1,8 @@
+v1.0.6-rc.5:
+- New in-app browser: WebView tabs with media sniffer, bookmarks/history persistence, HLS quality picker, start page, tab hibernation and favicons
+- Redesigned network hub: protocol cards, recent stream poster carousel with cover caching, favicons, server connectivity feedback and quick network actions
+- Local playlists: Room-backed persistence, M3U/PLS parsing and auto-discovery, embedded subtitle export (ASS/SRT)
+- Player audio enhancements: equalizer, night mode, dialogue boost, headphone crossfeed, channel modes and 100-200% volume boost
+- Unified setting scopes: color calibration, aspect ratio/mirroring, shaders, speed, volume and delays now follow explicit "this video / this session / global" lifetimes, survive episode switches and recovery reloads correctly, and restore mpv.conf baselines on reset
+- Fixes: valid mpv deband-range key (restores user deband range and mpv.conf override badges), stream notification artwork, timeline seek jump, browser back navigation, long-press speed HUD, and more
+- Upgraded Room to 3.0.3 to fix an invalidation-tracker lock crash when transactions run alongside observed flows
