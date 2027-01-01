@@ -362,8 +362,8 @@
     <string name="audio_normalize_downmix_desc">Keep loudness balanced when downmixing</string>
     <string name="audio_dialogue_boost">Dialogue boost</string>
     <string name="audio_dialogue_boost_desc">Boosts center channel and voice frequencies for clearer speech</string>
-    <string name="audio_headphone_crossfeed">Headphone crossfeed</string>
-    <string name="audio_headphone_crossfeed_desc">Subtle crossfeed eases headphone fatigue</string>
+    <string name="audio_headphone_crossfeed">Headphone spatial</string>
+    <string name="audio_headphone_crossfeed_desc">Blends left and right channels for more natural headphone listening</string>
     <string name="audio_channel_mode">Channel mode</string>
     <string name="audio_channel_stereo">Stereo</string>
     <string name="audio_channel_mono">Mono</string>

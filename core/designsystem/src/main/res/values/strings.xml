@@ -372,7 +372,7 @@
     <string name="audio_dialogue_boost">对白增强</string>
     <string name="audio_dialogue_boost_desc">抬高中置声道与人声频段，对话更清晰</string>
     <string name="audio_headphone_crossfeed">耳机空间感</string>
-    <string name="audio_headphone_crossfeed_desc">柔和混入对侧声道，缓解耳机听音头中效应</string>
+    <string name="audio_headphone_crossfeed_desc">让左右声音更融合，戴耳机听感更自然</string>
     <string name="audio_channel_mode">声道模式</string>
     <string name="audio_channel_stereo">立体声</string>
     <string name="audio_channel_mono">单声道</string>
